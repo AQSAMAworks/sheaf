@@ -263,26 +263,6 @@ internal fun NoteRow(note: NoteSummary, now: Long, zone: TimeZone, onClick: () -
                 modifier = Modifier.padding(start = 8.dp).weight(1f),
             )
         }
-        val todos = note.openTodos + note.doneTodos
-        if (todos > 0 || note.tags.isNotEmpty()) {
-            Row(
-                Modifier.padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (todos > 0) {
-                    Badge(
-                        text = "${note.doneTodos}/$todos",
-                        description = strings.todosDone(note.doneTodos, todos),
-                        done = note.openTodos == 0,
-                    )
-                }
-                note.tags.take(3).forEach { Badge(strings.tag(it)) }
-                if (note.tags.size > 3) {
-                    Text("+${note.tags.size - 3}", style = type.label, color = colors.inkMuted)
-                }
-            }
-        }
     }
 }
 
@@ -328,22 +308,6 @@ private fun GalleryCard(note: NoteSummary, now: Long, zone: TimeZone, modifier: 
         )
         Text(strings.stamp(stamp(note.updatedAt, now, zone)), style = type.label, color = colors.inkMuted, maxLines = 1)
     }
-}
-
-@Composable
-private fun Badge(text: String, description: String? = null, done: Boolean = false) {
-    val colors = SheafTheme.colors
-    Text(
-        text,
-        style = SheafTheme.typography.label,
-        color = if (done) colors.inkMuted else colors.accentText,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(SheafTheme.shapes.tag)
-            .background(colors.accentSoft)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-            .let { if (description != null) it.semantics { contentDescription = description } else it },
-    )
 }
 
 @Composable
