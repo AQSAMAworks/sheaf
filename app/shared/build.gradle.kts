@@ -13,7 +13,7 @@ kotlin {
         namespace = "app.sheaf.app.shared"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
-        compilerOptions.configure { jvmTarget.set(JvmTarget.JVM_17) }
+        compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
     jvm {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
