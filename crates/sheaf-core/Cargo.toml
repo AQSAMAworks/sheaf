@@ -1,0 +1,17 @@
+[package]
+name = "sheaf-core"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Sheaf's note document engine: a block tree with rich text on a Loro CRDT"
+publish = false
+
+[lib]
+name = "sheaf_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+loro.workspace = true
+uniffi.workspace = true
+thiserror.workspace = true

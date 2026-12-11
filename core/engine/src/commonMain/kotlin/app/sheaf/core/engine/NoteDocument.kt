@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.core.engine
+
+import app.sheaf.core.model.Block
+import app.sheaf.core.model.BlockId
+import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.Caret
+import app.sheaf.core.model.TextStyle
+
+/**
+ * One open note, backed by the Rust core. Each call that changes the note is one change in its history and
+ * one unit of sync. Text offsets count UTF-16 units, like [String.length].
+ *
+ * Calls fail with [EngineException] on bad input (an unknown block, an offset past the end or inside an
+ * emoji); the note is unchanged when they do.
+ */
+interface NoteDocument : AutoCloseable {
+    val title: String
+
+    fun setTitle(title: String)
+
+    /** Every block in reading order. */
+    fun blocks(): List<Block>
+
+    fun block(id: BlockId): Block
+
+    fun insertBlock(parent: BlockId?, index: Int, kind: BlockKind, text: String = ""): BlockId
+
+    /** Deletes the block and everything nested in it. */
+    fun deleteBlock(id: BlockId)
+
+    /** Moves the block, with its children, under [parent] at [index]. */
+    fun moveBlock(id: BlockId, parent: BlockId?, index: Int)
+
+    fun setKind(id: BlockId, kind: BlockKind)
+
+    fun insertText(id: BlockId, offset: Int, text: String)
+
+    fun deleteText(id: BlockId, offset: Int, length: Int)
+
+    fun addStyle(id: BlockId, start: Int, end: Int, style: TextStyle)
+
+    fun removeStyle(id: BlockId, start: Int, end: Int, style: TextStyle)
+
+    /** Enter at [offset]. */
+    fun splitBlock(id: BlockId, offset: Int): Caret
+
+    /** Backspace at the start of [id]; `null` when it is the first block. */
+    fun mergeIntoPrevious(id: BlockId): Caret?
+
+    /** Title and text, one block per line, for search. */
+    fun plainText(): String
+
+    /** The whole note, history included. */
+    fun exportSnapshot(): ByteArray
+
+    /** Changes made after [since], a value from [version]; empty means all of them. */
+    fun exportUpdates(since: ByteArray = ByteArray(0)): ByteArray
+
+    /** An opaque marker of which changes this copy has. */
+    fun version(): ByteArray
+
+    /** Merges changes from another copy. Changes it already has are ignored. */
+    fun import(bytes: ByteArray)
+}
+
+/** Opens notes. */
+interface NoteEngine {
+    fun newNote(): NoteDocument
+
+    fun open(snapshot: ByteArray, updates: List<ByteArray> = emptyList()): NoteDocument
+}
+
+class EngineException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+
+/** The engine for this platform. */
+expect fun noteEngine(): NoteEngine

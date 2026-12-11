@@ -32,6 +32,8 @@ rootProject.name = "sheaf"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 include(
+    ":core:model",
+    ":core:engine",
     ":core:designsystem",
     ":app:shared",
     ":app:android",
