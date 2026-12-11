@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":dependencyDashboard"],
+  "packageRules": [
+    {
+      "description": "Kotlin, the Compose compiler and KSP move together",
+      "matchPackageNames": ["/^org\\.jetbrains\\.kotlin/"],
+      "groupName": "kotlin"
+    },
+    {
+      "matchPackageNames": ["/^org\\.jetbrains\\.compose/"],
+      "groupName": "compose-multiplatform"
+    }
+  ]
+}
