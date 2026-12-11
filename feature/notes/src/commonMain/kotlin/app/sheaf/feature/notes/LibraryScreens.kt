@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -50,6 +51,7 @@ import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
 import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.FileDown
 import com.composables.icons.lucide.FileText
 import com.composables.icons.lucide.Folder
 import com.composables.icons.lucide.FolderPlus
@@ -66,7 +68,13 @@ import kotlinx.coroutines.launch
  * folder renames it, makes a folder inside it or deletes it (its notes move up a level).
  */
 @Composable
-fun LibraryScreen(notes: NoteRepository, onOpenView: (NoteView) -> Unit, onTrash: () -> Unit, onBack: () -> Unit) {
+fun LibraryScreen(
+    notes: NoteRepository,
+    onOpenView: (NoteView) -> Unit,
+    onTrash: () -> Unit,
+    onBack: () -> Unit,
+    onImported: (NoteId) -> Unit = {},
+) {
     val strings = SheafTheme.strings
     val all by notes.notes.collectAsState(initial = emptyList())
     val trash by notes.trash.collectAsState(initial = emptyList())
@@ -138,12 +146,20 @@ fun LibraryScreen(notes: NoteRepository, onOpenView: (NoteView) -> Unit, onTrash
             }
 
             item { Spacer(Modifier.height(12.dp)) }
+            item { LibraryRow(Lucide.FileDown, strings.importMarkdown, "", onClick = { dialog = FolderDialog.Import }) }
             item { LibraryRow(Lucide.Trash2, strings.trash, trash.size.toString(), onClick = onTrash) }
         }
     }
 
     when (val open = dialog) {
         null -> Unit
+        FolderDialog.Import -> ImportMarkdownDialog(
+            onImport = { markdown ->
+                dialog = null
+                scope.launch { onImported(notes.importMarkdown(markdown)) }
+            },
+            onDismiss = { dialog = null },
+        )
         is FolderDialog.Create -> FolderNameDialog(
             title = strings.newFolder,
             confirmLabel = strings.create,
@@ -185,6 +201,37 @@ private sealed interface FolderDialog {
     data class Create(val parent: FolderId?) : FolderDialog
     data class Rename(val folder: Folder) : FolderDialog
     data class Delete(val folder: Folder) : FolderDialog
+    data object Import : FolderDialog
+}
+
+/** A box to paste Markdown into. The note it makes opens straight away. */
+@Composable
+private fun ImportMarkdownDialog(onImport: (String) -> Unit, onDismiss: () -> Unit) {
+    val strings = SheafTheme.strings
+    var text by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.importMarkdown) },
+        text = {
+            Column {
+                Text(strings.importMarkdownHint)
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(strings.pasteHere) },
+                    minLines = 6,
+                    maxLines = 12,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextAction(strings.importAction, onClick = { onImport(text) }, enabled = text.isNotBlank()) },
+        dismissButton = { TextAction(strings.cancel, onClick = onDismiss) },
+        containerColor = SheafTheme.colors.surface,
+        titleContentColor = SheafTheme.colors.ink,
+        textContentColor = SheafTheme.colors.inkSecondary,
+    )
 }
 
 /** The notes of one library view: a folder, a tag, the pinned notes, the ones with to-dos or the unfiled ones. */

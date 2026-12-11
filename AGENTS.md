@@ -20,6 +20,8 @@ README has the full picture.
 - Build and test everything: `./gradlew build`. CI runs the same command. The Rust core alone:
   `cargo test --workspace`. After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh`.
 - Design: the "calm ink" direction. Colours and type come from `:core:designsystem`; don't hard-code them in features.
+- Markdown: `crates/sheaf-core/src/markdown.rs` is the one converter both ways; change it with a test in
+  `tests/markdown.rs` that keeps the round trip (blocks in, same blocks and same Markdown out).
 - Words: every string a person sees comes from `SheafTheme.strings` (`SheafStrings.kt`), in both `EnglishStrings` and
   `ArabicStrings`. Never write UI text inline. Counts go through a function so Arabic can use `arabicPlural`.
 - Licence: GPL-3.0-or-later. Only add code and dependencies whose licences are compatible with it.

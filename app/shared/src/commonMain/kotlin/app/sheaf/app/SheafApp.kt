@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,10 +31,21 @@ import app.sheaf.feature.notes.SearchScreen
 import app.sheaf.feature.notes.TrashScreen
 import kotlinx.coroutines.launch
 
-/** Root of the app on every platform. */
+/**
+ * Root of the app on every platform. [sharedText] is Markdown or plain text another app sent in: it becomes a
+ * new note, which opens, and then [onSharedTextHandled] runs. [onShare] hands a note's Markdown to the
+ * platform's share sheet; without it the editor offers copying only.
+ */
 @Composable
-fun SheafApp(notes: NoteRepository, darkTheme: Boolean? = null) {
-    if (darkTheme == null) SheafTheme { Navigation(notes) } else SheafTheme(darkTheme = darkTheme) { Navigation(notes) }
+fun SheafApp(
+    notes: NoteRepository,
+    darkTheme: Boolean? = null,
+    sharedText: String? = null,
+    onSharedTextHandled: () -> Unit = {},
+    onShare: ((title: String, text: String) -> Unit)? = null,
+) {
+    val content: @Composable () -> Unit = { Navigation(notes, sharedText, onSharedTextHandled, onShare) }
+    if (darkTheme == null) SheafTheme(content = content) else SheafTheme(darkTheme = darkTheme, content = content)
 }
 
 /** Where the app is. Kept as strings so the back stack survives rotation and process death. */
@@ -85,7 +97,12 @@ private sealed interface Route {
 }
 
 @Composable
-private fun Navigation(notes: NoteRepository) {
+private fun Navigation(
+    notes: NoteRepository,
+    sharedText: String?,
+    onSharedTextHandled: () -> Unit,
+    onShare: ((title: String, text: String) -> Unit)?,
+) {
     val stack: SnapshotStateList<String> = rememberSaveable(
         saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() }),
     ) { listOf(Route.Home.encode()).toMutableStateList() }
@@ -105,6 +122,13 @@ private fun Navigation(notes: NoteRepository) {
             val id = notes.createNote()
             go(Route.Note(id))
         }
+    }
+
+    LaunchedEffect(sharedText) {
+        if (sharedText.isNullOrBlank()) return@LaunchedEffect
+        val id = notes.importMarkdown(sharedText)
+        onSharedTextHandled()
+        go(Route.Note(id))
     }
 
     BackHandler(enabled = stack.size > 1, onBack = ::back)
@@ -143,6 +167,7 @@ private fun Navigation(notes: NoteRepository) {
                 },
                 onTrash = { go(Route.Trash) },
                 onBack = ::back,
+                onImported = { go(Route.Note(it)) },
             )
             Route.Trash -> TrashScreen(notes, onBack = ::back)
             is Route.Notes -> NoteListScreen(notes, route.view, onOpen = { go(Route.Note(it)) }, onBack = ::back)
@@ -151,6 +176,7 @@ private fun Navigation(notes: NoteRepository) {
                 id = route.id,
                 onBack = ::back,
                 folderPicker = { current, onPick, onDismiss -> FolderPickerDialog(notes, current, onPick, onDismiss) },
+                onShare = onShare,
             )
         }
     }

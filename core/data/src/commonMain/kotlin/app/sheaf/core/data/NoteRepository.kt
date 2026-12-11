@@ -64,6 +64,12 @@ class NoteRepository(
 
     suspend fun createNote(): NoteId = withContext(io) { store.createNote() }.also { changed() }
 
+    /** A new note made from Markdown, such as text shared into the app. */
+    suspend fun importMarkdown(markdown: String): NoteId = withContext(io) { store.importMarkdown(markdown) }.also { changed() }
+
+    /** A saved note as Markdown. An open editor has its own, which includes edits not saved yet. */
+    suspend fun exportMarkdown(id: NoteId): String = withContext(io) { store.exportMarkdown(id) }
+
     /** Opens a note for editing. Close the session when its screen goes away. */
     suspend fun open(id: NoteId): NoteSession = withContext(io) { NoteSession(id, store.openNote(id)) }
 
@@ -138,6 +144,12 @@ class NoteRepository(
                 flush()
             }
             return result
+        }
+
+        /** The note as Markdown, for copying or sharing. */
+        fun markdown(): String {
+            check(!closed) { "the note is closed" }
+            return document.toMarkdown()
         }
 
         /** Saves now instead of waiting. */

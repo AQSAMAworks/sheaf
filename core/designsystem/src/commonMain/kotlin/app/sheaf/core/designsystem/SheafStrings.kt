@@ -93,6 +93,15 @@ interface SheafStrings {
     val titlePlaceholder: String
     val startWriting: String
     val picture: String
+    val copyAsMarkdown: String
+    val copied: String
+    val share: String
+
+    // Markdown import
+    val importMarkdown: String
+    val importMarkdownHint: String
+    val importAction: String
+    val pasteHere: String
 
     /** How long ago, said briefly, for a list: "5 min", "Yesterday". */
     fun ago(elapsed: Elapsed): String
@@ -209,6 +218,14 @@ object EnglishStrings : SheafStrings {
     override val titlePlaceholder = "Title"
     override val startWriting = "Start writing"
     override val picture = "Picture"
+    override val copyAsMarkdown = "Copy as Markdown"
+    override val copied = "Copied"
+    override val share = "Share"
+
+    override val importMarkdown = "Import Markdown"
+    override val importMarkdownHint = "Paste Markdown from another app. A first “# heading” becomes the title."
+    override val importAction = "Import"
+    override val pasteHere = "Paste here"
 
     override fun ago(elapsed: Elapsed) = when (elapsed) {
         Elapsed.JustNow -> "Just now"
@@ -303,6 +320,14 @@ object ArabicStrings : SheafStrings {
     override val titlePlaceholder = "العنوان"
     override val startWriting = "ابدأ الكتابة"
     override val picture = "صورة"
+    override val copyAsMarkdown = "نسخ بصيغة Markdown"
+    override val copied = "تم النسخ"
+    override val share = "مشاركة"
+
+    override val importMarkdown = "استيراد Markdown"
+    override val importMarkdownHint = "الصق نص Markdown من تطبيق آخر. أول عنوان «#» يصبح عنوان الملاحظة."
+    override val importAction = "استيراد"
+    override val pasteHere = "الصق هنا"
 
     override fun ago(elapsed: Elapsed) = when (elapsed) {
         Elapsed.JustNow -> "الآن"
