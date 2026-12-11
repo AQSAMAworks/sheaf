@@ -735,6 +735,8 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_sheaf_core_checksum_method_notedoc_add_style(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_append_markdown(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_block(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_blocks(
@@ -779,6 +781,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_title(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_to_markdown(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_version(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_attachment_path(
@@ -791,7 +795,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_delete_note(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_export_markdown(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_export_note(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_import_markdown(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_list_folders(
     ): Int
@@ -864,6 +872,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sheaf_core_fn_method_notedoc_add_style(`ptr`: Long,`id`: RustBuffer.ByValue,`start`: Int,`end`: Int,`style`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_append_markdown(`ptr`: Long,`markdown`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_block(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_blocks(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -908,6 +918,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_title(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_to_markdown(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_version(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_clone_notestore(`handle`: Long,uniffi_out_err: Pointer, 
@@ -926,7 +938,11 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_delete_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_export_markdown(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_export_note(`ptr`: Long,`id`: RustBuffer.ByValue,`since`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_import_markdown(`ptr`: Long,`markdown`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_list_folders(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1084,6 +1100,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_add_style() and 0xFFFF) != 35209) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_append_markdown() and 0xFFFF) != 843) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_block() and 0xFFFF) != 2230) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1150,6 +1169,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_title() and 0xFFFF) != 33761) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_to_markdown() and 0xFFFF) != 57650) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_version() and 0xFFFF) != 12134) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1168,7 +1190,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_delete_note() and 0xFFFF) != 21793) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_export_markdown() and 0xFFFF) != 32423) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_export_note() and 0xFFFF) != 49457) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_import_markdown() and 0xFFFF) != 27183) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_folders() and 0xFFFF) != 19213) {
@@ -1690,6 +1718,11 @@ public interface NoteDocInterface {
      */
     fun `addStyle`(`id`: kotlin.String, `start`: kotlin.UInt, `end`: kotlin.UInt, `style`: Style)
     
+    /**
+     * Appends the blocks written in `markdown`. A leading `# Title` becomes the title if the note has none.
+     */
+    fun `appendMarkdown`(`markdown`: kotlin.String)
+    
     fun `block`(`id`: kotlin.String): Block
     
     /**
@@ -1782,6 +1815,11 @@ public interface NoteDocInterface {
     fun `tags`(): List<kotlin.String>
     
     fun `title`(): kotlin.String
+    
+    /**
+     * The note as Markdown: the title as `# Title`, then its blocks. See `markdown` for the dialect.
+     */
+    fun `toMarkdown`(): kotlin.String
     
     /**
      * An opaque marker of which changes this copy has.
@@ -1928,6 +1966,23 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
         FfiConverterUInt.lower(`start`),
         FfiConverterUInt.lower(`end`),
         FfiConverterTypeStyle.lower(`style`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Appends the blocks written in `markdown`. A leading `# Title` becomes the title if the note has none.
+     */
+    @Throws(SheafException::class)override fun `appendMarkdown`(`markdown`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_append_markdown(
+        it,
+        
+        FfiConverterString.lower(`markdown`),_status)
 }
     }
     
@@ -2305,6 +2360,22 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 
     
     /**
+     * The note as Markdown: the title as `# Title`, then its blocks. See `markdown` for the dialect.
+     */override fun `toMarkdown`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_to_markdown(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * An opaque marker of which changes this copy has.
      */override fun `version`(): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
@@ -2497,9 +2568,19 @@ public interface NoteStoreInterface {
     fun `deleteNote`(`id`: kotlin.String)
     
     /**
+     * A note as Markdown.
+     */
+    fun `exportMarkdown`(`id`: kotlin.String): kotlin.String
+    
+    /**
      * The changes in a note after `since` (empty for all of them), to send to another device.
      */
     fun `exportNote`(`id`: kotlin.String, `since`: kotlin.ByteArray): kotlin.ByteArray
+    
+    /**
+     * A new note made from Markdown, such as a file from another app or text shared into Sheaf. Returns its id.
+     */
+    fun `importMarkdown`(`markdown`: kotlin.String): kotlin.String
     
     /**
      * Every folder, sorted by name, with how many notes each holds directly.
@@ -2772,6 +2853,24 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
+     * A note as Markdown.
+     */
+    @Throws(SheafException::class)override fun `exportMarkdown`(`id`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_export_markdown(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * The changes in a note after `since` (empty for all of them), to send to another device.
      */
     @Throws(SheafException::class)override fun `exportNote`(`id`: kotlin.String, `since`: kotlin.ByteArray): kotlin.ByteArray {
@@ -2783,6 +2882,24 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
         
         FfiConverterString.lower(`id`),
         FfiConverterByteArray.lower(`since`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A new note made from Markdown, such as a file from another app or text shared into Sheaf. Returns its id.
+     */
+    @Throws(SheafException::class)override fun `importMarkdown`(`markdown`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_import_markdown(
+        it,
+        
+        FfiConverterString.lower(`markdown`),_status)
 }
     }
     )

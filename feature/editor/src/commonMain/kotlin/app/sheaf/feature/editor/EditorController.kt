@@ -35,6 +35,9 @@ class EditorController(private val session: NoteRepository.NoteSession) {
         }
     }
 
+    /** The whole note as Markdown. */
+    fun markdown(): String = session.markdown()
+
     fun setTitle(title: String) {
         if (title != content.value.title) session.edit { setTitle(title) }
     }

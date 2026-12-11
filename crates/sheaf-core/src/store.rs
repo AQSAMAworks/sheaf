@@ -147,6 +147,20 @@ impl NoteStore {
         Ok(id)
     }
 
+    /// A new note made from Markdown, such as a file from another app or text shared into Sheaf. Returns its id.
+    pub fn import_markdown(&self, markdown: String) -> Result<String, SheafError> {
+        let id = self.create_note()?;
+        self.change_note(&id, |note| note.append_markdown(markdown))?;
+        Ok(id)
+    }
+
+    /// A note as Markdown.
+    pub fn export_markdown(&self, id: String) -> Result<String, SheafError> {
+        let db = self.db()?;
+        let rowid = rowid(&db, &id)?;
+        Ok(load(&db, rowid, random_peer()?)?.to_markdown())
+    }
+
     /// Loads a note for editing. `peer` must be unique to this device and session.
     pub fn load_note(&self, id: String, peer: u64) -> Result<Arc<NoteDoc>, SheafError> {
         let db = self.db()?;
