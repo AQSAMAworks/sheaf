@@ -45,6 +45,19 @@ cargo test --workspace                # the Rust core alone
 
 After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh` to refresh the Kotlin bindings.
 
+### Preview APK
+
+To try `main`, a branch or a pull request on a phone without building locally, run the **Preview APK** workflow
+from the Actions tab, or:
+
+```sh
+gh workflow run preview-apk.yml -f pr=12          # a pull request
+gh workflow run preview-apk.yml -f ref=main       # a branch, tag or commit
+gh workflow run preview-apk.yml -f pr=12 -f abi=x86_64   # for an emulator
+```
+
+The run's summary links the APK, which downloads as a plain `.apk` and is kept for two days. It is a debug build.
+
 ## Agent skills
 
 Sheaf ships skills for coding agents in [`agent-skills/`](agent-skills): Google's official

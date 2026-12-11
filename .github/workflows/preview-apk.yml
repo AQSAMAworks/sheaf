@@ -1,0 +1,120 @@
+name: Preview APK
+
+# Builds a debug APK on demand, from main, any branch or any pull request, for trying a change on a phone.
+# Run it from the Actions tab (or `gh workflow run preview-apk.yml -f pr=12`). It saves no caches and keeps the
+# APK for two days, so it barely touches the repository's Actions storage.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number (leave empty to build the branch below)
+        required: false
+        default: ""
+      ref:
+        description: Branch, tag or commit to build when no pull request is given
+        required: false
+        default: main
+      abi:
+        description: Phone or emulator type
+        type: choice
+        options:
+          - arm64-v8a
+          - x86_64
+          - arm64-v8a,x86_64
+        default: arm64-v8a
+
+concurrency:
+  group: preview-apk-${{ inputs.pr || inputs.ref }}-${{ inputs.abi }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Build the preview APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Work out what to build
+        id: target
+        env:
+          PR: ${{ inputs.pr }}
+          REF: ${{ inputs.ref }}
+        run: |
+          if [ -n "$PR" ]; then
+            if ! [[ "$PR" =~ ^[0-9]+$ ]]; then
+              echo "::error::The pull request input must be a number, like 12."
+              exit 1
+            fi
+            echo "checkout=refs/pull/$PR/head" >> "$GITHUB_OUTPUT"
+            echo "label=pr-$PR" >> "$GITHUB_OUTPUT"
+          else
+            echo "checkout=${REF:-main}" >> "$GITHUB_OUTPUT"
+            echo "label=$(printf '%s' "${REF:-main}" | tr -c 'A-Za-z0-9._-' '-')" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.target.outputs.checkout }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      # Reuses the caches that CI saves on main; saves nothing of its own.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+          save-if: false
+
+      - name: Install cargo-ndk
+        run: command -v cargo-ndk || cargo install cargo-ndk --version 4.1.2 --locked
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+
+      - name: Build the debug APK
+        env:
+          ABIS: ${{ inputs.abi }}
+        run: ./gradlew :app:android:assembleDebug --stacktrace "-Psheaf.androidAbis=$ABIS"
+
+      - name: Name the APK
+        id: apk
+        env:
+          LABEL: ${{ steps.target.outputs.label }}
+        run: |
+          sha=$(git rev-parse --short HEAD)
+          name="sheaf-preview-$LABEL-$sha"
+          mkdir -p out
+          cp app/android/build/outputs/apk/debug/*.apk "out/$name.apk"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      # Uploaded as the bare APK (no zip around it), so the download installs as is.
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          path: out/${{ steps.apk.outputs.name }}.apk
+          archive: false
+          retention-days: 2
+          if-no-files-found: error
+
+      - name: Summary
+        env:
+          NAME: ${{ steps.apk.outputs.name }}
+          URL: ${{ steps.upload.outputs.artifact-url }}
+          ABIS: ${{ inputs.abi }}
+        run: |
+          {
+            echo "### Preview APK ready"
+            echo
+            echo "[$NAME]($URL) for $ABIS. GitHub keeps it for 2 days."
+            echo
+            echo "It is a debug build: it installs beside a release build and runs slower than one."
+          } >> "$GITHUB_STEP_SUMMARY"
