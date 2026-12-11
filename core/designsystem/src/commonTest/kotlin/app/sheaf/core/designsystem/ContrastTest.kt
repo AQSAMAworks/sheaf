@@ -28,6 +28,7 @@ class ContrastTest {
         }
         assertReadable("$label accentText on accentSoft", c.accentText, c.accentSoft)
         assertReadable("$label onAccent on accent", c.onAccent, c.accent)
+        assertReadable("$label ink on mark", c.ink, c.mark)
         assertReadable("$label onSelected on selected", c.onSelected, c.selected)
         // Non-text UI (checkbox outline) needs 3:1.
         assertReadable("$label control on surface", c.control, c.surface, min = 3.0)
