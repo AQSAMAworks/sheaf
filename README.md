@@ -27,6 +27,14 @@ Sheaf is Android-first and built to grow to desktop (Linux, Windows, macOS) and 
 
 The work lands in stages, one pull request per section.
 
+## Agent skills
+
+Sheaf ships skills for coding agents in [`agent-skills/`](agent-skills): Google's official
+[Android skills](https://github.com/android/skills), Theo Browne's [tstack](https://github.com/t3dotgg/tstack),
+[Matt Pocock's skills](https://github.com/mattpocock/skills) and Lauren Tan's
+[pstack](https://github.com/cursor/plugins/tree/main/pstack). Each keeps its upstream licence. See
+[AGENTS.md](AGENTS.md) for how Claude Code, Codex and other agents pick them up.
+
 ## License
 
 Sheaf is free software: you can redistribute it and/or modify it under the terms of the

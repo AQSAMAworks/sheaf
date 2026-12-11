@@ -1,0 +1,45 @@
+# Working on Sheaf
+
+Guidance for coding agents (Claude Code, Codex, Cursor, Gemini CLI and others). Humans are welcome too.
+
+## The project
+
+Sheaf is a local-first notes app: Kotlin Multiplatform with Compose Multiplatform, Android first, desktop from the
+same code. Each note is a Loro CRDT document held by a Rust core and bound to Kotlin with UniFFI. Storage is
+SQLite with an op log, snapshots and an FTS5 index. The README has the full picture.
+
+- Modules: `:core:model`, `:core:engine`, `:core:data`, `:core:designsystem`, `:feature:*`, `:app:shared`,
+  `:app:android`, `:app:desktop`. Packages live under `app.sheaf`.
+- Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
+- Build and test everything: `./gradlew build`. CI runs the same command.
+- Design: the "calm ink" direction. Colours and type come from `:core:designsystem`; don't hard-code them in features.
+- Licence: GPL-3.0-or-later. Only add code and dependencies whose licences are compatible with it.
+
+## Agent skills
+
+`agent-skills/` holds skills copied from their authors' own repositories, each folder with its upstream licence and
+a `SOURCE.md` that records the commit, what was included and what was left out.
+
+| Folder | Source | What it is good for here |
+| --- | --- | --- |
+| `agent-skills/android` | [android/skills](https://github.com/android/skills), Google's official Android skills | Edge-to-edge, R8, ANRs, JNI and intent security, test setup |
+| `agent-skills/tstack` | [tstack](https://github.com/t3dotgg/tstack) by Theo Browne | PR flow: filing, babysitting, reviewing, shipping, modernizing |
+| `agent-skills/mattpocock` | [mattpocock/skills](https://github.com/mattpocock/skills) by Matt Pocock | Specs, tickets, TDD, design, bug diagnosis, code review |
+| `agent-skills/pstack` | [pstack](https://github.com/cursor/plugins/tree/main/pstack) by Lauren Tan | `poteto-mode` and its playbooks (`hillclimb` for iterating on a UI until it is right), principles, review agents |
+
+How each agent finds them:
+
+- **Claude Code** loads the Android, tstack and Matt Pocock skills from `.claude/skills/` (links into
+  `agent-skills/`). pstack runs as a plugin from this repo's own marketplace:
+  `/plugin marketplace add ./` then `/plugin install pstack@sheaf`.
+- **Codex and other agents** that read `.agents/skills/` get every skill there, pstack included.
+- `tdd` exists in both Matt Pocock's set and pstack. The bare name is Matt's; pstack's is `/pstack:tdd`.
+
+Before running these, know that:
+
+- tstack's `full-send` and `catch-up` merge, close or force-push (with lease). Use them on purpose.
+- pstack's `poteto-mode` goes ahead with external actions without asking, its `autopilot-full` playbook merges, and
+  `setup-pstack` writes `~/.claude/rules/pstack-models.md`.
+- Android's `r8-analyzer` asks to `pip install protobuf` and runs its own Python scripts.
+
+To update a set, copy the new files from upstream, read every changed file, and update its `SOURCE.md`.
