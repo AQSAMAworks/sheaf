@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.core.engine
+
+import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.Span
+import app.sheaf.core.model.TextStyle
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+
+/** Calls the real Rust core through JNA, so it proves the native library loads and the bindings agree. */
+class NoteEngineTest {
+    private val engine = noteEngine()
+
+    @Test
+    fun editsRoundTripThroughRust() = engine.newNote().use { doc ->
+        doc.setTitle("Ideas")
+        val first = doc.insertBlock(parent = null, index = 0, kind = BlockKind.Heading(1), text = "Hello 🙂 world")
+        doc.addStyle(first, start = 9, end = 14, style = TextStyle.Bold)
+
+        val caret = doc.splitBlock(first, offset = 8)
+        val blocks = doc.blocks()
+        assertEquals(listOf("Hello 🙂", " world"), blocks.map { it.text })
+        assertEquals(BlockKind.Paragraph, blocks[1].kind)
+        assertEquals(Span("world", setOf(TextStyle.Bold)), blocks[1].spans.last())
+        assertEquals(blocks[1].id, caret.block)
+
+        val merged = doc.mergeIntoPrevious(blocks[1].id)
+        assertEquals(8, merged?.offset)
+        assertNull(doc.mergeIntoPrevious(first))
+        assertEquals("Ideas\nHello 🙂 world", doc.plainText())
+    }
+
+    @Test
+    fun badInputThrowsAndLeavesTheNoteAlone() = engine.newNote().use { doc ->
+        val id = doc.insertBlock(null, 0, BlockKind.Paragraph, "🙂")
+        val before = doc.version()
+        assertFailsWith<EngineException> { doc.insertText(id, 1, "x") }
+        assertFailsWith<EngineException> { doc.insertText(id, -1, "x") }
+        assertEquals(before.toList(), doc.version().toList())
+    }
+
+    @Test
+    fun twoCopiesConverge() {
+        val a = engine.newNote()
+        val id = a.insertBlock(null, 0, BlockKind.Todo(checked = false), "milk")
+        val b = engine.open(a.exportSnapshot())
+
+        a.insertText(id, 4, " and eggs")
+        b.setKind(id, BlockKind.Todo(checked = true))
+        b.import(a.exportUpdates(b.version()))
+        a.import(b.exportUpdates(a.version()))
+
+        assertEquals(a.blocks(), b.blocks())
+        assertEquals(BlockKind.Todo(checked = true), a.block(id).kind)
+        assertEquals("milk and eggs", a.block(id).text)
+        a.close()
+        b.close()
+    }
+}

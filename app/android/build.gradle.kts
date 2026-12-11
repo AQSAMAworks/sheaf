@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import javax.inject.Inject
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -41,6 +43,73 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+/** Builds the Rust core for each Android ABI with cargo-ndk, laid out as jniLibs. */
+abstract class CargoNdkTask : DefaultTask() {
+    @get:Inject
+    abstract val exec: ExecOperations
+
+    @get:Internal
+    abstract val workspace: DirectoryProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Input
+    abstract val abis: ListProperty<String>
+
+    @get:Input
+    abstract val release: Property<Boolean>
+
+    @get:Input
+    abstract val minSdk: Property<Int>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        exec.exec {
+            workingDir = workspace.get().asFile
+            commandLine(
+                buildList {
+                    addAll(listOf("cargo", "ndk", "--platform", minSdk.get().toString(), "-o", out.absolutePath))
+                    abis.get().forEach { addAll(listOf("-t", it)) }
+                    addAll(listOf("build", "--locked", "-p", "sheaf-core"))
+                    if (release.get()) add("--release")
+                },
+            )
+        }
+    }
+}
+
+val androidAbis = providers.gradleProperty("sheaf.androidAbis")
+    .map { it.split(",").map(String::trim).filter(String::isNotEmpty) }
+    .orElse(listOf("arm64-v8a", "x86_64"))
+
+androidComponents {
+    onVariants { variant ->
+        val name = variant.name.replaceFirstChar(Char::uppercase)
+        val task = tasks.register<CargoNdkTask>("cargoNdk$name") {
+            group = "rust"
+            description = "Builds the Rust core for the ${variant.name} variant's ABIs."
+            workspace.set(rootProject.layout.projectDirectory)
+            sources.from(
+                rootProject.file("Cargo.toml"),
+                rootProject.file("Cargo.lock"),
+                rootProject.fileTree("crates/sheaf-core/src"),
+            )
+            abis.set(androidAbis)
+            release.set(variant.buildType == "release")
+            minSdk.set(libs.versions.android.minSdk.get().toInt())
+            outputDir.set(layout.buildDirectory.dir("generated/rust/jniLibs/${variant.name}"))
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(task, CargoNdkTask::outputDir)
     }
 }
 

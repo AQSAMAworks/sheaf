@@ -26,6 +26,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(projects.core.designsystem)
+            implementation(projects.core.engine)
             implementation(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies {

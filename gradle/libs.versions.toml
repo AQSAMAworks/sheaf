@@ -21,6 +21,9 @@ kotlinx-collections-immutable = "0.5.2"
 # UI
 lucide = "2.2.1"
 
+# Native
+jna = "5.19.1"
+
 # Testing
 turbine = "1.2.1"
 
@@ -45,6 +48,9 @@ kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 kotlinx-collections-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collections-immutable", version.ref = "kotlinx-collections-immutable" }
+
+# Native
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 
 # Testing
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
