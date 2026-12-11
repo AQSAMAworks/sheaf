@@ -7,6 +7,8 @@ compose-material3 = "1.13.0"
 
 # Android
 android-compileSdk = "37"
+# Compose 1.13 needs the 37.1 minor SDK.
+android-compileSdkMinor = "1"
 android-targetSdk = "37"
 android-minSdk = "26"
 androidx-activity = "1.13.0"
