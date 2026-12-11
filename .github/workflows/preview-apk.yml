@@ -1,6 +1,6 @@
 name: Preview APK
 
-# Builds a debug APK on demand, from main, any branch or any pull request, for trying a change on a phone.
+# Builds an APK on demand, from main, any branch or any pull request, for trying a change on a phone.
 # Run it from the Actions tab (or `gh workflow run preview-apk.yml -f pr=12`). It saves no caches and keeps the
 # APK for two days, so it barely touches the repository's Actions storage.
 
@@ -23,9 +23,16 @@ on:
           - x86_64
           - arm64-v8a,x86_64
         default: arm64-v8a
+      build:
+        description: Release is fast and small, for using the app; debug is for debugging it
+        type: choice
+        options:
+          - release
+          - debug
+        default: release
 
 concurrency:
-  group: preview-apk-${{ inputs.pr || inputs.ref }}-${{ inputs.abi }}
+  group: preview-apk-${{ inputs.pr || inputs.ref }}-${{ inputs.abi }}-${{ inputs.build }}
   cancel-in-progress: true
 
 permissions:
@@ -80,20 +87,25 @@ jobs:
         with:
           cache-read-only: true
 
-      - name: Build the debug APK
+      - name: Build the APK
         env:
           ABIS: ${{ inputs.abi }}
-        run: ./gradlew :app:android:assembleDebug --stacktrace "-Psheaf.androidAbis=$ABIS"
+          BUILD: ${{ inputs.build || 'release' }}
+        run: |
+          task=assembleRelease
+          [ "$BUILD" = debug ] && task=assembleDebug
+          ./gradlew ":app:android:$task" --stacktrace "-Psheaf.androidAbis=$ABIS"
 
       - name: Name the APK
         id: apk
         env:
           LABEL: ${{ steps.target.outputs.label }}
+          BUILD: ${{ inputs.build || 'release' }}
         run: |
           sha=$(git rev-parse --short HEAD)
-          name="sheaf-preview-$LABEL-$sha"
+          name="sheaf-$BUILD-$LABEL-$sha"
           mkdir -p out
-          cp app/android/build/outputs/apk/debug/*.apk "out/$name.apk"
+          cp app/android/build/outputs/apk/$BUILD/*.apk "out/$name.apk"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
       # Uploaded as the bare APK (no zip around it), so the download installs as is.
@@ -110,11 +122,16 @@ jobs:
           NAME: ${{ steps.apk.outputs.name }}
           URL: ${{ steps.upload.outputs.artifact-url }}
           ABIS: ${{ inputs.abi }}
+          BUILD: ${{ inputs.build || 'release' }}
         run: |
           {
             echo "### Preview APK ready"
             echo
             echo "[$NAME]($URL) for $ABIS. GitHub keeps it for 2 days."
             echo
-            echo "It is a debug build: it installs beside a release build and runs slower than one."
+            if [ "$BUILD" = debug ]; then
+              echo "It is a debug build: bigger and slower than release."
+            fi
+            echo
+            echo "Every preview is signed with the repository's public preview key, so a newer one installs over an older one and keeps your notes."
           } >> "$GITHUB_STEP_SUMMARY"
