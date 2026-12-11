@@ -23,4 +23,5 @@ captures/
 *.apk
 *.aab
 *.keystore
+!app/android/preview.keystore
 !debug.keystore

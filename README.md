@@ -54,9 +54,12 @@ from the Actions tab, or:
 gh workflow run preview-apk.yml -f pr=12          # a pull request
 gh workflow run preview-apk.yml -f ref=main       # a branch, tag or commit
 gh workflow run preview-apk.yml -f pr=12 -f abi=x86_64   # for an emulator
+gh workflow run preview-apk.yml -f build=debug    # a debug build instead of release
 ```
 
-The run's summary links the APK, which downloads as a plain `.apk` and is kept for two days. It is a debug build.
+The run's summary links the APK, which downloads as a plain `.apk` and is kept for two days. It is a release
+build unless you ask for debug. Every preview is signed with the public key in `app/android/preview.keystore`, so a
+newer one installs over an older one and the notes stay. That key proves nothing about who built an APK.
 
 ## Agent skills
 

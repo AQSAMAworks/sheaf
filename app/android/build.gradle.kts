@@ -22,13 +22,27 @@ android {
         versionName = "0.1.0"
     }
 
+    // A shared, public key for builds anyone can make, so a newer preview installs over an older one and keeps
+    // the notes. It proves nothing about who built the APK; store releases get their own key later.
+    signingConfigs {
+        create("preview") {
+            storeFile = file("preview.keystore")
+            storePassword = "sheaf-preview"
+            keyAlias = "preview"
+            keyPassword = "sheaf-preview"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("preview")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Until release signing exists, sign with the debug key so the build is installable.
-            signingConfig = signingConfigs.getByName("debug")
+            // Until release signing exists, sign with the preview key so the build is installable.
+            signingConfig = signingConfigs.getByName("preview")
         }
     }
 
