@@ -55,6 +55,7 @@ fun HomeScreen(
     onSearch: () -> Unit,
     onLibrary: () -> Unit,
 ) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     var filter by rememberSaveable { mutableStateOf(ALL) }
     val view = when {
@@ -69,25 +70,25 @@ fun HomeScreen(
         filter = ALL
     }
     val chips = buildList {
-        add(ALL to "All")
-        add(TODOS to "To-dos")
-        tags.take(MAX_TAG_CHIPS).forEach { add("$TAG${it.label}" to "#${it.label}") }
+        add(ALL to strings.filterAll)
+        add(TODOS to strings.todos)
+        tags.take(MAX_TAG_CHIPS).forEach { add("$TAG${it.label}" to strings.tag(it.label)) }
     }
 
     Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
-        ScreenHeader("All notes", count = list?.size?.takeIf { it > 0 && view == NoteView.All }?.toString())
+        ScreenHeader(strings.allNotes, count = list?.size?.takeIf { it > 0 && view == NoteView.All }?.toString())
         Box(Modifier.weight(1f)) {
             val current = list
             when {
                 current == null -> Unit
-                current.isEmpty() && view == NoteView.All -> EmptyMessage("Nothing here yet. Tap + to write your first note.")
+                current.isEmpty() && view == NoteView.All -> EmptyMessage(strings.homeEmpty)
                 else -> NoteList(notes, current, onOpen, pinnedFirst = view == NoteView.All) {
                     if (tags.isNotEmpty() || view != NoteView.All || current.any { it.openTodos > 0 }) {
                         item(key = "filters") { FilterChips(chips, filter) { filter = it } }
                     }
                     if (current.isEmpty()) {
                         item(key = "empty") {
-                            EmptyMessage(if (view == NoteView.Todos) "No to-dos left. Nice." else "No notes with this tag.")
+                            EmptyMessage(if (view == NoteView.Todos) strings.noTodosLeft else strings.noNotesWithTag)
                         }
                     }
                 }
@@ -105,6 +106,7 @@ private const val MAX_TAG_CHIPS = 8
 /** New note, search and library: the same layout as the approved home mockup. */
 @Composable
 private fun Dock(onNew: () -> Unit, onSearch: () -> Unit, onLibrary: () -> Unit) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     val shapes = SheafTheme.shapes
     Column(Modifier.fillMaxWidth().background(colors.background)) {
@@ -123,7 +125,7 @@ private fun Dock(onNew: () -> Unit, onSearch: () -> Unit, onLibrary: () -> Unit)
                     .clip(shapes.fab)
                     .background(colors.accent)
                     .clickable(role = Role.Button, onClick = onNew)
-                    .semantics { contentDescription = "New note" },
+                    .semantics { contentDescription = strings.newNote },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Lucide.Plus, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(26.dp))
@@ -141,7 +143,7 @@ private fun Dock(onNew: () -> Unit, onSearch: () -> Unit, onLibrary: () -> Unit)
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(Lucide.Search, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(20.dp))
-                Text("Search your notes", style = SheafTheme.typography.control, color = colors.inkMuted)
+                Text(strings.searchYourNotes, style = SheafTheme.typography.control, color = colors.inkMuted)
             }
             Box(
                 Modifier
@@ -150,7 +152,7 @@ private fun Dock(onNew: () -> Unit, onSearch: () -> Unit, onLibrary: () -> Unit)
                     .background(colors.surface)
                     .border(SheafDimens.hairline, colors.border, shapes.pill)
                     .clickable(role = Role.Button, onClick = onLibrary)
-                    .semantics { contentDescription = "Library" },
+                    .semantics { contentDescription = strings.library },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Lucide.Folder, contentDescription = null, tint = colors.inkSecondary, modifier = Modifier.size(22.dp))

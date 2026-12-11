@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafDimens
+import app.sheaf.core.designsystem.Elapsed
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.SearchHit
@@ -62,6 +63,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun SearchScreen(notes: NoteRepository, onOpen: (NoteId) -> Unit, onCancel: () -> Unit) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     var query by rememberSaveable { mutableStateOf("") }
     var settled by remember { mutableStateOf(query) }
@@ -76,9 +78,8 @@ fun SearchScreen(notes: NoteRepository, onOpen: (NoteId) -> Unit, onCancel: () -
 
     Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
         val heading = when {
-            settled.isBlank() -> "Search"
-            hits.size == 1 -> "1 result for “${settled.trim()}”"
-            else -> "${hits.size} results for “${settled.trim()}”"
+            settled.isBlank() -> strings.search
+            else -> strings.results(hits.size, settled.trim())
         }
         Text(
             heading,
@@ -90,7 +91,7 @@ fun SearchScreen(notes: NoteRepository, onOpen: (NoteId) -> Unit, onCancel: () -
         )
         Box(Modifier.weight(1f)) {
             if (settled.isBlank()) {
-                EmptyMessage("Words in titles and text. Accents, case and Arabic diacritics don’t matter.")
+                EmptyMessage(strings.searchHint)
             } else {
                 LazyColumn(
                     Modifier.fillMaxSize(),
@@ -107,6 +108,7 @@ fun SearchScreen(notes: NoteRepository, onOpen: (NoteId) -> Unit, onCancel: () -
 
 @Composable
 private fun HitCard(hit: SearchHit, now: Long, onClick: () -> Unit) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     val type = SheafTheme.typography
     val shape = SheafTheme.shapes.card
@@ -122,7 +124,7 @@ private fun HitCard(hit: SearchHit, now: Long, onClick: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                highlighted(hit.title.ifBlank { "Untitled" }, hit.titleHighlights, colors.mark),
+                highlighted(hit.title.ifBlank { strings.untitled }, hit.titleHighlights, colors.mark),
                 style = type.itemTitle,
                 color = colors.ink,
                 maxLines = 1,
@@ -130,7 +132,7 @@ private fun HitCard(hit: SearchHit, now: Long, onClick: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             Text(
-                relativeTime(hit.updatedAt, now),
+                strings.ago(Elapsed.between(hit.updatedAt, now)),
                 style = type.label,
                 color = colors.inkMuted,
                 modifier = Modifier.padding(start = 8.dp),
@@ -150,6 +152,7 @@ private fun HitCard(hit: SearchHit, now: Long, onClick: () -> Unit) {
 
 @Composable
 private fun SearchBar(query: String, onQuery: (String) -> Unit, focus: FocusRequester, onCancel: () -> Unit) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     val shapes = SheafTheme.shapes
     Column(Modifier.fillMaxWidth().background(colors.background).imePadding()) {
@@ -183,10 +186,10 @@ private fun SearchBar(query: String, onQuery: (String) -> Unit, focus: FocusRequ
                     cursorBrush = SolidColor(colors.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {}),
-                    modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search" },
+                    modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = strings.search },
                     decorationBox = { inner ->
                         Box {
-                            if (query.isEmpty()) Text("Search your notes", style = style.copy(color = colors.inkMuted))
+                            if (query.isEmpty()) Text(strings.searchYourNotes, style = style.copy(color = colors.inkMuted))
                             inner()
                         }
                     },
@@ -197,7 +200,7 @@ private fun SearchBar(query: String, onQuery: (String) -> Unit, focus: FocusRequ
                             .size(SheafDimens.minTouch)
                             .clip(shapes.pill)
                             .clickable(role = Role.Button) { onQuery("") }
-                            .semantics { contentDescription = "Clear" },
+                            .semantics { contentDescription = strings.clear },
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
@@ -209,7 +212,7 @@ private fun SearchBar(query: String, onQuery: (String) -> Unit, focus: FocusRequ
                     }
                 }
             }
-            TextAction("Cancel", onCancel)
+            TextAction(strings.cancel, onCancel)
         }
     }
 }

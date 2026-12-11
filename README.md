@@ -27,6 +27,7 @@ Sheaf is Android-first and built to grow to desktop (Linux, Windows, macOS) and 
 | Organizing | Pins and nested folders kept inside each note (so they sync with it), hashtags read from the text in any script (`#ideas`, `#أفكار`), and to-do counts. The library lists smart views (pinned, to-dos, not in a folder), the folder tree and every tag; home filters by to-dos or a tag; a long press pins, moves or trashes a note |
 | Screens | Home (every note, newest first), search as you type with marked matches, library and trash, with the dock at the bottom in thumb reach. The calm ink design, light and dark, right-to-left ready |
 | Editor | One text field per block. `EditorController` (plain Kotlin, tested without a UI) turns each change into the smallest engine edit and handles Enter, Backspace at a block's start, Markdown shortcuts (`# `, `- `, `1. `, `[] `, `> `, ` ``` `, `---`), Tab to nest and Ctrl/Cmd+B, I, U, E for styles |
+| Languages | English and Arabic from one typed catalog (`SheafStrings`): a missing translation doesn't compile, Arabic gets all six plural forms, and the layout turns right to left with the language on Android and desktop. Android 13+ lists both under the app's language setting |
 
 The work lands in stages, one pull request per section.
 

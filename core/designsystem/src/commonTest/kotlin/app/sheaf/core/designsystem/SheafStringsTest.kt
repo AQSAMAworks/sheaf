@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.core.designsystem
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+
+class SheafStringsTest {
+    @Test
+    fun languageTagsPickTheCatalog() {
+        assertSame(ArabicStrings, sheafStrings("ar"))
+        assertSame(ArabicStrings, sheafStrings("ar-IQ"))
+        assertSame(ArabicStrings, sheafStrings("AR_eg"))
+        assertSame(EnglishStrings, sheafStrings("en-GB"))
+        assertSame(EnglishStrings, sheafStrings("fr"))
+        assertSame(EnglishStrings, sheafStrings(""))
+    }
+
+    @Test
+    fun arabicPluralCategories() {
+        val expected = mapOf(
+            0L to ArabicPlural.Zero, 1L to ArabicPlural.One, 2L to ArabicPlural.Two, 3L to ArabicPlural.Few,
+            10L to ArabicPlural.Few, 11L to ArabicPlural.Many, 99L to ArabicPlural.Many, 100L to ArabicPlural.Other,
+            102L to ArabicPlural.Other, 103L to ArabicPlural.Few, 111L to ArabicPlural.Many,
+        )
+        expected.forEach { (n, category) -> assertEquals(category, arabicPlural(n), "n = $n") }
+    }
+
+    @Test
+    fun arabicCountsUseTheRightNounForm() {
+        val a = ArabicStrings
+        assertEquals("قبل يوم", a.ago(Elapsed.Days(1)))
+        assertEquals("قبل يومين", a.ago(Elapsed.Days(2)))
+        assertEquals("قبل 5 أيام", a.ago(Elapsed.Days(5)))
+        assertEquals("قبل 11 شهرًا", a.ago(Elapsed.Months(11)))
+        assertEquals("قبل 100 سنة", a.ago(Elapsed.Years(100)))
+        assertEquals("نتيجتان لـ«قهوة»", a.results(2, "قهوة"))
+        assertEquals("لا نتائج لـ«x»", a.results(0, "x"))
+        assertEquals("عُدّلت قبل أسبوعين", a.edited(Elapsed.Weeks(2)))
+    }
+
+    @Test
+    fun englishReadsNaturally() {
+        val e = EnglishStrings
+        assertEquals("1 result for “tea”", e.results(1, "tea"))
+        assertEquals("0 results for “tea”", e.results(0, "tea"))
+        assertEquals("Edited 3 h ago", e.edited(Elapsed.Hours(3)))
+        assertEquals("Edited yesterday", e.edited(Elapsed.Yesterday))
+    }
+
+    @Test
+    fun elapsedPicksTheUnitAPersonWouldSay() {
+        val minute = 60_000L
+        val day = 24 * 60 * minute
+        val now = 1_000 * day
+        assertEquals(Elapsed.JustNow, Elapsed.between(now + minute, now))
+        assertEquals(Elapsed.Minutes(5), Elapsed.between(now - 5 * minute, now))
+        assertEquals(Elapsed.Hours(3), Elapsed.between(now - 180 * minute, now))
+        assertEquals(Elapsed.Yesterday, Elapsed.between(now - day - minute, now))
+        assertEquals(Elapsed.Days(4), Elapsed.between(now - 4 * day, now))
+        assertEquals(Elapsed.Weeks(2), Elapsed.between(now - 14 * day, now))
+        assertEquals(Elapsed.Months(3), Elapsed.between(now - 95 * day, now))
+        assertEquals(Elapsed.Years(2), Elapsed.between(now - 800 * day, now))
+    }
+}

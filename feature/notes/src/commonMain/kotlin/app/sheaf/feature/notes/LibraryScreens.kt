@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafDimens
+import app.sheaf.core.designsystem.Elapsed
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
@@ -66,6 +67,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun LibraryScreen(notes: NoteRepository, onOpenView: (NoteView) -> Unit, onTrash: () -> Unit, onBack: () -> Unit) {
+    val strings = SheafTheme.strings
     val all by notes.notes.collectAsState(initial = emptyList())
     val trash by notes.trash.collectAsState(initial = emptyList())
     val folders by notes.folders.collectAsState(initial = emptyList())
@@ -74,27 +76,27 @@ fun LibraryScreen(notes: NoteRepository, onOpenView: (NoteView) -> Unit, onTrash
     var dialog by remember { mutableStateOf<FolderDialog?>(null) }
 
     Column(Modifier.fillMaxSize().background(SheafTheme.colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
-        ScreenHeader("Library", onBack = onBack)
+        ScreenHeader(strings.library, onBack = onBack)
         LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
-            item { LibraryRow(Lucide.FileText, "All notes", all.size.toString()) { onOpenView(NoteView.All) } }
+            item { LibraryRow(Lucide.FileText, strings.allNotes, all.size.toString()) { onOpenView(NoteView.All) } }
             val pinned = all.count { it.pinned }
-            if (pinned > 0) item { LibraryRow(Lucide.Pin, "Pinned", pinned.toString()) { onOpenView(NoteView.Pinned) } }
+            if (pinned > 0) item { LibraryRow(Lucide.Pin, strings.pinnedSection, pinned.toString()) { onOpenView(NoteView.Pinned) } }
             val withTodos = all.count { it.openTodos > 0 }
             if (withTodos > 0) {
-                item { LibraryRow(Lucide.ListTodo, "To-dos", withTodos.toString()) { onOpenView(NoteView.Todos) } }
+                item { LibraryRow(Lucide.ListTodo, strings.todos, withTodos.toString()) { onOpenView(NoteView.Todos) } }
             }
 
             item {
-                SectionLabel("Folders") {
-                    IconAction(Lucide.FolderPlus, "New folder", onClick = { dialog = FolderDialog.Create(parent = null) })
+                SectionLabel(strings.folders) {
+                    IconAction(Lucide.FolderPlus, strings.newFolder, onClick = { dialog = FolderDialog.Create(parent = null) })
                 }
             }
             if (folders.isEmpty()) {
-                item { EmptyMessage("Folders you make show here.") }
+                item { EmptyMessage(strings.foldersEmpty) }
             } else {
                 item {
                     val unfiled = all.count { it.folder == null }
-                    LibraryRow(Lucide.Inbox, "Not in a folder", unfiled.toString()) { onOpenView(NoteView.Unfiled) }
+                    LibraryRow(Lucide.Inbox, strings.notInFolder, unfiled.toString()) { onOpenView(NoteView.Unfiled) }
                 }
                 items(folderTree(folders), key = { it.folder.id.value }) { (folder, depth) ->
                     var menu by remember { mutableStateOf(false) }
@@ -129,22 +131,22 @@ fun LibraryScreen(notes: NoteRepository, onOpenView: (NoteView) -> Unit, onTrash
             }
 
             if (tags.isNotEmpty()) {
-                item { SectionLabel("Tags") }
+                item { SectionLabel(strings.tags) }
                 items(tags, key = { "tag:" + it.label }) { tag ->
                     LibraryRow(Lucide.Hash, tag.label, tag.noteCount.toString()) { onOpenView(NoteView.Tagged(tag.label)) }
                 }
             }
 
             item { Spacer(Modifier.height(12.dp)) }
-            item { LibraryRow(Lucide.Trash2, "Trash", trash.size.toString(), onClick = onTrash) }
+            item { LibraryRow(Lucide.Trash2, strings.trash, trash.size.toString(), onClick = onTrash) }
         }
     }
 
     when (val open = dialog) {
         null -> Unit
         is FolderDialog.Create -> FolderNameDialog(
-            title = "New folder",
-            confirmLabel = "Create",
+            title = strings.newFolder,
+            confirmLabel = strings.create,
             onConfirm = { name ->
                 dialog = null
                 scope.launch { notes.createFolder(name, open.parent) }
@@ -152,8 +154,8 @@ fun LibraryScreen(notes: NoteRepository, onOpenView: (NoteView) -> Unit, onTrash
             onDismiss = { dialog = null },
         )
         is FolderDialog.Rename -> FolderNameDialog(
-            title = "Rename folder",
-            confirmLabel = "Rename",
+            title = strings.renameFolder,
+            confirmLabel = strings.rename,
             initial = open.folder.name,
             onConfirm = { name ->
                 dialog = null
@@ -163,15 +165,15 @@ fun LibraryScreen(notes: NoteRepository, onOpenView: (NoteView) -> Unit, onTrash
         )
         is FolderDialog.Delete -> AlertDialog(
             onDismissRequest = { dialog = null },
-            title = { Text("Delete “${open.folder.name}”?") },
-            text = { Text("The notes and folders inside it move up a level. No note is deleted.") },
+            title = { Text(strings.deleteNamedQuestion(open.folder.name)) },
+            text = { Text(strings.deleteFolderBody) },
             confirmButton = {
-                TextAction("Delete", onClick = {
+                TextAction(strings.delete, onClick = {
                     dialog = null
                     scope.launch { notes.deleteFolder(open.folder.id) }
                 })
             },
-            dismissButton = { TextAction("Keep", onClick = { dialog = null }) },
+            dismissButton = { TextAction(strings.keep, onClick = { dialog = null }) },
             containerColor = SheafTheme.colors.surface,
             titleContentColor = SheafTheme.colors.ink,
             textContentColor = SheafTheme.colors.inkSecondary,
@@ -188,16 +190,17 @@ private sealed interface FolderDialog {
 /** The notes of one library view: a folder, a tag, the pinned notes, the ones with to-dos or the unfiled ones. */
 @Composable
 fun NoteListScreen(notes: NoteRepository, view: NoteView, onOpen: (NoteId) -> Unit, onBack: () -> Unit) {
+    val strings = SheafTheme.strings
     val list by remember(view) { notes.view(view) }.collectAsState(initial = null)
     val folders by notes.folders.collectAsState(initial = emptyList())
     val title = when (view) {
-        NoteView.All -> "All notes"
-        NoteView.Pinned -> "Pinned"
-        NoteView.Todos -> "To-dos"
-        NoteView.Unfiled -> "Not in a folder"
-        NoteView.Trash -> "Trash"
-        is NoteView.InFolder -> folders.firstOrNull { it.id == view.id }?.name ?: "Folder"
-        is NoteView.Tagged -> "#${view.tag}"
+        NoteView.All -> strings.allNotes
+        NoteView.Pinned -> strings.pinnedSection
+        NoteView.Todos -> strings.todos
+        NoteView.Unfiled -> strings.notInFolder
+        NoteView.Trash -> strings.trash
+        is NoteView.InFolder -> folders.firstOrNull { it.id == view.id }?.name ?: strings.folder
+        is NoteView.Tagged -> strings.tag(view.tag)
     }
     Column(Modifier.fillMaxSize().background(SheafTheme.colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
         ScreenHeader(title, onBack = onBack, count = list?.size?.takeIf { it > 0 }?.toString())
@@ -206,9 +209,9 @@ fun NoteListScreen(notes: NoteRepository, view: NoteView, onOpen: (NoteId) -> Un
             current == null -> Unit
             current.isEmpty() -> EmptyMessage(
                 when (view) {
-                    NoteView.Todos -> "No to-dos left. Nice."
-                    is NoteView.InFolder -> "This folder is empty. Long-press a note to move it here."
-                    else -> "No notes here."
+                    NoteView.Todos -> strings.noTodosLeft
+                    is NoteView.InFolder -> strings.folderEmpty
+                    else -> strings.noNotesHere
                 },
             )
             else -> NoteList(
@@ -232,13 +235,14 @@ private fun LibraryRow(
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Folder actions")
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = strings.folderActions)
             .padding(start = SheafDimens.screenPadding + (depth * 20).dp, end = SheafDimens.screenPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -265,6 +269,7 @@ private fun LibraryRow(
 /** Notes moved to the trash: restore them, delete one for good, or empty the trash. Deleting asks first. */
 @Composable
 fun TrashScreen(notes: NoteRepository, onBack: () -> Unit) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     val list by notes.trash.collectAsState(initial = null)
     val now by rememberNow()
@@ -272,13 +277,13 @@ fun TrashScreen(notes: NoteRepository, onBack: () -> Unit) {
     var confirm by remember { mutableStateOf<Confirm?>(null) }
 
     Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
-        ScreenHeader("Trash", onBack = onBack) {
-            TextAction("Empty", onClick = { confirm = Confirm.EmptyTrash }, enabled = !list.isNullOrEmpty())
+        ScreenHeader(strings.trash, onBack = onBack) {
+            TextAction(strings.emptyTrashAction, onClick = { confirm = Confirm.EmptyTrash }, enabled = !list.isNullOrEmpty())
         }
         val current = list
         when {
             current == null -> Unit
-            current.isEmpty() -> EmptyMessage("The trash is empty.")
+            current.isEmpty() -> EmptyMessage(strings.trashEmpty)
             else -> LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
                 items(current, key = { it.id.value }) { note ->
                     TrashRow(
@@ -294,16 +299,16 @@ fun TrashScreen(notes: NoteRepository, onBack: () -> Unit) {
 
     confirm?.let { asking ->
         val (title, text) = when (asking) {
-            Confirm.EmptyTrash -> "Empty the trash?" to "Every note in the trash is deleted for good. This can’t be undone."
-            is Confirm.DeleteOne -> "Delete “${asking.title.ifBlank { "Untitled" }}”?" to
-                "The note is deleted for good. This can’t be undone."
+            Confirm.EmptyTrash -> strings.emptyTrashTitle to strings.emptyTrashBody
+            is Confirm.DeleteOne -> strings.deleteNamedQuestion(asking.title.ifBlank { strings.untitled }) to
+                strings.deleteNoteBody
         }
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text(title) },
             text = { Text(text) },
             confirmButton = {
-                TextAction("Delete", onClick = {
+                TextAction(strings.delete, onClick = {
                     confirm = null
                     scope.launch {
                         when (asking) {
@@ -313,7 +318,7 @@ fun TrashScreen(notes: NoteRepository, onBack: () -> Unit) {
                     }
                 })
             },
-            dismissButton = { TextAction("Keep", onClick = { confirm = null }) },
+            dismissButton = { TextAction(strings.keep, onClick = { confirm = null }) },
             containerColor = colors.surface,
             titleContentColor = colors.ink,
             textContentColor = colors.inkSecondary,
@@ -329,25 +334,26 @@ private sealed interface Confirm {
 
 @Composable
 private fun TrashRow(note: NoteSummary, now: Long, onRestore: () -> Unit, onDelete: () -> Unit) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     Column(Modifier.fillMaxWidth().padding(start = SheafDimens.screenPadding, end = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
                 Text(
-                    note.title.ifBlank { "Untitled" },
+                    note.title.ifBlank { strings.untitled },
                     style = SheafTheme.typography.itemTitle,
                     color = colors.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "Edited ${relativeTime(note.updatedAt, now).lowercase()}${if (note.updatedAt < now - 60_000) " ago" else ""}",
+                    strings.edited(Elapsed.between(note.updatedAt, now)),
                     style = SheafTheme.typography.label,
                     color = colors.inkMuted,
                 )
             }
-            TextAction("Restore", onRestore)
-            TextAction("Delete", onDelete)
+            TextAction(strings.restore, onRestore)
+            TextAction(strings.delete, onDelete)
         }
         Hairline()
     }
