@@ -8,6 +8,9 @@ import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
+import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteSummary
+import app.sheaf.core.model.SearchHit
 import app.sheaf.core.model.Span
 import app.sheaf.core.model.TextStyle
 import kotlin.random.Random
@@ -15,6 +18,10 @@ import kotlin.random.nextULong
 import app.sheaf.core.engine.ffi.Block as FfiBlock
 import app.sheaf.core.engine.ffi.BlockKind as FfiKind
 import app.sheaf.core.engine.ffi.Caret as FfiCaret
+import app.sheaf.core.engine.ffi.Highlight as FfiHighlight
+import app.sheaf.core.engine.ffi.NoteStore as FfiStore
+import app.sheaf.core.engine.ffi.NoteSummary as FfiSummary
+import app.sheaf.core.engine.ffi.SearchHit as FfiHit
 import app.sheaf.core.engine.ffi.Style as FfiStyle
 
 actual fun noteEngine(): NoteEngine = FfiNoteEngine
@@ -27,9 +34,48 @@ private object FfiNoteEngine : NoteEngine {
 
     override fun open(snapshot: ByteArray, updates: List<ByteArray>): NoteDocument =
         ffi { FfiNoteDocument(NoteDoc.open(peer(), snapshot, updates)) }
+
+    override fun openStore(directory: String): NoteStore = ffi { FfiNoteStore(FfiStore.open(directory), ::peer) }
 }
 
-private class FfiNoteDocument(private val doc: NoteDoc) : NoteDocument {
+private class FfiNoteStore(private val store: FfiStore, private val peer: () -> ULong) : NoteStore {
+    override fun createNote(): NoteId = ffi { NoteId(store.createNote()) }
+
+    override fun openNote(id: NoteId): NoteDocument = ffi { FfiNoteDocument(store.loadNote(id.value, peer())) }
+
+    override fun saveNote(id: NoteId, document: NoteDocument): Boolean {
+        val doc = (document as? FfiNoteDocument)?.doc
+            ?: throw EngineException("saveNote takes a document from this engine")
+        return ffi { store.saveNote(id.value, doc) }
+    }
+
+    override fun mergeRemote(id: NoteId, updates: ByteArray): Boolean = ffi { store.mergeRemote(id.value, updates) }
+
+    override fun exportNote(id: NoteId, since: ByteArray): ByteArray = ffi { store.exportNote(id.value, since) }
+
+    override fun note(id: NoteId): NoteSummary? = ffi { store.note(id.value)?.toModel() }
+
+    override fun listNotes(trashed: Boolean): List<NoteSummary> = ffi { store.listNotes(trashed).map { it.toModel() } }
+
+    override fun search(query: String, limit: Int): List<SearchHit> =
+        ffi { store.search(query, limit.coerceAtLeast(1).u()).map { it.toModel() } }
+
+    override fun trashNote(id: NoteId) = ffi { store.trashNote(id.value) }
+
+    override fun restoreNote(id: NoteId) = ffi { store.restoreNote(id.value) }
+
+    override fun deleteNote(id: NoteId) = ffi { store.deleteNote(id.value) }
+
+    override fun putAttachment(bytes: ByteArray, mimeType: String): String = ffi { store.putAttachment(bytes, mimeType) }
+
+    override fun attachmentPath(hash: String): String? = store.attachmentPath(hash)
+
+    override fun removeUnusedAttachments(): Int = ffi { store.removeUnusedAttachments().toInt() }
+
+    override fun close() = store.close()
+}
+
+private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
     override val title: String get() = ffi { doc.title() }
 
     override fun setTitle(title: String) = ffi { doc.setTitle(title) }
@@ -83,6 +129,8 @@ private inline fun <T> ffi(block: () -> T): T =
     } catch (e: SheafException) {
         val message = when (e) {
             is SheafException.UnknownBlock -> "no block with id ${e.id}"
+            is SheafException.UnknownNote -> "no note with id ${e.id}"
+            is SheafException.Storage -> "storage error: ${e.reason}"
             is SheafException.InvalidArgument -> e.reason
             is SheafException.Engine -> "document engine error: ${e.reason}"
         }
@@ -103,6 +151,19 @@ private fun FfiBlock.toModel() = Block(
 )
 
 private fun FfiCaret.toModel() = Caret(BlockId(block), offset.toInt())
+
+private fun FfiSummary.toModel() = NoteSummary(NoteId(id), title, preview, createdAt, updatedAt, trashed)
+
+private fun FfiHighlight.toRange() = start.toInt() until end.toInt()
+
+private fun FfiHit.toModel() = SearchHit(
+    id = NoteId(id),
+    title = title,
+    titleHighlights = titleHighlights.map { it.toRange() },
+    snippet = snippet,
+    snippetHighlights = snippetHighlights.map { it.toRange() },
+    updatedAt = updatedAt,
+)
 
 private fun FfiKind.toModel(): BlockKind = when (this) {
     FfiKind.Paragraph -> BlockKind.Paragraph

@@ -771,9 +771,39 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_version(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_attachment_path(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_create_note(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_delete_note(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_export_note(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_list_notes(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_load_note(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_merge_remote(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_note(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_put_attachment(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_remove_unused_attachments(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_restore_note(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_save_note(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_search(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_trash_note(
+    ): Int
     external fun uniffi_sheaf_core_checksum_constructor_notedoc_new(
     ): Int
     external fun uniffi_sheaf_core_checksum_constructor_notedoc_open(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_constructor_notestore_open(
     ): Int
     external fun ffi_sheaf_core_uniffi_contract_version(
     ): Int
@@ -842,6 +872,40 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_version(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_clone_notestore(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_sheaf_core_fn_free_notestore(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_constructor_notestore_open(`directory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_sheaf_core_fn_method_notestore_attachment_path(`ptr`: Long,`hash`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_create_note(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_delete_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_export_note(`ptr`: Long,`id`: RustBuffer.ByValue,`since`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_list_notes(`ptr`: Long,`trashed`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_load_note(`ptr`: Long,`id`: RustBuffer.ByValue,`peer`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_sheaf_core_fn_method_notestore_merge_remote(`ptr`: Long,`id`: RustBuffer.ByValue,`updates`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sheaf_core_fn_method_notestore_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_put_attachment(`ptr`: Long,`bytes`: RustBuffer.ByValue,`mime`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_remove_unused_attachments(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_sheaf_core_fn_method_notestore_restore_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_save_note(`ptr`: Long,`id`: RustBuffer.ByValue,`note`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sheaf_core_fn_method_notestore_search(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_trash_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun ffi_sheaf_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sheaf_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -1018,10 +1082,55 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_version() and 0xFFFF) != 12134) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_attachment_path() and 0xFFFF) != 33569) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_create_note() and 0xFFFF) != 21176) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_delete_note() and 0xFFFF) != 21793) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_export_note() and 0xFFFF) != 49457) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_notes() and 0xFFFF) != 29856) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_load_note() and 0xFFFF) != 7003) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_merge_remote() and 0xFFFF) != 32851) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_note() and 0xFFFF) != 23401) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_put_attachment() and 0xFFFF) != 27670) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_unused_attachments() and 0xFFFF) != 3231) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_restore_note() and 0xFFFF) != 4833) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_save_note() and 0xFFFF) != 10629) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_search() and 0xFFFF) != 37052) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_trash_note() and 0xFFFF) != 53512) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_constructor_notedoc_new() and 0xFFFF) != 1230) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_constructor_notedoc_open() and 0xFFFF) != 14560) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_constructor_notestore_open() and 0xFFFF) != 27694) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1251,6 +1360,29 @@ public object FfiConverterULong: FfiConverter<ULong, Long> {
 
     override fun write(value: ULong, buf: ByteBuffer) {
         buf.putLong(value.toLong())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterLong: FfiConverter<Long, Long> {
+    override fun lift(value: Long): Long {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Long {
+        return buf.getLong()
+    }
+
+    override fun lower(value: Long): Long {
+        return value
+    }
+
+    override fun allocationSize(value: Long) = 8UL
+
+    override fun write(value: Long, buf: ByteBuffer) {
+        buf.putLong(value)
     }
 }
 
@@ -2049,6 +2181,569 @@ public object FfiConverterTypeNoteDoc: FfiConverter<NoteDoc, Long> {
 }
 
 
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+public interface NoteStoreInterface {
+    
+    /**
+     * The file holding an attachment, if this device has it.
+     */
+    fun `attachmentPath`(`hash`: kotlin.String): kotlin.String?
+    
+    /**
+     * A new, empty note. Returns its id.
+     */
+    fun `createNote`(): kotlin.String
+    
+    /**
+     * Removes a note and its history for good.
+     */
+    fun `deleteNote`(`id`: kotlin.String)
+    
+    /**
+     * The changes in a note after `since` (empty for all of them), to send to another device.
+     */
+    fun `exportNote`(`id`: kotlin.String, `since`: kotlin.ByteArray): kotlin.ByteArray
+    
+    /**
+     * Notes, most recently changed first: the trash when `trashed` is true, everything else otherwise.
+     */
+    fun `listNotes`(`trashed`: kotlin.Boolean): List<NoteSummary>
+    
+    /**
+     * Loads a note for editing. `peer` must be unique to this device and session.
+     */
+    fun `loadNote`(`id`: kotlin.String, `peer`: kotlin.ULong): NoteDoc
+    
+    /**
+     * Merges changes that came from another device. The note is created if this device hasn't seen it.
+     */
+    fun `mergeRemote`(`id`: kotlin.String, `updates`: kotlin.ByteArray): kotlin.Boolean
+    
+    fun `note`(`id`: kotlin.String): NoteSummary?
+    
+    /**
+     * Stores an attachment and returns its hash, which an image block keeps.
+     */
+    fun `putAttachment`(`bytes`: kotlin.ByteArray, `mime`: kotlin.String): kotlin.String
+    
+    /**
+     * Deletes attachments no note uses any more (notes in the trash still count). Returns how many.
+     */
+    fun `removeUnusedAttachments`(): kotlin.UInt
+    
+    fun `restoreNote`(`id`: kotlin.String)
+    
+    /**
+     * Saves what changed in `note` since the last save. Returns false when there was nothing to save.
+     */
+    fun `saveNote`(`id`: kotlin.String, `note`: NoteDoc): kotlin.Boolean
+    
+    /**
+     * Notes outside the trash whose title or text contains every word of `query`, best match first.
+     */
+    fun `search`(`query`: kotlin.String, `limit`: kotlin.UInt): List<SearchHit>
+    
+    fun `trashNote`(`id`: kotlin.String)
+    
+    companion object
+}
+
+open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_sheaf_core_fn_free_notestore(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_sheaf_core_fn_clone_notestore(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * The file holding an attachment, if this device has it.
+     */override fun `attachmentPath`(`hash`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_attachment_path(
+        it,
+        
+        FfiConverterString.lower(`hash`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A new, empty note. Returns its id.
+     */
+    @Throws(SheafException::class)override fun `createNote`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_create_note(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Removes a note and its history for good.
+     */
+    @Throws(SheafException::class)override fun `deleteNote`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_delete_note(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The changes in a note after `since` (empty for all of them), to send to another device.
+     */
+    @Throws(SheafException::class)override fun `exportNote`(`id`: kotlin.String, `since`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_export_note(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterByteArray.lower(`since`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Notes, most recently changed first: the trash when `trashed` is true, everything else otherwise.
+     */
+    @Throws(SheafException::class)override fun `listNotes`(`trashed`: kotlin.Boolean): List<NoteSummary> {
+            return FfiConverterSequenceTypeNoteSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_list_notes(
+        it,
+        
+        FfiConverterBoolean.lower(`trashed`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Loads a note for editing. `peer` must be unique to this device and session.
+     */
+    @Throws(SheafException::class)override fun `loadNote`(`id`: kotlin.String, `peer`: kotlin.ULong): NoteDoc {
+            return FfiConverterTypeNoteDoc.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_load_note(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterULong.lower(`peer`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Merges changes that came from another device. The note is created if this device hasn't seen it.
+     */
+    @Throws(SheafException::class)override fun `mergeRemote`(`id`: kotlin.String, `updates`: kotlin.ByteArray): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_merge_remote(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterByteArray.lower(`updates`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SheafException::class)override fun `note`(`id`: kotlin.String): NoteSummary? {
+            return FfiConverterOptionalTypeNoteSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_note(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Stores an attachment and returns its hash, which an image block keeps.
+     */
+    @Throws(SheafException::class)override fun `putAttachment`(`bytes`: kotlin.ByteArray, `mime`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_put_attachment(
+        it,
+        
+        FfiConverterByteArray.lower(`bytes`),
+        FfiConverterString.lower(`mime`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Deletes attachments no note uses any more (notes in the trash still count). Returns how many.
+     */
+    @Throws(SheafException::class)override fun `removeUnusedAttachments`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_remove_unused_attachments(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SheafException::class)override fun `restoreNote`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_restore_note(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Saves what changed in `note` since the last save. Returns false when there was nothing to save.
+     */
+    @Throws(SheafException::class)override fun `saveNote`(`id`: kotlin.String, `note`: NoteDoc): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_save_note(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterTypeNoteDoc.lower(`note`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Notes outside the trash whose title or text contains every word of `query`, best match first.
+     */
+    @Throws(SheafException::class)override fun `search`(`query`: kotlin.String, `limit`: kotlin.UInt): List<SearchHit> {
+            return FfiConverterSequenceTypeSearchHit.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_search(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SheafException::class)override fun `trashNote`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_trash_note(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * Opens (or creates) the store in `directory`.
+     */
+    @Throws(SheafException::class) fun `open`(`directory`: kotlin.String): NoteStore {
+            return FfiConverterTypeNoteStore.lift(
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_constructor_notestore_open(
+    
+        
+        FfiConverterString.lower(`directory`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNoteStore: FfiConverter<NoteStore, Long> {
+    override fun lower(value: NoteStore): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): NoteStore {
+        return NoteStore(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): NoteStore {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: NoteStore) = 8UL
+
+    override fun write(value: NoteStore, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
 
 /**
  * One block as the UI sees it, in reading order (depth first).
@@ -2145,6 +2840,172 @@ public object FfiConverterTypeCaret: FfiConverterRustBuffer<Caret> {
     override fun write(value: Caret, buf: ByteBuffer) {
             FfiConverterString.write(value.`block`, buf)
             FfiConverterUInt.write(value.`offset`, buf)
+    }
+}
+
+
+
+/**
+ * A highlighted range inside a snippet, in UTF-16 code units.
+ */
+data class Highlight (
+    var `start`: kotlin.UInt
+    , 
+    var `end`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHighlight: FfiConverterRustBuffer<Highlight> {
+    override fun read(buf: ByteBuffer): Highlight {
+        return Highlight(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Highlight) = (
+            FfiConverterUInt.allocationSize(value.`start`) +
+            FfiConverterUInt.allocationSize(value.`end`)
+    )
+
+    override fun write(value: Highlight, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`start`, buf)
+            FfiConverterUInt.write(value.`end`, buf)
+    }
+}
+
+
+
+/**
+ * A note as the library lists it.
+ */
+data class NoteSummary (
+    var `id`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `preview`: kotlin.String
+    , 
+    /**
+     * Milliseconds since the Unix epoch.
+     */
+    var `createdAt`: kotlin.Long
+    , 
+    var `updatedAt`: kotlin.Long
+    , 
+    var `trashed`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
+    override fun read(buf: ByteBuffer): NoteSummary {
+        return NoteSummary(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NoteSummary) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`preview`) +
+            FfiConverterLong.allocationSize(value.`createdAt`) +
+            FfiConverterLong.allocationSize(value.`updatedAt`) +
+            FfiConverterBoolean.allocationSize(value.`trashed`)
+    )
+
+    override fun write(value: NoteSummary, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`preview`, buf)
+            FfiConverterLong.write(value.`createdAt`, buf)
+            FfiConverterLong.write(value.`updatedAt`, buf)
+            FfiConverterBoolean.write(value.`trashed`, buf)
+    }
+}
+
+
+
+/**
+ * One search result. Highlights are UTF-16 ranges in `title` and `snippet`.
+ */
+data class SearchHit (
+    var `id`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `titleHighlights`: List<Highlight>
+    , 
+    var `snippet`: kotlin.String
+    , 
+    var `snippetHighlights`: List<Highlight>
+    , 
+    var `updatedAt`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSearchHit: FfiConverterRustBuffer<SearchHit> {
+    override fun read(buf: ByteBuffer): SearchHit {
+        return SearchHit(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeHighlight.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeHighlight.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SearchHit) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterSequenceTypeHighlight.allocationSize(value.`titleHighlights`) +
+            FfiConverterString.allocationSize(value.`snippet`) +
+            FfiConverterSequenceTypeHighlight.allocationSize(value.`snippetHighlights`) +
+            FfiConverterLong.allocationSize(value.`updatedAt`)
+    )
+
+    override fun write(value: SearchHit, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterSequenceTypeHighlight.write(value.`titleHighlights`, buf)
+            FfiConverterString.write(value.`snippet`, buf)
+            FfiConverterSequenceTypeHighlight.write(value.`snippetHighlights`, buf)
+            FfiConverterLong.write(value.`updatedAt`, buf)
     }
 }
 
@@ -2444,6 +3305,14 @@ sealed class SheafException: kotlin.Exception() {
             get() = "id=${ `id` }"
     }
     
+    class UnknownNote(
+        
+        val `id`: kotlin.String
+        ) : SheafException() {
+        override val message
+            get() = "id=${ `id` }"
+    }
+    
     class InvalidArgument(
         
         val `reason`: kotlin.String
@@ -2453,6 +3322,14 @@ sealed class SheafException: kotlin.Exception() {
     }
     
     class Engine(
+        
+        val `reason`: kotlin.String
+        ) : SheafException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    class Storage(
         
         val `reason`: kotlin.String
         ) : SheafException() {
@@ -2482,10 +3359,16 @@ public object FfiConverterTypeSheafError : FfiConverterRustBuffer<SheafException
             1 -> SheafException.UnknownBlock(
                 FfiConverterString.read(buf),
                 )
-            2 -> SheafException.InvalidArgument(
+            2 -> SheafException.UnknownNote(
                 FfiConverterString.read(buf),
                 )
-            3 -> SheafException.Engine(
+            3 -> SheafException.InvalidArgument(
+                FfiConverterString.read(buf),
+                )
+            4 -> SheafException.Engine(
+                FfiConverterString.read(buf),
+                )
+            5 -> SheafException.Storage(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -2495,6 +3378,11 @@ public object FfiConverterTypeSheafError : FfiConverterRustBuffer<SheafException
     override fun allocationSize(value: SheafException): ULong {
         return when(value) {
             is SheafException.UnknownBlock -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+            is SheafException.UnknownNote -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
                 + FfiConverterString.allocationSize(value.`id`)
@@ -2509,6 +3397,11 @@ public object FfiConverterTypeSheafError : FfiConverterRustBuffer<SheafException
                 4UL
                 + FfiConverterString.allocationSize(value.`reason`)
             )
+            is SheafException.Storage -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
         }
     }
 
@@ -2519,13 +3412,23 @@ public object FfiConverterTypeSheafError : FfiConverterRustBuffer<SheafException
                 FfiConverterString.write(value.`id`, buf)
                 Unit
             }
-            is SheafException.InvalidArgument -> {
+            is SheafException.UnknownNote -> {
                 buf.putInt(2)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+            is SheafException.InvalidArgument -> {
+                buf.putInt(3)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
             is SheafException.Engine -> {
-                buf.putInt(3)
+                buf.putInt(4)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is SheafException.Storage -> {
+                buf.putInt(5)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
@@ -2750,6 +3653,38 @@ public object FfiConverterOptionalTypeCaret: FfiConverterRustBuffer<Caret?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeNoteSummary: FfiConverterRustBuffer<NoteSummary?> {
+    override fun read(buf: ByteBuffer): NoteSummary? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeNoteSummary.read(buf)
+    }
+
+    override fun allocationSize(value: NoteSummary?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeNoteSummary.allocationSize(value)
+        }
+    }
+
+    override fun write(value: NoteSummary?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeNoteSummary.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.ByteArray>> {
     override fun read(buf: ByteBuffer): List<kotlin.ByteArray> {
         val len = buf.getInt()
@@ -2796,6 +3731,90 @@ public object FfiConverterSequenceTypeBlock: FfiConverterRustBuffer<List<Block>>
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeBlock.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHighlight: FfiConverterRustBuffer<List<Highlight>> {
+    override fun read(buf: ByteBuffer): List<Highlight> {
+        val len = buf.getInt()
+        return List<Highlight>(len) {
+            FfiConverterTypeHighlight.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Highlight>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHighlight.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Highlight>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHighlight.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeNoteSummary: FfiConverterRustBuffer<List<NoteSummary>> {
+    override fun read(buf: ByteBuffer): List<NoteSummary> {
+        val len = buf.getInt()
+        return List<NoteSummary>(len) {
+            FfiConverterTypeNoteSummary.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<NoteSummary>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNoteSummary.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<NoteSummary>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNoteSummary.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSearchHit: FfiConverterRustBuffer<List<SearchHit>> {
+    override fun read(buf: ByteBuffer): List<SearchHit> {
+        val len = buf.getInt()
+        return List<SearchHit>(len) {
+            FfiConverterTypeSearchHit.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SearchHit>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSearchHit.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SearchHit>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSearchHit.write(it, buf)
         }
     }
 }

@@ -64,11 +64,15 @@ interface NoteDocument : AutoCloseable {
     fun import(bytes: ByteArray)
 }
 
-/** Opens notes. */
+/** Opens notes and stores. */
 interface NoteEngine {
+    /** A note that lives only in memory until it is exported. */
     fun newNote(): NoteDocument
 
     fun open(snapshot: ByteArray, updates: List<ByteArray> = emptyList()): NoteDocument
+
+    /** Opens (or creates) the note store in [directory]. */
+    fun openStore(directory: String): NoteStore
 }
 
 class EngineException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)

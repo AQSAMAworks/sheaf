@@ -6,12 +6,14 @@ Guidance for coding agents (Claude Code, Codex, Cursor, Gemini CLI and others). 
 
 Sheaf is a local-first notes app: Kotlin Multiplatform with Compose Multiplatform, Android first, desktop from the
 same code. Each note is a Loro CRDT document held by a Rust core and bound to Kotlin with UniFFI. Storage is
-SQLite with an op log, snapshots and an FTS5 index. The README has the full picture.
+SQLite inside the same Rust core (`NoteStore`): an update log, snapshots and a trigram FTS5 index. Kotlin reaches
+it through `:core:data`'s `NoteRepository`. The README has the full picture.
 
 - Modules: `:core:model`, `:core:engine`, `:core:data`, `:core:designsystem`, `:feature:*`, `:app:shared`,
   `:app:android`, `:app:desktop`. Packages live under `app.sheaf`.
 - Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
-- Build and test everything: `./gradlew build`. CI runs the same command.
+- Build and test everything: `./gradlew build`. CI runs the same command. The Rust core alone:
+  `cargo test --workspace`. After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh`.
 - Design: the "calm ink" direction. Colours and type come from `:core:designsystem`; don't hard-code them in features.
 - Licence: GPL-3.0-or-later. Only add code and dependencies whose licences are compatible with it.
 
