@@ -22,7 +22,7 @@ Sheaf is Android-first and built to grow to desktop (Linux, Windows, macOS) and 
 | UI | Compose Multiplatform (native Jetpack Compose on Android) |
 | App logic | Kotlin Multiplatform, unidirectional data flow with Kotlin Flow |
 | Document model | One [Loro](https://loro.dev) CRDT document per note: blocks in a movable tree with stable ids, rich text as text plus style marks. A Rust core bound to Kotlin with UniFFI |
-| Storage | SQLite: an append-only op log per note with periodic snapshots, plus a rebuildable index and FTS5 search |
+| Storage | SQLite inside the Rust core: an append-only update log per note folded into snapshots, a trigram FTS5 index that ignores case, accents and Arabic diacritics and spelling variants, and content-addressed attachments |
 | Attachments | Content-addressed files on disk |
 
 The work lands in stages, one pull request per section.

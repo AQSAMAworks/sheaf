@@ -15,3 +15,10 @@ crate-type = ["cdylib", "rlib"]
 loro.workspace = true
 uniffi.workspace = true
 thiserror.workspace = true
+rusqlite.workspace = true
+blake3.workspace = true
+unicode-normalization.workspace = true
+getrandom.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -333,17 +333,48 @@ impl NoteDoc {
 
     /// Title and block text, one block per line, for the search index.
     pub fn plain_text(&self) -> String {
-        let tree = self.tree();
         let mut out = self.title();
-        for id in self.order() {
-            if let Ok(meta) = tree.get_meta(id)
-                && let Ok(body) = text_of(&meta)
-            {
-                out.push('\n');
-                out.push_str(&body.to_string());
-            }
+        for line in self.block_lines() {
+            out.push('\n');
+            out.push_str(&line);
         }
         out
+    }
+}
+
+impl NoteDoc {
+    /// Block text without the title, one block per line.
+    pub(crate) fn body_text(&self) -> String {
+        self.block_lines().join("\n")
+    }
+
+    /// Attachment hashes that image blocks point at.
+    pub(crate) fn attachments(&self) -> Vec<String> {
+        self.blocks()
+            .into_iter()
+            .filter_map(|b| match b.kind {
+                BlockKind::Image { attachment } if !attachment.is_empty() => Some(attachment),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub(crate) fn loro(&self) -> &LoroDoc {
+        &self.doc
+    }
+
+    pub(crate) fn empty(peer: u64) -> Result<Self, SheafError> {
+        Self::with_peer(peer)
+    }
+
+    fn block_lines(&self) -> Vec<String> {
+        let tree = self.tree();
+        self.order()
+            .into_iter()
+            .filter_map(|id| tree.get_meta(id).ok())
+            .filter_map(|meta| text_of(&meta).ok())
+            .map(|text| text.to_string())
+            .collect()
     }
 }
 
