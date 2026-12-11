@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafDimens
+import app.sheaf.core.designsystem.Elapsed
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
@@ -75,6 +76,7 @@ internal fun NoteList(
     pinnedFirst: Boolean = true,
     header: LazyListScope.() -> Unit = {},
 ) {
+    val strings = SheafTheme.strings
     val now by rememberNow()
     val scope = rememberCoroutineScope()
     var moving by remember { mutableStateOf<NoteSummary?>(null) }
@@ -83,11 +85,11 @@ internal fun NoteList(
     LazyColumn(modifier.fillMaxSize()) {
         header()
         if (pinned.isNotEmpty()) {
-            item(key = "pinned-label") { SectionLabel("Pinned") }
+            item(key = "pinned-label") { SectionLabel(strings.pinnedSection) }
             items(pinned, key = { it.id.value }) { note ->
                 ActionableNoteRow(note, now, onOpen, onMove = { moving = note }, scope = { scope.launch { it() } }, notes = notes)
             }
-            if (rest.isNotEmpty()) item(key = "notes-label") { SectionLabel("Notes") }
+            if (rest.isNotEmpty()) item(key = "notes-label") { SectionLabel(strings.notesSection) }
         }
         items(rest, key = { it.id.value }) { note ->
             ActionableNoteRow(note, now, onOpen, onMove = { moving = note }, scope = { scope.launch { it() } }, notes = notes)
@@ -117,12 +119,13 @@ private fun ActionableNoteRow(
     scope: (suspend () -> Unit) -> Unit,
     notes: NoteRepository,
 ) {
+    val strings = SheafTheme.strings
     var menu by remember { mutableStateOf(false) }
     Box {
         NoteRow(note, now, onClick = { onOpen(note.id) }, onLongClick = { menu = true })
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
-                text = { Text(if (note.pinned) "Unpin" else "Pin to the top") },
+                text = { Text(if (note.pinned) strings.unpin else strings.pin) },
                 leadingIcon = { Icon(if (note.pinned) Lucide.PinOff else Lucide.Pin, contentDescription = null) },
                 onClick = {
                     menu = false
@@ -130,7 +133,7 @@ private fun ActionableNoteRow(
                 },
             )
             DropdownMenuItem(
-                text = { Text("Move to folder") },
+                text = { Text(strings.moveToFolder) },
                 leadingIcon = { Icon(Lucide.FolderInput, contentDescription = null) },
                 onClick = {
                     menu = false
@@ -138,7 +141,7 @@ private fun ActionableNoteRow(
                 },
             )
             DropdownMenuItem(
-                text = { Text("Move to trash") },
+                text = { Text(strings.moveToTrash) },
                 leadingIcon = { Icon(Lucide.Trash2, contentDescription = null) },
                 onClick = {
                     menu = false
@@ -153,12 +156,13 @@ private fun ActionableNoteRow(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NoteRow(note: NoteSummary, now: Long, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     val type = SheafTheme.typography
     Column(
         Modifier
             .fillMaxWidth()
-            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Note actions")
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = strings.noteActions)
             .padding(horizontal = SheafDimens.screenPadding),
     ) {
         Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -166,13 +170,13 @@ internal fun NoteRow(note: NoteSummary, now: Long, onClick: () -> Unit, onLongCl
                 if (note.pinned) {
                     Icon(
                         Lucide.Pin,
-                        contentDescription = "Pinned",
+                        contentDescription = strings.pinned,
                         tint = colors.accentText,
                         modifier = Modifier.padding(end = 6.dp).size(14.dp),
                     )
                 }
                 Text(
-                    note.title.ifBlank { "Untitled" },
+                    note.title.ifBlank { strings.untitled },
                     style = type.itemTitle,
                     color = if (note.title.isBlank()) colors.inkMuted else colors.ink,
                     maxLines = 1,
@@ -180,7 +184,7 @@ internal fun NoteRow(note: NoteSummary, now: Long, onClick: () -> Unit, onLongCl
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    relativeTime(note.updatedAt, now),
+                    strings.ago(Elapsed.between(note.updatedAt, now)),
                     style = type.label,
                     color = colors.inkMuted,
                     modifier = Modifier.padding(start = 12.dp),
@@ -201,11 +205,11 @@ internal fun NoteRow(note: NoteSummary, now: Long, onClick: () -> Unit, onLongCl
                     if (todos > 0) {
                         Badge(
                             text = "${note.doneTodos}/$todos",
-                            description = "${note.doneTodos} of $todos to-dos done",
+                            description = strings.todosDone(note.doneTodos, todos),
                             done = note.openTodos == 0,
                         )
                     }
-                    note.tags.take(3).forEach { Badge("#$it") }
+                    note.tags.take(3).forEach { Badge(strings.tag(it)) }
                     if (note.tags.size > 3) {
                         Text("+${note.tags.size - 3}", style = type.label, color = colors.inkMuted)
                     }
@@ -273,14 +277,15 @@ internal fun <T> FilterChips(options: List<Pair<T, String>>, selected: T, onSele
 /** Picks a folder for a note: no folder, any existing folder, or a new one made on the spot. */
 @Composable
 fun FolderPickerDialog(notes: NoteRepository, current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) {
+    val strings = SheafTheme.strings
     val folders by notes.folders.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
 
     if (creating) {
         FolderNameDialog(
-            title = "New folder",
-            confirmLabel = "Create",
+            title = strings.newFolder,
+            confirmLabel = strings.create,
             onConfirm = { name ->
                 creating = false
                 scope.launch { onPick(notes.createFolder(name)) }
@@ -292,18 +297,18 @@ fun FolderPickerDialog(notes: NoteRepository, current: FolderId?, onPick: (Folde
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Move to folder") },
+        title = { Text(strings.moveToFolder) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                PickerRow("No folder", depth = 0, chosen = current == null) { onPick(null) }
+                PickerRow(strings.noFolder, depth = 0, chosen = current == null) { onPick(null) }
                 folderTree(folders).forEach { (folder, depth) ->
                     PickerRow(folder.name, depth, chosen = folder.id == current) { onPick(folder.id) }
                 }
-                PickerRow("New folder…", depth = 0, chosen = false, icon = true) { creating = true }
+                PickerRow(strings.newFolderEllipsis, depth = 0, chosen = false, icon = true) { creating = true }
             }
         },
         confirmButton = {},
-        dismissButton = { TextAction("Cancel", onClick = onDismiss) },
+        dismissButton = { TextAction(strings.cancel, onClick = onDismiss) },
         containerColor = SheafTheme.colors.surface,
         titleContentColor = SheafTheme.colors.ink,
         textContentColor = SheafTheme.colors.inkSecondary,
@@ -312,6 +317,7 @@ fun FolderPickerDialog(notes: NoteRepository, current: FolderId?, onPick: (Folde
 
 @Composable
 private fun PickerRow(label: String, depth: Int, chosen: Boolean, icon: Boolean = false, onClick: () -> Unit) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     Row(
         Modifier
@@ -333,7 +339,7 @@ private fun PickerRow(label: String, depth: Int, chosen: Boolean, icon: Boolean 
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (chosen) Icon(Lucide.Check, contentDescription = "Current", tint = colors.accentText, modifier = Modifier.size(18.dp))
+        if (chosen) Icon(Lucide.Check, contentDescription = strings.current, tint = colors.accentText, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -346,6 +352,7 @@ internal fun FolderNameDialog(
     onDismiss: () -> Unit,
     initial: String = "",
 ) {
+    val strings = SheafTheme.strings
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -355,11 +362,11 @@ internal fun FolderNameDialog(
                 value = name,
                 onValueChange = { name = it.take(100) },
                 singleLine = true,
-                label = { Text("Name") },
+                label = { Text(strings.name) },
             )
         },
         confirmButton = { TextAction(confirmLabel, onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) },
-        dismissButton = { TextAction("Cancel", onClick = onDismiss) },
+        dismissButton = { TextAction(strings.cancel, onClick = onDismiss) },
         containerColor = SheafTheme.colors.surface,
         titleContentColor = SheafTheme.colors.ink,
         textContentColor = SheafTheme.colors.inkSecondary,
@@ -376,9 +383,10 @@ internal fun FolderMenu(
     onNewInside: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val strings = SheafTheme.strings
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(text = { Text("Rename") }, onClick = onRename)
-        DropdownMenuItem(text = { Text("New folder inside") }, onClick = onNewInside)
-        DropdownMenuItem(text = { Text("Delete “${folder.name}”") }, onClick = onDelete)
+        DropdownMenuItem(text = { Text(strings.rename) }, onClick = onRename)
+        DropdownMenuItem(text = { Text(strings.newFolderInside) }, onClick = onNewInside)
+        DropdownMenuItem(text = { Text(strings.deleteNamed(folder.name)) }, onClick = onDelete)
     }
 }

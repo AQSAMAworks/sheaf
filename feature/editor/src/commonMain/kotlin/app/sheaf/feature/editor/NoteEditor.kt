@@ -150,21 +150,22 @@ private fun NoteActions(
     folderPicker: (@Composable (current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) -> Unit)?,
     onTrash: () -> Unit,
 ) {
+    val strings = SheafTheme.strings
     val content by editor.content.collectAsState()
     var menu by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     HeaderIcon(
         icon = if (content.pinned) Lucide.PinOff else Lucide.Pin,
-        label = if (content.pinned) "Unpin" else "Pin to the top",
+        label = if (content.pinned) strings.unpin else strings.pin,
         tint = if (content.pinned) SheafTheme.colors.accentText else SheafTheme.colors.inkSecondary,
         onClick = { editor.setPinned(!content.pinned) },
     )
     Box {
-        HeaderIcon(Lucide.Ellipsis, "More actions", SheafTheme.colors.inkSecondary, onClick = { menu = true })
+        HeaderIcon(Lucide.Ellipsis, strings.moreActions, SheafTheme.colors.inkSecondary, onClick = { menu = true })
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (folderPicker != null) {
                 DropdownMenuItem(
-                    text = { Text("Move to folder") },
+                    text = { Text(strings.moveToFolder) },
                     leadingIcon = { Icon(Lucide.FolderInput, contentDescription = null) },
                     onClick = {
                         menu = false
@@ -173,7 +174,7 @@ private fun NoteActions(
                 )
             }
             DropdownMenuItem(
-                text = { Text("Move to trash") },
+                text = { Text(strings.moveToTrash) },
                 leadingIcon = { Icon(Lucide.Trash2, contentDescription = null) },
                 onClick = {
                     menu = false
@@ -210,6 +211,7 @@ private fun HeaderIcon(icon: ImageVector, label: String, tint: Color, onClick: (
 
 @Composable
 private fun BackButton(onBack: () -> Unit) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
@@ -218,7 +220,7 @@ private fun BackButton(onBack: () -> Unit) {
             .size(SheafDimens.minTouch)
             .clip(SheafTheme.shapes.pill)
             .clickable(role = Role.Button, onClick = onBack)
-            .semantics { contentDescription = "Back to notes" },
+            .semantics { contentDescription = strings.backToNotes },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -233,6 +235,7 @@ private fun BackButton(onBack: () -> Unit) {
 /** The title and the blocks of one note. Every change goes through [controller]; nothing here owns text. */
 @Composable
 fun NoteEditor(controller: EditorController, modifier: Modifier = Modifier) {
+    val strings = SheafTheme.strings
     val content by controller.content.collectAsState()
     val focus by controller.focus.collectAsState()
     val listState = rememberLazyListState()
@@ -267,7 +270,7 @@ fun NoteEditor(controller: EditorController, modifier: Modifier = Modifier) {
                 controller = controller,
                 caret = focus,
                 requester = requesters.getOrPut(block.id) { FocusRequester() },
-                placeholder = if (onlyEmptyBlock) "Start writing" else null,
+                placeholder = if (onlyEmptyBlock) strings.startWriting else null,
             )
         }
         item(key = "end") {
@@ -306,7 +309,7 @@ private fun TitleField(title: String, controller: EditorController, onNext: () -
         keyboardActions = KeyboardActions(onNext = { onNext() }),
         decorationBox = { inner ->
             Box {
-                if (value.isEmpty()) Text("Title", style = style.copy(color = colors.inkMuted))
+                if (value.isEmpty()) Text(SheafTheme.strings.titlePlaceholder, style = style.copy(color = colors.inkMuted))
                 inner()
             }
         },
@@ -325,6 +328,7 @@ private fun BlockRow(
     requester: FocusRequester,
     placeholder: String?,
 ) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     val indent = (block.depth * 24).dp
     when (val kind = block.kind) {
@@ -336,7 +340,7 @@ private fun BlockRow(
                 .background(colors.divider),
         )
         is BlockKind.Image -> Text(
-            "Picture",
+            strings.picture,
             style = SheafTheme.typography.preview,
             color = colors.inkMuted,
             modifier = Modifier.padding(start = indent, top = 8.dp, bottom = 8.dp),

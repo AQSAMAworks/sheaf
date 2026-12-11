@@ -51,12 +51,13 @@ internal fun ScreenHeader(
     count: String? = null,
     action: @Composable (() -> Unit)? = null,
 ) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     Row(
         Modifier.fillMaxWidth().padding(start = if (onBack != null) 8.dp else SheafDimens.screenPadding, end = 12.dp, top = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) IconAction(Lucide.ChevronLeft, "Back", onBack, mirrorInRtl = true)
+        if (onBack != null) IconAction(Lucide.ChevronLeft, strings.back, onBack, mirrorInRtl = true)
         Text(title, style = SheafTheme.typography.title, color = colors.ink, maxLines = 1)
         if (count != null) {
             Text(count, style = SheafTheme.typography.preview, color = colors.inkMuted, modifier = Modifier.padding(start = 8.dp))
