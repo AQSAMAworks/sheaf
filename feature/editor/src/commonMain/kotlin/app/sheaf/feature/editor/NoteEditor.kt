@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +49,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -79,17 +82,29 @@ import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
+import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.Span
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.ChevronLeft
+import com.composables.icons.lucide.Ellipsis
+import com.composables.icons.lucide.FolderInput
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Pin
+import com.composables.icons.lucide.PinOff
+import com.composables.icons.lucide.Trash2
 import kotlinx.coroutines.awaitCancellation
 import app.sheaf.core.model.TextStyle as InlineStyle
 
 /** A note open for editing, with a back button. Opens the note on entry and saves and closes it on exit. */
 @Composable
-fun NoteEditorScreen(notes: NoteRepository, id: NoteId, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun NoteEditorScreen(
+    notes: NoteRepository,
+    id: NoteId,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    folderPicker: (@Composable (current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) -> Unit)? = null,
+) {
     var controller by remember(id) { mutableStateOf<EditorController?>(null) }
     LaunchedEffect(id) {
         val editor = EditorController(notes.open(id))
@@ -110,8 +125,86 @@ fun NoteEditorScreen(notes: NoteRepository, id: NoteId, onBack: () -> Unit, modi
             .windowInsetsPadding(WindowInsets.statusBars)
             .imePadding(),
     ) {
-        BackButton(onBack)
+        Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BackButton(onBack)
+            Box(Modifier.weight(1f))
+            controller?.let { editor ->
+                NoteActions(
+                    editor = editor,
+                    folderPicker = folderPicker,
+                    onTrash = {
+                        editor.trash()
+                        onBack()
+                    },
+                )
+            }
+        }
         controller?.let { NoteEditor(it, Modifier.weight(1f)) }
+    }
+}
+
+/** Pin, and a menu to move the note into a folder or to the trash. */
+@Composable
+private fun NoteActions(
+    editor: EditorController,
+    folderPicker: (@Composable (current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) -> Unit)?,
+    onTrash: () -> Unit,
+) {
+    val content by editor.content.collectAsState()
+    var menu by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    HeaderIcon(
+        icon = if (content.pinned) Lucide.PinOff else Lucide.Pin,
+        label = if (content.pinned) "Unpin" else "Pin to the top",
+        tint = if (content.pinned) SheafTheme.colors.accentText else SheafTheme.colors.inkSecondary,
+        onClick = { editor.setPinned(!content.pinned) },
+    )
+    Box {
+        HeaderIcon(Lucide.Ellipsis, "More actions", SheafTheme.colors.inkSecondary, onClick = { menu = true })
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (folderPicker != null) {
+                DropdownMenuItem(
+                    text = { Text("Move to folder") },
+                    leadingIcon = { Icon(Lucide.FolderInput, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        picking = true
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text("Move to trash") },
+                leadingIcon = { Icon(Lucide.Trash2, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    onTrash()
+                },
+            )
+        }
+    }
+    if (picking && folderPicker != null) {
+        folderPicker(
+            content.folder,
+            { folder ->
+                picking = false
+                editor.moveTo(folder)
+            },
+            { picking = false },
+        )
+    }
+}
+
+@Composable
+private fun HeaderIcon(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(SheafDimens.minTouch)
+            .clip(SheafTheme.shapes.pill)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
     }
 }
 

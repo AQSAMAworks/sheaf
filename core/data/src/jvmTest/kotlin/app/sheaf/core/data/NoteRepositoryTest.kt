@@ -3,6 +3,7 @@ package app.sheaf.core.data
 
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.NoteView
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -82,5 +83,42 @@ class NoteRepositoryTest {
         advanceTimeBy(1_000.milliseconds) // releases run in the background scope, which advanceUntilIdle skips
 
         assertEquals(listOf("Keep me"), notes.notes.first().map { it.title })
+    }
+
+    @Test
+    fun foldersPinsAndTagsShowInTheirViews() = runTest {
+        val notes = repository()
+        val id = notes.createNote()
+        val session = notes.open(id)
+        session.edit { insertBlock(null, 0, BlockKind.Paragraph, "plan the #trip") }
+        session.edit { setPinned(true) }
+        assertTrue(session.content.value.pinned)
+        session.close()
+
+        val folder = notes.createFolder("Travel")
+        notes.moveNote(id, folder)
+        assertEquals(id, notes.view(NoteView.InFolder(folder)).first().single().id)
+        assertEquals(id, notes.view(NoteView.Pinned).first().single().id)
+        assertEquals(id, notes.view(NoteView.Tagged("TRIP")).first().single().id)
+        assertEquals(listOf("trip"), notes.tags.first().map { it.label })
+        assertEquals(1, notes.folders.first().single().noteCount)
+
+        notes.deleteFolder(folder)
+        assertEquals(id, notes.view(NoteView.Unfiled).first().single().id)
+        notes.setPinned(id, false)
+        assertTrue(notes.view(NoteView.Pinned).first().isEmpty())
+    }
+
+    @Test
+    fun releasingWithTrashSavesThenTrashes() = runTest {
+        val notes = repository()
+        val id = notes.createNote()
+        val session = notes.open(id)
+        session.edit { setTitle("Old idea") }
+        session.release(discardIfEmpty = true, thenTrash = true)
+        advanceTimeBy(1000.milliseconds)
+        val trashed = notes.trash.first().single()
+        assertEquals(id, trashed.id)
+        assertEquals("Old idea", trashed.title)
     }
 }

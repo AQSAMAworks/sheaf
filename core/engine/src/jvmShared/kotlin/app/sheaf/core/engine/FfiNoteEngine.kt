@@ -8,9 +8,13 @@ import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
+import app.sheaf.core.model.Folder
+import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
+import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SearchHit
+import app.sheaf.core.model.Tag
 import app.sheaf.core.model.Span
 import app.sheaf.core.model.TextStyle
 import kotlin.random.Random
@@ -18,9 +22,11 @@ import kotlin.random.nextULong
 import app.sheaf.core.engine.ffi.Block as FfiBlock
 import app.sheaf.core.engine.ffi.BlockKind as FfiKind
 import app.sheaf.core.engine.ffi.Caret as FfiCaret
+import app.sheaf.core.engine.ffi.Folder as FfiFolder
 import app.sheaf.core.engine.ffi.Highlight as FfiHighlight
 import app.sheaf.core.engine.ffi.NoteStore as FfiStore
 import app.sheaf.core.engine.ffi.NoteSummary as FfiSummary
+import app.sheaf.core.engine.ffi.NoteView as FfiView
 import app.sheaf.core.engine.ffi.SearchHit as FfiHit
 import app.sheaf.core.engine.ffi.Style as FfiStyle
 
@@ -57,6 +63,25 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun listNotes(trashed: Boolean): List<NoteSummary> = ffi { store.listNotes(trashed).map { it.toModel() } }
 
+    override fun listView(view: NoteView): List<NoteSummary> = ffi { store.listView(view.toFfi()).map { it.toModel() } }
+
+    override fun setPinned(id: NoteId, pinned: Boolean) = ffi { store.setPinned(id.value, pinned) }
+
+    override fun moveNote(id: NoteId, folder: FolderId?) = ffi { store.moveNote(id.value, folder?.value) }
+
+    override fun createFolder(name: String, parent: FolderId?): FolderId =
+        ffi { FolderId(store.createFolder(name, parent?.value)) }
+
+    override fun renameFolder(id: FolderId, name: String) = ffi { store.renameFolder(id.value, name) }
+
+    override fun moveFolder(id: FolderId, parent: FolderId?) = ffi { store.moveFolder(id.value, parent?.value) }
+
+    override fun deleteFolder(id: FolderId) = ffi { store.deleteFolder(id.value) }
+
+    override fun listFolders(): List<Folder> = ffi { store.listFolders().map { it.toModel() } }
+
+    override fun listTags(): List<Tag> = ffi { store.listTags().map { Tag(it.label, it.noteCount.toInt()) } }
+
     override fun search(query: String, limit: Int): List<SearchHit> =
         ffi { store.search(query, limit.coerceAtLeast(1).u()).map { it.toModel() } }
 
@@ -79,6 +104,16 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
     override val title: String get() = ffi { doc.title() }
 
     override fun setTitle(title: String) = ffi { doc.setTitle(title) }
+
+    override val pinned: Boolean get() = ffi { doc.pinned() }
+
+    override fun setPinned(pinned: Boolean) = ffi { doc.setPinned(pinned) }
+
+    override val folder: FolderId? get() = ffi { doc.folder()?.let(::FolderId) }
+
+    override fun setFolder(folder: FolderId?) = ffi { doc.setFolder(folder?.value) }
+
+    override fun tags(): List<String> = ffi { doc.tags() }
 
     override fun blocks(): List<Block> = ffi { doc.blocks().map { it.toModel() } }
 
@@ -152,7 +187,31 @@ private fun FfiBlock.toModel() = Block(
 
 private fun FfiCaret.toModel() = Caret(BlockId(block), offset.toInt())
 
-private fun FfiSummary.toModel() = NoteSummary(NoteId(id), title, preview, createdAt, updatedAt, trashed)
+private fun FfiSummary.toModel() = NoteSummary(
+    id = NoteId(id),
+    title = title,
+    preview = preview,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    trashed = trashed,
+    pinned = pinned,
+    folder = folder?.let(::FolderId),
+    tags = tags,
+    openTodos = openTodos.toInt(),
+    doneTodos = doneTodos.toInt(),
+)
+
+private fun FfiFolder.toModel() = Folder(FolderId(id), name, parent?.let(::FolderId), noteCount.toInt())
+
+private fun NoteView.toFfi(): FfiView = when (this) {
+    NoteView.All -> FfiView.All
+    NoteView.Pinned -> FfiView.Pinned
+    NoteView.Unfiled -> FfiView.Unfiled
+    is NoteView.InFolder -> FfiView.InFolder(id.value)
+    is NoteView.Tagged -> FfiView.Tagged(tag)
+    NoteView.Todos -> FfiView.Todos
+    NoteView.Trash -> FfiView.Trash
+}
 
 private fun FfiHighlight.toRange() = start.toInt() until end.toInt()
 

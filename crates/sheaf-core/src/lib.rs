@@ -4,7 +4,8 @@
 //! (with its children) is a single conflict-free operation, and every block keeps a stable id across devices.
 //! A block's text is a rich `LoroText` with style marks; Kotlin sees it as a list of styled spans.
 //!
-//! [`NoteStore`] keeps notes in SQLite as snapshots plus an update log, with a full-text index.
+//! [`NoteStore`] keeps notes in SQLite as snapshots plus an update log, with a full-text index, and organizes
+//! them with pins, folders and the hashtags written in their text.
 
 mod block;
 mod doc;
@@ -12,12 +13,13 @@ mod error;
 mod search;
 mod store;
 mod style;
+mod tags;
 
 pub use block::{Block, BlockKind, Span};
 pub use doc::{Caret, NoteDoc};
 pub use error::SheafError;
 pub use search::Highlight;
-pub use store::{COMPACT_AFTER, NoteStore, NoteSummary, SearchHit};
+pub use store::{COMPACT_AFTER, Folder, NoteStore, NoteSummary, NoteView, SearchHit, Tag};
 pub use style::Style;
 
 uniffi::setup_scaffolding!();

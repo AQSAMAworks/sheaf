@@ -4,9 +4,13 @@ package app.sheaf.core.data
 import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.model.Block
+import app.sheaf.core.model.Folder
+import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
+import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SearchHit
+import app.sheaf.core.model.Tag
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -45,6 +49,15 @@ class NoteRepository(
     /** The trash, most recently trashed first. */
     val trash: Flow<List<NoteSummary>> = revision.map { store.listNotes(trashed = true) }.flowOn(io)
 
+    /** The notes one library view shows, kept fresh as notes change. */
+    fun view(view: NoteView): Flow<List<NoteSummary>> = revision.map { store.listView(view) }.flowOn(io)
+
+    /** Every folder, sorted by name, with note counts. */
+    val folders: Flow<List<Folder>> = revision.map { store.listFolders() }.flowOn(io)
+
+    /** Hashtags in use, most used first. */
+    val tags: Flow<List<Tag>> = revision.map { store.listTags() }.flowOn(io)
+
     /** Results for [query], kept fresh as notes change. Empty for a blank query. */
     fun search(query: String, limit: Int = 50): Flow<List<SearchHit>> =
         revision.map { if (query.isBlank()) emptyList() else store.search(query, limit) }.flowOn(io)
@@ -59,6 +72,20 @@ class NoteRepository(
     suspend fun restore(id: NoteId) = write { store.restoreNote(id) }
 
     suspend fun deleteForever(id: NoteId) = write { store.deleteNote(id) }
+
+    suspend fun setPinned(id: NoteId, pinned: Boolean) = write { store.setPinned(id, pinned) }
+
+    suspend fun moveNote(id: NoteId, folder: FolderId?) = write { store.moveNote(id, folder) }
+
+    suspend fun createFolder(name: String, parent: FolderId? = null): FolderId =
+        withContext(io) { store.createFolder(name, parent) }.also { changed() }
+
+    suspend fun renameFolder(id: FolderId, name: String) = write { store.renameFolder(id, name) }
+
+    suspend fun moveFolder(id: FolderId, parent: FolderId?) = write { store.moveFolder(id, parent) }
+
+    /** Deletes the folder; what it held moves up a level. */
+    suspend fun deleteFolder(id: FolderId) = write { store.deleteFolder(id) }
 
     suspend fun emptyTrash() = write { store.listNotes(trashed = true).forEach { store.deleteNote(it.id) } }
 
@@ -78,7 +105,12 @@ class NoteRepository(
     }
 
     /** What an open note shows. */
-    data class NoteContent(val title: String, val blocks: List<Block>) {
+    data class NoteContent(
+        val title: String,
+        val blocks: List<Block>,
+        val pinned: Boolean = false,
+        val folder: FolderId? = null,
+    ) {
         /** No title and no text; a lone divider or picture still counts as content. */
         fun isEmpty(): Boolean = title.isBlank() && blocks.all { it.kind.hasText && it.text.isBlank() }
     }
@@ -131,19 +163,21 @@ class NoteRepository(
         /**
          * [close] without waiting, for a screen that is going away. Runs in the repository's scope. With
          * [discardIfEmpty], a note left with no title and no text is deleted, so opening + and backing out
-         * leaves nothing behind.
+         * leaves nothing behind. With [thenTrash], the note goes to the trash once it is saved.
          */
-        fun release(discardIfEmpty: Boolean = false) {
+        fun release(discardIfEmpty: Boolean = false, thenTrash: Boolean = false) {
             val empty = discardIfEmpty && _content.value.isEmpty()
             scope.launch {
                 close()
-                if (empty) {
-                    withContext(io) { store.deleteNote(id) }
-                    changed()
+                when {
+                    empty -> withContext(io) { store.deleteNote(id) }
+                    thenTrash -> withContext(io) { store.trashNote(id) }
+                    else -> return@launch
                 }
+                changed()
             }
         }
 
-        private fun read() = NoteContent(document.title, document.blocks())
+        private fun read() = NoteContent(document.title, document.blocks(), document.pinned, document.folder)
     }
 }
