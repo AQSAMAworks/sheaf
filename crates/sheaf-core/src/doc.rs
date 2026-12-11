@@ -86,7 +86,7 @@ impl NoteDoc {
         self.title_text()
             .update(&title, Default::default())
             .map_err(|e| SheafError::Engine {
-                message: format!("{e:?}"),
+                reason: format!("{e:?}"),
             })?;
         self.doc.commit();
         Ok(())

@@ -83,8 +83,8 @@ private inline fun <T> ffi(block: () -> T): T =
     } catch (e: SheafException) {
         val message = when (e) {
             is SheafException.UnknownBlock -> "no block with id ${e.id}"
-            is SheafException.InvalidArgument -> e.message
-            is SheafException.Engine -> "document engine error: ${e.message}"
+            is SheafException.InvalidArgument -> e.reason
+            is SheafException.Engine -> "document engine error: ${e.reason}"
         }
         throw EngineException(message, e)
     }

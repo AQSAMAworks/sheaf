@@ -2446,18 +2446,18 @@ sealed class SheafException: kotlin.Exception() {
     
     class InvalidArgument(
         
-        val `message`: kotlin.String
+        val `reason`: kotlin.String
         ) : SheafException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "reason=${ `reason` }"
     }
     
     class Engine(
         
-        val `message`: kotlin.String
+        val `reason`: kotlin.String
         ) : SheafException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "reason=${ `reason` }"
     }
     
 
@@ -2502,12 +2502,12 @@ public object FfiConverterTypeSheafError : FfiConverterRustBuffer<SheafException
             is SheafException.InvalidArgument -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`reason`)
             )
             is SheafException.Engine -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`reason`)
             )
         }
     }
@@ -2521,12 +2521,12 @@ public object FfiConverterTypeSheafError : FfiConverterRustBuffer<SheafException
             }
             is SheafException.InvalidArgument -> {
                 buf.putInt(2)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
             is SheafException.Engine -> {
                 buf.putInt(3)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }

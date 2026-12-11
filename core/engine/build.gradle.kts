@@ -23,7 +23,7 @@ val (jnaOs, hostLibrary) = when {
     else -> "linux" to "libsheaf_core.so"
 }
 
-val cargoBuildHost by tasks.registering(Exec::class) {
+val cargoBuildHost = tasks.register<Exec>("cargoBuildHost") {
     group = "rust"
     description = "Builds the Rust core for this machine."
     workingDir = rootDir
@@ -33,7 +33,7 @@ val cargoBuildHost by tasks.registering(Exec::class) {
     outputs.file(rootDir.resolve("target/$cargoProfileDir/$hostLibrary"))
 }
 
-val hostNativeResources by tasks.registering(Sync::class) {
+val hostNativeResources = tasks.register<Sync>("hostNativeResources") {
     from(cargoBuildHost) { into("$jnaOs-$jnaArch") }
     into(layout.buildDirectory.dir("generated/rust/jvm"))
 }
