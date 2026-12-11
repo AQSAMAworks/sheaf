@@ -35,5 +35,11 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
+        // The design capture harness (Screenshots.kt) renders screens on the desktop JVM.
+        jvmTest.dependencies {
+            implementation(libs.compose.ui.test)
+            implementation(compose.desktop.currentOs)
+            implementation(libs.kotlinx.coroutines.swing)
+        }
     }
 }
