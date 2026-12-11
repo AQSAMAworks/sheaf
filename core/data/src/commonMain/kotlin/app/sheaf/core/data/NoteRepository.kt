@@ -125,6 +125,11 @@ class NoteRepository(
             }
         }
 
+        /** [close] without waiting, for a screen that is going away. Runs in the repository's scope. */
+        fun release() {
+            scope.launch { close() }
+        }
+
         private fun read() = NoteContent(document.title, document.blocks())
     }
 }
