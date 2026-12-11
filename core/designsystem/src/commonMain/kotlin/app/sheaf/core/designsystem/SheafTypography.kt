@@ -14,8 +14,10 @@ import androidx.compose.ui.unit.sp
  */
 @Immutable
 data class SheafTypography(
-    /** Screen title: "All notes". */
+    /** Screen title: "All notes". Large, under the top bar. */
     val title: TextStyle,
+    /** A group heading in a list: "Today", "Folders". */
+    val section: TextStyle,
     /** A note's own title inside the editor. */
     val noteTitle: TextStyle,
     val heading1: TextStyle,
@@ -35,15 +37,16 @@ data class SheafTypography(
 )
 
 fun sheafTypography(family: FontFamily = FontFamily.Default): SheafTypography = SheafTypography(
-    title = TextStyle(fontFamily = family, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em),
+    title = TextStyle(fontFamily = family, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em),
+    section = TextStyle(fontFamily = family, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
     noteTitle = TextStyle(fontFamily = family, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold),
     heading1 = TextStyle(fontFamily = family, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
     heading2 = TextStyle(fontFamily = family, fontSize = 19.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold),
     heading3 = TextStyle(fontFamily = family, fontSize = 17.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
     body = TextStyle(fontFamily = family, fontSize = 16.sp, lineHeight = 25.6.sp),
-    itemTitle = TextStyle(fontFamily = family, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
-    preview = TextStyle(fontFamily = family, fontSize = 13.sp, lineHeight = 20.sp),
+    itemTitle = TextStyle(fontFamily = family, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+    preview = TextStyle(fontFamily = family, fontSize = 14.sp, lineHeight = 20.sp),
     label = TextStyle(fontFamily = family, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-    control = TextStyle(fontFamily = family, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
+    control = TextStyle(fontFamily = family, fontSize = 16.sp, lineHeight = 22.sp),
     code = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 21.sp),
 )

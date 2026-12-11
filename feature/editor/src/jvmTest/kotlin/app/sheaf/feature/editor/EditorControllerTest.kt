@@ -3,6 +3,7 @@ package app.sheaf.feature.editor
 
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.TextStyle
@@ -44,6 +45,39 @@ class EditorControllerTest {
         assertEquals(Caret(block.id, 0), editor.focus.value)
         editor.focusConsumed()
         assertNull(editor.focus.value)
+    }
+
+    @Test
+    fun theFormatBarActsOnTheFocusedBlock() = runTest {
+        val editor = editor()
+        editor.type(0, "milk and eggs")
+        val id = editor.blocks.single().id
+        assertNull(editor.selection.value, "nothing focused yet")
+        editor.toggleKind(BlockKind.Todo(false))
+        assertEquals(BlockKind.Paragraph, editor.blocks.single().kind, "no focus, no change")
+
+        editor.onSelection(id, 9, 0)
+        assertEquals(Selection(id, 0, 9), editor.selection.value, "ends come in either order")
+        editor.toggleKind(BlockKind.Todo(false))
+        assertEquals(BlockKind.Todo(false), editor.blocks.single().kind)
+        editor.setChecked(id, true)
+        editor.toggleKind(BlockKind.Todo(false))
+        assertEquals(BlockKind.Paragraph, editor.blocks.single().kind, "a second press turns a checked item back too")
+
+        editor.toggleKind(BlockKind.Heading(1))
+        assertEquals(BlockKind.Heading(1), editor.blocks.single().kind)
+        editor.toggleKind(BlockKind.Heading(2))
+        assertEquals(BlockKind.Heading(2), editor.blocks.single().kind, "another level switches, not clears")
+
+        editor.toggleStyle(TextStyle.Bold)
+        assertEquals("milk and ", editor.blocks.single().spans.first { TextStyle.Bold in it.styles }.text)
+        editor.toggleStyle(TextStyle.Bold)
+        assertTrue(editor.blocks.single().spans.none { TextStyle.Bold in it.styles })
+
+        editor.onBlur(BlockId("someone-else"))
+        assertEquals(id, editor.selection.value?.block, "a blur from another block leaves this one")
+        editor.onBlur(id)
+        assertNull(editor.selection.value)
     }
 
     @Test

@@ -8,7 +8,9 @@ import androidx.compose.ui.unit.dp
 
 @Immutable
 data class SheafShapes(
-    val card: RoundedCornerShape = RoundedCornerShape(16.dp),
+    val card: RoundedCornerShape = RoundedCornerShape(12.dp),
+    /** The search field under a large title. */
+    val field: RoundedCornerShape = RoundedCornerShape(10.dp),
     val pill: RoundedCornerShape = RoundedCornerShape(percent = 50),
     val fab: RoundedCornerShape = RoundedCornerShape(20.dp),
     val checkbox: RoundedCornerShape = RoundedCornerShape(5.dp),
@@ -18,7 +20,9 @@ data class SheafShapes(
 
 /** Spacing and touch targets. Every interactive element is at least [minTouch]. */
 object SheafDimens {
-    val screenPadding: Dp = 20.dp
+    val screenPadding: Dp = 16.dp
+    /** Height of a row in a grouped card. */
+    val row: Dp = 48.dp
     val gap: Dp = 10.dp
     val minTouch: Dp = 44.dp
     val fab: Dp = 60.dp

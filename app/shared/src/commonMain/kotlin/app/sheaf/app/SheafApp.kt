@@ -24,8 +24,7 @@ import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteView
 import app.sheaf.feature.editor.NoteEditorScreen
 import app.sheaf.feature.notes.FolderPickerDialog
-import app.sheaf.feature.notes.HomeScreen
-import app.sheaf.feature.notes.LibraryScreen
+import app.sheaf.feature.notes.FoldersScreen
 import app.sheaf.feature.notes.NoteListScreen
 import app.sheaf.feature.notes.SearchScreen
 import app.sheaf.feature.notes.TrashScreen
@@ -116,10 +115,18 @@ private fun Navigation(
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
 
-    /** Opening a note from search or the library returns there on Back; a new note goes back home. */
-    fun newNote() {
+    /**
+     * Opening a note returns where it was opened on Back. A new note made inside a folder lands in that folder,
+     * and one made in the pinned list starts pinned.
+     */
+    fun newNote(view: NoteView? = null) {
         scope.launch {
             val id = notes.createNote()
+            when (view) {
+                is NoteView.InFolder -> notes.moveNote(id, view.id)
+                NoteView.Pinned -> notes.setPinned(id, true)
+                else -> Unit
+            }
             go(Route.Note(id))
         }
     }
@@ -147,30 +154,24 @@ private fun Navigation(
             },
     ) {
         when (val route = Route.decode(stack.last())) {
-            Route.Home -> HomeScreen(
+            Route.Home, Route.Library -> FoldersScreen(
                 notes = notes,
-                onOpen = { go(Route.Note(it)) },
-                onNew = ::newNote,
-                onSearch = { go(Route.Search) },
-                onLibrary = { go(Route.Library) },
-            )
-            Route.Search -> SearchScreen(notes, onOpen = { go(Route.Note(it)) }, onCancel = ::back)
-            Route.Library -> LibraryScreen(
-                notes = notes,
-                onOpenView = { view ->
-                    if (view == NoteView.All) {
-                        stack.clear()
-                        stack.add(Route.Home.encode())
-                    } else {
-                        go(Route.Notes(view))
-                    }
-                },
+                onOpenView = { go(Route.Notes(it)) },
                 onTrash = { go(Route.Trash) },
-                onBack = ::back,
+                onSearch = { go(Route.Search) },
+                onNew = { newNote() },
                 onImported = { go(Route.Note(it)) },
             )
+            Route.Search -> SearchScreen(notes, onOpen = { go(Route.Note(it)) }, onCancel = ::back)
             Route.Trash -> TrashScreen(notes, onBack = ::back)
-            is Route.Notes -> NoteListScreen(notes, route.view, onOpen = { go(Route.Note(it)) }, onBack = ::back)
+            is Route.Notes -> NoteListScreen(
+                notes = notes,
+                view = route.view,
+                onOpen = { go(Route.Note(it)) },
+                onBack = ::back,
+                onSearch = { go(Route.Search) },
+                onNew = { newNote(route.view) },
+            )
             is Route.Note -> NoteEditorScreen(
                 notes = notes,
                 id = route.id,
