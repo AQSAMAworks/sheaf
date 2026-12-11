@@ -1,0 +1,33 @@
+# Sheaf
+
+**A local-first, open-source notes app.** Google Keep's zero-friction capture, Apple Notes' depth, and a clean,
+thumb-first interface — without anyone's walled garden.
+
+> *sheaf* (n.) — a bundle of pages gathered together.
+
+Sheaf is Android-first and built to grow to desktop (Linux, Windows, macOS) and iOS from the same codebase.
+
+## Principles
+
+- **Fast.** Cold start and typing latency are features. Everything works offline; the network is optional.
+- **Clean.** One calm visual language, one-handed control, the important actions under your thumb.
+- **Yours.** Your notes live on your device in an open format. Export everything, any time.
+- **Rich, not Markdown-bound.** Notes are documents made of blocks — text with real formatting, checklists,
+  headings, toggles, code, tables, images. Markdown is a typing shortcut and an export format, not the backbone.
+
+## Architecture (planned)
+
+| Layer | Technology |
+|---|---|
+| UI | Compose Multiplatform (native Jetpack Compose on Android) |
+| App logic | Kotlin Multiplatform, unidirectional data flow with Kotlin Flow |
+| Document model | One [Loro](https://loro.dev) CRDT document per note, in a Rust core bound to Kotlin with UniFFI |
+| Storage | SQLite: an append-only op log per note with periodic snapshots, plus a rebuildable index and FTS5 search |
+| Attachments | Content-addressed files on disk |
+
+The work lands in stages, one pull request per section.
+
+## License
+
+Sheaf is free software: you can redistribute it and/or modify it under the terms of the
+[GNU General Public License v3.0](LICENSE) as published by the Free Software Foundation.
