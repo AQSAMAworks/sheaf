@@ -42,4 +42,12 @@ Before running these, know that:
   `setup-pstack` writes `~/.claude/rules/pstack-models.md`.
 - Android's `r8-analyzer` asks to `pip install protobuf` and runs its own Python scripts.
 
+Sheaf's own skill:
+
+- **`ui-hillclimb`** (`.agents/skills/ui-hillclimb`, linked from `.claude/skills/`) runs a multi-agent UI/UX
+  overhaul in `skin` or `skeleton` mode: an Opus co-designer and implementer, a blind visual judge, a fresh
+  auditor of code and screenshots, and a pre-ship engineering check. It is adapted from the author's FlagenCare
+  repository. It waits for approval of the stack and mode before touching code, and each subagent spends the
+  owner's quota. pstack's `hillclimb` playbook is the lighter single-agent version.
+
 To update a set, copy the new files from upstream, read every changed file, and update its `SOURCE.md`.
