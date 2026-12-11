@@ -27,6 +27,10 @@ kotlin {
         commonMain.dependencies {
             api(projects.core.designsystem)
             api(projects.feature.editor)
+            implementation(projects.feature.notes)
+        }
+        androidMain.dependencies {
+            implementation(libs.androidx.activity.compose)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

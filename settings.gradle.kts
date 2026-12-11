@@ -37,6 +37,7 @@ include(
     ":core:data",
     ":core:designsystem",
     ":feature:editor",
+    ":feature:notes",
     ":app:shared",
     ":app:android",
     ":app:desktop",

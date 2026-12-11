@@ -24,6 +24,7 @@ Sheaf is Android-first and built to grow to desktop (Linux, Windows, macOS) and 
 | Document model | One [Loro](https://loro.dev) CRDT document per note: blocks in a movable tree with stable ids, rich text as text plus style marks. A Rust core bound to Kotlin with UniFFI |
 | Storage | SQLite inside the Rust core: an append-only update log per note folded into snapshots, a trigram FTS5 index that ignores case, accents and Arabic diacritics and spelling variants, and content-addressed attachments |
 | Attachments | Content-addressed files on disk |
+| Screens | Home (every note, newest first), search as you type with marked matches, library and trash, with the dock at the bottom in thumb reach. The calm ink design, light and dark, right-to-left ready |
 | Editor | One text field per block. `EditorController` (plain Kotlin, tested without a UI) turns each change into the smallest engine edit and handles Enter, Backspace at a block's start, Markdown shortcuts (`# `, `- `, `1. `, `[] `, `> `, ` ``` `, `---`), Tab to nest and Ctrl/Cmd+B, I, U, E for styles |
 
 The work lands in stages, one pull request per section.

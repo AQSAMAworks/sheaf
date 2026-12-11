@@ -68,4 +68,19 @@ class NoteRepositoryTest {
         notes.emptyTrash()
         assertTrue(notes.trash.first().isEmpty() && notes.notes.first().isEmpty())
     }
+
+    @Test
+    fun anEmptyNoteIsDiscardedWhenReleased() = runTest {
+        val notes = repository()
+        val empty = notes.open(notes.createNote())
+        empty.edit { insertBlock(null, 0, BlockKind.Paragraph, "  ") }
+        empty.release(discardIfEmpty = true)
+
+        val kept = notes.open(notes.createNote())
+        kept.edit { setTitle("Keep me") }
+        kept.release(discardIfEmpty = true)
+        advanceTimeBy(1_000.milliseconds) // releases run in the background scope, which advanceUntilIdle skips
+
+        assertEquals(listOf("Keep me"), notes.notes.first().map { it.title })
+    }
 }

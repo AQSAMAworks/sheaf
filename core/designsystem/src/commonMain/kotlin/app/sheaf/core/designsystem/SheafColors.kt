@@ -43,6 +43,8 @@ data class SheafColors(
     val onSelected: Color,
     /** Empty part of a progress bar. */
     val track: Color,
+    /** Behind a search match. */
+    val mark: Color,
     val isDark: Boolean,
 )
 
@@ -63,6 +65,7 @@ val LightSheafColors = SheafColors(
     selected = Color(0xFF18181B),
     onSelected = Color(0xFFFFFFFF),
     track = Color(0xFFEEF0F3),
+    mark = Color(0xFFFEF3C7),
     isDark = false,
 )
 
@@ -83,5 +86,6 @@ val DarkSheafColors = SheafColors(
     selected = Color(0xFFEDEDEF),
     onSelected = Color(0xFF0E0F11),
     track = Color(0xFF26272B),
+    mark = Color(0xFF4A3A10),
     isDark = true,
 )

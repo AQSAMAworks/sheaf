@@ -8,7 +8,8 @@ Sheaf is a local-first notes app: Kotlin Multiplatform with Compose Multiplatfor
 same code. Each note is a Loro CRDT document held by a Rust core and bound to Kotlin with UniFFI. Storage is
 SQLite inside the same Rust core (`NoteStore`): an update log, snapshots and a trigram FTS5 index. Kotlin reaches
 it through `:core:data`'s `NoteRepository`. `:feature:editor` edits a note: `EditorController` holds the rules and
-`NoteEditor` is its Compose UI; text fields never own text, they report changes and redraw from the engine. The
+`NoteEditor` is its Compose UI; `:feature:notes` holds the home, search, library and trash screens, and
+`:app:shared`'s `SheafApp` navigates between them; text fields never own text, they report changes and redraw from the engine. The
 README has the full picture.
 
 - Modules: `:core:model`, `:core:engine`, `:core:data`, `:core:designsystem`, `:feature:*`, `:app:shared`,

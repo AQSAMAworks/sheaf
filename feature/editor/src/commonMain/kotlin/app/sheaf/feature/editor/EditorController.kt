@@ -49,8 +49,8 @@ class EditorController(private val session: NoteRepository.NoteSession) {
         if (last != null && last.kind.hasText) requestFocus(last.id, last.text.length) else addBlockAfter(null)
     }
 
-    /** Saves what is left and closes the note, after the screen has gone. */
-    fun release() = session.release()
+    /** Saves what is left and closes the note, after the screen has gone. A note left empty is deleted. */
+    fun release() = session.release(discardIfEmpty = true)
 
     /** The UI moved the caret where [focus] asked; stop asking. */
     fun focusConsumed() {

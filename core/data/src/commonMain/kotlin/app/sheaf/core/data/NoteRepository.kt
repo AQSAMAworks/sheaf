@@ -78,7 +78,10 @@ class NoteRepository(
     }
 
     /** What an open note shows. */
-    data class NoteContent(val title: String, val blocks: List<Block>)
+    data class NoteContent(val title: String, val blocks: List<Block>) {
+        /** No title and no text; a lone divider or picture still counts as content. */
+        fun isEmpty(): Boolean = title.isBlank() && blocks.all { it.kind.hasText && it.text.isBlank() }
+    }
 
     /**
      * One open note. Edits apply at once (the engine works in memory); saving happens on [io] a moment after
@@ -125,9 +128,20 @@ class NoteRepository(
             }
         }
 
-        /** [close] without waiting, for a screen that is going away. Runs in the repository's scope. */
-        fun release() {
-            scope.launch { close() }
+        /**
+         * [close] without waiting, for a screen that is going away. Runs in the repository's scope. With
+         * [discardIfEmpty], a note left with no title and no text is deleted, so opening + and backing out
+         * leaves nothing behind.
+         */
+        fun release(discardIfEmpty: Boolean = false) {
+            val empty = discardIfEmpty && _content.value.isEmpty()
+            scope.launch {
+                close()
+                if (empty) {
+                    withContext(io) { store.deleteNote(id) }
+                    changed()
+                }
+            }
         }
 
         private fun read() = NoteContent(document.title, document.blocks())
