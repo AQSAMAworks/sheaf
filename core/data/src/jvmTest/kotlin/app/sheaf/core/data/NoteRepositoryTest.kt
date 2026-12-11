@@ -43,6 +43,24 @@ class NoteRepositoryTest {
     }
 
     @Test
+    fun markdownComesInAsANoteAndGoesBackOut() = runTest {
+        val notes = repository()
+        val id = notes.importMarkdown("# Groceries\n\n- [ ] eggs\n- [x] **milk**\n\nFor #home")
+        val note = notes.notes.first().single()
+        assertEquals("Groceries", note.title)
+        assertEquals(1, note.openTodos)
+        assertEquals(listOf("home"), notes.tags.first().map { it.label })
+
+        val session = notes.open(id)
+        assertEquals(listOf(BlockKind.Todo(false), BlockKind.Todo(true), BlockKind.Paragraph), session.content.value.blocks.map { it.kind })
+        val markdown = session.markdown()
+        assertEquals(markdown, notes.exportMarkdown(id))
+        assertTrue(markdown.startsWith("# Groceries\n"), markdown)
+        assertTrue("- [x] **milk**" in markdown, markdown)
+        session.close()
+    }
+
+    @Test
     fun closingSavesWhatIsLeft() = runTest {
         val notes = repository()
         val id = notes.createNote()

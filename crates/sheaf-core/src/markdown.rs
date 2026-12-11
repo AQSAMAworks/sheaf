@@ -1,0 +1,900 @@
+//! Markdown in and out of a note.
+//!
+//! Export writes CommonMark with the common extensions (task lists, `~~strike~~`, `==highlight==`, GitHub's
+//! `> [!NOTE]` callouts) so a note reads well anywhere Markdown is shown. Import reads the same dialect back,
+//! line by line: it is made for notes from other apps and for Sheaf's own export, not as a full CommonMark
+//! parser. A note survives a round trip except toggles, which Markdown has no word for and come back as bullets.
+
+use std::collections::HashMap;
+
+use crate::{Block, BlockKind, NoteDoc, SheafError, Span, Style};
+
+/// Scheme of an image block's link, followed by the attachment hash.
+const ATTACHMENT_SCHEME: &str = "sheaf:";
+/// Indent per nesting level on export; import accepts any consistent indent.
+const INDENT: &str = "    ";
+
+// ---------------------------------------------------------------------------------------------------------
+// Export
+// ---------------------------------------------------------------------------------------------------------
+
+pub(crate) fn write(note: &NoteDoc) -> String {
+    let mut out = String::new();
+    let title = note.title();
+    if !title.trim().is_empty() {
+        out.push_str("# ");
+        out.push_str(&escape_line_start(&escape(&title)));
+        out.push('\n');
+    }
+    let blocks = note.blocks();
+    let kinds: HashMap<&str, &BlockKind> =
+        blocks.iter().map(|b| (b.id.as_str(), &b.kind)).collect();
+    // Numbered siblings count up; anything else between them starts again at 1.
+    let mut last_sibling: HashMap<Option<&str>, (bool, u32)> = HashMap::new();
+    let mut previous_was_item = false;
+    for block in &blocks {
+        let level = list_ancestors(block, &blocks, &kinds);
+        let indent = INDENT.repeat(level);
+        let item = is_list_item(&block.kind);
+        if !out.is_empty() && !(item && previous_was_item) {
+            out.push('\n');
+        }
+        previous_was_item = item;
+
+        let parent = block.parent.as_deref();
+        let number = match last_sibling.get(&parent) {
+            Some((true, n)) if block.kind == BlockKind::Numbered => n + 1,
+            _ => 1,
+        };
+        last_sibling.insert(parent, (block.kind == BlockKind::Numbered, number));
+
+        let text = inline(&block.spans);
+        let line = match &block.kind {
+            BlockKind::Paragraph => escape_line_start(&text),
+            BlockKind::Heading { level } => {
+                format!("{} {text}", "#".repeat(usize::from(*level) + 1))
+            }
+            BlockKind::Bullet | BlockKind::Toggle => format!("- {text}"),
+            BlockKind::Numbered => format!("{number}. {text}"),
+            BlockKind::Todo { checked } => {
+                format!("- [{}] {text}", if *checked { 'x' } else { ' ' })
+            }
+            BlockKind::Quote => format!("> {text}"),
+            BlockKind::Callout => format!("> [!NOTE]\n{indent}> {text}"),
+            BlockKind::Divider => "---".to_owned(),
+            BlockKind::Image { attachment } => format!("![]({ATTACHMENT_SCHEME}{attachment})"),
+            BlockKind::Code { language } => {
+                let body: String = block.spans.iter().map(|s| s.text.as_str()).collect();
+                let fence = fence_for(&body);
+                let mut code = format!("{fence}{language}\n");
+                for line in body.split('\n') {
+                    code.push_str(&indent);
+                    code.push_str(line);
+                    code.push('\n');
+                }
+                code.push_str(&indent);
+                code.push_str(&fence);
+                code
+            }
+        };
+        out.push_str(&indent);
+        out.push_str(line.trim_end_matches(' '));
+        out.push('\n');
+    }
+    out
+}
+
+fn is_list_item(kind: &BlockKind) -> bool {
+    matches!(
+        kind,
+        BlockKind::Bullet | BlockKind::Numbered | BlockKind::Todo { .. } | BlockKind::Toggle
+    )
+}
+
+/// How many list items a block sits under. Markdown can only nest inside list items, so a block under a
+/// paragraph or a quote is written at its parent's level.
+fn list_ancestors(block: &Block, blocks: &[Block], kinds: &HashMap<&str, &BlockKind>) -> usize {
+    let parents: HashMap<&str, Option<&str>> = blocks
+        .iter()
+        .map(|b| (b.id.as_str(), b.parent.as_deref()))
+        .collect();
+    let mut level = 0;
+    let mut at = block.parent.as_deref();
+    while let Some(id) = at {
+        if kinds.get(id).is_some_and(|k| is_list_item(k)) {
+            level += 1;
+        }
+        at = parents.get(id).copied().flatten();
+    }
+    level
+}
+
+/// A code fence longer than any run of backticks in the code.
+fn fence_for(code: &str) -> String {
+    let longest = code.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    "`".repeat(longest.max(2) + 1)
+}
+
+/// Order in which marks open, outermost first. Code is innermost because nothing nests inside it.
+fn rank(style: &Style) -> u8 {
+    match style {
+        Style::Link { .. } => 0,
+        Style::Bold => 1,
+        Style::Italic => 2,
+        Style::Strikethrough => 3,
+        Style::Highlight => 4,
+        Style::Underline => 5,
+        Style::Code => 6,
+    }
+}
+
+fn open_mark(style: &Style, code_ticks: &str) -> String {
+    match style {
+        Style::Link { .. } => "[".into(),
+        Style::Bold => "**".into(),
+        Style::Italic => "*".into(),
+        Style::Strikethrough => "~~".into(),
+        Style::Highlight => "==".into(),
+        Style::Underline => "<u>".into(),
+        Style::Code => code_ticks.into(),
+    }
+}
+
+fn close_mark(style: &Style, code_ticks: &str) -> String {
+    match style {
+        Style::Link { url } => format!("]({})", url.replace(' ', "%20").replace(')', "%29")),
+        Style::Underline => "</u>".into(),
+        other => open_mark(other, code_ticks),
+    }
+}
+
+/// Styled spans as inline Markdown. Marks open and close as runs change, so overlapping styles nest instead
+/// of repeating (`**a *b***`), and spaces at a run's edge stay outside its marks, where Markdown wants them.
+fn inline(spans: &[Span]) -> String {
+    // Split each span into leading space, core and trailing space; spaces take only the styles that run on
+    // both sides of them.
+    let mut pieces: Vec<(String, Option<Vec<Style>>)> = Vec::new();
+    for span in spans {
+        let core = span.text.trim_matches(' ');
+        if core.is_empty() {
+            pieces.push((span.text.clone(), None));
+            continue;
+        }
+        let lead = span.text.len() - span.text.trim_start_matches(' ').len();
+        let trail = span.text.len() - span.text.trim_end_matches(' ').len();
+        if lead > 0 {
+            pieces.push((" ".repeat(lead), None));
+        }
+        let mut styles = span.styles.clone();
+        styles.sort_by_key(rank);
+        pieces.push((core.to_owned(), Some(styles)));
+        if trail > 0 {
+            pieces.push((" ".repeat(trail), None));
+        }
+    }
+    let cores: Vec<Option<usize>> = pieces
+        .iter()
+        .enumerate()
+        .map(|(i, p)| p.1.as_ref().map(|_| i))
+        .collect();
+    let mut runs: Vec<(String, Vec<Style>)> = Vec::new();
+    for (i, (text, styles)) in pieces.iter().enumerate() {
+        let styles = match styles {
+            Some(s) => s.clone(),
+            None => {
+                let before = cores[..i].iter().rev().flatten().next();
+                let after = cores[i + 1..].iter().flatten().next();
+                match (before, after) {
+                    (Some(&b), Some(&a)) => {
+                        let (b, a) = (pieces[b].1.as_ref().unwrap(), pieces[a].1.as_ref().unwrap());
+                        b.iter()
+                            .filter(|s| a.contains(s) && **s != Style::Code)
+                            .cloned()
+                            .collect()
+                    }
+                    _ => Vec::new(),
+                }
+            }
+        };
+        match runs.last_mut() {
+            Some((t, s)) if *s == styles => t.push_str(text),
+            _ => runs.push((text.clone(), styles)),
+        }
+    }
+
+    let ticks = if runs
+        .iter()
+        .any(|(t, s)| s.contains(&Style::Code) && t.contains('`'))
+    {
+        "``"
+    } else {
+        "`"
+    };
+    let mut out = String::new();
+    let mut open: Vec<Style> = Vec::new();
+    for (text, styles) in &runs {
+        // Close from the first open mark that doesn't continue, and everything opened after it.
+        if let Some(first) = open.iter().position(|s| !styles.contains(s)) {
+            for style in open.drain(first..).rev().collect::<Vec<_>>() {
+                out.push_str(&close_mark(&style, ticks));
+            }
+        }
+        for style in styles {
+            if !open.contains(style) {
+                out.push_str(&open_mark(style, ticks));
+                open.push(style.clone());
+            }
+        }
+        if open.contains(&Style::Code) {
+            if ticks == "``" && (text.starts_with('`') || out.ends_with("``")) {
+                out.push(' ');
+            }
+            out.push_str(text);
+        } else {
+            out.push_str(&escape(text));
+        }
+    }
+    for style in open.iter().rev() {
+        out.push_str(&close_mark(style, ticks));
+    }
+    out
+}
+
+/// Escapes what inline Markdown would read as marks.
+fn escape(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    for (i, &c) in chars.iter().enumerate() {
+        let next = chars.get(i + 1).copied();
+        let prev = i.checked_sub(1).map(|p| chars[p]);
+        let special = match c {
+            '\\' | '*' | '`' | '[' | ']' => true,
+            '_' => {
+                !(prev.is_some_and(char::is_alphanumeric)
+                    && next.is_some_and(char::is_alphanumeric))
+            }
+            '~' | '=' => next == Some(c) || prev == Some(c),
+            '<' => {
+                text[text.char_indices().nth(i).map_or(0, |(b, _)| b)..].starts_with("<u>")
+                    || text[text.char_indices().nth(i).map_or(0, |(b, _)| b)..].starts_with("</u>")
+            }
+            _ => false,
+        };
+        if special {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Escapes what would make a paragraph read as another kind of block.
+fn escape_line_start(text: &str) -> String {
+    let trimmed = text.trim_start();
+    let first = trimmed.chars().next();
+    if matches!(first, Some('#' | '>' | '-' | '+')) {
+        return format!("\\{trimmed}");
+    }
+    let digits = trimmed.chars().take_while(char::is_ascii_digit).count();
+    if digits > 0 && matches!(trimmed[digits..].chars().next(), Some('.' | ')')) {
+        return format!("{}\\{}", &trimmed[..digits], &trimmed[digits..]);
+    }
+    trimmed.to_owned()
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Import
+// ---------------------------------------------------------------------------------------------------------
+
+/// Appends the blocks of `markdown` to `note`. A leading `# Title` becomes the title when the note has none.
+pub(crate) fn read(note: &NoteDoc, markdown: &str) -> Result<(), SheafError> {
+    let lines: Vec<&str> = markdown.lines().collect();
+    let mut builder = Builder::new(note);
+    let mut i = 0;
+    let mut blank_before = true;
+    while i < lines.len() {
+        let raw = lines[i].trim_end();
+        i += 1;
+        if raw.trim().is_empty() {
+            blank_before = true;
+            continue;
+        }
+        let indent = indent_width(raw);
+        let line = raw.trim_start();
+        let after_blank = std::mem::replace(&mut blank_before, false);
+
+        if let Some(fence) = code_fence(line) {
+            let language = line[fence.len()..].trim().to_owned();
+            let mut code = Vec::new();
+            while i < lines.len() {
+                let body = lines[i];
+                i += 1;
+                if body.trim_start().starts_with(&fence)
+                    && body
+                        .trim()
+                        .trim_start_matches(fence.chars().next().unwrap())
+                        .is_empty()
+                {
+                    break;
+                }
+                code.push(strip_indent(body, indent));
+            }
+            builder.block(
+                indent,
+                BlockKind::Code { language },
+                Inline::plain(code.join("\n")),
+            )?;
+            continue;
+        }
+
+        if !builder.has_title && builder.count == 0 && is_title(line) {
+            builder.title(&line[2..])?;
+            continue;
+        }
+        if let Some(level) = heading_level(line) {
+            let text = line[level..].trim();
+            let kind = if level == 1 {
+                BlockKind::Heading { level: 1 }
+            } else {
+                BlockKind::Heading {
+                    level: (level - 1).min(3) as u8,
+                }
+            };
+            builder.block(indent, kind, parse_inline(text))?;
+            continue;
+        }
+        if is_divider(line) {
+            builder.block(indent, BlockKind::Divider, Inline::plain(String::new()))?;
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix('>') {
+            let rest = rest.strip_prefix(' ').unwrap_or(rest);
+            if is_callout_marker(rest) {
+                builder.block(indent, BlockKind::Callout, Inline::plain(String::new()))?;
+                builder.callout_open = true;
+                continue;
+            }
+            if !after_blank && builder.continues_quote() {
+                builder.append(rest)?;
+                continue;
+            }
+            builder.block(indent, BlockKind::Quote, parse_inline(rest))?;
+            continue;
+        }
+        if let Some((kind, rest)) = list_item(line) {
+            builder.block(indent, kind, parse_inline(rest))?;
+            continue;
+        }
+        if let Some(hash) = image(line) {
+            builder.block(
+                indent,
+                BlockKind::Image {
+                    attachment: hash.to_owned(),
+                },
+                Inline::plain(String::new()),
+            )?;
+            continue;
+        }
+        if !after_blank && builder.continues_text() {
+            builder.append(line)?;
+            continue;
+        }
+        builder.block(indent, BlockKind::Paragraph, parse_inline(line))?;
+    }
+    Ok(())
+}
+
+struct Builder<'a> {
+    note: &'a NoteDoc,
+    /// Open list items that can take nested blocks: (indent, block id).
+    stack: Vec<(usize, String)>,
+    children: HashMap<Option<String>, u32>,
+    last: Option<(String, BlockKind)>,
+    has_title: bool,
+    count: usize,
+    callout_open: bool,
+}
+
+impl<'a> Builder<'a> {
+    fn new(note: &'a NoteDoc) -> Self {
+        let mut children = HashMap::new();
+        let top = note.blocks().iter().filter(|b| b.parent.is_none()).count() as u32;
+        children.insert(None, top);
+        Self {
+            note,
+            stack: Vec::new(),
+            children,
+            last: None,
+            has_title: !note.title().trim().is_empty(),
+            count: 0,
+            callout_open: false,
+        }
+    }
+
+    fn title(&mut self, text: &str) -> Result<(), SheafError> {
+        let parsed = parse_inline(text.trim());
+        self.note.set_title(parsed.text)?;
+        self.has_title = true;
+        Ok(())
+    }
+
+    fn block(&mut self, indent: usize, kind: BlockKind, text: Inline) -> Result<(), SheafError> {
+        while self.stack.last().is_some_and(|(i, _)| *i >= indent) {
+            self.stack.pop();
+        }
+        let parent = self.stack.last().map(|(_, id)| id.clone());
+        let index = self.children.entry(parent.clone()).or_insert(0);
+        let id = self
+            .note
+            .insert_block(parent, *index, kind.clone(), text.text)?;
+        *index += 1;
+        for (start, end, style) in text.styles {
+            self.note.add_style(id.clone(), start, end, style)?;
+        }
+        if is_list_item(&kind) {
+            self.stack.push((indent, id.clone()));
+        }
+        self.last = Some((id, kind));
+        self.count += 1;
+        self.callout_open = false;
+        Ok(())
+    }
+
+    fn continues_quote(&self) -> bool {
+        self.callout_open || matches!(self.last, Some((_, BlockKind::Quote | BlockKind::Callout)))
+    }
+
+    fn continues_text(&self) -> bool {
+        matches!(
+            self.last,
+            Some((
+                _,
+                BlockKind::Paragraph
+                    | BlockKind::Bullet
+                    | BlockKind::Numbered
+                    | BlockKind::Todo { .. }
+            ))
+        )
+    }
+
+    /// Adds a wrapped line to the last block, joined by a space (or nothing, on a callout's first line).
+    fn append(&mut self, line: &str) -> Result<(), SheafError> {
+        let Some((id, _)) = self.last.clone() else {
+            return Ok(());
+        };
+        let block = self.note.block(id.clone())?;
+        let length: u32 = block
+            .spans
+            .iter()
+            .map(|s| s.text.encode_utf16().count() as u32)
+            .sum();
+        let first = std::mem::replace(&mut self.callout_open, false) || length == 0;
+        let joiner = if first { "" } else { " " };
+        let parsed = parse_inline(line.trim());
+        let start = length + joiner.encode_utf16().count() as u32;
+        self.note
+            .insert_text(id.clone(), length, format!("{joiner}{}", parsed.text))?;
+        for (s, e, style) in parsed.styles {
+            self.note
+                .add_style(id.clone(), start + s, start + e, style)?;
+        }
+        Ok(())
+    }
+}
+
+fn indent_width(line: &str) -> usize {
+    line.chars()
+        .take_while(|c| c.is_whitespace())
+        .map(|c| if c == '\t' { 4 } else { 1 })
+        .sum()
+}
+
+fn strip_indent(line: &str, indent: usize) -> String {
+    let mut removed = 0;
+    let mut chars = line.char_indices();
+    for (i, c) in chars.by_ref() {
+        if removed >= indent || !(c == ' ' || c == '\t') {
+            return line[i..].to_owned();
+        }
+        removed += if c == '\t' { 4 } else { 1 };
+    }
+    String::new()
+}
+
+fn code_fence(line: &str) -> Option<String> {
+    for mark in ['`', '~'] {
+        let n = line.chars().take_while(|&c| c == mark).count();
+        if n >= 3 {
+            return Some(mark.to_string().repeat(n));
+        }
+    }
+    None
+}
+
+fn is_title(line: &str) -> bool {
+    line.starts_with("# ")
+}
+
+fn heading_level(line: &str) -> Option<usize> {
+    let n = line.chars().take_while(|&c| c == '#').count();
+    ((1..=6).contains(&n) && line[n..].starts_with(' ')).then_some(n)
+}
+
+fn is_divider(line: &str) -> bool {
+    let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    compact.len() >= 3
+        && ['-', '*', '_']
+            .iter()
+            .any(|&m| compact.chars().all(|c| c == m))
+}
+
+fn is_callout_marker(rest: &str) -> bool {
+    let rest = rest.trim();
+    rest.starts_with("[!")
+        && rest.ends_with(']')
+        && rest[2..rest.len() - 1].chars().all(char::is_alphabetic)
+}
+
+fn list_item(line: &str) -> Option<(BlockKind, &str)> {
+    for marker in ["- ", "* ", "+ "] {
+        if let Some(rest) = line.strip_prefix(marker) {
+            for (box_, checked) in [("[ ] ", false), ("[x] ", true), ("[X] ", true)] {
+                if let Some(text) = rest.strip_prefix(box_) {
+                    return Some((BlockKind::Todo { checked }, text));
+                }
+            }
+            if matches!(rest, "[ ]" | "[x]" | "[X]") {
+                return Some((
+                    BlockKind::Todo {
+                        checked: rest != "[ ]",
+                    },
+                    "",
+                ));
+            }
+            return Some((BlockKind::Bullet, rest));
+        }
+    }
+    if matches!(line, "-" | "*" | "+") {
+        return Some((BlockKind::Bullet, ""));
+    }
+    let digits = line.chars().take_while(char::is_ascii_digit).count();
+    if (1..=9).contains(&digits) {
+        let rest = &line[digits..];
+        for delimiter in [". ", ") "] {
+            if let Some(text) = rest.strip_prefix(delimiter) {
+                return Some((BlockKind::Numbered, text));
+            }
+        }
+    }
+    None
+}
+
+fn image(line: &str) -> Option<&str> {
+    let target = line.strip_prefix("![")?;
+    let close = target.find("](")?;
+    let rest = target[close + 2..].strip_suffix(')')?;
+    let hash = rest.strip_prefix(ATTACHMENT_SCHEME)?;
+    (!hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit())).then_some(hash)
+}
+
+/// Plain text with styles over UTF-16 ranges.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Inline {
+    pub(crate) text: String,
+    pub(crate) styles: Vec<(u32, u32, Style)>,
+}
+
+impl Inline {
+    fn plain(text: String) -> Self {
+        Self {
+            text,
+            styles: Vec::new(),
+        }
+    }
+}
+
+fn utf16_len(s: &str) -> u32 {
+    s.encode_utf16().count() as u32
+}
+
+/// Reads inline Markdown: `**bold**`, `*italic*` and `_italic_`, `~~strike~~`, `==highlight==`, `<u>underline</u>`,
+/// `` `code` ``, `[links](url)` and backslash escapes. Marks that never close stay as typed.
+pub(crate) fn parse_inline(source: &str) -> Inline {
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = Inline::default();
+    // Open marks: (mark, UTF-16 offset where its text starts).
+    let mut open: Vec<(&'static str, u32)> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let rest: String = if c == '<' {
+            chars[i..chars.len().min(i + 4)].iter().collect()
+        } else {
+            String::new()
+        };
+        let at = utf16_len(&out.text);
+
+        if c == '\\' && chars.get(i + 1).is_some_and(|n| n.is_ascii_punctuation()) {
+            out.text.push(chars[i + 1]);
+            i += 2;
+            continue;
+        }
+        if c == '`' {
+            let n = chars[i..].iter().take_while(|&&c| c == '`').count();
+            let fence: String = "`".repeat(n);
+            let after: String = chars[i + n..].iter().collect();
+            if let Some(end) = find_exact_run(&after, '`', n) {
+                let mut code = after[..end].to_owned();
+                if code.len() > 1
+                    && code.starts_with(' ')
+                    && code.ends_with(' ')
+                    && code.trim() != ""
+                {
+                    code = code[1..code.len() - 1].to_owned();
+                }
+                let start = at;
+                out.text.push_str(&code);
+                out.styles.push((start, utf16_len(&out.text), Style::Code));
+                i += n + after[..end].chars().count() + n;
+                continue;
+            }
+            out.text.push_str(&fence);
+            i += n;
+            continue;
+        }
+        if c == '['
+            && let Some((label, url, used)) = link(&chars[i..])
+        {
+            let inner = parse_inline(&label);
+            let start = at;
+            out.text.push_str(&inner.text);
+            for (s, e, style) in inner.styles {
+                out.styles.push((start + s, start + e, style));
+            }
+            out.styles
+                .push((start, utf16_len(&out.text), Style::Link { url }));
+            i += used;
+            continue;
+        }
+        if rest.starts_with("<u>") {
+            open.push(("<u>", at));
+            i += 3;
+            continue;
+        }
+        if rest.starts_with("</u>")
+            && let Some(pos) = open.iter().rposition(|(m, _)| *m == "<u>")
+        {
+            let (_, start) = open.remove(pos);
+            out.styles.push((start, at, Style::Underline));
+            i += 4;
+            continue;
+        }
+        if c == '*' || c == '_' || c == '~' || c == '=' {
+            let mut n = chars[i..].iter().take_while(|&&x| x == c).count();
+            let prev = i.checked_sub(1).map(|p| chars[p]);
+            let next = chars.get(i + n).copied();
+            let can_close = prev.is_some_and(|p| !p.is_whitespace())
+                && !(c == '_' && next.is_some_and(char::is_alphanumeric));
+            let can_open = next.is_some_and(|n| !n.is_whitespace())
+                && !(c == '_' && prev.is_some_and(char::is_alphanumeric));
+            let marks: &[&'static str] = match c {
+                '*' => &["**", "*"],
+                '_' => &["__", "_"],
+                '~' => &["~~"],
+                _ => &["=="],
+            };
+            let consumed = n;
+            if can_close {
+                while n > 0 {
+                    let Some(&(mark, start)) = open.last() else {
+                        break;
+                    };
+                    if !marks.contains(&mark) || mark.len() > n {
+                        break;
+                    }
+                    open.pop();
+                    if start < at {
+                        out.styles.push((start, at, style_of(mark)));
+                    }
+                    n -= mark.len();
+                }
+            }
+            if can_open {
+                while let Some(&mark) = marks.iter().find(|m| m.len() <= n) {
+                    open.push((mark, at));
+                    n -= mark.len();
+                }
+            }
+            // Whatever neither opened nor closed is literal text; an opener we pushed sits before it.
+            if n > 0 {
+                let literal: String = std::iter::repeat_n(c, n).collect();
+                // Openers pushed above point at `at`; literal text goes after them.
+                out.text.push_str(&literal);
+                for o in open.iter_mut().rev() {
+                    if o.1 == at {
+                        o.1 += n as u32;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            i += consumed;
+            continue;
+        }
+        out.text.push(c);
+        i += 1;
+    }
+    // Marks that never closed are text after all.
+    for (mark, at) in open.into_iter().rev() {
+        let text = if mark == "<u>" { "<u>" } else { mark };
+        let byte = byte_at_utf16(&out.text, at);
+        out.text.insert_str(byte, text);
+        let len = utf16_len(text);
+        for (s, e, _) in &mut out.styles {
+            if *s >= at {
+                *s += len;
+            }
+            if *e > at {
+                *e += len;
+            }
+        }
+    }
+    out.styles
+        .sort_by_key(|(s, e, style)| (*s, *e, rank(style)));
+    out
+}
+
+fn style_of(mark: &str) -> Style {
+    match mark {
+        "**" | "__" => Style::Bold,
+        "*" | "_" => Style::Italic,
+        "~~" => Style::Strikethrough,
+        _ => Style::Highlight,
+    }
+}
+
+fn byte_at_utf16(text: &str, at: u32) -> usize {
+    let mut units = 0;
+    for (byte, c) in text.char_indices() {
+        if units >= at {
+            return byte;
+        }
+        units += c.len_utf16() as u32;
+    }
+    text.len()
+}
+
+/// Byte offset in `text` of a run of exactly `n` `mark`s.
+fn find_exact_run(text: &str, mark: char, n: usize) -> Option<usize> {
+    let bytes: Vec<(usize, char)> = text.char_indices().collect();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].1 == mark {
+            let run = bytes[i..].iter().take_while(|(_, c)| *c == mark).count();
+            if run == n {
+                return Some(bytes[i].0);
+            }
+            i += run;
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+/// `[label](url)` at the start of `chars`: the label, the url and how many chars it took.
+fn link(chars: &[char]) -> Option<(String, String, usize)> {
+    let mut depth = 0;
+    let mut close = None;
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => i += 1,
+            '[' => depth += 1,
+            ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    let close = close?;
+    if chars.get(close + 1) != Some(&'(') {
+        return None;
+    }
+    let end = chars[close + 2..].iter().position(|&c| c == ')')? + close + 2;
+    let url: String = chars[close + 2..end].iter().collect();
+    let url = url.trim().trim_start_matches('<').trim_end_matches('>');
+    if url.is_empty() || url.contains(char::is_whitespace) {
+        return None;
+    }
+    let label: String = chars[1..close].iter().collect();
+    Some((label, url.replace("%20", " ").replace("%29", ")"), end + 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spans(parts: &[(&str, &[Style])]) -> Vec<Span> {
+        parts
+            .iter()
+            .map(|(t, s)| Span {
+                text: (*t).to_owned(),
+                styles: s.to_vec(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn overlapping_styles_nest() {
+        let s = spans(&[
+            ("a ", &[Style::Bold]),
+            ("b", &[Style::Bold, Style::Italic]),
+            (" c", &[]),
+        ]);
+        assert_eq!(inline(&s), "**a *b*** c");
+        let s = spans(&[("bold ", &[Style::Bold]), ("plain", &[])]);
+        assert_eq!(inline(&s), "**bold** plain");
+    }
+
+    #[test]
+    fn plain_text_is_escaped_only_where_it_must_be() {
+        assert_eq!(
+            escape("snake_case and 2*3 [x]"),
+            "snake_case and 2\\*3 \\[x\\]"
+        );
+        assert_eq!(escape("a = b, a == b"), "a = b, a \\=\\= b");
+        assert_eq!(escape_line_start("# not a heading"), "\\# not a heading");
+        assert_eq!(escape_line_start("1. not a list"), "1\\. not a list");
+    }
+
+    #[test]
+    fn inline_marks_parse() {
+        let parsed = parse_inline(
+            "**bold** and *it* and `co*de` [link](https://x.y) ==hi== ~~no~~ <u>u</u>",
+        );
+        assert_eq!(parsed.text, "bold and it and co*de link hi no u");
+        let styles: Vec<&Style> = parsed.styles.iter().map(|(_, _, s)| s).collect();
+        assert!(styles.contains(&&Style::Bold));
+        assert!(styles.contains(&&Style::Italic));
+        assert!(styles.contains(&&Style::Code));
+        assert!(styles.contains(&&Style::Link {
+            url: "https://x.y".into()
+        }));
+        assert!(styles.contains(&&Style::Highlight));
+        assert!(styles.contains(&&Style::Strikethrough));
+        assert!(styles.contains(&&Style::Underline));
+    }
+
+    #[test]
+    fn unclosed_and_intraword_marks_stay_text() {
+        assert_eq!(parse_inline("2 * 3 = 6").text, "2 * 3 = 6");
+        assert_eq!(parse_inline("snake_case_name").text, "snake_case_name");
+        assert_eq!(parse_inline("**open").text, "**open");
+        assert!(parse_inline("**open").styles.is_empty());
+        let nested = parse_inline("***both***");
+        assert_eq!(nested.text, "both");
+        assert_eq!(nested.styles.len(), 2);
+    }
+
+    #[test]
+    fn arabic_offsets_are_utf16() {
+        let parsed = parse_inline("مرحبا **بالعالم** 👋 *هنا*");
+        assert_eq!(parsed.text, "مرحبا بالعالم 👋 هنا");
+        let (s, e, _) = parsed
+            .styles
+            .iter()
+            .find(|(_, _, st)| *st == Style::Italic)
+            .unwrap();
+        let units: Vec<u16> = parsed.text.encode_utf16().collect();
+        assert_eq!(
+            String::from_utf16(&units[*s as usize..*e as usize]).unwrap(),
+            "هنا"
+        );
+    }
+}

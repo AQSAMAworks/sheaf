@@ -65,6 +65,12 @@ interface NoteDocument : AutoCloseable {
     /** Title and text, one block per line, for search. */
     fun plainText(): String
 
+    /** The note as Markdown: `# Title`, then its blocks, with task lists, `==highlight==` and `> [!NOTE]` callouts. */
+    fun toMarkdown(): String
+
+    /** Appends blocks written in Markdown. A leading `# Title` becomes the title when the note has none. */
+    fun appendMarkdown(markdown: String)
+
     /** The whole note, history included. */
     fun exportSnapshot(): ByteArray
 

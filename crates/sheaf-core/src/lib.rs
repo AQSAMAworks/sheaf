@@ -10,6 +10,7 @@
 mod block;
 mod doc;
 mod error;
+mod markdown;
 mod search;
 mod store;
 mod style;

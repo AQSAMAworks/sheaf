@@ -40,6 +40,12 @@ interface NoteStore : AutoCloseable {
     /** The notes one library view shows, most recently changed first (the trash: most recently trashed). */
     fun listView(view: NoteView): List<NoteSummary>
 
+    /** A new note made from Markdown, such as text shared into the app or a file from another one. */
+    fun importMarkdown(markdown: String): NoteId
+
+    /** A note as Markdown. */
+    fun exportMarkdown(id: NoteId): String
+
     /** Pins or unpins a note. The pin lives in the note, so it syncs. */
     fun setPinned(id: NoteId, pinned: Boolean)
 

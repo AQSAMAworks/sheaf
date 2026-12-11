@@ -65,6 +65,10 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun listView(view: NoteView): List<NoteSummary> = ffi { store.listView(view.toFfi()).map { it.toModel() } }
 
+    override fun importMarkdown(markdown: String): NoteId = ffi { NoteId(store.importMarkdown(markdown)) }
+
+    override fun exportMarkdown(id: NoteId): String = ffi { store.exportMarkdown(id.value) }
+
     override fun setPinned(id: NoteId, pinned: Boolean) = ffi { store.setPinned(id.value, pinned) }
 
     override fun moveNote(id: NoteId, folder: FolderId?) = ffi { store.moveNote(id.value, folder?.value) }
@@ -146,6 +150,10 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
     override fun mergeIntoPrevious(id: BlockId): Caret? = ffi { doc.mergeIntoPrevious(id.value)?.toModel() }
 
     override fun plainText(): String = ffi { doc.plainText() }
+
+    override fun toMarkdown(): String = ffi { doc.toMarkdown() }
+
+    override fun appendMarkdown(markdown: String) = ffi { doc.appendMarkdown(markdown) }
 
     override fun exportSnapshot(): ByteArray = ffi { doc.exportSnapshot() }
 

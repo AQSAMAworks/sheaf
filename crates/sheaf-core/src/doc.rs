@@ -381,6 +381,16 @@ impl NoteDoc {
         }))
     }
 
+    /// The note as Markdown: the title as `# Title`, then its blocks. See `markdown` for the dialect.
+    pub fn to_markdown(&self) -> String {
+        crate::markdown::write(self)
+    }
+
+    /// Appends the blocks written in `markdown`. A leading `# Title` becomes the title if the note has none.
+    pub fn append_markdown(&self, markdown: String) -> Result<(), SheafError> {
+        crate::markdown::read(self, &markdown)
+    }
+
     /// Title and block text, one block per line, for the search index.
     pub fn plain_text(&self) -> String {
         let mut out = self.title();

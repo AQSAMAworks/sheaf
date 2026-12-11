@@ -58,6 +58,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -86,12 +87,14 @@ import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.Span
 import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.Copy
 import com.composables.icons.lucide.ChevronLeft
 import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.FolderInput
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Pin
 import com.composables.icons.lucide.PinOff
+import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.Trash2
 import kotlinx.coroutines.awaitCancellation
 import app.sheaf.core.model.TextStyle as InlineStyle
@@ -104,6 +107,7 @@ fun NoteEditorScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     folderPicker: (@Composable (current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) -> Unit)? = null,
+    onShare: ((title: String, text: String) -> Unit)? = null,
 ) {
     var controller by remember(id) { mutableStateOf<EditorController?>(null) }
     LaunchedEffect(id) {
@@ -132,6 +136,7 @@ fun NoteEditorScreen(
                 NoteActions(
                     editor = editor,
                     folderPicker = folderPicker,
+                    onShare = onShare,
                     onTrash = {
                         editor.trash()
                         onBack()
@@ -148,9 +153,12 @@ fun NoteEditorScreen(
 private fun NoteActions(
     editor: EditorController,
     folderPicker: (@Composable (current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) -> Unit)?,
+    onShare: ((title: String, text: String) -> Unit)?,
     onTrash: () -> Unit,
 ) {
     val strings = SheafTheme.strings
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
     val content by editor.content.collectAsState()
     var menu by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
@@ -170,6 +178,25 @@ private fun NoteActions(
                     onClick = {
                         menu = false
                         picking = true
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(strings.copyAsMarkdown) },
+                leadingIcon = { Icon(Lucide.Copy, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    @Suppress("DEPRECATION")
+                    clipboard.setText(AnnotatedString(editor.markdown()))
+                },
+            )
+            if (onShare != null) {
+                DropdownMenuItem(
+                    text = { Text(strings.share) },
+                    leadingIcon = { Icon(Lucide.Share2, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        onShare(content.title, editor.markdown())
                     },
                 )
             }
