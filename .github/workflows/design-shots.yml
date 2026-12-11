@@ -1,0 +1,65 @@
+name: Design screenshots
+
+# Renders the screens in English and Arabic, light and dark, with the desktop capture harness
+# (app/shared/src/jvmTest/.../Screenshots.kt) and publishes the PNGs to the `design-shots` branch, so a reviewer
+# can look at them with plain git. Run it from the Actions tab or with
+# `gh workflow run design-shots.yml -f ref=my-branch`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to render
+        required: false
+        default: main
+
+concurrency:
+  group: design-shots
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    name: Render the screens
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+
+      - name: Fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-roboto fonts-noto-core >/dev/null
+
+      - name: Render
+        run: ./gradlew :app:shared:jvmTest --tests '*Screenshots*' --stacktrace
+
+      - name: Publish to the design-shots branch
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          sha=$(git rev-parse --short HEAD)
+          out=$(mktemp -d)
+          cp -r app/shared/build/hillclimb/. "$out/"
+          cd "$out"
+          git init -q -b design-shots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          printf 'Rendered from %s at %s.\n' "$REF" "$sha" > README.md
+          git add -A
+          git commit -qm "Screens rendered from $REF at $sha"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:design-shots
