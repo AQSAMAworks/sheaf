@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +25,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.FolderId
@@ -115,11 +126,16 @@ private fun Navigation(
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
 
+    /** Swaps the screen on top for [route], as the editor's new-note button does: Back still leads to the list. */
+    fun replace(route: Route) {
+        stack[stack.lastIndex] = route.encode()
+    }
+
     /**
      * Opening a note returns where it was opened on Back. A new note made inside a folder lands in that folder,
      * and one made in the pinned list starts pinned.
      */
-    fun newNote(view: NoteView? = null) {
+    fun newNote(view: NoteView? = null, instead: Boolean = false) {
         scope.launch {
             val id = notes.createNote()
             when (view) {
@@ -127,7 +143,7 @@ private fun Navigation(
                 NoteView.Pinned -> notes.setPinned(id, true)
                 else -> Unit
             }
-            go(Route.Note(id))
+            if (instead) replace(Route.Note(id)) else go(Route.Note(id))
         }
     }
 
@@ -153,32 +169,55 @@ private fun Navigation(
                 }
             },
     ) {
-        when (val route = Route.decode(stack.last())) {
-            Route.Home, Route.Library -> FoldersScreen(
-                notes = notes,
-                onOpenView = { go(Route.Notes(it)) },
-                onTrash = { go(Route.Trash) },
-                onSearch = { go(Route.Search) },
-                onNew = { newNote() },
-                onImported = { go(Route.Note(it)) },
-            )
-            Route.Search -> SearchScreen(notes, onOpen = { go(Route.Note(it)) }, onCancel = ::back)
-            Route.Trash -> TrashScreen(notes, onBack = ::back)
-            is Route.Notes -> NoteListScreen(
-                notes = notes,
-                view = route.view,
-                onOpen = { go(Route.Note(it)) },
-                onBack = ::back,
-                onSearch = { go(Route.Search) },
-                onNew = { newNote(route.view) },
-            )
-            is Route.Note -> NoteEditorScreen(
-                notes = notes,
-                id = route.id,
-                onBack = ::back,
-                folderPicker = { current, onPick, onDismiss -> FolderPickerDialog(notes, current, onPick, onDismiss) },
-                onShare = onShare,
-            )
+        // A push slides the new screen in from the end edge over the old one, which drifts back a little; Back
+        // runs it in reverse. Mirrored in right-to-left layouts.
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val edge = if (rtl) -1 else 1
+        AnimatedContent(
+            targetState = stack.size to stack.last(),
+            transitionSpec = {
+                val forward = targetState.first > initialState.first
+                val motion = tween<IntOffset>(durationMillis = 320, easing = FastOutSlowInEasing)
+                if (initialState.first == targetState.first) {
+                    fadeIn(tween(160)) togetherWith fadeOut(tween(160))
+                } else if (forward) {
+                    (slideInHorizontally(motion) { edge * it } + fadeIn(tween(200))) togetherWith
+                        slideOutHorizontally(motion) { -edge * it / 4 } + fadeOut(tween(260))
+                } else {
+                    (slideInHorizontally(motion) { -edge * it / 4 } + fadeIn(tween(200))) togetherWith
+                        slideOutHorizontally(motion) { edge * it } + fadeOut(tween(260))
+                }
+            },
+            label = "screens",
+        ) { (_, encoded) ->
+            when (val route = Route.decode(encoded)) {
+                Route.Home, Route.Library -> FoldersScreen(
+                    notes = notes,
+                    onOpenView = { go(Route.Notes(it)) },
+                    onTrash = { go(Route.Trash) },
+                    onSearch = { go(Route.Search) },
+                    onNew = { newNote() },
+                    onImported = { go(Route.Note(it)) },
+                )
+                Route.Search -> SearchScreen(notes, onOpen = { go(Route.Note(it)) }, onCancel = ::back)
+                Route.Trash -> TrashScreen(notes, onBack = ::back)
+                is Route.Notes -> NoteListScreen(
+                    notes = notes,
+                    view = route.view,
+                    onOpen = { go(Route.Note(it)) },
+                    onBack = ::back,
+                    onSearch = { go(Route.Search) },
+                    onNew = { newNote(route.view) },
+                )
+                is Route.Note -> NoteEditorScreen(
+                    notes = notes,
+                    id = route.id,
+                    onBack = ::back,
+                    folderPicker = { current, onPick, onDismiss -> FolderPickerDialog(notes, current, onPick, onDismiss) },
+                    onShare = onShare,
+                    onNew = { newNote(instead = true) },
+                )
+            }
         }
     }
 }

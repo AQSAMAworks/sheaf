@@ -46,6 +46,10 @@ data class SheafColors(
     val track: Color,
     /** Behind a search match. */
     val mark: Color,
+    /** Swipe actions on a note row: pin, move to a folder, delete. White icons sit on them. */
+    val swipePin: Color,
+    val swipeMove: Color,
+    val swipeDelete: Color,
     val isDark: Boolean,
 )
 
@@ -67,6 +71,9 @@ val LightSheafColors = SheafColors(
     onSelected = Color(0xFFFFFFFF),
     track = Color(0xFFE5E5EA),
     mark = Color(0xFFFFE58A),
+    swipePin = Color(0xFFC2410C),
+    swipeMove = Color(0xFF6D28D9),
+    swipeDelete = Color(0xFFDC2626),
     isDark = false,
 )
 
@@ -88,5 +95,8 @@ val DarkSheafColors = SheafColors(
     onSelected = Color(0xFF000000),
     track = Color(0xFF2C2C2E),
     mark = Color(0xFF5C4A00),
+    swipePin = Color(0xFFC2410C),
+    swipeMove = Color(0xFF6D28D9),
+    swipeDelete = Color(0xFFDC2626),
     isDark = true,
 )

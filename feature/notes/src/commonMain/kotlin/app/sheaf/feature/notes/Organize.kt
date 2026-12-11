@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,9 +21,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,10 +45,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
@@ -77,6 +83,8 @@ internal fun NoteList(
     onOpen: (NoteId) -> Unit,
     modifier: Modifier = Modifier,
     pinnedFirst: Boolean = true,
+    gallery: Boolean = false,
+    state: LazyListState = rememberLazyListState(),
     header: LazyListScope.() -> Unit = {},
 ) {
     val strings = SheafTheme.strings
@@ -87,10 +95,25 @@ internal fun NoteList(
     val (pinned, rest) = if (pinnedFirst) list.partition { it.pinned } else emptyList<NoteSummary>() to list
     val groups = remember(rest, now / DAY, zone) { groupByDate(rest, now, zone) { it.updatedAt } }
 
-    LazyColumn(modifier.fillMaxSize()) {
+    LazyColumn(modifier.fillMaxSize(), state = state) {
         header()
         fun section(key: String, title: String, rows: List<NoteSummary>) {
             item(key = "label:$key") { GroupHeader(title) }
+            if (gallery) {
+                val pairs = rows.chunked(2)
+                itemsIndexed(pairs, key = { _, pair -> "pair:" + pair.first().id.value }) { _, pair ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = SheafDimens.screenPadding, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        pair.forEach { note ->
+                            GalleryCard(note, now, zone, Modifier.weight(1f)) { onOpen(note.id) }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                return
+            }
             itemsIndexed(rows, key = { _, note -> note.id.value }) { index, note ->
                 Column(Modifier.cardSegment(first = index == 0, last = index == rows.lastIndex)) {
                     if (index > 0) RowDivider()
@@ -153,9 +176,32 @@ private fun ActionableNoteRow(
     notes: NoteRepository,
 ) {
     val strings = SheafTheme.strings
+    val colors = SheafTheme.colors
+    val haptics = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
     Box {
-        NoteRow(note, now, zone, onClick = { onOpen(note.id) }, onLongClick = { menu = true })
+        SwipeRow(
+            start = listOf(
+                SwipeAction(if (note.pinned) Lucide.PinOff else Lucide.Pin, if (note.pinned) strings.unpin else strings.pin, colors.swipePin) {
+                    scope { notes.setPinned(note.id, !note.pinned) }
+                },
+            ),
+            end = listOf(
+                SwipeAction(Lucide.FolderInput, strings.move, colors.swipeMove, onMove),
+                SwipeAction(Lucide.Trash2, strings.delete, colors.swipeDelete) { scope { notes.trash(note.id) } },
+            ),
+        ) {
+            NoteRow(
+                note,
+                now,
+                zone,
+                onClick = { onOpen(note.id) },
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menu = true
+                },
+            )
+        }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
                 text = { Text(if (note.pinned) strings.unpin else strings.pin) },
@@ -237,6 +283,50 @@ internal fun NoteRow(note: NoteSummary, now: Long, zone: TimeZone, onClick: () -
                 }
             }
         }
+    }
+}
+
+/** A note in the gallery: a rounded page showing the start of the note, with its title and date under it. */
+@Composable
+private fun GalleryCard(note: NoteSummary, now: Long, zone: TimeZone, modifier: Modifier, onClick: () -> Unit) {
+    val strings = SheafTheme.strings
+    val colors = SheafTheme.colors
+    val type = SheafTheme.typography
+    Column(
+        modifier
+            .clip(SheafTheme.shapes.card)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.82f)
+                .clip(SheafTheme.shapes.card)
+                .background(colors.surface)
+                .border(SheafDimens.hairline, colors.divider, SheafTheme.shapes.card)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                note.title.ifBlank { strings.untitled },
+                style = type.label.copy(fontWeight = FontWeight.Bold),
+                color = colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(note.preview, style = type.label, color = colors.inkSecondary, maxLines = 8, overflow = TextOverflow.Ellipsis)
+        }
+        Text(
+            note.title.ifBlank { strings.untitled },
+            style = type.label.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(strings.stamp(stamp(note.updatedAt, now, zone)), style = type.label, color = colors.inkMuted, maxLines = 1)
     }
 }
 

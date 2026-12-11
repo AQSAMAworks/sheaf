@@ -11,16 +11,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -55,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -65,6 +69,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -79,6 +84,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -111,12 +117,19 @@ import com.composables.icons.lucide.ListOrdered
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Pin
 import com.composables.icons.lucide.PinOff
+import com.composables.icons.lucide.Quote
 import com.composables.icons.lucide.Share
+import com.composables.icons.lucide.SquarePen
 import com.composables.icons.lucide.Strikethrough
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Type
 import com.composables.icons.lucide.Underline
+import com.composables.icons.lucide.X
+import kotlin.time.Instant
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
+import kotlinx.datetime.toLocalDateTime
 
 /** A note open for editing, with a back button. Opens the note on entry and saves and closes it on exit. */
 @Composable
@@ -127,8 +140,11 @@ fun NoteEditorScreen(
     modifier: Modifier = Modifier,
     folderPicker: (@Composable (current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) -> Unit)? = null,
     onShare: ((title: String, text: String) -> Unit)? = null,
+    onNew: (() -> Unit)? = null,
 ) {
     var controller by remember(id) { mutableStateOf<EditorController?>(null) }
+    val summaries by notes.notes.collectAsState(initial = emptyList())
+    val edited = summaries.firstOrNull { it.id == id }?.updatedAt
     LaunchedEffect(id) {
         val editor = EditorController(notes.open(id))
         controller = editor
@@ -185,8 +201,21 @@ fun NoteEditorScreen(
                 }
             }
         }
-        controller?.let { NoteEditor(it, Modifier.weight(1f)) }
-        controller?.let { if (typing) FormatBar(it, onHideKeyboard = { focusManager.clearFocus() }) }
+        val strings = SheafTheme.strings
+        val stamp = remember(edited) {
+            edited?.let {
+                val time = Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.currentSystemDefault())
+                time.day to Triple(time.month.number, time.year, time.hour * 60 + time.minute)
+            }
+        }?.let { (day, rest) -> strings.editedStamp(day, rest.first, rest.second, rest.third / 60, rest.third % 60) }
+        controller?.let { NoteEditor(it, Modifier.weight(1f), stamp = stamp) }
+        controller?.let { editor ->
+            if (typing) {
+                FormatBar(editor, onHideKeyboard = { focusManager.clearFocus() })
+            } else {
+                NoteToolbar(editor, onNew)
+            }
+        }
     }
 }
 
@@ -293,7 +322,7 @@ private fun BackButton(onBack: () -> Unit) {
 
 /** The title and the blocks of one note. Every change goes through [controller]; nothing here owns text. */
 @Composable
-fun NoteEditor(controller: EditorController, modifier: Modifier = Modifier) {
+fun NoteEditor(controller: EditorController, modifier: Modifier = Modifier, stamp: String? = null) {
     val strings = SheafTheme.strings
     val content by controller.content.collectAsState()
     val focus by controller.focus.collectAsState()
@@ -307,7 +336,7 @@ fun NoteEditor(controller: EditorController, modifier: Modifier = Modifier) {
         val caret = focus ?: return@LaunchedEffect
         val index = content.blocks.indexOfFirst { it.id == caret.block }
         if (index < 0) return@LaunchedEffect
-        val item = index + 1 // the title is item 0
+        val item = index + 2 // the date and the title come first
         val visible = listState.layoutInfo.visibleItemsInfo
         if (visible.none { it.index == item }) listState.scrollToItem(item)
     }
@@ -317,6 +346,16 @@ fun NoteEditor(controller: EditorController, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = SheafDimens.screenPadding, vertical = 8.dp),
     ) {
+        item(key = "stamp") {
+            Text(
+                stamp.orEmpty(),
+                style = SheafTheme.typography.label,
+                color = SheafTheme.colors.inkMuted,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            )
+        }
         item(key = "title") {
             TitleField(content.title, controller) {
                 content.blocks.firstOrNull { it.kind.hasText }?.let { controller.requestFocus(it.id) }
@@ -418,6 +457,7 @@ private fun BlockRow(
 @Composable
 private fun Leading(block: Block, kind: BlockKind, number: Int, controller: EditorController) {
     val colors = SheafTheme.colors
+    val haptics = LocalHapticFeedback.current
     val body = SheafTheme.typography.body
     val lineHeight = 24.dp
     when (kind) {
@@ -433,7 +473,10 @@ private fun Leading(block: Block, kind: BlockKind, number: Int, controller: Edit
         is BlockKind.Todo -> Box(
             Modifier
                 .size(32.dp, lineHeight)
-                .toggleable(value = kind.checked, role = Role.Checkbox) { controller.setChecked(block.id, it) },
+                .toggleable(value = kind.checked, role = Role.Checkbox) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    controller.setChecked(block.id, it)
+                },
             contentAlignment = Alignment.CenterStart,
         ) {
             val shape = CircleShape
@@ -621,88 +664,184 @@ private fun Set<InlineStyle>.toSpanStyle(colors: SheafColors): SpanStyle {
 }
 
 /**
- * Above the keyboard while typing: a row of block styles behind Aa, then checklist, lists, inline styles for the
- * selected text, nesting, and a key that hides the keyboard. Nothing here opens a popup, so the text keeps focus.
+ * Above the keyboard while typing. The row holds Aa, checklist, bulleted and numbered lists, and a key that hides
+ * the keyboard. Aa opens the format panel over it: paragraph styles as a row of samples, then bold, italic,
+ * underline and strikethrough for the selected text, then lists and nesting. Nothing here opens a popup, so the
+ * text keeps focus.
  */
 @Composable
 private fun FormatBar(editor: EditorController, onHideKeyboard: () -> Unit) {
     val strings = SheafTheme.strings
     val colors = SheafTheme.colors
+    val haptics = LocalHapticFeedback.current
     val selection by editor.selection.collectAsState()
     val content by editor.content.collectAsState()
     val kind = content.blocks.firstOrNull { it.id == selection?.block }?.kind
     val hasRange = selection?.collapsed == false
-    var styles by remember { mutableStateOf(false) }
+    // The styles every run under the selection shares, so B, I, U and S show as on.
+    val styled = selection?.takeIf { !it.collapsed }?.let { sel ->
+        val block = content.blocks.firstOrNull { it.id == sel.block } ?: return@let emptySet()
+        var at = 0
+        block.spans
+            .filter { span ->
+                val from = at
+                at += span.text.length
+                from < sel.end && at > sel.start
+            }
+            .map { it.styles }
+            .reduceOrNull { a, b -> a intersect b }
+            .orEmpty()
+    }.orEmpty()
+    var panel by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(colors.surface)) {
         Box(Modifier.fillMaxWidth().height(SheafDimens.hairline).background(colors.divider))
-        if (styles) {
-            val type = SheafTheme.typography
-            val choices = listOf(
-                Triple(strings.styleTitle, BlockKind.Heading(1) as BlockKind, type.heading1),
-                Triple(strings.styleHeading, BlockKind.Heading(2), type.heading2),
-                Triple(strings.styleSubheading, BlockKind.Heading(3), type.heading3),
-                Triple(strings.styleBody, BlockKind.Paragraph, type.body),
-                Triple(strings.styleMonospaced, BlockKind.Code(), type.code),
-                Triple(strings.quote, BlockKind.Quote, type.body),
-            )
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                choices.forEach { (label, choice, style) ->
-                    val on = when (choice) {
-                        is BlockKind.Code -> kind is BlockKind.Code
-                        else -> kind == choice
-                    }
-                    Box(
-                        Modifier
-                            .heightIn(min = 40.dp)
-                            .clip(SheafTheme.shapes.field)
-                            .background(if (on) colors.accentSoft else colors.surfaceRaised)
-                            .clickable(role = Role.Button) {
-                                if (choice == BlockKind.Paragraph) {
-                                    selection?.block?.let { editor.setKind(it, BlockKind.Paragraph) }
-                                } else if (!on) {
-                                    editor.toggleKind(choice)
+        if (panel) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        strings.format,
+                        style = SheafTheme.typography.control.copy(fontWeight = FontWeight.Bold),
+                        color = colors.ink,
+                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    )
+                    FormatButton(Lucide.X, strings.close) { panel = false }
+                }
+                val type = SheafTheme.typography
+                val choices = listOf(
+                    Triple(strings.styleTitle, BlockKind.Heading(1) as BlockKind, type.heading1),
+                    Triple(strings.styleHeading, BlockKind.Heading(2), type.heading2),
+                    Triple(strings.styleSubheading, BlockKind.Heading(3), type.heading3),
+                    Triple(strings.styleBody, BlockKind.Paragraph, type.body),
+                    Triple(strings.styleMonospaced, BlockKind.Code(), type.code),
+                    Triple(strings.quote, BlockKind.Quote, type.body),
+                )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    choices.forEach { (label, choice, style) ->
+                        val on = when (choice) {
+                            is BlockKind.Code -> kind is BlockKind.Code
+                            else -> kind == choice
+                        }
+                        Box(
+                            Modifier
+                                .heightIn(min = 44.dp)
+                                .clip(SheafTheme.shapes.field)
+                                .background(if (on) colors.accent else colors.surfaceRaised)
+                                .clickable(role = Role.Button) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (choice == BlockKind.Paragraph) {
+                                        selection?.block?.let { editor.setKind(it, BlockKind.Paragraph) }
+                                    } else if (!on) {
+                                        editor.toggleKind(choice)
+                                    }
                                 }
+                                .semantics { this.selected = on }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                style = style.copy(fontSize = minOf(style.fontSize.value, 18f).sp, lineHeight = 22.sp),
+                                color = if (on) colors.onAccent else colors.ink,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ButtonGroup(Modifier.weight(1f)) {
+                        listOf(
+                            Triple(Lucide.Bold, strings.bold, InlineStyle.Bold),
+                            Triple(Lucide.Italic, strings.italic, InlineStyle.Italic),
+                            Triple(Lucide.Underline, strings.underline, InlineStyle.Underline),
+                            Triple(Lucide.Strikethrough, strings.strikethrough, InlineStyle.Strikethrough),
+                        ).forEach { (icon, label, style) ->
+                            FormatButton(icon, label, on = style in styled, enabled = hasRange, modifier = Modifier.weight(1f)) {
+                                editor.toggleStyle(style)
                             }
-                            .semantics { this.selected = on }
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            label,
-                            style = style.copy(fontSize = minOf(style.fontSize.value, 17f).sp, lineHeight = 22.sp),
-                            color = if (on) colors.accentText else colors.ink,
-                            maxLines = 1,
-                        )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ButtonGroup(Modifier.weight(1.5f)) {
+                        FormatButton(Lucide.List, strings.bulletedList, on = kind == BlockKind.Bullet, modifier = Modifier.weight(1f)) {
+                            editor.toggleKind(BlockKind.Bullet)
+                        }
+                        FormatButton(Lucide.ListOrdered, strings.numberedList, on = kind == BlockKind.Numbered, modifier = Modifier.weight(1f)) {
+                            editor.toggleKind(BlockKind.Numbered)
+                        }
+                        FormatButton(Lucide.ListChecks, strings.checklist, on = kind is BlockKind.Todo, modifier = Modifier.weight(1f)) {
+                            editor.toggleKind(BlockKind.Todo(false))
+                        }
+                    }
+                    ButtonGroup(Modifier.weight(1f)) {
+                        FormatButton(Lucide.ListIndentDecrease, strings.outdent, mirror = true, modifier = Modifier.weight(1f)) {
+                            selection?.block?.let(editor::outdent)
+                        }
+                        FormatButton(Lucide.ListIndentIncrease, strings.indent, mirror = true, modifier = Modifier.weight(1f)) {
+                            selection?.block?.let(editor::indent)
+                        }
                     }
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                FormatButton(Lucide.Type, strings.format, on = styles) { styles = !styles }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                FormatButton(Lucide.Type, strings.format) { panel = true }
                 FormatButton(Lucide.ListChecks, strings.checklist, on = kind is BlockKind.Todo) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     editor.toggleKind(BlockKind.Todo(false))
                 }
                 FormatButton(Lucide.List, strings.bulletedList, on = kind == BlockKind.Bullet) { editor.toggleKind(BlockKind.Bullet) }
                 FormatButton(Lucide.ListOrdered, strings.numberedList, on = kind == BlockKind.Numbered) {
                     editor.toggleKind(BlockKind.Numbered)
                 }
-                FormatButton(Lucide.Bold, strings.bold, enabled = hasRange) { editor.toggleStyle(InlineStyle.Bold) }
-                FormatButton(Lucide.Italic, strings.italic, enabled = hasRange) { editor.toggleStyle(InlineStyle.Italic) }
-                FormatButton(Lucide.Underline, strings.underline, enabled = hasRange) { editor.toggleStyle(InlineStyle.Underline) }
-                FormatButton(Lucide.Strikethrough, strings.strikethrough, enabled = hasRange) {
-                    editor.toggleStyle(InlineStyle.Strikethrough)
-                }
-                FormatButton(Lucide.ListIndentIncrease, strings.indent, mirror = true) { selection?.block?.let(editor::indent) }
-                FormatButton(Lucide.ListIndentDecrease, strings.outdent, mirror = true) { selection?.block?.let(editor::outdent) }
+                FormatButton(Lucide.Quote, strings.quote, on = kind == BlockKind.Quote) { editor.toggleKind(BlockKind.Quote) }
+                Box(Modifier.weight(1f))
+                FormatButton(Lucide.KeyboardOff, strings.done, onClick = onHideKeyboard)
             }
-            FormatButton(Lucide.KeyboardOff, strings.done, onClick = onHideKeyboard)
         }
     }
+}
+
+/**
+ * At the foot of a note while not typing: start a checklist at the end of the note, open the format panel, and
+ * write a new note.
+ */
+@Composable
+private fun NoteToolbar(editor: EditorController, onNew: (() -> Unit)?) {
+    val strings = SheafTheme.strings
+    val colors = SheafTheme.colors
+    Column(Modifier.fillMaxWidth().background(colors.background)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            FormatButton(Lucide.ListChecks, strings.checklist) { editor.addChecklistAtEnd() }
+            FormatButton(Lucide.Type, strings.format) { editor.focusEnd() }
+            if (onNew != null) {
+                FormatButton(Lucide.SquarePen, strings.newNote, onClick = onNew)
+            } else {
+                Box(Modifier.size(SheafDimens.minTouch))
+            }
+        }
+    }
+}
+
+/** Buttons that belong together, on one rounded grey plate. */
+@Composable
+private fun ButtonGroup(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier.clip(SheafTheme.shapes.field).background(SheafTheme.colors.surfaceRaised),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }
 
 @Composable
@@ -712,14 +851,16 @@ private fun FormatButton(
     on: Boolean = false,
     enabled: Boolean = true,
     mirror: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val colors = SheafTheme.colors
     val mirrored = mirror && LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
-        Modifier
+        modifier
             .padding(vertical = 4.dp)
-            .size(SheafDimens.minTouch)
+            .heightIn(min = SheafDimens.minTouch)
+            .widthIn(min = SheafDimens.minTouch)
             .clip(SheafTheme.shapes.field)
             .background(if (on) colors.accentSoft else Color.Transparent)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -735,7 +876,7 @@ private fun FormatButton(
             tint = when {
                 !enabled -> colors.control
                 on -> colors.accentText
-                else -> colors.ink
+                else -> colors.accent
             },
             modifier = Modifier.size(22.dp).graphicsLayer { if (mirrored) scaleX = -1f },
         )

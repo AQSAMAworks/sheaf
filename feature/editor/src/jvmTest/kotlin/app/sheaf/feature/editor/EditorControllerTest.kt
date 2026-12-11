@@ -48,6 +48,21 @@ class EditorControllerTest {
     }
 
     @Test
+    fun theChecklistButtonReusesAnEmptyLastLineOrAddsOne() = runTest {
+        val editor = editor()
+        val first = editor.blocks.single().id
+        editor.addChecklistAtEnd()
+        assertEquals(BlockKind.Todo(false), editor.blocks.single().kind, "the empty line becomes the item")
+        assertEquals(Caret(first, 0), editor.focus.value)
+
+        editor.type(0, "milk")
+        editor.addChecklistAtEnd()
+        assertEquals(listOf("milk", ""), editor.blocks.map { it.text })
+        assertEquals(BlockKind.Todo(false), editor.blocks.last().kind)
+        assertEquals(Caret(editor.blocks.last().id, 0), editor.focus.value)
+    }
+
+    @Test
     fun theFormatBarActsOnTheFocusedBlock() = runTest {
         val editor = editor()
         editor.type(0, "milk and eggs")

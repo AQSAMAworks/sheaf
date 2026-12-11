@@ -197,6 +197,22 @@ class EditorController(private val session: NoteRepository.NoteSession) {
         }
     }
 
+    /**
+     * The toolbar's checklist button: an empty last line becomes a checklist item, otherwise a new one is added
+     * at the end of the note. Either way the caret goes into it.
+     */
+    fun addChecklistAtEnd() {
+        val last = content.value.blocks.lastOrNull()
+        if (last != null && last.kind.hasText && last.text.isEmpty() && last.parent == null) {
+            if (last.kind !is BlockKind.Todo) session.edit { setKind(last.id, BlockKind.Todo(false)) }
+            _focus.value = Caret(last.id, 0)
+            return
+        }
+        val index = content.value.blocks.count { it.parent == null }
+        val id = session.edit { insertBlock(null, index, BlockKind.Todo(false)) }
+        _focus.value = Caret(id, 0)
+    }
+
     /** A new empty paragraph after [id] (after the last block when null), with the caret in it. */
     fun addBlockAfter(id: BlockId?) {
         val blocks = content.value.blocks

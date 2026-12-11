@@ -15,7 +15,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,9 +28,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
@@ -38,12 +44,15 @@ import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
+import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.FileDown
 import com.composables.icons.lucide.FileText
 import com.composables.icons.lucide.Folder
 import com.composables.icons.lucide.FolderPlus
 import com.composables.icons.lucide.Hash
 import com.composables.icons.lucide.Inbox
+import com.composables.icons.lucide.LayoutGrid
+import com.composables.icons.lucide.List
 import com.composables.icons.lucide.ListTodo
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Pin
@@ -72,100 +81,107 @@ fun FoldersScreen(
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<FolderDialog?>(null) }
 
+    val listState = rememberLazyListState()
+    val collapsed by rememberScrolledPast(listState, titleIndex = 0)
+    var more by remember { mutableStateOf(false) }
+
+    // One card holds everything on this phone, as in a classic notes app: the smart views, the folder tree and
+    // the recently deleted notes. A row knows its place so only the card's first and last rows are rounded.
+    val tree = folderTree(folders)
+    val pinned = all.count { it.pinned }
+    val withTodos = all.count { it.openTodos > 0 }
+    val rows = buildList<LibraryRow> {
+        add(LibraryRow.View(NoteView.All, Lucide.Folder, strings.allNotes, all.size))
+        if (pinned > 0) add(LibraryRow.View(NoteView.Pinned, Lucide.Pin, strings.pinnedSection, pinned))
+        if (withTodos > 0) add(LibraryRow.View(NoteView.Todos, Lucide.ListTodo, strings.todos, withTodos))
+        if (tree.isNotEmpty()) add(LibraryRow.View(NoteView.Unfiled, Lucide.Inbox, strings.notInFolder, all.count { it.folder == null }))
+        tree.forEach { add(LibraryRow.InFolder(it.folder, it.depth)) }
+        add(LibraryRow.Deleted(trash.size))
+    }
+
     Column(Modifier.fillMaxSize().background(SheafTheme.colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
-        LazyColumn(Modifier.weight(1f)) {
-            item { Spacer(Modifier.height(16.dp)) }
-            item { LargeTitle(strings.folders) }
-            item { SearchField(onSearch) }
-            item { Spacer(Modifier.height(12.dp)) }
-
-            item {
-                GroupCard {
-                    NavRow(Lucide.FileText, strings.allNotes, all.size.toString()) { onOpenView(NoteView.All) }
-                    val pinned = all.count { it.pinned }
-                    if (pinned > 0) {
-                        RowDivider(inset = 54.dp)
-                        NavRow(Lucide.Pin, strings.pinnedSection, pinned.toString()) { onOpenView(NoteView.Pinned) }
-                    }
-                    val withTodos = all.count { it.openTodos > 0 }
-                    if (withTodos > 0) {
-                        RowDivider(inset = 54.dp)
-                        NavRow(Lucide.ListTodo, strings.todos, withTodos.toString()) { onOpenView(NoteView.Todos) }
-                    }
-                    if (folders.isNotEmpty()) {
-                        RowDivider(inset = 54.dp)
-                        val unfiled = all.count { it.folder == null }
-                        NavRow(Lucide.Inbox, strings.notInFolder, unfiled.toString()) { onOpenView(NoteView.Unfiled) }
+        TopBar(
+            title = strings.folders,
+            collapsed = collapsed,
+            trailing = {
+                Box {
+                    ToolbarIcon(Lucide.Ellipsis, strings.moreActions) { more = true }
+                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                        DropdownMenuItem(
+                            text = { Text(strings.newFolder) },
+                            leadingIcon = { Icon(Lucide.FolderPlus, contentDescription = null) },
+                            onClick = {
+                                more = false
+                                dialog = FolderDialog.Create(parent = null)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(strings.importMarkdown) },
+                            leadingIcon = { Icon(Lucide.FileDown, contentDescription = null) },
+                            onClick = {
+                                more = false
+                                dialog = FolderDialog.Import
+                            },
+                        )
                     }
                 }
-            }
-
-            item {
-                GroupHeader(strings.folders) {
-                    ToolbarIcon(Lucide.FolderPlus, strings.newFolder) { dialog = FolderDialog.Create(parent = null) }
-                }
-            }
-            val tree = folderTree(folders)
-            if (tree.isEmpty()) {
-                item { EmptyMessage(strings.foldersEmpty) }
-            } else {
-                itemsIndexed(tree, key = { _, row -> row.folder.id.value }) { index, (folder, depth) ->
-                    var menu by remember { mutableStateOf(false) }
-                    Column(Modifier.cardSegment(first = index == 0, last = index == tree.lastIndex)) {
-                        if (index > 0) RowDivider(inset = 54.dp + (depth * 18).dp)
-                        Box {
-                            NavRow(
-                                icon = Lucide.Folder,
-                                label = folder.name,
-                                count = folder.noteCount.toString(),
-                                depth = depth,
-                                onLongClick = { menu = true },
-                                onClick = { onOpenView(NoteView.InFolder(folder.id)) },
-                            )
-                            FolderMenu(
-                                folder = folder,
-                                expanded = menu,
-                                onDismiss = { menu = false },
-                                onRename = {
-                                    menu = false
-                                    dialog = FolderDialog.Rename(folder)
-                                },
-                                onNewInside = {
-                                    menu = false
-                                    dialog = FolderDialog.Create(parent = folder.id)
-                                },
-                                onDelete = {
-                                    menu = false
-                                    dialog = FolderDialog.Delete(folder)
-                                },
-                            )
+            },
+        )
+        LazyColumn(Modifier.weight(1f), state = listState) {
+            item(key = "title") { LargeTitle(strings.folders) }
+            item(key = "search") { SearchField(onSearch) }
+            item(key = "section") { GroupHeader(strings.onThisPhone) }
+            itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+                Column(Modifier.cardSegment(first = index == 0, last = index == rows.lastIndex)) {
+                    if (index > 0) RowDivider(inset = 54.dp + ((row as? LibraryRow.InFolder)?.depth ?: 0).times(18).dp)
+                    when (row) {
+                        is LibraryRow.View -> NavRow(row.icon, row.label, row.count.toString()) { onOpenView(row.view) }
+                        is LibraryRow.Deleted -> NavRow(Lucide.Trash2, strings.recentlyDeleted, row.count.toString(), onClick = onTrash)
+                        is LibraryRow.InFolder -> {
+                            val folder = row.folder
+                            var menu by remember { mutableStateOf(false) }
+                            Box {
+                                NavRow(
+                                    icon = Lucide.Folder,
+                                    label = folder.name,
+                                    count = folder.noteCount.toString(),
+                                    depth = row.depth,
+                                    onLongClick = { menu = true },
+                                    onClick = { onOpenView(NoteView.InFolder(folder.id)) },
+                                )
+                                FolderMenu(
+                                    folder = folder,
+                                    expanded = menu,
+                                    onDismiss = { menu = false },
+                                    onRename = {
+                                        menu = false
+                                        dialog = FolderDialog.Rename(folder)
+                                    },
+                                    onNewInside = {
+                                        menu = false
+                                        dialog = FolderDialog.Create(parent = folder.id)
+                                    },
+                                    onDelete = {
+                                        menu = false
+                                        dialog = FolderDialog.Delete(folder)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
 
             if (tags.isNotEmpty()) {
-                item { GroupHeader(strings.tags) }
-                itemsIndexed(tags, key = { _, tag -> "tag:" + tag.label }) { index, tag ->
-                    Column(Modifier.cardSegment(first = index == 0, last = index == tags.lastIndex)) {
-                        if (index > 0) RowDivider(inset = 54.dp)
-                        NavRow(Lucide.Hash, tag.label, tag.noteCount.toString()) { onOpenView(NoteView.Tagged(tag.label)) }
-                    }
+                item(key = "tags") { GroupHeader(strings.tags) }
+                item(key = "tag-chips") {
+                    TagChips(tags.map { it.label to strings.tag(it.label) }) { onOpenView(NoteView.Tagged(it)) }
                 }
             }
-
-            item { Spacer(Modifier.height(24.dp)) }
-            item {
-                GroupCard {
-                    NavRow(Lucide.FileDown, strings.importMarkdown, onClick = { dialog = FolderDialog.Import })
-                    RowDivider(inset = 54.dp)
-                    NavRow(Lucide.Trash2, strings.trash, trash.size.toString(), onClick = onTrash)
-                }
-            }
-            item { Spacer(Modifier.height(24.dp)) }
+            item(key = "end") { Spacer(Modifier.height(32.dp)) }
         }
         BottomToolbar(
-            center = strings.noteCount(all.size).takeIf { all.isNotEmpty() },
+            center = null,
             onNew = onNew,
             start = { ToolbarIcon(Lucide.FolderPlus, strings.newFolder) { dialog = FolderDialog.Create(parent = null) } },
         )
@@ -214,6 +230,23 @@ fun FoldersScreen(
             titleContentColor = SheafTheme.colors.ink,
             textContentColor = SheafTheme.colors.inkSecondary,
         )
+    }
+}
+
+/** A row of the folders card. */
+private sealed interface LibraryRow {
+    val key: String
+
+    data class View(val view: NoteView, val icon: ImageVector, val label: String, val count: Int) : LibraryRow {
+        override val key = "view:$view"
+    }
+
+    data class InFolder(val folder: Folder, val depth: Int) : LibraryRow {
+        override val key = "folder:" + folder.id.value
+    }
+
+    data class Deleted(val count: Int) : LibraryRow {
+        override val key = "deleted"
     }
 }
 
@@ -275,12 +308,35 @@ fun NoteListScreen(
         NoteView.Pinned -> strings.pinnedSection
         NoteView.Todos -> strings.todos
         NoteView.Unfiled -> strings.notInFolder
-        NoteView.Trash -> strings.trash
+        NoteView.Trash -> strings.recentlyDeleted
         is NoteView.InFolder -> folders.firstOrNull { it.id == view.id }?.name ?: strings.folder
         is NoteView.Tagged -> strings.tag(view.tag)
     }
+    val listState = rememberLazyListState()
+    val collapsed by rememberScrolledPast(listState, titleIndex = 0)
+    var gallery by rememberSaveable { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(SheafTheme.colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
-        BackBar(strings.folders, onBack)
+        TopBar(
+            title = title,
+            collapsed = collapsed,
+            leading = { BackButton(strings.folders, onBack) },
+            trailing = {
+                Box {
+                    ToolbarIcon(Lucide.Ellipsis, strings.moreActions) { more = true }
+                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                        DropdownMenuItem(
+                            text = { Text(if (gallery) strings.viewAsList else strings.viewAsGallery) },
+                            leadingIcon = { Icon(if (gallery) Lucide.List else Lucide.LayoutGrid, contentDescription = null) },
+                            onClick = {
+                                more = false
+                                gallery = !gallery
+                            },
+                        )
+                    }
+                }
+            },
+        )
         val current = list
         Box(Modifier.weight(1f)) {
             NoteList(
@@ -288,6 +344,8 @@ fun NoteListScreen(
                 list = current.orEmpty(),
                 onOpen = onOpen,
                 pinnedFirst = view != NoteView.Pinned,
+                gallery = gallery,
+                state = listState,
             ) {
                 item(key = "title") { LargeTitle(title) }
                 item(key = "search") { SearchField(onSearch) }
@@ -325,7 +383,7 @@ fun TrashScreen(notes: NoteRepository, onBack: () -> Unit) {
         }
         val current = list.orEmpty()
         LazyColumn(Modifier.fillMaxSize()) {
-            item { LargeTitle(strings.trash) }
+            item { LargeTitle(strings.recentlyDeleted) }
             if (list != null && current.isEmpty()) item { EmptyMessage(strings.trashEmpty) }
             itemsIndexed(current, key = { _, note -> note.id.value }) { index, note ->
                 Column(Modifier.cardSegment(first = index == 0, last = index == current.lastIndex)) {

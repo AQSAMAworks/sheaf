@@ -59,6 +59,15 @@ interface SheafStrings {
     val renameFolder: String
     val newFolderInside: String
     val notes: String
+    val onThisPhone: String
+    val close: String
+    val recentlyDeleted: String
+    val viewAsGallery: String
+    val viewAsList: String
+    val move: String
+
+    /** When a note was last edited, at the top of the note: "December 11, 2026 at 10:31 PM". Months are 1 to 12. */
+    fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int): String
     val folders: String
     val foldersEmpty: String
     val notInFolder: String
@@ -229,6 +238,15 @@ object EnglishStrings : SheafStrings {
     override val renameFolder = "Rename folder"
     override val newFolderInside = "New folder inside"
     override val notes = "Notes"
+    override val onThisPhone = "On this phone"
+    override val close = "Close"
+    override val recentlyDeleted = "Recently deleted"
+    override val viewAsGallery = "View as gallery"
+    override val viewAsList = "View as list"
+    override val move = "Move"
+
+    override fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int) =
+        "${MONTHS[month - 1]} $day, $year at " + stamp(Stamp.Time(hour, minute))
     override val folders = "Folders"
     override val foldersEmpty = "Folders you make show here."
     override val notInFolder = "Not in a folder"
@@ -373,6 +391,15 @@ object ArabicStrings : SheafStrings {
     override val renameFolder = "إعادة تسمية المجلد"
     override val newFolderInside = "مجلد جديد بداخله"
     override val notes = "الملاحظات"
+    override val onThisPhone = "على هذا الهاتف"
+    override val close = "إغلاق"
+    override val recentlyDeleted = "المحذوفة مؤخرًا"
+    override val viewAsGallery = "عرض كمعرض"
+    override val viewAsList = "عرض كقائمة"
+    override val move = "نقل"
+
+    override fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int) =
+        "$day ${MONTHS[month - 1]} $year، " + stamp(Stamp.Time(hour, minute))
     override val folders = "المجلدات"
     override val foldersEmpty = "تظهر هنا المجلدات التي تنشئها."
     override val notInFolder = "خارج المجلدات"
