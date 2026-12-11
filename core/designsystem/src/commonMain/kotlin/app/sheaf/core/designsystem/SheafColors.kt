@@ -6,8 +6,9 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * Sheaf's semantic color roles. Components read these, never raw hex values, so light and dark
- * stay one design. Values come from the approved mockups: a near-white paper ground, near-black
- * ink, zinc greys for secondary text, hairline borders instead of shadows, and one cobalt accent.
+ * stay one design. The layout follows the grouped style of the classic notes apps: a grey ground with
+ * white cards in light, true black with dark grey cards in dark, hairline separators and one warm gold
+ * accent. Every text color passes 4.5:1 on both ground and card; icons and controls pass 3:1.
  */
 @Immutable
 data class SheafColors(
@@ -45,47 +46,57 @@ data class SheafColors(
     val track: Color,
     /** Behind a search match. */
     val mark: Color,
+    /** Swipe actions on a note row: pin, move to a folder, delete. White icons sit on them. */
+    val swipePin: Color,
+    val swipeMove: Color,
+    val swipeDelete: Color,
     val isDark: Boolean,
 )
 
 val LightSheafColors = SheafColors(
-    background = Color(0xFFFAFAF9),
+    background = Color(0xFFF2F2F7),
     surface = Color(0xFFFFFFFF),
-    surfaceRaised = Color(0xFFF2F2F0),
-    ink = Color(0xFF18181B),
-    inkSecondary = Color(0xFF52525B),
-    inkMuted = Color(0xFF71717A),
-    border = Color(0xFFE7E7E4),
-    divider = Color(0xFFECECE9),
-    control = Color(0xFF8E8E96),
-    accent = Color(0xFF2563EB),
+    surfaceRaised = Color(0xFFE5E5EA),
+    ink = Color(0xFF1C1C1E),
+    inkSecondary = Color(0xFF48484A),
+    inkMuted = Color(0xFF636366),
+    border = Color(0xFFE5E5EA),
+    divider = Color(0xFFD8D8DC),
+    control = Color(0xFF8E8E93),
+    accent = Color(0xFF966A00),
     onAccent = Color(0xFFFFFFFF),
-    accentText = Color(0xFF2563EB),
-    accentSoft = Color(0xFFEEF3FE),
-    selected = Color(0xFF18181B),
+    accentText = Color(0xFF8A6200),
+    accentSoft = Color(0xFFFFF4D6),
+    selected = Color(0xFF1C1C1E),
     onSelected = Color(0xFFFFFFFF),
-    track = Color(0xFFEEF0F3),
-    mark = Color(0xFFFEF3C7),
+    track = Color(0xFFE5E5EA),
+    mark = Color(0xFFFFE58A),
+    swipePin = Color(0xFFC2410C),
+    swipeMove = Color(0xFF6D28D9),
+    swipeDelete = Color(0xFFDC2626),
     isDark = false,
 )
 
 val DarkSheafColors = SheafColors(
-    background = Color(0xFF0E0F11),
-    surface = Color(0xFF17181B),
-    surfaceRaised = Color(0xFF1F2024),
-    ink = Color(0xFFEDEDEF),
-    inkSecondary = Color(0xFFC9C9CF),
-    inkMuted = Color(0xFF8E8E98),
-    border = Color(0xFF26272B),
-    divider = Color(0xFF222327),
-    control = Color(0xFF6B6B75),
-    accent = Color(0xFF3B6CF0),
-    onAccent = Color(0xFFFFFFFF),
-    accentText = Color(0xFF86A8FF),
-    accentSoft = Color(0xFF1A2440),
-    selected = Color(0xFFEDEDEF),
-    onSelected = Color(0xFF0E0F11),
-    track = Color(0xFF26272B),
-    mark = Color(0xFF4A3A10),
+    background = Color(0xFF000000),
+    surface = Color(0xFF1C1C1E),
+    surfaceRaised = Color(0xFF2C2C2E),
+    ink = Color(0xFFF2F2F7),
+    inkSecondary = Color(0xFFC7C7CC),
+    inkMuted = Color(0xFF98989F),
+    border = Color(0xFF2C2C2E),
+    divider = Color(0xFF38383A),
+    control = Color(0xFF8E8E93),
+    accent = Color(0xFFFFD60A),
+    onAccent = Color(0xFF1C1C1E),
+    accentText = Color(0xFFFFD60A),
+    accentSoft = Color(0xFF3A3000),
+    selected = Color(0xFFF2F2F7),
+    onSelected = Color(0xFF000000),
+    track = Color(0xFF2C2C2E),
+    mark = Color(0xFF5C4A00),
+    swipePin = Color(0xFFC2410C),
+    swipeMove = Color(0xFF6D28D9),
+    swipeDelete = Color(0xFFDC2626),
     isDark = true,
 )

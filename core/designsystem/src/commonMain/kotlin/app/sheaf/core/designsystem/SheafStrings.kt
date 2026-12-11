@@ -58,6 +58,16 @@ interface SheafStrings {
     val newFolderEllipsis: String
     val renameFolder: String
     val newFolderInside: String
+    val notes: String
+    val onThisPhone: String
+    val close: String
+    val recentlyDeleted: String
+    val viewAsGallery: String
+    val viewAsList: String
+    val move: String
+
+    /** When a note was last edited, at the top of the note: "December 11, 2026 at 10:31 PM". Months are 1 to 12. */
+    fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int): String
     val folders: String
     val foldersEmpty: String
     val notInFolder: String
@@ -105,6 +115,51 @@ interface SheafStrings {
 
     /** How long ago, said briefly, for a list: "5 min", "Yesterday". */
     fun ago(elapsed: Elapsed): String
+
+    // Lists grouped by date, the way a notes app files them
+    fun noteCount(count: Int): String
+    val noAdditionalText: String
+    fun dateGroup(group: DateGroup): String
+
+    /** When a note in a list was last edited: a time today, "Yesterday", a weekday this week, else a date. */
+    fun stamp(stamp: Stamp): String
+
+    // The format bar above the keyboard
+    val done: String
+    val format: String
+    val styleTitle: String
+    val styleHeading: String
+    val styleSubheading: String
+    val styleBody: String
+    val styleMonospaced: String
+    val bulletedList: String
+    val numberedList: String
+    val checklist: String
+    val quote: String
+    val bold: String
+    val italic: String
+    val underline: String
+    val strikethrough: String
+    val indent: String
+    val outdent: String
+}
+
+/** A heading in a date-grouped list. Months are 1 to 12. */
+sealed interface DateGroup {
+    data object Today : DateGroup
+    data object Yesterday : DateGroup
+    data object Previous7Days : DateGroup
+    data object Previous30Days : DateGroup
+    data class Month(val year: Int, val month: Int) : DateGroup
+    data class Year(val year: Int) : DateGroup
+}
+
+/** The time beside a note in a list. Hours run 0 to 23, weekdays 1 (Monday) to 7, months 1 to 12. */
+sealed interface Stamp {
+    data class Time(val hour: Int, val minute: Int) : Stamp
+    data object Yesterday : Stamp
+    data class Weekday(val day: Int) : Stamp
+    data class Date(val day: Int, val month: Int, val year: Int) : Stamp
 }
 
 /** Time since an edit, in the unit a person would say. */
@@ -182,6 +237,16 @@ object EnglishStrings : SheafStrings {
     override val newFolderEllipsis = "New folder…"
     override val renameFolder = "Rename folder"
     override val newFolderInside = "New folder inside"
+    override val notes = "Notes"
+    override val onThisPhone = "On this phone"
+    override val close = "Close"
+    override val recentlyDeleted = "Recently deleted"
+    override val viewAsGallery = "View as gallery"
+    override val viewAsList = "View as list"
+    override val move = "Move"
+
+    override fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int) =
+        "${MONTHS[month - 1]} $day, $year at " + stamp(Stamp.Time(hour, minute))
     override val folders = "Folders"
     override val foldersEmpty = "Folders you make show here."
     override val notInFolder = "Not in a folder"
@@ -237,6 +302,52 @@ object EnglishStrings : SheafStrings {
         is Elapsed.Months -> "${elapsed.count} mo"
         is Elapsed.Years -> "${elapsed.count} yr"
     }
+
+    override fun noteCount(count: Int) = if (count == 1) "1 note" else "$count notes"
+    override val noAdditionalText = "No additional text"
+
+    override fun dateGroup(group: DateGroup) = when (group) {
+        DateGroup.Today -> "Today"
+        DateGroup.Yesterday -> "Yesterday"
+        DateGroup.Previous7Days -> "Previous 7 days"
+        DateGroup.Previous30Days -> "Previous 30 days"
+        is DateGroup.Month -> MONTHS[group.month - 1]
+        is DateGroup.Year -> group.year.toString()
+    }
+
+    override fun stamp(stamp: Stamp) = when (stamp) {
+        is Stamp.Time -> {
+            val hour = if (stamp.hour % 12 == 0) 12 else stamp.hour % 12
+            "$hour:${stamp.minute.toString().padStart(2, '0')} ${if (stamp.hour < 12) "AM" else "PM"}"
+        }
+        Stamp.Yesterday -> "Yesterday"
+        is Stamp.Weekday -> WEEKDAYS[stamp.day - 1]
+        is Stamp.Date -> "${stamp.month}/${stamp.day}/${stamp.year % 100}"
+    }
+
+    override val done = "Done"
+    override val format = "Format"
+    override val styleTitle = "Title"
+    override val styleHeading = "Heading"
+    override val styleSubheading = "Subheading"
+    override val styleBody = "Body"
+    override val styleMonospaced = "Monospaced"
+    override val bulletedList = "Bulleted list"
+    override val numberedList = "Numbered list"
+    override val checklist = "Checklist"
+    override val quote = "Quote"
+    override val bold = "Bold"
+    override val italic = "Italic"
+    override val underline = "Underline"
+    override val strikethrough = "Strikethrough"
+    override val indent = "Indent"
+    override val outdent = "Outdent"
+
+    private val MONTHS = listOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+    )
+    private val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 }
 
 object ArabicStrings : SheafStrings {
@@ -279,6 +390,16 @@ object ArabicStrings : SheafStrings {
     override val newFolderEllipsis = "مجلد جديد…"
     override val renameFolder = "إعادة تسمية المجلد"
     override val newFolderInside = "مجلد جديد بداخله"
+    override val notes = "الملاحظات"
+    override val onThisPhone = "على هذا الهاتف"
+    override val close = "إغلاق"
+    override val recentlyDeleted = "المحذوفة مؤخرًا"
+    override val viewAsGallery = "عرض كمعرض"
+    override val viewAsList = "عرض كقائمة"
+    override val move = "نقل"
+
+    override fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int) =
+        "$day ${MONTHS[month - 1]} $year، " + stamp(Stamp.Time(hour, minute))
     override val folders = "المجلدات"
     override val foldersEmpty = "تظهر هنا المجلدات التي تنشئها."
     override val notInFolder = "خارج المجلدات"
@@ -339,6 +460,59 @@ object ArabicStrings : SheafStrings {
         is Elapsed.Months -> "قبل " + counted(elapsed.count, "شهر", "شهرين", "أشهر", "شهرًا")
         is Elapsed.Years -> "قبل " + counted(elapsed.count, "سنة", "سنتين", "سنوات", "سنة")
     }
+
+    override fun noteCount(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> "لا ملاحظات"
+        ArabicPlural.One -> "ملاحظة واحدة"
+        ArabicPlural.Two -> "ملاحظتان"
+        ArabicPlural.Few -> "$count ملاحظات"
+        ArabicPlural.Many, ArabicPlural.Other -> "$count ملاحظة"
+    }
+    override val noAdditionalText = "لا يوجد نص إضافي"
+
+    override fun dateGroup(group: DateGroup) = when (group) {
+        DateGroup.Today -> "اليوم"
+        DateGroup.Yesterday -> "أمس"
+        DateGroup.Previous7Days -> "الأيام السبعة الماضية"
+        DateGroup.Previous30Days -> "الأيام الثلاثون الماضية"
+        is DateGroup.Month -> MONTHS[group.month - 1]
+        is DateGroup.Year -> group.year.toString()
+    }
+
+    override fun stamp(stamp: Stamp) = when (stamp) {
+        is Stamp.Time -> {
+            val hour = if (stamp.hour % 12 == 0) 12 else stamp.hour % 12
+            "$hour:${stamp.minute.toString().padStart(2, '0')} ${if (stamp.hour < 12) "ص" else "م"}"
+        }
+        Stamp.Yesterday -> "أمس"
+        is Stamp.Weekday -> WEEKDAYS[stamp.day - 1]
+        is Stamp.Date -> "${stamp.day}/${stamp.month}/${stamp.year}"
+    }
+
+    override val done = "تم"
+    override val format = "تنسيق"
+    override val styleTitle = "عنوان"
+    override val styleHeading = "عنوان رئيسي"
+    override val styleSubheading = "عنوان فرعي"
+    override val styleBody = "نص"
+    override val styleMonospaced = "أحادي المسافة"
+    override val bulletedList = "قائمة نقطية"
+    override val numberedList = "قائمة مرقّمة"
+    override val checklist = "قائمة مهام"
+    override val quote = "اقتباس"
+    override val bold = "عريض"
+    override val italic = "مائل"
+    override val underline = "تسطير"
+    override val strikethrough = "يتوسطه خط"
+    override val indent = "زيادة المسافة البادئة"
+    override val outdent = "إنقاص المسافة البادئة"
+
+    /** The month names used in Iraq and the Levant. */
+    private val MONTHS = listOf(
+        "كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران",
+        "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول",
+    )
+    private val WEEKDAYS = listOf("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
 
     /** "يوم", "يومين", "3 أيام", "11 يومًا", "100 يوم": the noun form Arabic uses after each count. */
     private fun counted(n: Long, one: String, two: String, few: String, many: String): String = when (arabicPlural(n)) {

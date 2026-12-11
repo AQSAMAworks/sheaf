@@ -10,7 +10,7 @@ SQLite inside the same Rust core (`NoteStore`): an update log, snapshots and a t
 tables that mirror each note's pin, folder, hashtags and to-dos for the library's views. Pins and folders live in the
 note's Loro `props` map so they sync; folders themselves are rows in the store. Kotlin reaches
 it through `:core:data`'s `NoteRepository`. `:feature:editor` edits a note: `EditorController` holds the rules and
-`NoteEditor` is its Compose UI; `:feature:notes` holds the home, search, library, folder and tag lists and trash screens, and
+`NoteEditor` is its Compose UI; `:feature:notes` holds the folders, note list, search and trash screens, and
 `:app:shared`'s `SheafApp` navigates between them; text fields never own text, they report changes and redraw from the engine. The
 README has the full picture.
 
@@ -19,7 +19,9 @@ README has the full picture.
 - Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
 - Build and test everything: `./gradlew build`. CI runs the same command. The Rust core alone:
   `cargo test --workspace`. After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh`.
-- Design: the "calm ink" direction. Colours and type come from `:core:designsystem`; don't hard-code them in features.
+- Design: a grouped list layout (large titles, rounded card groups, hairline dividers, one gold accent). Colours, type,
+  shapes and the shared pieces in `Grouped.kt` come from `:core:designsystem` and `:feature:notes`; don't hard-code them
+  in features. Never copy another app's icons, fonts, names or artwork; use Lucide icons and the system font.
 - Markdown: `crates/sheaf-core/src/markdown.rs` is the one converter both ways; change it with a test in
   `tests/markdown.rs` that keeps the round trip (blocks in, same blocks and same Markdown out).
 - Words: every string a person sees comes from `SheafTheme.strings` (`SheafStrings.kt`), in both `EnglishStrings` and

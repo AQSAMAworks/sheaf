@@ -27,6 +27,7 @@ kotlin {
         commonMain.dependencies {
             api(projects.core.data)
             implementation(projects.core.designsystem)
+            implementation(libs.kotlinx.datetime)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

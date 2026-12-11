@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,9 +21,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -40,15 +45,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafDimens
-import app.sheaf.core.designsystem.Elapsed
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
@@ -62,10 +69,12 @@ import com.composables.icons.lucide.Pin
 import com.composables.icons.lucide.PinOff
 import com.composables.icons.lucide.Trash2
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
 
 /**
- * A list of notes where a long press offers pin, move and trash. Pinned notes come first under their own label
- * when [pinnedFirst] is set. [header] goes above the rows inside the same scrolling list.
+ * Notes in rounded cards: pinned ones first when [pinnedFirst] is set, the rest under date headings (Today,
+ * Yesterday, Previous 7 days, months, years). A long press offers pin, move and trash. [header] goes above the
+ * cards inside the same scrolling list.
  */
 @Composable
 internal fun NoteList(
@@ -74,27 +83,55 @@ internal fun NoteList(
     onOpen: (NoteId) -> Unit,
     modifier: Modifier = Modifier,
     pinnedFirst: Boolean = true,
+    gallery: Boolean = false,
+    state: LazyListState = rememberLazyListState(),
     header: LazyListScope.() -> Unit = {},
 ) {
     val strings = SheafTheme.strings
     val now by rememberNow()
+    val zone = remember { TimeZone.currentSystemDefault() }
     val scope = rememberCoroutineScope()
     var moving by remember { mutableStateOf<NoteSummary?>(null) }
     val (pinned, rest) = if (pinnedFirst) list.partition { it.pinned } else emptyList<NoteSummary>() to list
+    val groups = remember(rest, now / DAY, zone) { groupByDate(rest, now, zone) { it.updatedAt } }
 
-    LazyColumn(modifier.fillMaxSize()) {
+    LazyColumn(modifier.fillMaxSize(), state = state) {
         header()
-        if (pinned.isNotEmpty()) {
-            item(key = "pinned-label") { SectionLabel(strings.pinnedSection) }
-            items(pinned, key = { it.id.value }) { note ->
-                ActionableNoteRow(note, now, onOpen, onMove = { moving = note }, scope = { scope.launch { it() } }, notes = notes)
+        fun section(key: String, title: String, rows: List<NoteSummary>) {
+            item(key = "label:$key") { GroupHeader(title) }
+            if (gallery) {
+                val pairs = rows.chunked(2)
+                itemsIndexed(pairs, key = { _, pair -> "pair:" + pair.first().id.value }) { _, pair ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = SheafDimens.screenPadding, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        pair.forEach { note ->
+                            GalleryCard(note, now, zone, Modifier.weight(1f)) { onOpen(note.id) }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                return
             }
-            if (rest.isNotEmpty()) item(key = "notes-label") { SectionLabel(strings.notesSection) }
+            itemsIndexed(rows, key = { _, note -> note.id.value }) { index, note ->
+                Column(Modifier.cardSegment(first = index == 0, last = index == rows.lastIndex)) {
+                    if (index > 0) RowDivider()
+                    ActionableNoteRow(
+                        note = note,
+                        now = now,
+                        zone = zone,
+                        onOpen = onOpen,
+                        onMove = { moving = note },
+                        scope = { scope.launch { it() } },
+                        notes = notes,
+                    )
+                }
+            }
         }
-        items(rest, key = { it.id.value }) { note ->
-            ActionableNoteRow(note, now, onOpen, onMove = { moving = note }, scope = { scope.launch { it() } }, notes = notes)
-        }
-        item(key = "end") { Spacer(Modifier.height(16.dp)) }
+        if (pinned.isNotEmpty()) section("pinned", strings.pinnedSection, pinned)
+        groups.forEach { (group, rows) -> section(group.toString(), strings.dateGroup(group), rows) }
+        item(key = "end") { Spacer(Modifier.height(24.dp)) }
     }
 
     moving?.let { note ->
@@ -110,19 +147,61 @@ internal fun NoteList(
     }
 }
 
+private const val DAY = 86_400_000L
+
+/** One row's share of a card: rounded at the card's top and bottom only. */
+@Composable
+internal fun Modifier.cardSegment(first: Boolean, last: Boolean): Modifier {
+    val corner = 12.dp
+    val shape = RoundedCornerShape(
+        topStart = if (first) corner else 0.dp,
+        topEnd = if (first) corner else 0.dp,
+        bottomStart = if (last) corner else 0.dp,
+        bottomEnd = if (last) corner else 0.dp,
+    )
+    return fillMaxWidth()
+        .padding(horizontal = SheafDimens.screenPadding)
+        .clip(shape)
+        .background(SheafTheme.colors.surface)
+}
+
 @Composable
 private fun ActionableNoteRow(
     note: NoteSummary,
     now: Long,
+    zone: TimeZone,
     onOpen: (NoteId) -> Unit,
     onMove: () -> Unit,
     scope: (suspend () -> Unit) -> Unit,
     notes: NoteRepository,
 ) {
     val strings = SheafTheme.strings
+    val colors = SheafTheme.colors
+    val haptics = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
     Box {
-        NoteRow(note, now, onClick = { onOpen(note.id) }, onLongClick = { menu = true })
+        SwipeRow(
+            start = listOf(
+                SwipeAction(if (note.pinned) Lucide.PinOff else Lucide.Pin, if (note.pinned) strings.unpin else strings.pin, colors.swipePin) {
+                    scope { notes.setPinned(note.id, !note.pinned) }
+                },
+            ),
+            end = listOf(
+                SwipeAction(Lucide.FolderInput, strings.move, colors.swipeMove, onMove),
+                SwipeAction(Lucide.Trash2, strings.delete, colors.swipeDelete) { scope { notes.trash(note.id) } },
+            ),
+        ) {
+            NoteRow(
+                note,
+                now,
+                zone,
+                onClick = { onOpen(note.id) },
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menu = true
+                },
+            )
+        }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
                 text = { Text(if (note.pinned) strings.unpin else strings.pin) },
@@ -152,10 +231,10 @@ private fun ActionableNoteRow(
     }
 }
 
-/** One note: title and time, a line of text, then pin, to-do progress and tags when it has them. */
+/** One note: its title, then when it was edited beside the start of its text, then to-dos and tags if any. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun NoteRow(note: NoteSummary, now: Long, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+internal fun NoteRow(note: NoteSummary, now: Long, zone: TimeZone, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     val strings = SheafTheme.strings
     val colors = SheafTheme.colors
     val type = SheafTheme.typography
@@ -163,77 +242,72 @@ internal fun NoteRow(note: NoteSummary, now: Long, onClick: () -> Unit, onLongCl
         Modifier
             .fillMaxWidth()
             .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = strings.noteActions)
-            .padding(horizontal = SheafDimens.screenPadding),
+            .padding(horizontal = SheafDimens.screenPadding, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (note.pinned) {
-                    Icon(
-                        Lucide.Pin,
-                        contentDescription = strings.pinned,
-                        tint = colors.accentText,
-                        modifier = Modifier.padding(end = 6.dp).size(14.dp),
-                    )
-                }
-                Text(
-                    note.title.ifBlank { strings.untitled },
-                    style = type.itemTitle,
-                    color = if (note.title.isBlank()) colors.inkMuted else colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    strings.ago(Elapsed.between(note.updatedAt, now)),
-                    style = type.label,
-                    color = colors.inkMuted,
-                    modifier = Modifier.padding(start = 12.dp),
-                )
-            }
-            if (note.preview.isNotBlank()) {
-                Text(
-                    note.preview,
-                    style = type.preview,
-                    color = colors.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val todos = note.openTodos + note.doneTodos
-            if (todos > 0 || note.tags.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (todos > 0) {
-                        Badge(
-                            text = "${note.doneTodos}/$todos",
-                            description = strings.todosDone(note.doneTodos, todos),
-                            done = note.openTodos == 0,
-                        )
-                    }
-                    note.tags.take(3).forEach { Badge(strings.tag(it)) }
-                    if (note.tags.size > 3) {
-                        Text("+${note.tags.size - 3}", style = type.label, color = colors.inkMuted)
-                    }
-                }
-            }
+        Text(
+            note.title.ifBlank { strings.untitled },
+            style = type.itemTitle,
+            color = colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(strings.stamp(stamp(note.updatedAt, now, zone)), style = type.preview, color = colors.ink, maxLines = 1)
+            Text(
+                note.preview.ifBlank { strings.noAdditionalText },
+                style = type.preview,
+                color = colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 8.dp).weight(1f),
+            )
         }
-        Hairline()
     }
 }
 
+/** A note in the gallery: a rounded page showing the start of the note, with its title and date under it. */
 @Composable
-private fun Badge(text: String, description: String? = null, done: Boolean = false) {
+private fun GalleryCard(note: NoteSummary, now: Long, zone: TimeZone, modifier: Modifier, onClick: () -> Unit) {
+    val strings = SheafTheme.strings
     val colors = SheafTheme.colors
-    Text(
-        text,
-        style = SheafTheme.typography.label,
-        color = if (done) colors.inkMuted else colors.inkSecondary,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(SheafTheme.shapes.tag)
-            .background(colors.surface)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-            .let { if (description != null) it.semantics { contentDescription = description } else it },
-    )
+    val type = SheafTheme.typography
+    Column(
+        modifier
+            .clip(SheafTheme.shapes.card)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.82f)
+                .clip(SheafTheme.shapes.card)
+                .background(colors.surface)
+                .border(SheafDimens.hairline, colors.divider, SheafTheme.shapes.card)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                note.title.ifBlank { strings.untitled },
+                style = type.label.copy(fontWeight = FontWeight.Bold),
+                color = colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(note.preview, style = type.label, color = colors.inkSecondary, maxLines = 8, overflow = TextOverflow.Ellipsis)
+        }
+        Text(
+            note.title.ifBlank { strings.untitled },
+            style = type.label.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(strings.stamp(stamp(note.updatedAt, now, zone)), style = type.label, color = colors.inkMuted, maxLines = 1)
+    }
 }
 
 @Composable

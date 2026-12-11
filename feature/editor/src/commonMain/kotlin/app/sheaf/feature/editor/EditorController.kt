@@ -28,6 +28,11 @@ class EditorController(private val session: NoteRepository.NoteSession) {
     /** Where the caret should go after the last structural edit, or null to leave it where it is. */
     val focus: StateFlow<Caret?> = _focus.asStateFlow()
 
+    private val _selection = MutableStateFlow<Selection?>(null)
+
+    /** The block being typed in and its selection, or null when no block has focus. The format bar acts on it. */
+    val selection: StateFlow<Selection?> = _selection.asStateFlow()
+
     init {
         if (session.content.value.blocks.isEmpty()) {
             val id = session.edit { insertBlock(null, 0, BlockKind.Paragraph) }
@@ -76,6 +81,35 @@ class EditorController(private val session: NoteRepository.NoteSession) {
 
     fun moveTo(folder: FolderId?) {
         session.edit { setFolder(folder) }
+    }
+
+    /** The field of [id] has focus, with the selection from [start] to [end] (UTF-16, either order). */
+    fun onSelection(id: BlockId, start: Int, end: Int) {
+        _selection.value = Selection(id, minOf(start, end), maxOf(start, end))
+    }
+
+    /** The field of [id] lost focus. Another block may already have taken it. */
+    fun onBlur(id: BlockId) {
+        if (_selection.value?.block == id) _selection.value = null
+    }
+
+    /** The format bar's kind buttons: [kind] for the focused block, or back to a paragraph when it already is one. */
+    fun toggleKind(kind: BlockKind) {
+        val id = _selection.value?.block ?: return
+        val block = block(id) ?: return
+        val same = when (kind) {
+            is BlockKind.Todo -> block.kind is BlockKind.Todo
+            is BlockKind.Code -> block.kind is BlockKind.Code
+            else -> block.kind == kind
+        }
+        session.edit { setKind(id, if (same) BlockKind.Paragraph else kind) }
+        _focus.value = Caret(id, _selection.value?.end ?: block.text.length)
+    }
+
+    /** The format bar's style buttons act on the selected text of the focused block. */
+    fun toggleStyle(style: TextStyle) {
+        val selected = _selection.value ?: return
+        toggleStyle(selected.block, selected.start, selected.end, style)
     }
 
     /** The UI moved the caret where [focus] asked; stop asking. */
@@ -161,6 +195,22 @@ class EditorController(private val session: NoteRepository.NoteSession) {
         } else {
             session.edit { addStyle(id, start, end, style) }
         }
+    }
+
+    /**
+     * The toolbar's checklist button: an empty last line becomes a checklist item, otherwise a new one is added
+     * at the end of the note. Either way the caret goes into it.
+     */
+    fun addChecklistAtEnd() {
+        val last = content.value.blocks.lastOrNull()
+        if (last != null && last.kind.hasText && last.text.isEmpty() && last.parent == null) {
+            if (last.kind !is BlockKind.Todo) session.edit { setKind(last.id, BlockKind.Todo(false)) }
+            _focus.value = Caret(last.id, 0)
+            return
+        }
+        val index = content.value.blocks.count { it.parent == null }
+        val id = session.edit { insertBlock(null, index, BlockKind.Todo(false)) }
+        _focus.value = Caret(id, 0)
     }
 
     /** A new empty paragraph after [id] (after the last block when null), with the caret in it. */
@@ -299,4 +349,9 @@ internal fun diff(old: String, new: String, caret: Int): TextEdit {
         removed = old.length - prefix - suffix,
         inserted = new.substring(prefix, new.length - suffix),
     )
+}
+
+/** A selection inside one block, [start] at or before [end], in UTF-16 offsets. Equal ends are a caret. */
+data class Selection(val block: BlockId, val start: Int, val end: Int) {
+    val collapsed: Boolean get() = start == end
 }
