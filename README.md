@@ -32,7 +32,7 @@ The work lands in stages, one pull request per section.
 Sheaf ships skills for coding agents in [`agent-skills/`](agent-skills): Google's official
 [Android skills](https://github.com/android/skills), Theo Browne's [tstack](https://github.com/t3dotgg/tstack),
 [Matt Pocock's skills](https://github.com/mattpocock/skills) and Lauren Tan's
-[pstack](https://github.com/cursor/plugins/tree/main/pstack). Each keeps its upstream licence. See
+[pstack](https://github.com/cursor/plugins/tree/main/pstack). Each keeps its upstream licence. Sheaf's own `ui-hillclimb` skill runs a multi-agent UI/UX overhaul. See
 [AGENTS.md](AGENTS.md) for how Claude Code, Codex and other agents pick them up.
 
 ## License
