@@ -5,6 +5,7 @@ import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
+import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.TextStyle
 
 /**
@@ -18,6 +19,19 @@ interface NoteDocument : AutoCloseable {
     val title: String
 
     fun setTitle(title: String)
+
+    /** Whether the note is pinned to the top of the library. */
+    val pinned: Boolean
+
+    fun setPinned(pinned: Boolean)
+
+    /** The folder holding the note, or null. */
+    val folder: FolderId?
+
+    fun setFolder(folder: FolderId?)
+
+    /** Hashtags written in the title and text (not in code), each once, as first written, without the `#`. */
+    fun tags(): List<String>
 
     /** Every block in reading order. */
     fun blocks(): List<Block>

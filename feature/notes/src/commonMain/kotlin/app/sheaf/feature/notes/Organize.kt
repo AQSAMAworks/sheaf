@@ -1,0 +1,384 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.notes
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.SheafDimens
+import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.model.Folder
+import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteSummary
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.FolderInput
+import com.composables.icons.lucide.FolderPlus
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Pin
+import com.composables.icons.lucide.PinOff
+import com.composables.icons.lucide.Trash2
+import kotlinx.coroutines.launch
+
+/**
+ * A list of notes where a long press offers pin, move and trash. Pinned notes come first under their own label
+ * when [pinnedFirst] is set. [header] goes above the rows inside the same scrolling list.
+ */
+@Composable
+internal fun NoteList(
+    notes: NoteRepository,
+    list: List<NoteSummary>,
+    onOpen: (NoteId) -> Unit,
+    modifier: Modifier = Modifier,
+    pinnedFirst: Boolean = true,
+    header: LazyListScope.() -> Unit = {},
+) {
+    val now by rememberNow()
+    val scope = rememberCoroutineScope()
+    var moving by remember { mutableStateOf<NoteSummary?>(null) }
+    val (pinned, rest) = if (pinnedFirst) list.partition { it.pinned } else emptyList<NoteSummary>() to list
+
+    LazyColumn(modifier.fillMaxSize()) {
+        header()
+        if (pinned.isNotEmpty()) {
+            item(key = "pinned-label") { SectionLabel("Pinned") }
+            items(pinned, key = { it.id.value }) { note ->
+                ActionableNoteRow(note, now, onOpen, onMove = { moving = note }, scope = { scope.launch { it() } }, notes = notes)
+            }
+            if (rest.isNotEmpty()) item(key = "notes-label") { SectionLabel("Notes") }
+        }
+        items(rest, key = { it.id.value }) { note ->
+            ActionableNoteRow(note, now, onOpen, onMove = { moving = note }, scope = { scope.launch { it() } }, notes = notes)
+        }
+        item(key = "end") { Spacer(Modifier.height(16.dp)) }
+    }
+
+    moving?.let { note ->
+        FolderPickerDialog(
+            notes = notes,
+            current = note.folder,
+            onPick = { folder ->
+                moving = null
+                scope.launch { notes.moveNote(note.id, folder) }
+            },
+            onDismiss = { moving = null },
+        )
+    }
+}
+
+@Composable
+private fun ActionableNoteRow(
+    note: NoteSummary,
+    now: Long,
+    onOpen: (NoteId) -> Unit,
+    onMove: () -> Unit,
+    scope: (suspend () -> Unit) -> Unit,
+    notes: NoteRepository,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        NoteRow(note, now, onClick = { onOpen(note.id) }, onLongClick = { menu = true })
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(if (note.pinned) "Unpin" else "Pin to the top") },
+                leadingIcon = { Icon(if (note.pinned) Lucide.PinOff else Lucide.Pin, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    scope { notes.setPinned(note.id, !note.pinned) }
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Move to folder") },
+                leadingIcon = { Icon(Lucide.FolderInput, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    onMove()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Move to trash") },
+                leadingIcon = { Icon(Lucide.Trash2, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    scope { notes.trash(note.id) }
+                },
+            )
+        }
+    }
+}
+
+/** One note: title and time, a line of text, then pin, to-do progress and tags when it has them. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun NoteRow(note: NoteSummary, now: Long, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    val colors = SheafTheme.colors
+    val type = SheafTheme.typography
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Note actions")
+            .padding(horizontal = SheafDimens.screenPadding),
+    ) {
+        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (note.pinned) {
+                    Icon(
+                        Lucide.Pin,
+                        contentDescription = "Pinned",
+                        tint = colors.accentText,
+                        modifier = Modifier.padding(end = 6.dp).size(14.dp),
+                    )
+                }
+                Text(
+                    note.title.ifBlank { "Untitled" },
+                    style = type.itemTitle,
+                    color = if (note.title.isBlank()) colors.inkMuted else colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    relativeTime(note.updatedAt, now),
+                    style = type.label,
+                    color = colors.inkMuted,
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+            if (note.preview.isNotBlank()) {
+                Text(
+                    note.preview,
+                    style = type.preview,
+                    color = colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val todos = note.openTodos + note.doneTodos
+            if (todos > 0 || note.tags.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (todos > 0) {
+                        Badge(
+                            text = "${note.doneTodos}/$todos",
+                            description = "${note.doneTodos} of $todos to-dos done",
+                            done = note.openTodos == 0,
+                        )
+                    }
+                    note.tags.take(3).forEach { Badge("#$it") }
+                    if (note.tags.size > 3) {
+                        Text("+${note.tags.size - 3}", style = type.label, color = colors.inkMuted)
+                    }
+                }
+            }
+        }
+        Hairline()
+    }
+}
+
+@Composable
+private fun Badge(text: String, description: String? = null, done: Boolean = false) {
+    val colors = SheafTheme.colors
+    Text(
+        text,
+        style = SheafTheme.typography.label,
+        color = if (done) colors.inkMuted else colors.inkSecondary,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(SheafTheme.shapes.tag)
+            .background(colors.surface)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .let { if (description != null) it.semantics { contentDescription = description } else it },
+    )
+}
+
+@Composable
+internal fun SectionLabel(text: String, action: @Composable (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = SheafDimens.screenPadding, end = 8.dp, top = 18.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = SheafTheme.typography.label, color = SheafTheme.colors.inkMuted, modifier = Modifier.weight(1f))
+        action?.invoke()
+    }
+}
+
+/** A row of choices that narrows a list; one is selected at a time. */
+@Composable
+internal fun <T> FilterChips(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = SheafDimens.screenPadding, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(options, key = { it.second }) { (value, label) ->
+            val on = value == selected
+            val colors = SheafTheme.colors
+            Box(
+                Modifier
+                    .heightIn(min = SheafDimens.pillHeight)
+                    .clip(SheafTheme.shapes.pill)
+                    .background(if (on) colors.selected else colors.surface)
+                    .border(SheafDimens.hairline, if (on) colors.selected else colors.border, SheafTheme.shapes.pill)
+                    .clickable(role = Role.Tab) { onSelect(value) }
+                    .semantics { this.selected = on }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = SheafTheme.typography.control, color = if (on) colors.onSelected else colors.inkSecondary, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Picks a folder for a note: no folder, any existing folder, or a new one made on the spot. */
+@Composable
+fun FolderPickerDialog(notes: NoteRepository, current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) {
+    val folders by notes.folders.collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var creating by remember { mutableStateOf(false) }
+
+    if (creating) {
+        FolderNameDialog(
+            title = "New folder",
+            confirmLabel = "Create",
+            onConfirm = { name ->
+                creating = false
+                scope.launch { onPick(notes.createFolder(name)) }
+            },
+            onDismiss = { creating = false },
+        )
+        return
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Move to folder") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                PickerRow("No folder", depth = 0, chosen = current == null) { onPick(null) }
+                folderTree(folders).forEach { (folder, depth) ->
+                    PickerRow(folder.name, depth, chosen = folder.id == current) { onPick(folder.id) }
+                }
+                PickerRow("New folder…", depth = 0, chosen = false, icon = true) { creating = true }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextAction("Cancel", onClick = onDismiss) },
+        containerColor = SheafTheme.colors.surface,
+        titleContentColor = SheafTheme.colors.ink,
+        textContentColor = SheafTheme.colors.inkSecondary,
+    )
+}
+
+@Composable
+private fun PickerRow(label: String, depth: Int, chosen: Boolean, icon: Boolean = false, onClick: () -> Unit) {
+    val colors = SheafTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = SheafDimens.minTouch)
+            .clip(SheafTheme.shapes.tag)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { selected = chosen }
+            .padding(start = (8 + depth * 16).dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (icon) Icon(Lucide.FolderPlus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(18.dp))
+        Text(
+            label,
+            style = SheafTheme.typography.itemTitle,
+            color = if (icon) colors.accentText else colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (chosen) Icon(Lucide.Check, contentDescription = "Current", tint = colors.accentText, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Asks for a folder name. The confirm button stays off until there is one. */
+@Composable
+internal fun FolderNameDialog(
+    title: String,
+    confirmLabel: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+    initial: String = "",
+) {
+    var name by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(100) },
+                singleLine = true,
+                label = { Text("Name") },
+            )
+        },
+        confirmButton = { TextAction(confirmLabel, onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) },
+        dismissButton = { TextAction("Cancel", onClick = onDismiss) },
+        containerColor = SheafTheme.colors.surface,
+        titleContentColor = SheafTheme.colors.ink,
+        textContentColor = SheafTheme.colors.inkSecondary,
+    )
+}
+
+/** The folder rows of the library: indented by depth, with a menu to rename, nest or delete. */
+@Composable
+internal fun FolderMenu(
+    folder: Folder,
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onRename: () -> Unit,
+    onNewInside: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(text = { Text("Rename") }, onClick = onRename)
+        DropdownMenuItem(text = { Text("New folder inside") }, onClick = onNewInside)
+        DropdownMenuItem(text = { Text("Delete “${folder.name}”") }, onClick = onDelete)
+    }
+}

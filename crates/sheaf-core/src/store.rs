@@ -5,6 +5,9 @@
 //! [`COMPACT_AFTER`] updates the log is folded into a new snapshot. The same transaction keeps a trigram FTS5
 //! index of folded text (see [`crate::search`]), so search finds substrings in Arabic and English alike.
 //!
+//! Pins and folders live in the note itself (so they sync like its text); the database copies them into columns,
+//! with the note's hashtags and to-do counts, so the library can list and filter without opening notes.
+//!
 //! Attachments are files named by the BLAKE3 hash of their bytes, so the same picture is stored once. The
 //! database records which notes use which attachment, and unused files can be removed.
 
@@ -26,6 +29,14 @@ pub const COMPACT_AFTER: i64 = 32;
 const ATTACHMENT_GRACE_MS: i64 = 24 * 60 * 60 * 1000;
 
 const PREVIEW_CHARS: usize = 160;
+const MAX_FOLDER_NAME_CHARS: usize = 100;
+
+/// What every list query selects, in the order [`summary`] reads it.
+const SUMMARY: &str = "SELECT n.id, n.title, n.body, n.created_at, n.updated_at, n.trashed_at, n.pinned,
+     (SELECT f.id FROM folders f WHERE f.id = n.folder), n.open_todos, n.done_todos,
+     (SELECT group_concat(label, char(31)) FROM (SELECT label FROM note_tags t WHERE t.note = n.rowid
+      ORDER BY label COLLATE NOCASE))
+     FROM notes n";
 const SNIPPET_CHARS: usize = 120;
 
 /// A note as the library lists it.
@@ -38,6 +49,50 @@ pub struct NoteSummary {
     pub created_at: i64,
     pub updated_at: i64,
     pub trashed: bool,
+    pub pinned: bool,
+    /// The folder holding the note, if that folder exists on this device.
+    pub folder: Option<String>,
+    /// Hashtags in the note, as written, sorted.
+    pub tags: Vec<String>,
+    pub open_todos: u32,
+    pub done_todos: u32,
+}
+
+/// Which notes a library list shows. Every view but [`NoteView::Trash`] leaves out trashed notes.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum NoteView {
+    All,
+    Pinned,
+    /// Notes in no folder (or in a folder this device doesn't know).
+    Unfiled,
+    /// Notes directly in one folder.
+    InFolder {
+        id: String,
+    },
+    /// Notes carrying a hashtag. Matched the way search matches, so `#Ideas` and `#ideas` are one tag.
+    Tagged {
+        tag: String,
+    },
+    /// Notes with to-dos left to tick.
+    Todos,
+    Trash,
+}
+
+/// A folder. Folders nest; `parent` is `None` at the top.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Folder {
+    pub id: String,
+    pub name: String,
+    pub parent: Option<String>,
+    /// Notes directly in it, outside the trash.
+    pub note_count: u32,
+}
+
+/// A hashtag in use, as most often written, with how many notes outside the trash carry it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Tag {
+    pub label: String,
+    pub note_count: u32,
 }
 
 /// One search result. Highlights are UTF-16 ranges in `title` and `snippet`.
@@ -148,27 +203,212 @@ impl NoteStore {
     pub fn note(&self, id: String) -> Result<Option<NoteSummary>, SheafError> {
         let db = self.db()?;
         Ok(db
-            .query_row(
-                "SELECT id, title, body, created_at, updated_at, trashed_at FROM notes WHERE id = ?1",
-                [&id],
-                summary,
-            )
+            .query_row(&format!("{SUMMARY} WHERE n.id = ?1"), [&id], summary)
             .optional()?)
     }
 
     /// Notes, most recently changed first: the trash when `trashed` is true, everything else otherwise.
     pub fn list_notes(&self, trashed: bool) -> Result<Vec<NoteSummary>, SheafError> {
-        let db = self.db()?;
-        let sql = if trashed {
-            "SELECT id, title, body, created_at, updated_at, trashed_at FROM notes
-             WHERE trashed_at IS NOT NULL ORDER BY trashed_at DESC"
+        self.list_view(if trashed {
+            NoteView::Trash
         } else {
-            "SELECT id, title, body, created_at, updated_at, trashed_at FROM notes
-             WHERE trashed_at IS NULL ORDER BY updated_at DESC"
+            NoteView::All
+        })
+    }
+
+    /// The notes one view of the library shows, most recently changed first (the trash: most recently trashed).
+    pub fn list_view(&self, view: NoteView) -> Result<Vec<NoteSummary>, SheafError> {
+        let live = "n.trashed_at IS NULL";
+        let (filter, arg): (String, Option<String>) = match view {
+            NoteView::All => (live.into(), None),
+            NoteView::Pinned => (format!("{live} AND n.pinned = 1"), None),
+            NoteView::Unfiled => (
+                format!("{live} AND NOT EXISTS (SELECT 1 FROM folders f WHERE f.id = n.folder)"),
+                None,
+            ),
+            NoteView::InFolder { id } => (format!("{live} AND n.folder = ?1"), Some(id)),
+            NoteView::Tagged { tag } => (
+                format!(
+                    "{live} AND EXISTS (SELECT 1 FROM note_tags t WHERE t.note = n.rowid AND t.tag = ?1)"
+                ),
+                Some(search::fold(tag.trim_start_matches('#'))),
+            ),
+            NoteView::Todos => (format!("{live} AND n.open_todos > 0"), None),
+            NoteView::Trash => ("n.trashed_at IS NOT NULL".into(), None),
         };
-        let mut stmt = db.prepare_cached(sql)?;
-        let rows = stmt.query_map([], summary)?;
+        let order = if filter.starts_with("n.trashed_at IS NOT NULL") {
+            "n.trashed_at DESC"
+        } else {
+            "n.updated_at DESC"
+        };
+        let db = self.db()?;
+        let mut stmt = db.prepare_cached(&format!("{SUMMARY} WHERE {filter} ORDER BY {order}"))?;
+        let rows = match &arg {
+            Some(a) => stmt.query_map([a], summary)?.collect::<Result<_, _>>()?,
+            None => stmt.query_map([], summary)?.collect::<Result<_, _>>()?,
+        };
+        Ok(rows)
+    }
+
+    /// Pins or unpins a note.
+    pub fn set_pinned(&self, id: String, pinned: bool) -> Result<(), SheafError> {
+        self.change_note(&id, |note| note.set_pinned(pinned))
+    }
+
+    /// Moves a note into a folder, or out of every folder with `None`.
+    pub fn move_note(&self, id: String, folder: Option<String>) -> Result<(), SheafError> {
+        if let Some(f) = &folder {
+            self.folder_exists(f)?;
+        }
+        self.change_note(&id, |note| note.set_folder(folder.clone()))
+    }
+
+    /// A new folder inside `parent` (or at the top). Returns its id.
+    pub fn create_folder(
+        &self,
+        name: String,
+        parent: Option<String>,
+    ) -> Result<String, SheafError> {
+        let name = folder_name(&name)?;
+        if let Some(p) = &parent {
+            self.folder_exists(p)?;
+        }
+        let id = new_id()?;
+        self.db()?.execute(
+            "INSERT INTO folders (id, name, parent, created_at) VALUES (?1, ?2, ?3, ?4)",
+            params![id, name, parent, now_ms()],
+        )?;
+        Ok(id)
+    }
+
+    pub fn rename_folder(&self, id: String, name: String) -> Result<(), SheafError> {
+        let name = folder_name(&name)?;
+        let changed = self.db()?.execute(
+            "UPDATE folders SET name = ?2 WHERE id = ?1",
+            params![id, name],
+        )?;
+        if changed == 0 {
+            return Err(unknown_folder(&id));
+        }
+        Ok(())
+    }
+
+    /// Moves a folder into another one, or to the top with `None`. A folder can't go inside itself.
+    pub fn move_folder(&self, id: String, parent: Option<String>) -> Result<(), SheafError> {
+        let db = self.db()?;
+        let exists = |f: &str| -> Result<(), SheafError> {
+            db.query_row("SELECT 1 FROM folders WHERE id = ?1", [f], |_| Ok(()))
+                .optional()?
+                .ok_or_else(|| unknown_folder(f))
+        };
+        exists(&id)?;
+        if let Some(target) = &parent {
+            exists(target)?;
+            // Walk up from the target; meeting `id` means the move would make a loop.
+            let mut at = Some(target.clone());
+            while let Some(current) = at {
+                if current == id {
+                    return Err(SheafError::invalid("a folder can't go inside itself"));
+                }
+                at = db
+                    .query_row(
+                        "SELECT parent FROM folders WHERE id = ?1",
+                        [&current],
+                        |r| r.get::<_, Option<String>>(0),
+                    )
+                    .optional()?
+                    .flatten();
+            }
+        }
+        db.execute(
+            "UPDATE folders SET parent = ?2 WHERE id = ?1",
+            params![id, parent],
+        )?;
+        Ok(())
+    }
+
+    /// Deletes a folder. Its notes and folders move up into its parent; no note is deleted.
+    pub fn delete_folder(&self, id: String) -> Result<(), SheafError> {
+        let mut db = self.db()?;
+        let tx = db.transaction()?;
+        let parent: Option<String> = tx
+            .query_row("SELECT parent FROM folders WHERE id = ?1", [&id], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .ok_or_else(|| unknown_folder(&id))?;
+        tx.execute(
+            "UPDATE folders SET parent = ?2 WHERE parent = ?1",
+            params![id, parent],
+        )?;
+        let notes: Vec<(i64, String)> = tx
+            .prepare("SELECT rowid, id FROM notes WHERE folder = ?1")?
+            .query_map([&id], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        for (rowid, note_id) in notes {
+            let note = load(&tx, rowid, random_peer()?)?;
+            note.set_folder(parent.clone())?;
+            save(&tx, &note_id, &note)?;
+        }
+        tx.execute("DELETE FROM folders WHERE id = ?1", [&id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Every folder, sorted by name, with how many notes each holds directly.
+    pub fn list_folders(&self) -> Result<Vec<Folder>, SheafError> {
+        let db = self.db()?;
+        let mut stmt = db.prepare_cached(
+            "SELECT f.id, f.name, f.parent,
+                 (SELECT count(*) FROM notes n WHERE n.folder = f.id AND n.trashed_at IS NULL)
+             FROM folders f ORDER BY f.name COLLATE NOCASE, f.created_at",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(Folder {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                parent: r.get(2)?,
+                note_count: r.get::<_, i64>(3)? as u32,
+            })
+        })?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Hashtags used by notes outside the trash, most used first.
+    pub fn list_tags(&self) -> Result<Vec<Tag>, SheafError> {
+        let db = self.db()?;
+        let mut stmt = db.prepare_cached(
+            "SELECT t.tag, t.label, count(*) FROM note_tags t JOIN notes n ON n.rowid = t.note
+             WHERE n.trashed_at IS NULL GROUP BY t.tag, t.label",
+        )?;
+        let rows: Vec<(String, String, i64)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<_, _>>()?;
+        // One entry per folded tag, labelled with its most common spelling.
+        let mut tags: Vec<(String, String, i64, i64)> = Vec::new();
+        for (key, label, count) in rows {
+            match tags.iter_mut().find(|t| t.0 == key) {
+                Some(t) => {
+                    t.3 += count;
+                    if count > t.2 {
+                        t.1 = label;
+                        t.2 = count;
+                    }
+                }
+                None => tags.push((key, label, count, count)),
+            }
+        }
+        tags.sort_by(|a, b| {
+            b.3.cmp(&a.3)
+                .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+        });
+        Ok(tags
+            .into_iter()
+            .map(|(_, label, _, total)| Tag {
+                label,
+                note_count: total as u32,
+            })
+            .collect())
     }
 
     /// Notes outside the trash whose title or text contains every word of `query`, best match first.
@@ -313,6 +553,29 @@ impl NoteStore {
         self.attachments.join(&hash[..2]).join(hash)
     }
 
+    /// Loads a note with a fresh peer id, applies `change` and saves, all in one transaction.
+    fn change_note(
+        &self,
+        id: &str,
+        change: impl FnOnce(&NoteDoc) -> Result<(), SheafError>,
+    ) -> Result<(), SheafError> {
+        let mut db = self.db()?;
+        let tx = db.transaction()?;
+        let rowid = rowid(&tx, id)?;
+        let note = load(&tx, rowid, random_peer()?)?;
+        change(&note)?;
+        save(&tx, id, &note)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn folder_exists(&self, id: &str) -> Result<(), SheafError> {
+        self.db()?
+            .query_row("SELECT 1 FROM folders WHERE id = ?1", [id], |_| Ok(()))
+            .optional()?
+            .ok_or_else(|| unknown_folder(id))
+    }
+
     fn set_trashed(&self, id: &str, at: Option<i64>) -> Result<(), SheafError> {
         let changed = self.db()?.execute(
             "UPDATE notes SET trashed_at = ?2 WHERE id = ?1",
@@ -365,6 +628,57 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
              PRAGMA user_version = 1;",
         )?;
         tx.commit()?;
+    }
+    if version < 2 {
+        let tx = db.transaction()?;
+        tx.execute_batch(
+            "ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+             ALTER TABLE notes ADD COLUMN folder TEXT;
+             ALTER TABLE notes ADD COLUMN open_todos INTEGER NOT NULL DEFAULT 0;
+             ALTER TABLE notes ADD COLUMN done_todos INTEGER NOT NULL DEFAULT 0;
+             CREATE INDEX notes_by_folder ON notes (folder);
+             CREATE TABLE folders (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 parent TEXT,
+                 created_at INTEGER NOT NULL
+             );
+             CREATE TABLE note_tags (
+                 note INTEGER NOT NULL REFERENCES notes (rowid) ON DELETE CASCADE,
+                 tag TEXT NOT NULL,
+                 label TEXT NOT NULL,
+                 PRIMARY KEY (note, tag)
+             ) WITHOUT ROWID;
+             CREATE INDEX note_tags_by_tag ON note_tags (tag);",
+        )?;
+        // Notes saved before this version have hashtags and to-dos to index.
+        let rowids: Vec<i64> = tx
+            .prepare("SELECT rowid FROM notes")?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        for rowid in rowids {
+            let note = load(&tx, rowid, 0)?;
+            index_organization(&tx, rowid, &note)?;
+        }
+        tx.execute_batch("PRAGMA user_version = 2;")?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+/// Copies a note's pin, folder, hashtags and to-do counts into the columns the library filters on.
+fn index_organization(tx: &Connection, rowid: i64, note: &NoteDoc) -> Result<(), SheafError> {
+    let (open, done) = note.todo_counts();
+    tx.execute(
+        "UPDATE notes SET pinned = ?2, folder = ?3, open_todos = ?4, done_todos = ?5 WHERE rowid = ?1",
+        params![rowid, note.pinned(), note.folder(), open, done],
+    )?;
+    tx.execute("DELETE FROM note_tags WHERE note = ?1", [rowid])?;
+    for (tag, label) in note.tag_keys() {
+        tx.execute(
+            "INSERT OR IGNORE INTO note_tags (note, tag, label) VALUES (?1, ?2, ?3)",
+            params![rowid, tag, label],
+        )?;
     }
     Ok(())
 }
@@ -439,6 +753,7 @@ fn save(tx: &Transaction, id: &str, note: &NoteDoc) -> Result<bool, SheafError> 
             params![rowid, hash],
         )?;
     }
+    index_organization(tx, rowid, current)?;
     if pending + 1 >= COMPACT_AFTER {
         compact(tx, rowid)?;
     }
@@ -472,6 +787,14 @@ fn summary(r: &rusqlite::Row) -> rusqlite::Result<NoteSummary> {
         created_at: r.get(3)?,
         updated_at: r.get(4)?,
         trashed: r.get::<_, Option<i64>>(5)?.is_some(),
+        pinned: r.get(6)?,
+        folder: r.get(7)?,
+        open_todos: r.get::<_, i64>(8)? as u32,
+        done_todos: r.get::<_, i64>(9)? as u32,
+        tags: r
+            .get::<_, Option<String>>(10)?
+            .map(|s| s.split('\u{1f}').map(str::to_string).collect())
+            .unwrap_or_default(),
     })
 }
 
@@ -493,6 +816,23 @@ fn unknown_note(id: &str) -> SheafError {
     SheafError::UnknownNote { id: id.to_string() }
 }
 
+fn unknown_folder(id: &str) -> SheafError {
+    SheafError::invalid(format!("no folder with id {id}"))
+}
+
+fn folder_name(name: &str) -> Result<String, SheafError> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() {
+        return Err(SheafError::invalid("a folder needs a name"));
+    }
+    if name.chars().count() > MAX_FOLDER_NAME_CHARS {
+        return Err(SheafError::invalid(format!(
+            "a folder name can be at most {MAX_FOLDER_NAME_CHARS} characters"
+        )));
+    }
+    Ok(name)
+}
+
 fn escape_like(term: &str) -> String {
     term.replace('\\', "\\\\")
         .replace('%', "\\%")
@@ -503,6 +843,16 @@ fn is_hash(s: &str) -> bool {
     s.len() == 64
         && s.bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+/// A random peer id for an edit the store makes itself, so it never collides with a device's own edits.
+fn random_peer() -> Result<u64, SheafError> {
+    let mut bytes = [0u8; 8];
+    getrandom::fill(&mut bytes).map_err(|e| SheafError::Storage {
+        reason: format!("no randomness for a peer id: {e}"),
+    })?;
+    // Loro reserves u64::MAX.
+    Ok(u64::from_le_bytes(bytes) % (u64::MAX - 1) + 1)
 }
 
 fn new_id() -> Result<String, SheafError> {

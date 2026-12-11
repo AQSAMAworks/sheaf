@@ -2,16 +2,21 @@ use std::sync::Arc;
 
 use loro::cursor::PosType;
 use loro::{
-    ExportMode, LoroDoc, LoroMap, LoroText, LoroTree, TextDelta, TreeID, TreeParentId,
+    ExportMode, LoroDoc, LoroMap, LoroText, LoroTree, LoroValue, TextDelta, TreeID, TreeParentId,
     VersionVector,
 };
 
 use crate::block::TEXT;
 use crate::style::style_config;
 use crate::{Block, BlockKind, SheafError, Span, Style};
+use crate::{search, tags};
 
 const TITLE: &str = "title";
 const BLOCKS: &str = "blocks";
+/// A map of note-wide properties: whether it is pinned and which folder holds it.
+const PROPS: &str = "props";
+const PINNED: &str = "pinned";
+const FOLDER: &str = "folder";
 
 /// Where the cursor should go after a split or a merge.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -90,6 +95,51 @@ impl NoteDoc {
             })?;
         self.doc.commit();
         Ok(())
+    }
+
+    /// Whether the note is pinned to the top of the library.
+    pub fn pinned(&self) -> bool {
+        matches!(
+            self.props().get(PINNED).and_then(|v| v.into_value().ok()),
+            Some(LoroValue::Bool(true))
+        )
+    }
+
+    pub fn set_pinned(&self, pinned: bool) -> Result<(), SheafError> {
+        if self.pinned() != pinned {
+            self.props().insert(PINNED, pinned)?;
+            self.doc.commit();
+        }
+        Ok(())
+    }
+
+    /// The id of the folder holding the note, or `None` when it is in no folder.
+    pub fn folder(&self) -> Option<String> {
+        match self.props().get(FOLDER).and_then(|v| v.into_value().ok()) {
+            Some(LoroValue::String(s)) if !s.is_empty() => Some(s.to_string()),
+            _ => None,
+        }
+    }
+
+    pub fn set_folder(&self, folder: Option<String>) -> Result<(), SheafError> {
+        if self.folder() == folder {
+            return Ok(());
+        }
+        let props = self.props();
+        match folder {
+            Some(id) => props.insert(FOLDER, id)?,
+            None => props.delete(FOLDER)?,
+        }
+        self.doc.commit();
+        Ok(())
+    }
+
+    /// Hashtags written in the title and text (not in code blocks), each once, as first written.
+    pub fn tags(&self) -> Vec<String> {
+        self.tag_keys()
+            .into_iter()
+            .map(|(_, label)| label)
+            .collect()
     }
 
     /// Every block in reading order.
@@ -359,6 +409,36 @@ impl NoteDoc {
             .collect()
     }
 
+    /// Hashtags as (folded key, label) pairs, unique by key.
+    pub(crate) fn tag_keys(&self) -> Vec<(String, String)> {
+        let mut texts = vec![self.title()];
+        texts.extend(
+            self.blocks()
+                .into_iter()
+                .filter(|b| !matches!(b.kind, BlockKind::Code { .. }))
+                .map(|b| b.spans.into_iter().map(|s| s.text).collect::<String>()),
+        );
+        let mut out: Vec<(String, String)> = Vec::new();
+        for label in texts.iter().flat_map(|t| tags::hashtags(t)) {
+            let key = search::fold(&label);
+            if !out.iter().any(|(k, _)| *k == key) {
+                out.push((key, label));
+            }
+        }
+        out
+    }
+
+    /// To-do blocks as (open, done).
+    pub(crate) fn todo_counts(&self) -> (u32, u32) {
+        self.blocks()
+            .into_iter()
+            .fold((0, 0), |(open, done), b| match b.kind {
+                BlockKind::Todo { checked: true } => (open, done + 1),
+                BlockKind::Todo { checked: false } => (open + 1, done),
+                _ => (open, done),
+            })
+    }
+
     pub(crate) fn loro(&self) -> &LoroDoc {
         &self.doc
     }
@@ -389,6 +469,10 @@ impl NoteDoc {
 
     fn title_text(&self) -> LoroText {
         self.doc.get_text(TITLE)
+    }
+
+    fn props(&self) -> LoroMap {
+        self.doc.get_map(PROPS)
     }
 
     fn tree(&self) -> LoroTree {

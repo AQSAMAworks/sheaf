@@ -1,4 +1,4 @@
-use sheaf_core::{BlockKind, COMPACT_AFTER, NoteDoc, NoteStore, Style};
+use sheaf_core::{BlockKind, COMPACT_AFTER, NoteDoc, NoteStore, NoteView, Style};
 use std::sync::Arc;
 
 fn store() -> (tempfile::TempDir, Arc<NoteStore>) {
@@ -213,4 +213,154 @@ fn attachments_are_stored_once_and_cleaned_up_when_unused() {
     // Young or used attachments stay.
     assert_eq!(store.remove_unused_attachments().unwrap(), 0);
     assert!(store.attachment_path(hash).is_some());
+}
+
+#[test]
+fn hashtags_and_todos_are_indexed_and_filterable() {
+    let (_dir, store) = store();
+    let id = store.create_note().unwrap();
+    let note = store.load_note(id.clone(), 1).unwrap();
+    write(
+        &note,
+        "Trip #Travel",
+        &["pack for #سفر", "no #tags in code"],
+    );
+    let code = note.blocks()[1].id.clone();
+    note.set_kind(
+        code,
+        BlockKind::Code {
+            language: String::new(),
+        },
+    )
+    .unwrap();
+    note.insert_block(
+        None,
+        2,
+        BlockKind::Todo { checked: false },
+        "passport".into(),
+    )
+    .unwrap();
+    note.insert_block(
+        None,
+        3,
+        BlockKind::Todo { checked: true },
+        "tickets #travel".into(),
+    )
+    .unwrap();
+    store.save_note(id.clone(), note.clone()).unwrap();
+    let other = store.create_note().unwrap();
+
+    let summary = store.note(id.clone()).unwrap().unwrap();
+    assert_eq!(summary.tags, ["Travel", "سفر"]);
+    assert_eq!((summary.open_todos, summary.done_todos), (1, 1));
+
+    let ids = |view| -> Vec<String> {
+        store
+            .list_view(view)
+            .unwrap()
+            .into_iter()
+            .map(|n| n.id)
+            .collect()
+    };
+    assert_eq!(
+        ids(NoteView::Tagged {
+            tag: "#travel".into()
+        }),
+        [id.as_str()]
+    );
+    assert_eq!(
+        ids(NoteView::Tagged {
+            tag: "سفر".into()
+        }),
+        [id.as_str()]
+    );
+    assert!(
+        ids(NoteView::Tagged { tag: "tags".into() }).is_empty(),
+        "code blocks hold no tags"
+    );
+    assert_eq!(ids(NoteView::Todos), [id.as_str()]);
+    assert_eq!(ids(NoteView::All).len(), 2);
+    assert!(ids(NoteView::Unfiled).contains(&other));
+
+    let tags = store.list_tags().unwrap();
+    assert_eq!(tags.len(), 2);
+    assert!(tags.iter().all(|t| t.note_count == 1));
+
+    store.trash_note(id.clone()).unwrap();
+    assert!(
+        store.list_tags().unwrap().is_empty(),
+        "trashed notes don't count"
+    );
+}
+
+#[test]
+fn pins_and_folders_live_in_the_note_and_sync() {
+    let (_dir, store) = store();
+    let id = store.create_note().unwrap();
+    let work = store.create_folder("  Work   stuff ".into(), None).unwrap();
+    let projects = store
+        .create_folder("Projects".into(), Some(work.clone()))
+        .unwrap();
+    store.set_pinned(id.clone(), true).unwrap();
+    store.move_note(id.clone(), Some(projects.clone())).unwrap();
+
+    let summary = store.note(id.clone()).unwrap().unwrap();
+    assert!(summary.pinned);
+    assert_eq!(summary.folder.as_deref(), Some(projects.as_str()));
+    let folders = store.list_folders().unwrap();
+    assert_eq!(folders.len(), 2);
+    let projects_info = folders.iter().find(|f| f.id == projects).unwrap();
+    assert_eq!(projects_info.parent.as_deref(), Some(work.as_str()));
+    assert_eq!(projects_info.note_count, 1);
+    assert_eq!(
+        folders.iter().find(|f| f.id == work).unwrap().name,
+        "Work stuff"
+    );
+    assert_eq!(store.list_view(NoteView::Pinned).unwrap().len(), 1);
+
+    // The pin and folder travel with the note.
+    let (_dir2, phone) = store_pair();
+    phone
+        .merge_remote(id.clone(), store.export_note(id.clone(), vec![]).unwrap())
+        .unwrap();
+    let copy = phone.load_note(id.clone(), 9).unwrap();
+    assert!(copy.pinned());
+    assert_eq!(copy.folder(), Some(projects.clone()));
+    // The phone doesn't know the folder, so it lists the note as unfiled.
+    assert_eq!(phone.list_view(NoteView::Unfiled).unwrap().len(), 1);
+
+    // A folder can't move inside its own child.
+    assert!(
+        store
+            .move_folder(work.clone(), Some(projects.clone()))
+            .is_err()
+    );
+
+    // Deleting a folder moves what it held up a level.
+    store.delete_folder(projects.clone()).unwrap();
+    let summary = store.note(id.clone()).unwrap().unwrap();
+    assert_eq!(summary.folder.as_deref(), Some(work.as_str()));
+    store.delete_folder(work).unwrap();
+    assert_eq!(store.note(id.clone()).unwrap().unwrap().folder, None);
+    assert!(store.list_folders().unwrap().is_empty());
+
+    assert!(store.create_folder("   ".into(), None).is_err());
+    assert!(store.move_note(id, Some("nope".into())).is_err());
+}
+
+#[test]
+fn an_open_copy_keeps_its_edits_when_the_store_pins_the_note() {
+    let (_dir, store) = store();
+    let id = store.create_note().unwrap();
+    let open = store.load_note(id.clone(), 1).unwrap();
+    store.set_pinned(id.clone(), true).unwrap();
+    write(&open, "Still here", &[]);
+    store.save_note(id.clone(), open).unwrap();
+    let summary = store.note(id).unwrap().unwrap();
+    assert!(summary.pinned, "the pin survives the older copy's save");
+    assert_eq!(summary.title, "Still here");
+}
+
+fn store_pair() -> (tempfile::TempDir, Arc<NoteStore>) {
+    store()
 }

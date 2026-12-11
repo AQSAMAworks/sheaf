@@ -6,6 +6,7 @@ import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
+import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.TextStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,7 +51,29 @@ class EditorController(private val session: NoteRepository.NoteSession) {
     }
 
     /** Saves what is left and closes the note, after the screen has gone. A note left empty is deleted. */
-    fun release() = session.release(discardIfEmpty = true)
+    private var released = false
+
+    /** Saves and closes the note; an empty one is deleted. Safe to call more than once. */
+    fun release() {
+        if (released) return
+        released = true
+        session.release(discardIfEmpty = true)
+    }
+
+    /** Saves, closes and moves the note to the trash (an empty one is simply deleted). */
+    fun trash() {
+        if (released) return
+        released = true
+        session.release(discardIfEmpty = true, thenTrash = true)
+    }
+
+    fun setPinned(pinned: Boolean) {
+        session.edit { setPinned(pinned) }
+    }
+
+    fun moveTo(folder: FolderId?) {
+        session.edit { setFolder(folder) }
+    }
 
     /** The UI moved the caret where [focus] asked; stop asking. */
     fun focusConsumed() {

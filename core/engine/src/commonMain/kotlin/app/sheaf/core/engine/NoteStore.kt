@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.engine
 
+import app.sheaf.core.model.Folder
+import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
+import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SearchHit
+import app.sheaf.core.model.Tag
 
 /**
  * Notes on disk: each one a snapshot plus the updates saved after it, in one SQLite database with a full-text
@@ -32,6 +36,32 @@ interface NoteStore : AutoCloseable {
 
     /** Most recently changed first: the trash when [trashed] is true, everything else otherwise. */
     fun listNotes(trashed: Boolean = false): List<NoteSummary>
+
+    /** The notes one library view shows, most recently changed first (the trash: most recently trashed). */
+    fun listView(view: NoteView): List<NoteSummary>
+
+    /** Pins or unpins a note. The pin lives in the note, so it syncs. */
+    fun setPinned(id: NoteId, pinned: Boolean)
+
+    /** Moves a note into [folder], or out of every folder with null. */
+    fun moveNote(id: NoteId, folder: FolderId?)
+
+    /** A new folder inside [parent], or at the top. Names are trimmed and can't be blank. */
+    fun createFolder(name: String, parent: FolderId? = null): FolderId
+
+    fun renameFolder(id: FolderId, name: String)
+
+    /** Moves a folder into another, or to the top with null. A folder can't go inside itself. */
+    fun moveFolder(id: FolderId, parent: FolderId?)
+
+    /** Deletes a folder; its notes and folders move up into its parent. No note is deleted. */
+    fun deleteFolder(id: FolderId)
+
+    /** Every folder, sorted by name, with how many notes each holds directly. */
+    fun listFolders(): List<Folder>
+
+    /** Hashtags in use outside the trash, most used first. */
+    fun listTags(): List<Tag>
 
     /**
      * Notes outside the trash containing every word of [query], best first. Case, accents, Arabic diacritics

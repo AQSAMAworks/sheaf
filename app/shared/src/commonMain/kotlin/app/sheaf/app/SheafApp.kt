@@ -18,10 +18,14 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteView
 import app.sheaf.feature.editor.NoteEditorScreen
+import app.sheaf.feature.notes.FolderPickerDialog
 import app.sheaf.feature.notes.HomeScreen
 import app.sheaf.feature.notes.LibraryScreen
+import app.sheaf.feature.notes.NoteListScreen
 import app.sheaf.feature.notes.SearchScreen
 import app.sheaf.feature.notes.TrashScreen
 import kotlinx.coroutines.launch
@@ -39,6 +43,7 @@ private sealed interface Route {
     data object Library : Route
     data object Trash : Route
     data class Note(val id: NoteId) : Route
+    data class Notes(val view: NoteView) : Route
 
     fun encode(): String = when (this) {
         Home -> "home"
@@ -46,6 +51,15 @@ private sealed interface Route {
         Library -> "library"
         Trash -> "trash"
         is Note -> "note:${id.value}"
+        is Notes -> "list:" + when (view) {
+            NoteView.All -> "all"
+            NoteView.Pinned -> "pinned"
+            NoteView.Todos -> "todos"
+            NoteView.Unfiled -> "unfiled"
+            NoteView.Trash -> "trash"
+            is NoteView.InFolder -> "folder:${view.id.value}"
+            is NoteView.Tagged -> "tag:${view.tag}"
+        }
     }
 
     companion object {
@@ -54,7 +68,18 @@ private sealed interface Route {
             value == "library" -> Library
             value == "trash" -> Trash
             value.startsWith("note:") -> Note(NoteId(value.removePrefix("note:")))
+            value.startsWith("list:") -> Notes(decodeView(value.removePrefix("list:")))
             else -> Home
+        }
+
+        private fun decodeView(value: String): NoteView = when {
+            value == "pinned" -> NoteView.Pinned
+            value == "todos" -> NoteView.Todos
+            value == "unfiled" -> NoteView.Unfiled
+            value == "trash" -> NoteView.Trash
+            value.startsWith("folder:") -> NoteView.InFolder(FolderId(value.removePrefix("folder:")))
+            value.startsWith("tag:") -> NoteView.Tagged(value.removePrefix("tag:"))
+            else -> NoteView.All
         }
     }
 }
@@ -108,15 +133,25 @@ private fun Navigation(notes: NoteRepository) {
             Route.Search -> SearchScreen(notes, onOpen = { go(Route.Note(it)) }, onCancel = ::back)
             Route.Library -> LibraryScreen(
                 notes = notes,
-                onAllNotes = {
-                    stack.clear()
-                    stack.add(Route.Home.encode())
+                onOpenView = { view ->
+                    if (view == NoteView.All) {
+                        stack.clear()
+                        stack.add(Route.Home.encode())
+                    } else {
+                        go(Route.Notes(view))
+                    }
                 },
                 onTrash = { go(Route.Trash) },
                 onBack = ::back,
             )
             Route.Trash -> TrashScreen(notes, onBack = ::back)
-            is Route.Note -> NoteEditorScreen(notes, route.id, onBack = ::back)
+            is Route.Notes -> NoteListScreen(notes, route.view, onOpen = { go(Route.Note(it)) }, onBack = ::back)
+            is Route.Note -> NoteEditorScreen(
+                notes = notes,
+                id = route.id,
+                onBack = ::back,
+                folderPicker = { current, onPick, onDismiss -> FolderPickerDialog(notes, current, onPick, onDismiss) },
+            )
         }
     }
 }

@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -39,43 +43,215 @@ import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafDimens
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.model.Folder
+import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
+import app.sheaf.core.model.NoteView
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.FileText
+import com.composables.icons.lucide.Folder
+import com.composables.icons.lucide.FolderPlus
+import com.composables.icons.lucide.Hash
+import com.composables.icons.lucide.Inbox
+import com.composables.icons.lucide.ListTodo
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Pin
 import com.composables.icons.lucide.Trash2
 import kotlinx.coroutines.launch
 
-/** Ways into the notes. Folders, tags and saved searches join this list once the engine keeps them. */
+/**
+ * Ways into the notes: smart lists, the folder tree and the hashtags in use, then the trash. A long press on a
+ * folder renames it, makes a folder inside it or deletes it (its notes move up a level).
+ */
 @Composable
-fun LibraryScreen(notes: NoteRepository, onAllNotes: () -> Unit, onTrash: () -> Unit, onBack: () -> Unit) {
+fun LibraryScreen(notes: NoteRepository, onOpenView: (NoteView) -> Unit, onTrash: () -> Unit, onBack: () -> Unit) {
     val all by notes.notes.collectAsState(initial = emptyList())
     val trash by notes.trash.collectAsState(initial = emptyList())
+    val folders by notes.folders.collectAsState(initial = emptyList())
+    val tags by notes.tags.collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var dialog by remember { mutableStateOf<FolderDialog?>(null) }
+
     Column(Modifier.fillMaxSize().background(SheafTheme.colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
         ScreenHeader("Library", onBack = onBack)
-        Column(Modifier.padding(top = 8.dp)) {
-            LibraryRow(Lucide.FileText, "All notes", all.size.toString(), onAllNotes)
-            LibraryRow(Lucide.Trash2, "Trash", trash.size.toString(), onTrash)
+        LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
+            item { LibraryRow(Lucide.FileText, "All notes", all.size.toString()) { onOpenView(NoteView.All) } }
+            val pinned = all.count { it.pinned }
+            if (pinned > 0) item { LibraryRow(Lucide.Pin, "Pinned", pinned.toString()) { onOpenView(NoteView.Pinned) } }
+            val withTodos = all.count { it.openTodos > 0 }
+            if (withTodos > 0) {
+                item { LibraryRow(Lucide.ListTodo, "To-dos", withTodos.toString()) { onOpenView(NoteView.Todos) } }
+            }
+
+            item {
+                SectionLabel("Folders") {
+                    IconAction(Lucide.FolderPlus, "New folder", onClick = { dialog = FolderDialog.Create(parent = null) })
+                }
+            }
+            if (folders.isEmpty()) {
+                item { EmptyMessage("Folders you make show here.") }
+            } else {
+                item {
+                    val unfiled = all.count { it.folder == null }
+                    LibraryRow(Lucide.Inbox, "Not in a folder", unfiled.toString()) { onOpenView(NoteView.Unfiled) }
+                }
+                items(folderTree(folders), key = { it.folder.id.value }) { (folder, depth) ->
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        LibraryRow(
+                            icon = Lucide.Folder,
+                            label = folder.name,
+                            count = folder.noteCount.toString(),
+                            depth = depth,
+                            onLongClick = { menu = true },
+                            onClick = { onOpenView(NoteView.InFolder(folder.id)) },
+                        )
+                        FolderMenu(
+                            folder = folder,
+                            expanded = menu,
+                            onDismiss = { menu = false },
+                            onRename = {
+                                menu = false
+                                dialog = FolderDialog.Rename(folder)
+                            },
+                            onNewInside = {
+                                menu = false
+                                dialog = FolderDialog.Create(parent = folder.id)
+                            },
+                            onDelete = {
+                                menu = false
+                                dialog = FolderDialog.Delete(folder)
+                            },
+                        )
+                    }
+                }
+            }
+
+            if (tags.isNotEmpty()) {
+                item { SectionLabel("Tags") }
+                items(tags, key = { "tag:" + it.label }) { tag ->
+                    LibraryRow(Lucide.Hash, tag.label, tag.noteCount.toString()) { onOpenView(NoteView.Tagged(tag.label)) }
+                }
+            }
+
+            item { Spacer(Modifier.height(12.dp)) }
+            item { LibraryRow(Lucide.Trash2, "Trash", trash.size.toString(), onClick = onTrash) }
+        }
+    }
+
+    when (val open = dialog) {
+        null -> Unit
+        is FolderDialog.Create -> FolderNameDialog(
+            title = "New folder",
+            confirmLabel = "Create",
+            onConfirm = { name ->
+                dialog = null
+                scope.launch { notes.createFolder(name, open.parent) }
+            },
+            onDismiss = { dialog = null },
+        )
+        is FolderDialog.Rename -> FolderNameDialog(
+            title = "Rename folder",
+            confirmLabel = "Rename",
+            initial = open.folder.name,
+            onConfirm = { name ->
+                dialog = null
+                scope.launch { notes.renameFolder(open.folder.id, name) }
+            },
+            onDismiss = { dialog = null },
+        )
+        is FolderDialog.Delete -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("Delete “${open.folder.name}”?") },
+            text = { Text("The notes and folders inside it move up a level. No note is deleted.") },
+            confirmButton = {
+                TextAction("Delete", onClick = {
+                    dialog = null
+                    scope.launch { notes.deleteFolder(open.folder.id) }
+                })
+            },
+            dismissButton = { TextAction("Keep", onClick = { dialog = null }) },
+            containerColor = SheafTheme.colors.surface,
+            titleContentColor = SheafTheme.colors.ink,
+            textContentColor = SheafTheme.colors.inkSecondary,
+        )
+    }
+}
+
+private sealed interface FolderDialog {
+    data class Create(val parent: FolderId?) : FolderDialog
+    data class Rename(val folder: Folder) : FolderDialog
+    data class Delete(val folder: Folder) : FolderDialog
+}
+
+/** The notes of one library view: a folder, a tag, the pinned notes, the ones with to-dos or the unfiled ones. */
+@Composable
+fun NoteListScreen(notes: NoteRepository, view: NoteView, onOpen: (NoteId) -> Unit, onBack: () -> Unit) {
+    val list by remember(view) { notes.view(view) }.collectAsState(initial = null)
+    val folders by notes.folders.collectAsState(initial = emptyList())
+    val title = when (view) {
+        NoteView.All -> "All notes"
+        NoteView.Pinned -> "Pinned"
+        NoteView.Todos -> "To-dos"
+        NoteView.Unfiled -> "Not in a folder"
+        NoteView.Trash -> "Trash"
+        is NoteView.InFolder -> folders.firstOrNull { it.id == view.id }?.name ?: "Folder"
+        is NoteView.Tagged -> "#${view.tag}"
+    }
+    Column(Modifier.fillMaxSize().background(SheafTheme.colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
+        ScreenHeader(title, onBack = onBack, count = list?.size?.takeIf { it > 0 }?.toString())
+        val current = list
+        when {
+            current == null -> Unit
+            current.isEmpty() -> EmptyMessage(
+                when (view) {
+                    NoteView.Todos -> "No to-dos left. Nice."
+                    is NoteView.InFolder -> "This folder is empty. Long-press a note to move it here."
+                    else -> "No notes here."
+                },
+            )
+            else -> NoteList(
+                notes,
+                current,
+                onOpen,
+                modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                pinnedFirst = view != NoteView.Pinned,
+            )
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibraryRow(icon: ImageVector, label: String, count: String, onClick: () -> Unit) {
+private fun LibraryRow(
+    icon: ImageVector,
+    label: String,
+    count: String,
+    depth: Int = 0,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val colors = SheafTheme.colors
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = SheafDimens.screenPadding),
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Folder actions")
+            .padding(start = SheafDimens.screenPadding + (depth * 20).dp, end = SheafDimens.screenPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(icon, contentDescription = null, tint = colors.inkSecondary, modifier = Modifier.size(20.dp))
-        Text(label, style = SheafTheme.typography.itemTitle, color = colors.ink, modifier = Modifier.weight(1f))
+        Text(
+            label,
+            style = SheafTheme.typography.itemTitle,
+            color = colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         Text(count, style = SheafTheme.typography.preview, color = colors.inkMuted)
         Icon(
             Lucide.ChevronRight,

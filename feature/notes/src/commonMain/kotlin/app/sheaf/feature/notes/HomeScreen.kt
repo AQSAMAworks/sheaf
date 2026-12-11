@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,32 +17,36 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafDimens
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.NoteId
-import app.sheaf.core.model.NoteSummary
+import app.sheaf.core.model.NoteView
 import com.composables.icons.lucide.Folder
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Search
 
-/** Every note, most recently changed first, with the dock at the bottom where the thumb reaches. */
+/**
+ * Every note, pinned ones first, with chips to narrow the list to notes with to-dos or a hashtag, and the dock at
+ * the bottom where the thumb reaches. A long press on a note pins, moves or trashes it.
+ */
 @Composable
 fun HomeScreen(
     notes: NoteRepository,
@@ -53,20 +56,40 @@ fun HomeScreen(
     onLibrary: () -> Unit,
 ) {
     val colors = SheafTheme.colors
-    val list by notes.notes.collectAsState(initial = null)
-    val now by rememberNow()
+    var filter by rememberSaveable { mutableStateOf(ALL) }
+    val view = when {
+        filter == TODOS -> NoteView.Todos
+        filter.startsWith(TAG) -> NoteView.Tagged(filter.removePrefix(TAG))
+        else -> NoteView.All
+    }
+    val list by remember(view) { notes.view(view) }.collectAsState(initial = null)
+    val tags by notes.tags.collectAsState(initial = emptyList())
+    // A tag that no note carries any more can't stay selected.
+    if (filter.startsWith(TAG) && tags.isNotEmpty() && tags.none { it.label.equals(filter.removePrefix(TAG), ignoreCase = true) }) {
+        filter = ALL
+    }
+    val chips = buildList {
+        add(ALL to "All")
+        add(TODOS to "To-dos")
+        tags.take(MAX_TAG_CHIPS).forEach { add("$TAG${it.label}" to "#${it.label}") }
+    }
+
     Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
-        ScreenHeader("All notes", count = list?.size?.takeIf { it > 0 }?.toString())
+        ScreenHeader("All notes", count = list?.size?.takeIf { it > 0 && view == NoteView.All }?.toString())
         Box(Modifier.weight(1f)) {
             val current = list
             when {
                 current == null -> Unit
-                current.isEmpty() -> EmptyMessage("Nothing here yet. Tap + to write your first note.")
-                else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(current, key = { it.id.value }) { note ->
-                        NoteRow(note, now) { onOpen(note.id) }
+                current.isEmpty() && view == NoteView.All -> EmptyMessage("Nothing here yet. Tap + to write your first note.")
+                else -> NoteList(notes, current, onOpen, pinnedFirst = view == NoteView.All) {
+                    if (tags.isNotEmpty() || view != NoteView.All || current.any { it.openTodos > 0 }) {
+                        item(key = "filters") { FilterChips(chips, filter) { filter = it } }
                     }
-                    item { Spacer(Modifier.height(16.dp)) }
+                    if (current.isEmpty()) {
+                        item(key = "empty") {
+                            EmptyMessage(if (view == NoteView.Todos) "No to-dos left. Nice." else "No notes with this tag.")
+                        }
+                    }
                 }
             }
         }
@@ -74,46 +97,10 @@ fun HomeScreen(
     }
 }
 
-@Composable
-internal fun NoteRow(note: NoteSummary, now: Long, onClick: () -> Unit) {
-    val colors = SheafTheme.colors
-    val type = SheafTheme.typography
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = SheafDimens.screenPadding),
-    ) {
-        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    note.title.ifBlank { "Untitled" },
-                    style = type.itemTitle,
-                    color = if (note.title.isBlank()) colors.inkMuted else colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    relativeTime(note.updatedAt, now),
-                    style = type.label,
-                    color = colors.inkMuted,
-                    modifier = Modifier.padding(start = 12.dp),
-                )
-            }
-            if (note.preview.isNotBlank()) {
-                Text(
-                    note.preview,
-                    style = type.preview,
-                    color = colors.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Hairline()
-    }
-}
+private const val ALL = "all"
+private const val TODOS = "todos"
+private const val TAG = "tag:"
+private const val MAX_TAG_CHIPS = 8
 
 /** New note, search and library: the same layout as the approved home mockup. */
 @Composable
