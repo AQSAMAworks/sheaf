@@ -29,12 +29,7 @@ kotlin {
             api(projects.core.designsystem)
             api(projects.feature.editor)
             implementation(projects.feature.notes)
-            implementation(libs.compose.material3.adaptive)
-            implementation(libs.compose.material3.adaptive.layout)
-            implementation(libs.compose.material3.adaptive.navigation3)
-            implementation(libs.navigation3.ui)
             implementation(libs.lifecycle.viewmodel.compose)
-            implementation(libs.lifecycle.viewmodel.navigation3)
             implementation(libs.kotlinx.serialization.json)
         }
         androidMain.dependencies {
@@ -50,4 +45,11 @@ kotlin {
             implementation(libs.kotlinx.coroutines.swing)
         }
     }
+}
+
+// `-Dsheaf.shots=<text>` makes the capture harness render only the shots whose names contain the text.
+val shotFilter = providers.systemProperty("sheaf.shots").orElse("")
+tasks.withType<Test>().configureEach {
+    systemProperty("sheaf.shots", shotFilter.get())
+    outputs.dir(layout.buildDirectory.dir("hillclimb"))
 }

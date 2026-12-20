@@ -29,6 +29,7 @@ kotlin {
             api(libs.compose.foundation)
             api(libs.compose.ui)
             api(libs.compose.material3)
+            // Lucide stays only until the editor has moved to Material icons; nothing in this module uses it.
             api(libs.lucide.icons)
             api(libs.compose.material.icons.extended)
             implementation(libs.materialkolor)
@@ -36,6 +37,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(projects.core.model)
         }
     }
 }

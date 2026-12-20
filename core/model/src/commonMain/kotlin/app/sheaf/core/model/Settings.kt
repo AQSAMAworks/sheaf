@@ -27,6 +27,12 @@ data class AppSettings(
     val confirmDelete: Boolean = true,
     /** How the library shows notes. */
     val defaultView: LibraryLayout = LibraryLayout.List,
+    /** Take the colours from the wallpaper where the system offers them (Android 12 and later). */
+    val dynamicColor: Boolean = true,
+    /** The seed of the colour scheme when dynamic colour is off or not offered. */
+    val accent: AccentSeed = AccentSeed.Verdigris,
+    /** A true black background in the dark theme. */
+    val pureBlack: Boolean = false,
 )
 
 enum class ThemeMode { System, Light, Dark }
@@ -50,3 +56,13 @@ enum class TextSize(
 enum class PaperStyle { Plain, Lines, Grid }
 
 enum class LibraryLayout { List, Gallery }
+
+/** The colour a scheme grows from when it doesn't come from the wallpaper. [argb] is 0xAARRGGBB. */
+enum class AccentSeed(val argb: Long) {
+    Verdigris(0xFF3B6B5A),
+    Ink(0xFF35618E),
+    Plum(0xFF7A4E7E),
+    Clay(0xFF9A4A2F),
+    Saffron(0xFF7D5800),
+    Slate(0xFF4F5B62),
+}

@@ -37,6 +37,12 @@ class SheafStringsTest {
         assertEquals("نتيجتان لـ«قهوة»", a.results(2, "قهوة"))
         assertEquals("لا نتائج لـ«x»", a.results(0, "x"))
         assertEquals("عُدّلت قبل أسبوعين", a.edited(Elapsed.Weeks(2)))
+        // The library's counts and the trash's countdown.
+        assertEquals("تم تحديد 2", a.selectedCount(2))
+        assertEquals("نُقلت ملاحظتان إلى المحذوفات", a.movedToTrash(2))
+        assertEquals("تُحذف بعد يومين", a.deletesIn(2))
+        assertEquals("تُحذف بعد 29 يومًا", a.deletesIn(29))
+        assertEquals("100 يوم", a.keepDays(100))
     }
 
     @Test

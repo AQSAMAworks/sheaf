@@ -29,7 +29,6 @@ interface SheafStrings {
 
     // Home and the dock
     val allNotes: String
-    val homeEmpty: String
     val filterAll: String
     val todos: String
     val noTodosLeft: String
@@ -59,11 +58,8 @@ interface SheafStrings {
     val renameFolder: String
     val newFolderInside: String
     val notes: String
-    val onThisPhone: String
     val close: String
     val recentlyDeleted: String
-    val viewAsGallery: String
-    val viewAsList: String
     val move: String
 
     /** When a note was last edited, at the top of the note: "December 11, 2026 at 10:31 PM". Months are 1 to 12. */
@@ -71,7 +67,6 @@ interface SheafStrings {
     val folders: String
     val foldersEmpty: String
     val notInFolder: String
-    val folderActions: String
     val folder: String
     val folderEmpty: String
     val deleteFolderBody: String
@@ -84,7 +79,6 @@ interface SheafStrings {
 
     // Trash
     val trash: String
-    val emptyTrashAction: String
     val trashEmpty: String
     val emptyTrashTitle: String
     val emptyTrashBody: String
@@ -180,6 +174,98 @@ interface SheafStrings {
     val insertBlocks: String
     /** Which match of how many the find bar is on: "2 of 7". */
     fun matchOf(current: Int, total: Int): String
+    // Library, shell and settings (M3)
+    val appName: String
+    val openMenu: String
+    val newChecklist: String
+    val closeSearch: String
+    val scopeChecklists: String
+    fun scopeIn(name: String): String
+    val viewOptions: String
+    val sortBy: String
+    val sortEdited: String
+    val sortCreated: String
+    val sortTitle: String
+    val groupByDate: String
+    val showPreviews: String
+    val layoutList: String
+    val layoutGallery: String
+    fun selectedCount(count: Int): String
+    val clearSelection: String
+    val selectAll: String
+    val duplicateNotes: String
+    val selected: String
+    val notSelected: String
+    fun movedToTrash(count: Int): String
+    fun movedToFolder(name: String): String
+    val undoAction: String
+    fun restoredCount(count: Int): String
+    /** A trashed note's countdown; [days] is 0 on its last day. */
+    fun deletesIn(days: Int): String
+    val keptUntilDeleted: String
+    /** The line above the trash; [days] is 0 when notes stay until the trash is emptied. */
+    fun trashRetention(days: Int): String
+    val emptyTrash: String
+    val deleteForever: String
+    fun deleteForeverQuestion(count: Int): String
+    val noNoteOpen: String
+    val noNoteOpenHint: String
+    val emptyAllTitle: String
+    val emptyAllBody: String
+    val emptyPinned: String
+    val noResultsHint: String
+    /** Ticked to-dos of all to-dos, shown beside a small checkbox: "1/4". */
+    fun todoProgress(done: Int, total: Int): String
+    val settings: String
+    val appearance: String
+    val theme: String
+    val themeSystem: String
+    val themeLight: String
+    val themeDark: String
+    val dynamicColor: String
+    val dynamicColorHint: String
+    val accentColor: String
+    val accentColorHint: String
+    /** Names of the accent seeds, in the order of `AccentSeed`: verdigris, ink, plum, clay, saffron, slate. */
+    val accentNames: List<String>
+    val pureBlack: String
+    val pureBlackHint: String
+    val textSize: String
+    /** Names of the text sizes, smallest first: small, default, large, extra large. */
+    val textSizeNames: List<String>
+    val textSample: String
+    val paper: String
+    val paperPlain: String
+    val paperLines: String
+    val paperGrid: String
+    val languageSetting: String
+    val languageSystem: String
+    val newNotesStartWith: String
+    val startWithTitle: String
+    val startWithHeading: String
+    val startWithBody: String
+    val defaultView: String
+    val checkedToBottom: String
+    val deletedNotes: String
+    val keepDeletedFor: String
+    fun keepDays(days: Int): String
+    val keepForever: String
+    val confirmDelete: String
+    val confirmDeleteHint: String
+    val dataSection: String
+    val importMarkdownEllipsis: String
+    val exportAllEllipsis: String
+    fun exportedCount(count: Int): String
+    val exportFailed: String
+    fun importedCount(count: Int): String
+    val about: String
+    fun version(name: String): String
+    val aboutTagline: String
+    val licence: String
+    val menuFile: String
+    val menuView: String
+    val quit: String
+    val folderOptions: String
 }
 
 /** A heading in a date-grouped list. Months are 1 to 12. */
@@ -251,7 +337,6 @@ object EnglishStrings : SheafStrings {
     override val current = "Current"
 
     override val allNotes = "All notes"
-    override val homeEmpty = "Nothing here yet. Tap + to write your first note."
     override val filterAll = "All"
     override val todos = "To-dos"
     override val noTodosLeft = "No to-dos left."
@@ -276,11 +361,8 @@ object EnglishStrings : SheafStrings {
     override val renameFolder = "Rename folder"
     override val newFolderInside = "New folder inside"
     override val notes = "Notes"
-    override val onThisPhone = "On this phone"
     override val close = "Close"
     override val recentlyDeleted = "Recently deleted"
-    override val viewAsGallery = "View as gallery"
-    override val viewAsList = "View as list"
     override val move = "Move"
 
     override fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int) =
@@ -288,7 +370,6 @@ object EnglishStrings : SheafStrings {
     override val folders = "Folders"
     override val foldersEmpty = "Folders you make show here."
     override val notInFolder = "Not in a folder"
-    override val folderActions = "Folder actions"
     override val folder = "Folder"
     override val folderEmpty = "This folder is empty. Long-press a note to move it here."
     override val deleteFolderBody = "The notes and folders inside it move up a level. No note is deleted."
@@ -299,7 +380,6 @@ object EnglishStrings : SheafStrings {
     override val noNotesHere = "No notes here."
 
     override val trash = "Trash"
-    override val emptyTrashAction = "Empty"
     override val trashEmpty = "The trash is empty."
     override val emptyTrashTitle = "Empty the trash?"
     override val emptyTrashBody = "Every note in the trash is deleted for good. This can’t be undone."
@@ -423,6 +503,98 @@ object EnglishStrings : SheafStrings {
     override val listsAndIndents = "Lists and indents"
     override val insertBlocks = "Insert"
     override fun matchOf(current: Int, total: Int) = "$current of $total"
+    // Library, shell and settings (M3)
+    override val appName = "Sheaf"
+    override val openMenu = "Open menu"
+    override val newChecklist = "New checklist"
+    override val closeSearch = "Close search"
+    override val scopeChecklists = "Checklists"
+    override fun scopeIn(name: String) = "In “$name”"
+    override val viewOptions = "View options"
+    override val sortBy = "Sort by"
+    override val sortEdited = "Date edited"
+    override val sortCreated = "Date created"
+    override val sortTitle = "Title"
+    override val groupByDate = "Group by date"
+    override val showPreviews = "Show previews"
+    override val layoutList = "List"
+    override val layoutGallery = "Gallery"
+    override fun selectedCount(count: Int) = "$count selected"
+    override val clearSelection = "Clear selection"
+    override val selectAll = "Select all"
+    override val duplicateNotes = "Duplicate"
+    override val selected = "Selected"
+    override val notSelected = "Not selected"
+    override fun movedToTrash(count: Int) = if (count == 1) "Note moved to trash" else "$count notes moved to trash"
+    override fun movedToFolder(name: String) = "Moved to “$name”"
+    override val undoAction = "Undo"
+    override fun restoredCount(count: Int) = if (count == 1) "Note restored" else "$count notes restored"
+    override fun deletesIn(days: Int) = when (days) {
+        0 -> "Deleted today"
+        1 -> "Deleted tomorrow"
+        else -> "Deleted in $days days"
+    }
+    override val keptUntilDeleted = "Kept until you delete it"
+    override fun trashRetention(days: Int) =
+        if (days == 0) "Notes stay here until you delete them." else "Notes here are deleted for good after ${keepDays(days)}."
+    override val emptyTrash = "Empty trash"
+    override val deleteForever = "Delete forever"
+    override fun deleteForeverQuestion(count: Int) = if (count == 1) "Delete 1 note forever?" else "Delete $count notes forever?"
+    override val noNoteOpen = "No note open"
+    override val noNoteOpenHint = "Pick a note from the list, or start a new one."
+    override val emptyAllTitle = "No notes yet"
+    override val emptyAllBody = "Tap New note to write your first one."
+    override val emptyPinned = "Pin the notes you come back to and they stay at the top."
+    override val noResultsHint = "Try fewer words, or a different spelling."
+    override fun todoProgress(done: Int, total: Int) = "$done/$total"
+    override val settings = "Settings"
+    override val appearance = "Appearance"
+    override val theme = "Theme"
+    override val themeSystem = "System"
+    override val themeLight = "Light"
+    override val themeDark = "Dark"
+    override val dynamicColor = "Dynamic colour"
+    override val dynamicColorHint = "Colours from your wallpaper"
+    override val accentColor = "Accent colour"
+    override val accentColorHint = "Used when dynamic colour is off"
+    override val accentNames = listOf("Verdigris", "Ink", "Plum", "Clay", "Saffron", "Slate")
+    override val pureBlack = "Pure black"
+    override val pureBlackHint = "A black background in the dark theme"
+    override val textSize = "Text size"
+    override val textSizeNames = listOf("Small", "Default", "Large", "Extra large")
+    override val textSample = "Your notes live on this device, and they are yours."
+    override val paper = "Paper"
+    override val paperPlain = "Plain"
+    override val paperLines = "Lines"
+    override val paperGrid = "Grid"
+    override val languageSetting = "Language"
+    override val languageSystem = "System"
+    override val newNotesStartWith = "New notes start with"
+    override val startWithTitle = "Title"
+    override val startWithHeading = "Heading"
+    override val startWithBody = "Body"
+    override val defaultView = "Default view"
+    override val checkedToBottom = "Move ticked items to the bottom"
+    override val deletedNotes = "Deleted notes"
+    override val keepDeletedFor = "Keep deleted notes for"
+    override fun keepDays(days: Int) = if (days == 1) "1 day" else "$days days"
+    override val keepForever = "Forever"
+    override val confirmDelete = "Ask before deleting"
+    override val confirmDeleteHint = "Before a note is deleted for good"
+    override val dataSection = "Data"
+    override val importMarkdownEllipsis = "Import Markdown…"
+    override val exportAllEllipsis = "Export all as Markdown…"
+    override fun exportedCount(count: Int) = if (count == 1) "Exported 1 note" else "Exported $count notes"
+    override val exportFailed = "Couldn’t export the notes"
+    override fun importedCount(count: Int) = if (count == 1) "Imported 1 note" else "Imported $count notes"
+    override val about = "About"
+    override fun version(name: String) = "Version $name"
+    override val aboutTagline = "Local-first notes. Nothing leaves this device unless you send it."
+    override val licence = "Free software under the GNU GPL, version 3 or later"
+    override val menuFile = "File"
+    override val menuView = "View"
+    override val quit = "Quit"
+    override val folderOptions = "Folder options"
 }
 
 object ArabicStrings : SheafStrings {
@@ -441,7 +613,6 @@ object ArabicStrings : SheafStrings {
     override val current = "الحالي"
 
     override val allNotes = "كل الملاحظات"
-    override val homeEmpty = "لا شيء هنا بعد. اضغط + لتكتب أول ملاحظة."
     override val filterAll = "الكل"
     override val todos = "المهام"
     override val noTodosLeft = "لا مهام متبقية."
@@ -466,11 +637,8 @@ object ArabicStrings : SheafStrings {
     override val renameFolder = "إعادة تسمية المجلد"
     override val newFolderInside = "مجلد جديد بداخله"
     override val notes = "الملاحظات"
-    override val onThisPhone = "على هذا الهاتف"
     override val close = "إغلاق"
     override val recentlyDeleted = "المحذوفة مؤخرًا"
-    override val viewAsGallery = "عرض كمعرض"
-    override val viewAsList = "عرض كقائمة"
     override val move = "نقل"
 
     override fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int) =
@@ -478,7 +646,6 @@ object ArabicStrings : SheafStrings {
     override val folders = "المجلدات"
     override val foldersEmpty = "تظهر هنا المجلدات التي تنشئها."
     override val notInFolder = "خارج المجلدات"
-    override val folderActions = "إجراءات المجلد"
     override val folder = "مجلد"
     override val folderEmpty = "هذا المجلد فارغ. اضغط مطولًا على ملاحظة لنقلها إليه."
     override val deleteFolderBody = "تنتقل الملاحظات والمجلدات التي بداخله مستوى إلى الأعلى، ولا تُحذف أي ملاحظة."
@@ -489,7 +656,6 @@ object ArabicStrings : SheafStrings {
     override val noNotesHere = "لا ملاحظات هنا."
 
     override val trash = "المحذوفات"
-    override val emptyTrashAction = "إفراغ"
     override val trashEmpty = "لا شيء في المحذوفات."
     override val emptyTrashTitle = "إفراغ المحذوفات؟"
     override val emptyTrashBody = "تُحذف كل الملاحظات هنا نهائيًا، ولا يمكن التراجع عن ذلك."
@@ -635,6 +801,129 @@ object ArabicStrings : SheafStrings {
     override val listsAndIndents = "القوائم والمسافات البادئة"
     override val insertBlocks = "إدراج"
     override fun matchOf(current: Int, total: Int) = "$current من $total"
+    // Library, shell and settings (M3)
+    override val appName = "Sheaf"
+    override val openMenu = "فتح القائمة"
+    override val newChecklist = "قائمة مهام جديدة"
+    override val closeSearch = "إغلاق البحث"
+    override val scopeChecklists = "قوائم المهام"
+    override fun scopeIn(name: String) = "في «$name»"
+    override val viewOptions = "خيارات العرض"
+    override val sortBy = "الترتيب حسب"
+    override val sortEdited = "تاريخ التعديل"
+    override val sortCreated = "تاريخ الإنشاء"
+    override val sortTitle = "العنوان"
+    override val groupByDate = "التجميع حسب التاريخ"
+    override val showPreviews = "إظهار المعاينات"
+    override val layoutList = "قائمة"
+    override val layoutGallery = "معرض"
+    // Short enough for a top bar beside four actions; the verbal noun takes any number without changing form.
+    override fun selectedCount(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> "لا تحديد"
+        else -> "تم تحديد $count"
+    }
+    override val clearSelection = "إلغاء التحديد"
+    override val selectAll = "تحديد الكل"
+    override val duplicateNotes = "إنشاء نسخة"
+    override val selected = "محددة"
+    override val notSelected = "غير محددة"
+    override fun movedToTrash(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero, ArabicPlural.One -> "نُقلت الملاحظة إلى المحذوفات"
+        ArabicPlural.Two -> "نُقلت ملاحظتان إلى المحذوفات"
+        ArabicPlural.Few -> "نُقلت $count ملاحظات إلى المحذوفات"
+        ArabicPlural.Many, ArabicPlural.Other -> "نُقلت $count ملاحظة إلى المحذوفات"
+    }
+    override fun movedToFolder(name: String) = "نُقلت إلى «$name»"
+    override val undoAction = "تراجع"
+    override fun restoredCount(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero, ArabicPlural.One -> "استُعيدت الملاحظة"
+        ArabicPlural.Two -> "استُعيدت ملاحظتان"
+        ArabicPlural.Few -> "استُعيدت $count ملاحظات"
+        ArabicPlural.Many, ArabicPlural.Other -> "استُعيدت $count ملاحظة"
+    }
+    override fun deletesIn(days: Int) = when (days) {
+        0 -> "تُحذف اليوم"
+        1 -> "تُحذف غدًا"
+        else -> "تُحذف بعد " + counted(days.toLong(), "يوم", "يومين", "أيام", "يومًا")
+    }
+    override val keptUntilDeleted = "تبقى حتى تحذفها"
+    override fun trashRetention(days: Int) =
+        if (days == 0) "تبقى الملاحظات هنا حتى تحذفها." else "تُحذف الملاحظات هنا نهائيًا بعد ${keepDays(days)}."
+    override val emptyTrash = "إفراغ المحذوفات"
+    override val deleteForever = "حذف نهائي"
+    override fun deleteForeverQuestion(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero, ArabicPlural.One -> "حذف الملاحظة نهائيًا؟"
+        ArabicPlural.Two -> "حذف الملاحظتين نهائيًا؟"
+        ArabicPlural.Few -> "حذف $count ملاحظات نهائيًا؟"
+        ArabicPlural.Many, ArabicPlural.Other -> "حذف $count ملاحظة نهائيًا؟"
+    }
+    override val noNoteOpen = "لا ملاحظة مفتوحة"
+    override val noNoteOpenHint = "اختر ملاحظة من القائمة، أو ابدأ واحدة جديدة."
+    override val emptyAllTitle = "لا ملاحظات بعد"
+    override val emptyAllBody = "اضغط «ملاحظة جديدة» لتكتب أول ملاحظة."
+    override val emptyPinned = "ثبّت الملاحظات التي تعود إليها لتبقى في الأعلى."
+    override val noResultsHint = "جرّب كلمات أقل أو تهجئة أخرى."
+    override fun todoProgress(done: Int, total: Int) = "$done/$total"
+    override val settings = "الإعدادات"
+    override val appearance = "المظهر"
+    override val theme = "السمة"
+    override val themeSystem = "النظام"
+    override val themeLight = "فاتحة"
+    override val themeDark = "داكنة"
+    override val dynamicColor = "ألوان ديناميكية"
+    override val dynamicColorHint = "ألوان مأخوذة من خلفية الشاشة"
+    override val accentColor = "لون التمييز"
+    override val accentColorHint = "يُستعمل حين تكون الألوان الديناميكية متوقفة"
+    override val accentNames = listOf("زنجاري", "حبري", "برقوقي", "طيني", "زعفراني", "أردوازي")
+    override val pureBlack = "أسود خالص"
+    override val pureBlackHint = "خلفية سوداء في السمة الداكنة"
+    override val textSize = "حجم النص"
+    override val textSizeNames = listOf("صغير", "افتراضي", "كبير", "كبير جدًا")
+    override val textSample = "ملاحظاتك تعيش على هذا الجهاز، وهي ملكك."
+    override val paper = "الورق"
+    override val paperPlain = "سادة"
+    override val paperLines = "مسطّر"
+    override val paperGrid = "مربعات"
+    override val languageSetting = "اللغة"
+    override val languageSystem = "لغة النظام"
+    override val newNotesStartWith = "تبدأ الملاحظة الجديدة بـ"
+    override val startWithTitle = "عنوان"
+    override val startWithHeading = "عنوان رئيسي"
+    override val startWithBody = "نص"
+    override val defaultView = "طريقة العرض"
+    override val checkedToBottom = "نقل العناصر المنجزة إلى الأسفل"
+    override val deletedNotes = "الملاحظات المحذوفة"
+    override val keepDeletedFor = "الاحتفاظ بالمحذوفات لمدة"
+    override fun keepDays(days: Int) = counted(days.toLong(), "يوم", "يومين", "أيام", "يومًا")
+    override val keepForever = "دائمًا"
+    override val confirmDelete = "السؤال قبل الحذف"
+    override val confirmDeleteHint = "قبل حذف أي ملاحظة نهائيًا"
+    override val dataSection = "البيانات"
+    override val importMarkdownEllipsis = "استيراد Markdown…"
+    override val exportAllEllipsis = "تصدير الكل بصيغة Markdown…"
+    override fun exportedCount(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> "لم تُصدَّر أي ملاحظة"
+        ArabicPlural.One -> "صُدّرت ملاحظة واحدة"
+        ArabicPlural.Two -> "صُدّرت ملاحظتان"
+        ArabicPlural.Few -> "صُدّرت $count ملاحظات"
+        ArabicPlural.Many, ArabicPlural.Other -> "صُدّرت $count ملاحظة"
+    }
+    override val exportFailed = "تعذّر تصدير الملاحظات"
+    override fun importedCount(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> "لم تُستورد أي ملاحظة"
+        ArabicPlural.One -> "استُوردت ملاحظة واحدة"
+        ArabicPlural.Two -> "استُوردت ملاحظتان"
+        ArabicPlural.Few -> "استُوردت $count ملاحظات"
+        ArabicPlural.Many, ArabicPlural.Other -> "استُوردت $count ملاحظة"
+    }
+    override val about = "حول التطبيق"
+    override fun version(name: String) = "الإصدار $name"
+    override val aboutTagline = "ملاحظات محلية أولًا. لا يغادر شيء هذا الجهاز إلا إذا أرسلته."
+    override val licence = "برنامج حر بموجب رخصة GNU GPL، الإصدار 3 أو أحدث"
+    override val menuFile = "ملف"
+    override val menuView = "عرض"
+    override val quit = "إنهاء"
+    override val folderOptions = "خيارات المجلد"
 }
 
 /** The CLDR plural categories of Arabic. */

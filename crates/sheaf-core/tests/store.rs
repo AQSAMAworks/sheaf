@@ -182,6 +182,24 @@ fn search_finds_arabic_and_english_substrings_regardless_of_spelling() {
 }
 
 #[test]
+fn title_highlights_mark_the_match_in_the_whole_title() {
+    let (_dir, store) = store();
+    let id = store.create_note().unwrap();
+    let note = store.load_note(id.clone(), 1).unwrap();
+    write(&note, "Launch plan", &["Beta on Sunday"]);
+    store.save_note(id, note).unwrap();
+
+    let hit = &store.search("plan".into(), 10).unwrap()[0];
+    let units: Vec<u16> = hit.title.encode_utf16().collect();
+    let shown: Vec<String> = hit
+        .title_highlights
+        .iter()
+        .map(|h| String::from_utf16(&units[h.start as usize..h.end as usize]).unwrap())
+        .collect();
+    assert_eq!(shown, ["plan"]);
+}
+
+#[test]
 fn attachments_are_stored_once_and_cleaned_up_when_unused() {
     let (_dir, store) = store();
     let hash = store

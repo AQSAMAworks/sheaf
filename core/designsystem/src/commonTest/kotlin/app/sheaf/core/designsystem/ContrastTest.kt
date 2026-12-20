@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.designsystem
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import app.sheaf.core.model.AccentSeed
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Guards the palette against regressions: every text role must stay readable (WCAG 2.x AA). */
+/**
+ * Guards the seeded schemes Sheaf draws when the wallpaper doesn't give the colours: every accent, light and
+ * dark, with and without a pure black ground, keeps text readable (WCAG 2.x AA) and controls visible.
+ */
 class ContrastTest {
     private fun contrast(a: Color, b: Color): Double {
         val l1 = a.luminance().toDouble()
@@ -19,22 +25,46 @@ class ContrastTest {
         assertTrue(ratio >= min, "$name contrast is $ratio, needs $min")
     }
 
-    private fun checkPalette(label: String, c: SheafColors) {
-        for ((groundName, ground) in listOf("background" to c.background, "surface" to c.surface)) {
-            assertReadable("$label ink on $groundName", c.ink, ground)
-            assertReadable("$label inkSecondary on $groundName", c.inkSecondary, ground)
-            assertReadable("$label inkMuted on $groundName", c.inkMuted, ground)
-            assertReadable("$label accentText on $groundName", c.accentText, ground)
+    private fun check(label: String, c: ColorScheme) {
+        for ((groundName, ground) in listOf(
+            "surface" to c.surface,
+            "surfaceContainer" to c.surfaceContainer,
+            "surfaceContainerHigh" to c.surfaceContainerHigh,
+        )) {
+            assertReadable("$label onSurface on $groundName", c.onSurface, ground)
+            assertReadable("$label onSurfaceVariant on $groundName", c.onSurfaceVariant, ground)
+            assertReadable("$label primary on $groundName", c.primary, ground, min = 3.0)
         }
-        assertReadable("$label accentText on accentSoft", c.accentText, c.accentSoft)
-        assertReadable("$label onAccent on accent", c.onAccent, c.accent)
-        assertReadable("$label ink on mark", c.ink, c.mark)
-        assertReadable("$label onSelected on selected", c.onSelected, c.selected)
-        // Non-text UI (checkbox outline) needs 3:1.
-        assertReadable("$label control on surface", c.control, c.surface, min = 3.0)
+        assertReadable("$label onPrimary on primary", c.onPrimary, c.primary)
+        assertReadable("$label onPrimaryContainer", c.onPrimaryContainer, c.primaryContainer)
+        assertReadable("$label onSecondaryContainer", c.onSecondaryContainer, c.secondaryContainer)
+        assertReadable("$label onTertiaryContainer (search mark)", c.onTertiaryContainer, c.tertiaryContainer)
+        assertReadable("$label onSurface on the search mark", c.onSurface, c.tertiaryContainer)
+        assertReadable("$label onErrorContainer", c.onErrorContainer, c.errorContainer)
+        assertReadable("$label outline on surface", c.outline, c.surface, min = 3.0)
     }
 
-    @Test fun lightPaletteIsReadable() = checkPalette("light", LightSheafColors)
+    @Test
+    fun everySeededSchemeIsReadable() {
+        for (seed in AccentSeed.entries) {
+            val color = Color(seed.argb)
+            check("${seed.name} light", sheafColorScheme(color, dark = false))
+            check("${seed.name} dark", sheafColorScheme(color, dark = true))
+            check("${seed.name} black", sheafColorScheme(color, dark = true).pureBlack())
+        }
+    }
 
-    @Test fun darkPaletteIsReadable() = checkPalette("dark", DarkSheafColors)
+    @Test
+    fun theDefaultSeedIsVerdigris() {
+        assertEquals(Color(AccentSeed.Verdigris.argb), SheafSeed)
+    }
+
+    @Test
+    fun pureBlackKeepsCardsApartFromTheGround() {
+        val black = sheafColorScheme(dark = true).pureBlack()
+        assertEquals(Color.Black, black.surface)
+        assertEquals(Color.Black, black.background)
+        assertTrue(black.surfaceContainer.luminance() > black.surface.luminance())
+        assertTrue(black.surfaceContainerHigh.luminance() > black.surfaceContainer.luminance())
+    }
 }

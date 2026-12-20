@@ -3,6 +3,7 @@ package app.sheaf.core.data
 
 import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.LibraryLayout
@@ -37,6 +38,9 @@ class SettingsRepositoryTest {
         trashDays = 0,
         confirmDelete = false,
         defaultView = LibraryLayout.Gallery,
+        dynamicColor = false,
+        accent = AccentSeed.Plum,
+        pureBlack = true,
     )
 
     @Test
@@ -68,9 +72,23 @@ class SettingsRepositoryTest {
                     "groupByDate" to "maybe",
                     "textSize" to "",
                     "someFutureSetting" to "on",
+                    "accent" to "Magenta",
+                    "dynamicColor" to "sometimes",
+                    "pureBlack" to "true",
                 ),
             )
-            assertEquals(AppSettings(sort = NoteSort.Title), settings(store).settings.value)
+            assertEquals(AppSettings(sort = NoteSort.Title, pureBlack = true), settings(store).settings.value)
+        }
+    }
+
+    @Test
+    fun colourSettingsAreStoredByName() {
+        val stored = SettingsCodec.encode(AppSettings(dynamicColor = false, accent = AccentSeed.Saffron, pureBlack = true))
+        assertEquals("false", stored["dynamicColor"])
+        assertEquals("Saffron", stored["accent"])
+        assertEquals("true", stored["pureBlack"])
+        for (seed in AccentSeed.entries) {
+            assertEquals(seed, SettingsCodec.decode(mapOf("accent" to seed.name)).accent)
         }
     }
 

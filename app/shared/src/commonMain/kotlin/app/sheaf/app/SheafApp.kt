@@ -2,7 +2,6 @@
 package app.sheaf.app
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,214 +9,543 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.PermanentDrawerSheet
+import androidx.compose.material3.PermanentNavigationDrawer
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.toMutableStateList
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.designsystem.EnglishStrings
+import app.sheaf.core.designsystem.ArabicStrings
+import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
-import app.sheaf.core.model.FolderId
+import app.sheaf.core.designsystem.dynamicColorAvailable
+import app.sheaf.core.designsystem.sheafStrings
+import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteView
+import app.sheaf.core.model.ThemeMode
 import app.sheaf.feature.editor.NoteEditorScreen
-import app.sheaf.feature.notes.FolderPickerDialog
-import app.sheaf.feature.notes.FoldersScreen
-import app.sheaf.feature.notes.NoteListScreen
-import app.sheaf.feature.notes.SearchScreen
-import app.sheaf.feature.notes.TrashScreen
+import app.sheaf.feature.notes.EmptyState
+import app.sheaf.feature.notes.FolderPickerSheet
+import app.sheaf.feature.notes.ImportMarkdownDialog
+import app.sheaf.feature.notes.LibraryDrawerContent
+import app.sheaf.feature.notes.NotesPane
+import app.sheaf.feature.notes.NotesPaneState
+import app.sheaf.feature.notes.SettingsScreen
+import app.sheaf.feature.notes.rememberNotesPaneState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 /**
- * Root of the app on every platform. [sharedText] is Markdown or plain text another app sent in: it becomes a
- * new note, which opens, and then [onSharedTextHandled] runs. [onShare] hands a note's Markdown to the
- * platform's share sheet; without it the editor offers copying only.
+ * Root of the app on every platform: the theme and language from [settings], then the library and the editor
+ * laid out for the window's width.
+ *
+ * [sharedText] is Markdown or plain text another app sent in: it becomes a new note, which opens, and then
+ * [onSharedTextHandled] runs. [onShare] hands a note's Markdown to the platform's share sheet. [pickImage] lets the
+ * platform's picker choose a picture (bytes and MIME type) for a note. [pickMarkdownFiles] returns the text of
+ * Markdown files the person picked; without it, import offers a box to paste into. [saveExport] writes every note
+ * as (title, Markdown) wherever the person chooses and says whether it worked; without it there is no export.
+ * [commands] carries menu items and launcher shortcuts. [version] shows in settings. With [keyShortcuts] the app
+ * answers Ctrl or Cmd with N, Shift+N, K and comma itself; a platform whose menu bar already carries them turns it off.
  */
 @Composable
 fun SheafApp(
     notes: NoteRepository,
-    darkTheme: Boolean? = null,
+    settings: SettingsRepository,
+    modifier: Modifier = Modifier,
     sharedText: String? = null,
     onSharedTextHandled: () -> Unit = {},
     onShare: ((title: String, text: String) -> Unit)? = null,
+    pickImage: (suspend () -> Pair<ByteArray, String>?)? = null,
+    pickMarkdownFiles: (suspend () -> List<String>?)? = null,
+    saveExport: (suspend (List<Pair<String, String>>) -> Boolean)? = null,
+    commands: Flow<AppCommand> = emptyFlow(),
+    version: String = "",
+    keyShortcuts: Boolean = true,
 ) {
-    val content: @Composable () -> Unit = { Navigation(notes, sharedText, onSharedTextHandled, onShare) }
-    if (darkTheme == null) SheafTheme(content = content) else SheafTheme(darkTheme = darkTheme, content = content)
+    SheafRoot(
+        notes = notes,
+        settings = settings,
+        modifier = modifier,
+        sharedText = sharedText,
+        onSharedTextHandled = onSharedTextHandled,
+        onShare = onShare,
+        pickImage = pickImage,
+        pickMarkdownFiles = pickMarkdownFiles,
+        saveExport = saveExport,
+        commands = commands,
+        version = version,
+        keyShortcuts = keyShortcuts,
+    )
 }
 
-/** Where the app is. Kept as strings so the back stack survives rotation and process death. */
-private sealed interface Route {
-    data object Home : Route
-    data object Search : Route
-    data object Library : Route
-    data object Trash : Route
-    data class Note(val id: NoteId) : Route
-    data class Notes(val view: NoteView) : Route
-
-    fun encode(): String = when (this) {
-        Home -> "home"
-        Search -> "search"
-        Library -> "library"
-        Trash -> "trash"
-        is Note -> "note:${id.value}"
-        is Notes -> "list:" + when (view) {
-            NoteView.All -> "all"
-            NoteView.Pinned -> "pinned"
-            NoteView.Todos -> "todos"
-            NoteView.Unfiled -> "unfiled"
-            NoteView.Trash -> "trash"
-            is NoteView.InFolder -> "folder:${view.id.value}"
-            is NoteView.Tagged -> "tag:${view.tag}"
-        }
-    }
-
-    companion object {
-        fun decode(value: String): Route = when {
-            value == "search" -> Search
-            value == "library" -> Library
-            value == "trash" -> Trash
-            value.startsWith("note:") -> Note(NoteId(value.removePrefix("note:")))
-            value.startsWith("list:") -> Notes(decodeView(value.removePrefix("list:")))
-            else -> Home
-        }
-
-        private fun decodeView(value: String): NoteView = when {
-            value == "pinned" -> NoteView.Pinned
-            value == "todos" -> NoteView.Todos
-            value == "unfiled" -> NoteView.Unfiled
-            value == "trash" -> NoteView.Trash
-            value.startsWith("folder:") -> NoteView.InFolder(FolderId(value.removePrefix("folder:")))
-            value.startsWith("tag:") -> NoteView.Tagged(value.removePrefix("tag:"))
-            else -> NoteView.All
-        }
-    }
+/** The strings for a language setting; [systemTag] is the device's language for [AppLanguage.System]. */
+fun appStrings(language: AppLanguage, systemTag: String): SheafStrings = when (language) {
+    AppLanguage.System -> sheafStrings(systemTag)
+    AppLanguage.English -> EnglishStrings
+    AppLanguage.Arabic -> ArabicStrings
 }
+
+/** Whether the app draws dark, by the theme setting and the system's own. */
+fun AppSettings.isDark(systemDark: Boolean): Boolean = when (theme) {
+    ThemeMode.System -> systemDark
+    ThemeMode.Light -> false
+    ThemeMode.Dark -> true
+}
+
+/** Where the shell starts, for the capture harness and previews; the app always starts at the defaults. */
+internal data class ShellStart(
+    val route: ShellRoute = ShellRoute(),
+    val drawerOpen: Boolean = false,
+    val query: String? = null,
+    val selection: Set<NoteId> = emptySet(),
+)
 
 @Composable
-private fun Navigation(
+internal fun SheafRoot(
     notes: NoteRepository,
+    settings: SettingsRepository,
+    modifier: Modifier = Modifier,
+    sharedText: String? = null,
+    onSharedTextHandled: () -> Unit = {},
+    onShare: ((title: String, text: String) -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") pickImage: (suspend () -> Pair<ByteArray, String>?)? = null,
+    pickMarkdownFiles: (suspend () -> List<String>?)? = null,
+    saveExport: (suspend (List<Pair<String, String>>) -> Boolean)? = null,
+    commands: Flow<AppCommand> = emptyFlow(),
+    version: String = "",
+    start: ShellStart = ShellStart(),
+    keyShortcuts: Boolean = true,
+) {
+    val current by settings.settings.collectAsState()
+    val strings = appStrings(current.language, Locale.current.toLanguageTag())
+    SheafTheme(
+        darkTheme = current.isDark(isSystemInDarkTheme()),
+        dynamicColor = current.dynamicColor,
+        seed = Color(current.accent.argb),
+        pureBlack = current.pureBlack,
+        strings = strings,
+    ) {
+        Shell(notes, settings, current, modifier, sharedText, onSharedTextHandled, onShare, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Shell(
+    notes: NoteRepository,
+    settingsRepository: SettingsRepository,
+    settings: AppSettings,
+    modifier: Modifier,
     sharedText: String?,
     onSharedTextHandled: () -> Unit,
     onShare: ((title: String, text: String) -> Unit)?,
+    pickMarkdownFiles: (suspend () -> List<String>?)?,
+    saveExport: (suspend (List<Pair<String, String>>) -> Boolean)?,
+    commands: Flow<AppCommand>,
+    version: String,
+    start: ShellStart,
+    keyShortcuts: Boolean,
 ) {
-    val stack: SnapshotStateList<String> = rememberSaveable(
-        saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() }),
-    ) { listOf(Route.Home.encode()).toMutableStateList() }
+    val strings = SheafTheme.strings
+    var route by rememberSaveable(stateSaver = ShellRoute.Saver) { mutableStateOf(start.route) }
+    val pane = rememberNotesPaneState {
+        NotesPaneState(query = start.query.orEmpty(), searching = start.query != null, selection = start.selection)
+    }
+    val drawer = rememberDrawerState(if (start.drawerOpen) DrawerValue.Open else DrawerValue.Closed)
+    val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val stores = rememberEntryStores()
+    val focusManager = LocalFocusManager.current
+    val rootFocus = remember { FocusRequester() }
+    var pasting by remember { mutableStateOf(false) }
+    var detailFocused by remember { mutableStateOf(false) }
+    val change: ((AppSettings) -> AppSettings) -> Unit = { settingsRepository.change(it) }
 
-    fun go(route: Route) {
-        stack.add(route.encode())
+    // Notes past the trash's retention go when the app starts.
+    LaunchedEffect(Unit) { runCatching { notes.purgeTrash(settingsRepository.settings.value.trashDays) } }
+
+    // A closed entry's ViewModels go once its screen has finished leaving.
+    LaunchedEffect(route.detail?.key) {
+        delay(800)
+        stores.retainOnly(setOfNotNull(route.detail?.key))
     }
 
-    fun back() {
-        if (stack.size > 1) stack.removeAt(stack.lastIndex)
-    }
+    BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        val width = maxWidth
+        val layout = ShellLayout.of(width)
 
-    /** Swaps the screen on top for [route], as the editor's new-note button does: Back still leads to the list. */
-    fun replace(route: Route) {
-        stack[stack.lastIndex] = route.encode()
-    }
-
-    /**
-     * Opening a note returns where it was opened on Back. A new note made inside a folder lands in that folder,
-     * and one made in the pinned list starts pinned.
-     */
-    fun newNote(view: NoteView? = null, instead: Boolean = false) {
-        scope.launch {
-            val id = notes.createNote()
-            when (view) {
-                is NoteView.InFolder -> notes.moveNote(id, view.id)
-                NoteView.Pinned -> notes.setPinned(id, true)
-                else -> Unit
-            }
-            if (instead) replace(Route.Note(id)) else go(Route.Note(id))
-        }
-    }
-
-    LaunchedEffect(sharedText) {
-        if (sharedText.isNullOrBlank()) return@LaunchedEffect
-        val id = notes.importMarkdown(sharedText)
-        onSharedTextHandled()
-        go(Route.Note(id))
-    }
-
-    BackHandler(enabled = stack.size > 1, onBack = ::back)
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(SheafTheme.colors.background)
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && event.key == Key.Escape && stack.size > 1) {
-                    back()
-                    true
-                } else {
-                    false
-                }
-            },
-    ) {
-        // A push slides the new screen in from the end edge over the old one, which drifts back a little; Back
-        // runs it in reverse. Mirrored in right-to-left layouts.
-        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        val edge = if (rtl) -1 else 1
-        AnimatedContent(
-            targetState = stack.size to stack.last(),
-            transitionSpec = {
-                val forward = targetState.first > initialState.first
-                val motion = tween<IntOffset>(durationMillis = 320, easing = FastOutSlowInEasing)
-                if (initialState.first == targetState.first) {
-                    fadeIn(tween(160)) togetherWith fadeOut(tween(160))
-                } else if (forward) {
-                    (slideInHorizontally(motion) { edge * it } + fadeIn(tween(200))) togetherWith
-                        slideOutHorizontally(motion) { -edge * it / 4 } + fadeOut(tween(260))
-                } else {
-                    (slideInHorizontally(motion) { -edge * it / 4 } + fadeIn(tween(200))) togetherWith
-                        slideOutHorizontally(motion) { edge * it } + fadeOut(tween(260))
-                }
-            },
-            label = "screens",
-        ) { (_, encoded) ->
-            when (val route = Route.decode(encoded)) {
-                Route.Home, Route.Library -> FoldersScreen(
-                    notes = notes,
-                    onOpenView = { go(Route.Notes(it)) },
-                    onTrash = { go(Route.Trash) },
-                    onSearch = { go(Route.Search) },
-                    onNew = { newNote() },
-                    onImported = { go(Route.Note(it)) },
-                )
-                Route.Search -> SearchScreen(notes, onOpen = { go(Route.Note(it)) }, onCancel = ::back)
-                Route.Trash -> TrashScreen(notes, onBack = ::back)
-                is Route.Notes -> NoteListScreen(
-                    notes = notes,
-                    view = route.view,
-                    onOpen = { go(Route.Note(it)) },
-                    onBack = ::back,
-                    onSearch = { go(Route.Search) },
-                    onNew = { newNote(route.view) },
-                )
-                is Route.Note -> NoteEditorScreen(
-                    notes = notes,
-                    id = route.id,
-                    onBack = ::back,
-                    folderPicker = { current, onPick, onDismiss -> FolderPickerDialog(notes, current, onPick, onDismiss) },
-                    onShare = onShare,
-                    onNew = { newNote(instead = true) },
-                )
+        fun show(view: NoteView) {
+            route = route.show(view, layout.twoPane)
+            pane.closeSearch()
+            scope.launch {
+                pane.reset()
+                drawer.close()
             }
         }
+
+        fun open(id: NoteId) {
+            route = route.open(id)
+            pane.clearSelection()
+        }
+
+        fun openSettings() {
+            route = route.copy(detail = DetailKey.Settings)
+            scope.launch { drawer.close() }
+        }
+
+        fun closeDetail() {
+            route = route.copy(detail = null)
+        }
+
+        fun newNote(checklist: Boolean) {
+            scope.launch {
+                val view = route.view.toView()
+                val id = notes.createNote()
+                when (view) {
+                    is NoteView.InFolder -> notes.moveNote(id, view.id)
+                    NoteView.Pinned -> notes.setPinned(id, true)
+                    else -> Unit
+                }
+                if (checklist) startChecklist(notes, id)
+                pane.closeSearch()
+                pane.clearSelection()
+                drawer.close()
+                route = if (view == NoteView.Trash) ShellRoute().open(id) else route.open(id)
+            }
+        }
+
+        fun import() {
+            val pick = pickMarkdownFiles ?: return run { pasting = true }
+            scope.launch {
+                val files = pick() ?: return@launch
+                val ids = files.filter { it.isNotBlank() }.map { notes.importMarkdown(it) }
+                if (ids.size == 1) open(ids.single()) else snackbar.showSnackbar(strings.importedCount(ids.size))
+            }
+        }
+
+        val export: (() -> Unit)? = saveExport?.let { save ->
+            {
+                scope.launch {
+                    val all = notes.exportAllMarkdown()
+                    val saved = runCatching { save(all) }.getOrDefault(false)
+                    snackbar.showSnackbar(if (saved) strings.exportedCount(all.size) else strings.exportFailed)
+                }
+            }
+        }
+
+        fun search() {
+            if (!layout.twoPane) closeDetail()
+            pane.clearSelection()
+            pane.searching = true
+        }
+
+        val handle by rememberUpdatedState { command: AppCommand ->
+            when (command) {
+                AppCommand.NewNote -> newNote(checklist = false)
+                AppCommand.NewChecklist -> newNote(checklist = true)
+                AppCommand.Search -> search()
+                AppCommand.Settings -> openSettings()
+                AppCommand.ImportMarkdown -> import()
+                AppCommand.ExportAll -> export?.invoke()
+                AppCommand.ToggleLayout -> change {
+                    it.copy(defaultView = if (it.defaultView == LibraryLayout.List) LibraryLayout.Gallery else LibraryLayout.List)
+                }
+            }
+        }
+        LaunchedEffect(commands) { commands.collect { handle(it) } }
+
+        LaunchedEffect(sharedText) {
+            if (sharedText.isNullOrBlank()) return@LaunchedEffect
+            val id = notes.importMarkdown(sharedText)
+            onSharedTextHandled()
+            open(id)
+        }
+
+        val backStep = backStep(drawer.isOpen, pane.selecting, pane.searching, route)
+        BackHandler(enabled = backStep != BackStep.None) {
+            when (backStep) {
+                BackStep.CloseDrawer -> scope.launch { drawer.close() }
+                BackStep.ClearSelection -> pane.clearSelection()
+                BackStep.CloseSearch -> pane.closeSearch()
+                BackStep.Navigate -> route.back()?.let { route = it }
+                BackStep.None -> Unit
+            }
+        }
+
+        fun shortcut(event: KeyEvent): Boolean {
+            if (!keyShortcuts || event.type != KeyEventType.KeyDown || !(event.isCtrlPressed || event.isMetaPressed)) return false
+            when {
+                event.key == Key.N -> newNote(checklist = event.isShiftPressed)
+                event.key == Key.K || (event.key == Key.F && event.isShiftPressed) -> search()
+                event.key == Key.Comma -> openSettings()
+                else -> return false
+            }
+            return true
+        }
+
+        fun escape(event: KeyEvent): Boolean {
+            if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) return false
+            when (escapeStep(drawer.isOpen, detailFocused, pane.searching, pane.selecting, route, layout)) {
+                EscapeStep.CloseDrawer -> scope.launch { drawer.close() }
+                EscapeStep.LeaveField -> {
+                    focusManager.clearFocus()
+                    runCatching { rootFocus.requestFocus() }
+                }
+                EscapeStep.CloseSearch -> pane.closeSearch()
+                EscapeStep.ClearSelection -> pane.clearSelection()
+                EscapeStep.CloseDetail -> closeDetail()
+                EscapeStep.None -> return false
+            }
+            return true
+        }
+
+        val listPane: @Composable (Modifier, Boolean) -> Unit = { mod, permanentDrawer ->
+            NotesPane(
+                notes = notes,
+                view = route.view.toView(),
+                settings = settings,
+                onSettingsChange = change,
+                state = pane,
+                snackbar = snackbar,
+                openNote = route.openNote,
+                onOpen = ::open,
+                onNewNote = ::newNote,
+                onViewChange = ::show,
+                modifier = mod,
+                onMenu = if (permanentDrawer) null else ({ scope.launch { drawer.open() } }),
+                showFab = !permanentDrawer,
+                onTrashed = { ids -> if (route.openNote in ids) closeDetail() },
+            )
+        }
+
+        val detail: @Composable (DetailKey, Boolean) -> Unit = { entry, stacked ->
+            when (entry) {
+                is DetailKey.Note -> EntryScope(stores, entry.key) {
+                    key(entry.id) {
+                        NoteEditorScreen(
+                            notes = notes,
+                            id = NoteId(entry.id),
+                            onBack = ::closeDetail,
+                            folderPicker = { current, onPick, onDismiss -> FolderPickerSheet(notes, current, onPick, onDismiss) },
+                            onShare = onShare,
+                            onNew = { newNote(checklist = false) },
+                        )
+                    }
+                }
+                DetailKey.Settings -> EntryScope(stores, entry.key) {
+                    SettingsScreen(
+                        settings = settings,
+                        onChange = change,
+                        onBack = if (stacked) ::closeDetail else null,
+                        dynamicColorAvailable = dynamicColorAvailable,
+                        onImport = ::import,
+                        onExport = export,
+                        version = version,
+                    )
+                }
+            }
+        }
+
+        val drawerContent: @Composable (Boolean) -> Unit = { permanent ->
+            LibraryDrawerContent(
+                notes = notes,
+                current = if (route.detail == DetailKey.Settings) null else route.view.toView(),
+                onSelect = ::show,
+                onSettings = ::openSettings,
+                onNewNote = if (permanent) ::newNote else null,
+            )
+        }
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent(::shortcut)
+                .onKeyEvent(::escape)
+                .focusRequester(rootFocus)
+                .focusable(),
+        ) {
+            when (layout) {
+                ShellLayout.Compact -> ModalNavigationDrawer(
+                    drawerState = drawer,
+                    gesturesEnabled = route.detail == null || drawer.isOpen,
+                    drawerContent = { ModalDrawerSheet(drawerState = drawer) { drawerContent(false) } },
+                ) {
+                    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                    AnimatedContent(
+                        targetState = route.detail,
+                        contentKey = { it?.key },
+                        transitionSpec = {
+                            val forward = targetState != null && initialState == null
+                            val edge = if (rtl) -1 else 1
+                            val spec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 300)
+                            if (forward) {
+                                (slideInHorizontally(spec) { edge * it / 4 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
+                                    (slideOutHorizontally(spec) { -edge * it / 8 } + fadeOut(tween(120)))
+                            } else {
+                                (slideInHorizontally(spec) { -edge * it / 8 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
+                                    (slideOutHorizontally(spec) { edge * it / 4 } + fadeOut(tween(120)))
+                            }
+                        },
+                        label = "screens",
+                    ) { entry ->
+                        if (entry == null) {
+                            listPane(Modifier.fillMaxSize(), false)
+                        } else {
+                            Box(Modifier.fillMaxSize().onFocusChanged { detailFocused = it.hasFocus }) { detail(entry, true) }
+                        }
+                    }
+                }
+                ShellLayout.TwoPane -> ModalNavigationDrawer(
+                    drawerState = drawer,
+                    drawerContent = { ModalDrawerSheet(drawerState = drawer) { drawerContent(false) } },
+                ) {
+                    Panes(
+                        listWidth = (width * 0.42f).coerceIn(300.dp, 380.dp),
+                        list = { listPane(it, false) },
+                        detailEntry = route.detail,
+                        detail = { detail(it, false) },
+                        onDetailFocus = { detailFocused = it },
+                    )
+                }
+                ShellLayout.ThreePane -> PermanentNavigationDrawer(
+                    drawerContent = {
+                        PermanentDrawerSheet(
+                            Modifier.width(280.dp),
+                            drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            windowInsets = WindowInsets.statusBars,
+                        ) { drawerContent(true) }
+                    },
+                ) {
+                    Panes(
+                        listWidth = 360.dp,
+                        list = { listPane(it, true) },
+                        detailEntry = route.detail,
+                        detail = { detail(it, false) },
+                        onDetailFocus = { detailFocused = it },
+                    )
+                }
+            }
+            // On a phone the list (and its snackbars) is hidden under a note or settings; show them here instead.
+            if (!layout.twoPane && route.detail != null) {
+                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            }
+        }
+
+        if (pasting) {
+            ImportMarkdownDialog(
+                onImport = { markdown ->
+                    pasting = false
+                    scope.launch { open(notes.importMarkdown(markdown)) }
+                },
+                onDismiss = { pasting = false },
+            )
+        }
+
+        LaunchedEffect(Unit) { runCatching { rootFocus.requestFocus() } }
+    }
+}
+
+/** The list beside the detail. The detail fades through when it changes; nothing open shows a quiet placeholder. */
+@Composable
+private fun Panes(
+    listWidth: androidx.compose.ui.unit.Dp,
+    list: @Composable (Modifier) -> Unit,
+    detailEntry: DetailKey?,
+    detail: @Composable (DetailKey) -> Unit,
+    onDetailFocus: (Boolean) -> Unit,
+) {
+    Row(Modifier.fillMaxSize()) {
+        list(Modifier.width(listWidth).fillMaxHeight())
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { onDetailFocus(it.hasFocus) }) {
+            AnimatedContent(
+                targetState = detailEntry,
+                contentKey = { it?.key },
+                transitionSpec = { fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90)) },
+                label = "detail",
+            ) { entry ->
+                if (entry == null) {
+                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars), contentAlignment = Alignment.Center) {
+                        val strings = SheafTheme.strings
+                        EmptyState(Icons.Outlined.Description, strings.noNoteOpen, strings.noNoteOpenHint)
+                    }
+                } else {
+                    detail(entry)
+                }
+            }
+        }
+    }
+}
+
+/** Turns a new note's first line into a to-do, so it opens as a checklist. */
+private suspend fun startChecklist(notes: NoteRepository, id: NoteId) {
+    val session = notes.open(id)
+    try {
+        session.edit {
+            val first = blocks().firstOrNull()
+            if (first == null) insertBlock(null, 0, BlockKind.Todo(checked = false)) else setKind(first.id, BlockKind.Todo(checked = false))
+        }
+    } finally {
+        session.close()
     }
 }

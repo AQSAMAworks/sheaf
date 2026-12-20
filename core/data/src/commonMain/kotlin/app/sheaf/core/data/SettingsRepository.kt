@@ -2,6 +2,7 @@
 package app.sheaf.core.data
 
 import app.sheaf.core.engine.NoteStore
+import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.LibraryLayout
@@ -73,6 +74,9 @@ internal object SettingsCodec {
             "trashDays" to trashDays.toString(),
             "confirmDelete" to confirmDelete.toString(),
             "defaultView" to defaultView.name,
+            "dynamicColor" to dynamicColor.toString(),
+            "accent" to accent.name,
+            "pureBlack" to pureBlack.toString(),
         )
     }
 
@@ -92,6 +96,9 @@ internal object SettingsCodec {
             trashDays = stored["trashDays"]?.toIntOrNull()?.takeIf { it >= 0 } ?: defaults.trashDays,
             confirmDelete = flag("confirmDelete", defaults.confirmDelete),
             defaultView = stored.enum("defaultView", LibraryLayout.entries) ?: defaults.defaultView,
+            dynamicColor = flag("dynamicColor", defaults.dynamicColor),
+            accent = stored.enum("accent", AccentSeed.entries) ?: defaults.accent,
+            pureBlack = flag("pureBlack", defaults.pureBlack),
         )
     }
 

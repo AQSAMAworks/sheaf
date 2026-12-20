@@ -561,7 +561,8 @@ impl NoteStore {
         let mut hits = Vec::new();
         for row in rows {
             let (id, title, body, updated_at) = row?;
-            let (_, title_highlights) = search::snippet(&title, &terms, title.chars().count());
+            // A window wider than the title keeps it whole, so the marks line up with the full title.
+            let (_, title_highlights) = search::snippet(&title, &terms, usize::MAX / 4);
             let (snippet, snippet_highlights) = search::snippet(&body, &terms, SNIPPET_CHARS);
             hits.push(SearchHit {
                 id,
