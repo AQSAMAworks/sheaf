@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
@@ -69,6 +71,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -117,6 +120,9 @@ import kotlin.time.Clock
  * A note open for editing. Opens the note on entry and saves and closes it when its entry goes (the note stays
  * open across rotation and pane changes, see [EditorHolder]); a note made this run and left empty is deleted.
  *
+ * A note in the trash opens only to be read: no caret edits, no toolbar, no pin or move, and the menu offers
+ * Restore and Delete forever in place of Move to trash.
+ *
  * On a phone the toolbar is a thin bar docked at the bottom edge, above the keyboard while typing; on a large
  * screen or the desktop it floats over the bottom of the page, which keeps room for it under the last line.
  *
@@ -152,6 +158,11 @@ fun NoteEditorScreen(
     val trashedHere by holder.trashed.collectAsState()
     val missing by holder.missing.collectAsState()
     val summary by remember(notes, id) { notes.summary(id) }.collectAsState(initial = null)
+    var deletedHere by remember(id) { mutableStateOf(false) }
+    var confirmingDelete by remember(id) { mutableStateOf(false) }
+    // Until the note's state has loaded it may be in the trash, so it shows no tools yet.
+    val known = summary != null
+    val readOnly = trashedHere || deletedHere || summary?.trashed == true
 
     val strings = SheafTheme.strings
     val scope = rememberCoroutineScope()
@@ -169,6 +180,7 @@ fun NoteEditorScreen(
     var viewing by remember(id) { mutableStateOf<Block?>(null) }
 
     val editor = controller
+    SideEffect { editor?.readOnly = readOnly }
     val content = editor?.content?.collectAsState()?.value
     val typing = editor?.selection?.collectAsState()?.value != null
     val matches = remember(content, query, findOpen) {
@@ -184,12 +196,23 @@ fun NoteEditorScreen(
     }
     val insertImage: (() -> Unit)? = pickImage?.let { pick ->
         {
-            scope.launch {
+            // In the editor's own scope, which outlives the screen being made again while the picker is open
+            // (Android recreates the activity on rotation), so the picture still arrives in the note.
+            holder.launch {
                 val (bytes, mime) = pick() ?: return@launch
                 val hash = notes.putAttachment(bytes, mime)
-                controller?.insertImage(hash)
+                holder.controller.value?.insertImage(hash)
             }
         }
+    }
+    val deleteForever = {
+        confirmingDelete = false
+        deletedHere = true
+        scope.launch {
+            notes.deleteForever(id)
+            onBack?.invoke()
+        }
+        Unit
     }
     val openFind = {
         findOpen = true
@@ -206,7 +229,7 @@ fun NoteEditorScreen(
 
     fun shortcut(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
-        val e = editor?.takeIf { !trashedHere } ?: return false
+        val e = editor?.takeIf { !trashedHere && !deletedHere } ?: return false
         if (event.key == Key.Escape) {
             return when {
                 findOpen -> closeFind().let { true }
@@ -218,10 +241,15 @@ fun NoteEditorScreen(
             }
         }
         if (!(event.isCtrlPressed || event.isMetaPressed)) return false
+        if (event.key == Key.F) {
+            openFind()
+            return true
+        }
+        // A note only being read takes no edits; the controller refuses them too.
+        if (readOnly) return false
         when (event.key) {
             Key.Z -> if (event.isShiftPressed) e.redo() else e.undo()
             Key.Y -> e.redo()
-            Key.F -> openFind()
             Key.One, Key.NumPad1 -> e.applyKind(BlockKind.Heading(1))
             Key.Two, Key.NumPad2 -> e.applyKind(BlockKind.Heading(2))
             Key.Three, Key.NumPad3 -> e.applyKind(BlockKind.Heading(3))
@@ -248,10 +276,10 @@ fun NoteEditorScreen(
                         }
                     },
                     actions = {
-                        if (editor != null && content != null && !trashedHere) {
+                        if (editor != null && content != null && !trashedHere && !deletedHere) {
                             // Undo and redo appear once there is history, so a note just opened has a calm bar.
                             val canUndo = editor.canUndo(content)
-                            if (canUndo || content.canRedo) {
+                            if (!readOnly && (canUndo || content.canRedo)) {
                                 IconButton(onClick = { editor.undo() }, enabled = canUndo, modifier = Modifier.keepsTextFocus()) {
                                     Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.undo)
                                 }
@@ -259,11 +287,13 @@ fun NoteEditorScreen(
                                     Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.redo)
                                 }
                             }
-                            IconToggleButton(checked = content.pinned, onCheckedChange = editor::setPinned) {
-                                Icon(
-                                    if (content.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                                    contentDescription = strings.pin,
-                                )
+                            if (!readOnly) {
+                                IconToggleButton(checked = content.pinned, onCheckedChange = editor::setPinned) {
+                                    Icon(
+                                        if (content.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                        contentDescription = strings.pin,
+                                    )
+                                }
                             }
                             if (onShare != null) {
                                 IconButton(onClick = { onShare(content.title, editor.markdown()) }) {
@@ -271,6 +301,7 @@ fun NoteEditorScreen(
                                 }
                             }
                             OverflowMenu(
+                                inTrash = readOnly,
                                 canMove = folderPicker != null,
                                 onFind = openFind,
                                 onDuplicate = {
@@ -293,6 +324,8 @@ fun NoteEditorScreen(
                                     onBack?.invoke()
                                     onTrashed(id)
                                 },
+                                onRestore = { scope.launch { notes.restore(id) } },
+                                onDeleteForever = { if (settings.confirmDelete) confirmingDelete = true else deleteForever() },
                             )
                         }
                     },
@@ -324,7 +357,7 @@ fun NoteEditorScreen(
         val bottomInsets = WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)
         Box(Modifier.fillMaxSize().padding(padding).windowInsetsPadding(bottomInsets)) {
             when {
-                trashedHere || missing -> Text(
+                trashedHere || missing || deletedHere -> Text(
                     if (trashedHere) strings.movedToTrash else strings.noteGone,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -341,12 +374,14 @@ fun NoteEditorScreen(
                                 settings = settings,
                                 listState = listState,
                                 // The floating toolbar (large screens) covers the page's foot: keep the last line clear of it.
-                                contentPadding = PaddingValues(start = side, end = side, bottom = if (wide) FloatingToolbarRoom else 24.dp),
+                                contentPadding = PaddingValues(start = side, end = side, bottom = if (wide && !readOnly) FloatingToolbarRoom else 24.dp),
                                 header = {
                                     NoteMeta(
                                         summary = summary,
                                         folderName = folderName(notes, content.folder),
-                                        canMove = folderPicker != null,
+                                        canMove = folderPicker != null && !readOnly,
+                                        // A note just made and still empty hasn't been edited yet.
+                                        showEdited = !content.isEmpty(),
                                         onMove = { picking = true },
                                         onRestore = { scope.launch { notes.restore(id) } },
                                     )
@@ -354,9 +389,10 @@ fun NoteEditorScreen(
                                 find = FindMarks(matches, matchIndex),
                                 attachmentPath = notes::attachmentPath,
                                 onOpenImage = { viewing = it },
+                                readOnly = readOnly,
                             )
                         }
-                        if (!wide) {
+                        if (!wide && known && !readOnly) {
                             DockedEditorToolbar(
                                 editor = editor,
                                 typing = typing,
@@ -367,7 +403,7 @@ fun NoteEditorScreen(
                             )
                         }
                     }
-                    if (wide) {
+                    if (wide && known && !readOnly) {
                         FloatingEditorToolbar(
                             editor = editor,
                             typing = typing,
@@ -384,7 +420,7 @@ fun NoteEditorScreen(
     }
 
     val open = controller
-    if (picking && folderPicker != null && open != null) {
+    if (picking && folderPicker != null && open != null && !readOnly) {
         folderPicker(
             open.content.value.folder,
             { folder ->
@@ -410,13 +446,25 @@ fun NoteEditorScreen(
             PictureViewer(
                 attachment = kind.attachment,
                 attachmentPath = notes::attachmentPath,
-                onDelete = {
-                    viewing = null
-                    open.delete(block.id)
+                onDelete = if (readOnly) {
+                    null
+                } else {
+                    {
+                        viewing = null
+                        open.delete(block.id)
+                    }
                 },
                 onDismiss = { viewing = null },
             )
         }
+    }
+    if (confirmingDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            title = { Text(strings.deleteForeverQuestion(1)) },
+            confirmButton = { TextButton(onClick = deleteForever) { Text(strings.deleteForever) } },
+            dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text(strings.cancel) } },
+        )
     }
 }
 
@@ -446,6 +494,7 @@ private fun rememberClipboard(): (String) -> Unit {
 
 @Composable
 private fun OverflowMenu(
+    inTrash: Boolean,
     canMove: Boolean,
     onFind: () -> Unit,
     onDuplicate: () -> Unit,
@@ -453,6 +502,8 @@ private fun OverflowMenu(
     onCopy: (markdown: (String) -> Unit) -> Unit,
     onInfo: () -> Unit,
     onTrash: () -> Unit,
+    onRestore: () -> Unit,
+    onDeleteForever: () -> Unit,
 ) {
     val strings = SheafTheme.strings
     val copy = rememberClipboard()
@@ -470,12 +521,17 @@ private fun OverflowMenu(
                 },
             )
             item(strings.findInNote, Icons.Rounded.Search, onFind)
-            item(strings.duplicate, Icons.Rounded.LibraryAdd, onDuplicate)
-            if (canMove) item(strings.moveToFolder, Icons.AutoMirrored.Rounded.DriveFileMove, onMove)
+            if (!inTrash) item(strings.duplicate, Icons.Rounded.LibraryAdd, onDuplicate)
+            if (canMove && !inTrash) item(strings.moveToFolder, Icons.AutoMirrored.Rounded.DriveFileMove, onMove)
             item(strings.copyAsMarkdown, Icons.Rounded.ContentCopy) { onCopy(copy) }
             item(strings.noteInfo, Icons.Rounded.Info, onInfo)
             HorizontalDivider()
-            item(strings.moveToTrash, Icons.Rounded.Delete, onTrash)
+            if (inTrash) {
+                item(strings.restore, Icons.Rounded.RestoreFromTrash, onRestore)
+                item(strings.deleteForever, Icons.Rounded.DeleteForever, onDeleteForever)
+            } else {
+                item(strings.moveToTrash, Icons.Rounded.Delete, onTrash)
+            }
         }
     }
 }
@@ -487,6 +543,7 @@ private fun NoteMeta(
     summary: NoteSummary?,
     folderName: String?,
     canMove: Boolean,
+    showEdited: Boolean,
     onMove: () -> Unit,
     onRestore: () -> Unit,
 ) {
@@ -544,7 +601,7 @@ private fun NoteMeta(
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
-            summary?.let {
+            summary?.takeIf { showEdited }?.let {
                 val now = remember(it.updatedAt) { Clock.System.now().toEpochMilliseconds() }
                 Text(
                     strings.editedAgo(Elapsed.between(it.updatedAt, now)),

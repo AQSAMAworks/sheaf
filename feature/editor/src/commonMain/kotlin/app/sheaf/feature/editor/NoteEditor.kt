@@ -39,6 +39,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -122,7 +123,8 @@ class FindMarks(val matches: List<FindMatch>, val current: Int) {
  * The title and the blocks of one note. Every change goes through [controller]; nothing here owns text.
  *
  * [header] sits under the title (the note's folder, tags and when it was edited). [find] marks matches and
- * brings the current one on screen. [attachmentPath] resolves a picture's hash to a file.
+ * brings the current one on screen. [attachmentPath] resolves a picture's hash to a file. With [readOnly] (a note
+ * in the trash) the text can be read, selected and copied but not changed, and to-dos can't be ticked.
  */
 @Composable
 fun NoteEditor(
@@ -135,6 +137,7 @@ fun NoteEditor(
     find: FindMarks = FindMarks.None,
     attachmentPath: suspend (String) -> String? = { null },
     onOpenImage: (Block) -> Unit = {},
+    readOnly: Boolean = false,
 ) {
     val strings = SheafTheme.strings
     val type = rememberEditorType(settings.textSize.scale)
@@ -195,6 +198,7 @@ fun NoteEditor(
                 marks = marksByBlock[null].orEmpty(),
                 current = current?.takeIf { it.block == null },
                 focusNow = titleFocus,
+                readOnly = readOnly,
                 onNext = { content.blocks.firstOrNull { it.kind.hasText }?.let { controller.requestFocus(it.id) } },
             )
         }
@@ -208,7 +212,7 @@ fun NoteEditor(
                 type = type,
                 caret = focus,
                 requester = requesters.getOrPut(block.id) { FocusRequester() },
-                placeholder = if (onlyEmptyBlock) strings.startWriting else null,
+                placeholder = if (onlyEmptyBlock && !readOnly) strings.startWriting else null,
                 marks = marksByBlock[block.id].orEmpty(),
                 current = current?.takeIf { it.block == block.id },
                 lines = lines,
@@ -216,6 +220,7 @@ fun NoteEditor(
                 onToggle = { collapsed = if (block.id in collapsed) collapsed - block.id else collapsed + block.id },
                 attachmentPath = attachmentPath,
                 onOpenImage = onOpenImage,
+                readOnly = readOnly,
                 modifier = Modifier.animateItem(),
             )
         }
@@ -227,7 +232,7 @@ fun NoteEditor(
                     .fillMaxWidth()
                     .height(200.dp)
                     .then(if (ruled != null) Modifier.ruled(ruled, gridStep) else Modifier)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !readOnly) {
                         controller.focusEnd()
                     },
             )
@@ -253,6 +258,7 @@ private fun TitleField(
     marks: List<FindMatch>,
     current: FindMatch?,
     focusNow: Boolean,
+    readOnly: Boolean,
     onNext: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -277,6 +283,7 @@ private fun TitleField(
             controller.setTitle(line)
         },
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).focusRequester(requester),
+        readOnly = readOnly,
         textStyle = textStyle,
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
@@ -307,7 +314,7 @@ private fun TitleField(
         decorationBox = { inner ->
             // Full width, so a line aligns to its own side (an Arabic title in an English note goes right).
             Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) {
-                if (value.isEmpty()) {
+                if (value.isEmpty() && !readOnly) {
                     Text(SheafTheme.strings.titlePlaceholder, style = textStyle.copy(color = colors.onSurfaceVariant.copy(alpha = .7f)))
                 }
                 inner()
@@ -333,6 +340,7 @@ private fun BlockRow(
     onToggle: () -> Unit,
     attachmentPath: suspend (String) -> String?,
     onOpenImage: (Block) -> Unit,
+    readOnly: Boolean,
     modifier: Modifier,
 ) {
     // A nested block starts where its parent's text does after a checkbox or a chevron.
@@ -346,12 +354,12 @@ private fun BlockRow(
     }
     CompositionLocalProvider(LocalLayoutDirection provides lineDirection) {
         when (val kind = block.kind) {
-            BlockKind.Divider -> DividerRow(block, controller, modifier.padding(start = indent))
+            BlockKind.Divider -> DividerRow(block, controller, readOnly, modifier.padding(start = indent))
             is BlockKind.Image -> ImageRow(block, kind, attachmentPath, onOpenImage, modifier.padding(start = indent))
             else -> {
                 val style = type.styleFor(kind)
                 val field = @Composable { m: Modifier ->
-                    BlockField(block, kind, controller, caret, requester, placeholder, style, marks, current, lines, m)
+                    BlockField(block, kind, controller, caret, requester, placeholder, style, marks, current, lines, readOnly, m)
                 }
                 val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
                 when (kind) {
@@ -359,7 +367,7 @@ private fun BlockRow(
                         modifier.fillMaxWidth().padding(start = indent).heightIn(min = 48.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        TodoBox(block, kind, controller, settings.checkedToBottom)
+                        TodoBox(block, kind, controller, settings.checkedToBottom, readOnly)
                         field(Modifier.weight(1f).padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
                     }
                     BlockKind.Toggle -> Row(
@@ -418,7 +426,7 @@ private fun BlockRow(
 }
 
 @Composable
-private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorController, toBottom: Boolean) {
+private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorController, toBottom: Boolean, readOnly: Boolean) {
     val haptics = LocalHapticFeedback.current
     val strings = SheafTheme.strings
     val label = block.text.ifBlank { strings.checklist }
@@ -426,11 +434,17 @@ private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorContro
     Box(Modifier.width(36.dp).height(48.dp)) {
         Checkbox(
             checked = kind.checked,
-            onCheckedChange = {
-                haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
-                controller.setChecked(block.id, it, toBottom)
+            // Read only: the box shows its state in full colour but doesn't respond.
+            onCheckedChange = if (readOnly) {
+                null
+            } else {
+                {
+                    haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                    controller.setChecked(block.id, it, toBottom)
+                }
             },
-            modifier = Modifier.offset(x = (-13).dp).semantics { contentDescription = label },
+            // The same 48 dp box whether it can be ticked or not, so a read-only list lines up like an editable one.
+            modifier = Modifier.offset(x = (-13).dp).minimumInteractiveComponentSize().semantics { contentDescription = label },
         )
     }
 }
@@ -477,14 +491,14 @@ private fun ListMarker(kind: BlockKind, number: Int, depth: Int, style: androidx
 }
 
 @Composable
-private fun DividerRow(block: Block, controller: EditorController, modifier: Modifier) {
+private fun DividerRow(block: Block, controller: EditorController, readOnly: Boolean, modifier: Modifier) {
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 32.dp)
-                .clickable(role = Role.Button, onClickLabel = SheafTheme.strings.divider) { menu = true },
+                .clickable(enabled = !readOnly, role = Role.Button, onClickLabel = SheafTheme.strings.divider) { menu = true },
             contentAlignment = Alignment.Center,
         ) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -573,6 +587,7 @@ private fun BlockField(
     marks: List<FindMatch>,
     current: FindMatch?,
     lines: Color?,
+    readOnly: Boolean,
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -662,6 +677,7 @@ private fun BlockField(
                     else -> false
                 }
             },
+        readOnly = readOnly,
         textStyle = textStyle,
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -683,14 +699,23 @@ private fun BlockField(
     )
 }
 
-/** A rule under every line of text, for lined paper. */
+/**
+ * A rule under every line of text, for lined paper: at the foot of the line, and never higher than the descenders
+ * (g, p, y) reach, so the rule runs under the letters rather than through them at any text size. A heading's tight
+ * line height can end above its descenders; the rule then sits just below them instead.
+ */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRules(layout: TextLayoutResult, color: Color) {
     val stroke = 1.dp.toPx()
+    val fontSize = layout.layoutInput.style.fontSize
+    val descent = if (fontSize.isSp) fontSize.toPx() * DescentRoom else 0f
     for (line in 0 until layout.lineCount) {
-        val y = layout.getLineBottom(line) - stroke
+        val y = maxOf(layout.getLineBottom(line) - stroke, layout.getLineBaseline(line) + descent)
         drawRect(color, topLeft = Offset(-size.width, y), size = Size(size.width * 3, stroke))
     }
 }
+
+/** How far below the baseline descenders reach, as a share of the font size, with a hair of air: system fonts run 0.21 to 0.27. */
+private const val DescentRoom = .3f
 
 /** Rules every [step] down an empty area, continuing the lined paper under the last block. */
 private fun Modifier.ruled(color: Color, step: Dp): Modifier = drawBehind {

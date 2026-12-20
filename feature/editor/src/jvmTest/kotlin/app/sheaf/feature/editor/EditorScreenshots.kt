@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
@@ -174,7 +176,7 @@ class EditorScreenshots {
                 strings = strings,
                 act = { onNode(hasScrollToIndexAction()).performScrollToIndex(12) },
             ) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, onNew = {})
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, onNew = {}, pickImage = { null })
             }
             shoot(
                 "editor-$lang-selection",
@@ -197,6 +199,8 @@ class EditorScreenshots {
                     onAllNodesWithText(if (strings.rightToLeft) "سترة خفيفة" else "Light jacket").onFirst().requestFocus()
                     settle()
                     onNodeWithContentDescription(strings.format).performClick()
+                    // The pointer leaves the panel, so no tooltip covers it in the capture.
+                    onAllNodes(isRoot()).onFirst().performMouseInput { moveTo(Offset(1f, 1f)) }
                 },
             ) {
                 NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
@@ -213,7 +217,25 @@ class EditorScreenshots {
                     onAllNodesWithText(strings.findInNote).onFirst().performTextInput(if (strings.rightToLeft) "ال" else "e")
                 },
             ) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> })
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+            }
+            // The format panel on a small phone with large text: every style label whole, nothing under the close button.
+            shoot(
+                "editor-$lang-format-small-font130",
+                dark = false,
+                strings = strings,
+                widthDp = 320,
+                heightDp = 690,
+                fontScale = 1.3f,
+                act = {
+                    onAllNodesWithText(if (strings.rightToLeft) "سترة خفيفة" else "Light jacket").onFirst().requestFocus()
+                    settle()
+                    onNodeWithContentDescription(strings.format).performClick()
+                    // The pointer leaves the panel, so no tooltip covers it in the capture.
+                    onAllNodes(isRoot()).onFirst().performMouseInput { moveTo(Offset(1f, 1f)) }
+                },
+            ) {
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
             }
             shoot(
                 "editor-$lang-wide",
@@ -253,7 +275,7 @@ class EditorScreenshots {
                 onNodeWithText(EnglishStrings.noteInfo).performClick()
             },
         ) {
-            NoteEditorScreen(seeded.notes, seeded.note, onBack = {})
+            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, pickImage = { null })
         }
         shoot(
             "editor-en-paper-large",
@@ -265,10 +287,23 @@ class EditorScreenshots {
                 seeded.note,
                 onBack = {},
                 settings = AppSettings(paper = PaperStyle.Lines, textSize = TextSize.Large),
+                pickImage = { null },
             )
         }
         shoot("editor-en-grid-dark", dark = true, strings = EnglishStrings) {
-            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, settings = AppSettings(paper = PaperStyle.Grid))
+            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, settings = AppSettings(paper = PaperStyle.Grid), pickImage = { null })
+        }
+        // A note in the trash opens only to be read: the banner with Restore, no toolbar, no pin.
+        for (strings in listOf(EnglishStrings, ArabicStrings)) {
+            val lang = if (strings.rightToLeft) "ar" else "en"
+            val trashed = seed(strings)
+            runBlocking { trashed.notes.trash(trashed.note) }
+            shoot("editor-$lang-trashed", dark = false, strings = strings) {
+                NoteEditorScreen(trashed.notes, trashed.note, onBack = {}, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, pickImage = { null })
+            }
+            shoot("editor-$lang-trashed-wide", dark = false, strings = strings, widthDp = 1280, heightDp = 800, density = 2f) {
+                NoteEditorScreen(trashed.notes, trashed.note, onBack = null, wide = true, folderPicker = { _, _, _ -> }, pickImage = { null })
+            }
         }
     }
 }

@@ -50,6 +50,42 @@ class EditorControllerTest {
     }
 
     @Test
+    fun aNoteOnlyBeingReadRefusesEveryEdit() = runTest {
+        val editor = editor()
+        editor.setTitle("Kept")
+        editor.type(0, "milk")
+        editor.addChecklistAtEnd()
+        val before = editor.content.value
+
+        editor.readOnly = true
+        val first = editor.blocks[0]
+        editor.onSelection(first.id, 0, 4)
+        assertFalse(editor.onTextChange(first.id, "milk and eggs", 13), "typing is refused, so the field redraws")
+        editor.setTitle("Changed")
+        editor.toggleStyle(TextStyle.Bold)
+        editor.toggleStyle(first.id, 0, 4, TextStyle.Italic)
+        editor.toggleKind(BlockKind.Bullet)
+        editor.applyKind(BlockKind.Heading(1))
+        editor.setChecked(editor.blocks[1].id, true)
+        editor.onBackspaceAtStart(editor.blocks[1].id)
+        editor.indent(editor.blocks[1].id)
+        editor.addChecklistAtEnd()
+        editor.addBlockAfter(null)
+        editor.insertDivider()
+        editor.insertImage("0".repeat(64))
+        editor.delete(first.id)
+        editor.setPinned(true)
+        editor.focusEnd()
+        assertFalse(editor.undo())
+        assertFalse(editor.redo())
+        assertEquals(before, editor.content.value)
+
+        editor.readOnly = false
+        editor.setTitle("Restored")
+        assertEquals("Restored", editor.content.value.title, "editable again once restored")
+    }
+
+    @Test
     fun theChecklistButtonReusesAnEmptyLastLineOrAddsOne() = runTest {
         val editor = editor()
         val first = editor.blocks.single().id

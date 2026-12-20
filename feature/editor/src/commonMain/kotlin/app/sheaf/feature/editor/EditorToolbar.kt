@@ -8,10 +8,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentDecrease
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentIncrease
@@ -41,7 +40,14 @@ import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -60,15 +66,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -77,9 +75,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sheaf.core.data.NoteRepository
@@ -173,7 +169,7 @@ internal fun DockedEditorToolbar(
 }
 
 /** The docked bar's height: one row of 48 dp buttons with a little air. */
-internal val DockedBarHeight = 52.dp
+internal val DockedBarHeight = 56.dp
 
 /** With no caret in the text: Aa (at the end of the note), a checklist item at the end, a picture. */
 @Composable
@@ -225,8 +221,10 @@ private fun InlineStyleButtons(editor: EditorController, caret: Caretstate) {
 }
 
 /**
- * The format panel: paragraph styles as one connected group (each label set in its own style), then inline
- * styles, lists and nesting, and blocks to insert. It replaces the toolbar row where it stands.
+ * The format panel: paragraph styles in two connected rows (each label set in its own style), then inline styles,
+ * lists and nesting, and blocks to insert. It replaces the toolbar row where it stands. Every control is 48 dp tall
+ * and every label fits whole, down to a 320 dp phone with large text: a label too long for its button shrinks a
+ * little rather than being cut.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -235,60 +233,35 @@ internal fun FormatPanel(editor: EditorController, onClose: () -> Unit, onInsert
     val type = rememberEditorType(1f)
     val caret = caretState(editor)
     val kind = caret.kind
-    val haptics = LocalHapticFeedback.current
-    // Four rows and no title bar, so with the keyboard up the line being formatted stays in view.
+    // Five short rows and no title bar, so with the keyboard up the line being formatted stays in view.
     Column(
         modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 8.dp).semantics { paneTitle = strings.format },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        val styles = listOf(
-            Triple(strings.styleTitle, BlockKind.Heading(1) as BlockKind, type.heading1),
-            Triple(strings.styleHeading, BlockKind.Heading(2), type.heading2),
-            Triple(strings.styleSubheading, BlockKind.Heading(3), type.heading3),
-            Triple(strings.styleBody, BlockKind.Paragraph, type.body),
-            Triple(strings.styleMonospaced, BlockKind.Code(), type.code),
-            Triple(strings.quote, BlockKind.Quote, type.body),
-        )
-        // The paragraph styles scroll sideways when they don't fit, with the cut edge faded to show there is more;
-        // the panel's close button ends the row.
+        // Headings on the first row, with the panel's close button; text styles on the second.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val scroll = rememberScrollState()
-            Row(
-                Modifier
-                    .weight(1f)
-                    .fadedEdges(scroll)
-                    .horizontalScroll(scroll)
-                    .semantics { contentDescription = strings.paragraphStyles },
-                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-            ) {
-                styles.forEachIndexed { i, (label, choice, style) ->
-                    val on = when (choice) {
-                        is BlockKind.Code -> kind is BlockKind.Code
-                        else -> kind == choice
-                    }
-                    ToggleButton(
-                        checked = on,
-                        onCheckedChange = {
-                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            editor.applyKind(choice)
-                        },
-                        enabled = kind?.hasText == true,
-                        shapes = connectedShapes(i, styles.size),
-                        colors = ToggleButtonDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ),
-                    ) {
-                        Text(
-                            label,
-                            style = style.copy(fontSize = minOf(style.fontSize.value, 18f).sp, lineHeight = 22.sp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+            ParagraphStyles(
+                editor,
+                kind,
+                listOf(
+                    ParagraphStyle(strings.styleTitle, BlockKind.Heading(1), type.heading1),
+                    ParagraphStyle(strings.styleHeading, BlockKind.Heading(2), type.heading2),
+                    ParagraphStyle(strings.styleSubheading, BlockKind.Heading(3), type.heading3),
+                ),
+                Modifier.weight(1f),
+            )
             ToolButton(Icons.Rounded.Close, strings.close, onClick = onClose)
         }
+        ParagraphStyles(
+            editor,
+            kind,
+            listOf(
+                ParagraphStyle(strings.styleBody, BlockKind.Paragraph, type.body),
+                ParagraphStyle(strings.styleMonospaced, BlockKind.Code(), type.code),
+                ParagraphStyle(strings.quote, BlockKind.Quote, type.body),
+            ),
+            Modifier.fillMaxWidth().padding(end = 8.dp),
+        )
         Row(
             Modifier.fillMaxWidth().padding(end = 8.dp).semantics { contentDescription = strings.textStyles },
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -355,6 +328,60 @@ internal fun FormatPanel(editor: EditorController, onClose: () -> Unit, onInsert
     }
 }
 
+/** One paragraph style button: its label, the kind it makes, and the type the label is set in. */
+private class ParagraphStyle(val label: String, val kind: BlockKind, val style: androidx.compose.ui.text.TextStyle)
+
+/**
+ * A connected row of paragraph styles. Each button's width follows its label's length, so a long label ("Subheading")
+ * gets the room a short one ("Title") doesn't need; a label that still doesn't fit shrinks to fit, never cut.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ParagraphStyles(editor: EditorController, kind: BlockKind?, choices: List<ParagraphStyle>, modifier: Modifier) {
+    val strings = SheafTheme.strings
+    val haptics = LocalHapticFeedback.current
+    Row(
+        modifier.semantics { contentDescription = strings.paragraphStyles },
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        choices.forEachIndexed { i, choice ->
+            val on = when (choice.kind) {
+                is BlockKind.Code -> kind is BlockKind.Code
+                else -> kind == choice.kind
+            }
+            val size = minOf(choice.style.fontSize.value, 18f).sp
+            ToggleButton(
+                checked = on,
+                onCheckedChange = {
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    editor.applyKind(choice.kind)
+                },
+                enabled = kind?.hasText == true,
+                shapes = connectedShapes(i, choices.size),
+                colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                // Flat at rest and under a pointer alike: the panel is one surface, not a stack of cards.
+                elevation = null,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.weight(choice.label.length.coerceAtLeast(4).toFloat()).heightIn(min = ControlHeight),
+            ) {
+                // A monospaced face can't join Arabic letters, so an Arabic label keeps the reading face.
+                val rtl = directionOf(choice.label) == TextDirection.Rtl
+                val face = if (rtl) choice.style.copy(fontFamily = null, textDirection = TextDirection.Rtl) else choice.style
+                Text(
+                    choice.label,
+                    style = face.copy(fontSize = size, lineHeight = 22.sp),
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = size, stepSize = .5.sp),
+                )
+            }
+        }
+    }
+}
+
+/** The height of every control in the toolbars and the format panel: a full touch target. */
+internal val ControlHeight = 48.dp
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun connectedShapes(index: Int, count: Int) = when {
@@ -376,44 +403,73 @@ private fun RowScope.GroupIcon(
     count: Int,
     onClick: () -> Unit,
 ) {
-    ToggleButton(
-        checked = checked == true,
-        onCheckedChange = { onClick() },
-        enabled = enabled,
-        shapes = connectedShapes(index, count),
-        colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        modifier = Modifier
-            .weight(1f)
-            .semantics {
-                contentDescription = label
-                if (checked == null) role = Role.Button
-            },
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(ToggleButtonDefaults.IconSize))
+    // The weight goes on a plain box: a tooltip's own wrapper doesn't pass it on to the row.
+    Box(Modifier.weight(1f)) {
+        Labelled(label) {
+            ToggleButton(
+                checked = checked == true,
+                onCheckedChange = { onClick() },
+                enabled = enabled,
+                shapes = connectedShapes(index, count),
+                colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                elevation = null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = ControlHeight)
+                    .semantics {
+                        contentDescription = label
+                        if (checked == null) role = Role.Button
+                    },
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(ToggleButtonDefaults.IconSize))
+            }
+        }
     }
 }
 
-/** A plain toolbar action. */
+/** A plain toolbar action: 48 dp, so neighbours never share a touch, with its name as a tooltip. */
 @Composable
 internal fun ToolButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled) { Icon(icon, contentDescription = label) }
+    Labelled(label) {
+        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(ControlHeight)) { Icon(icon, contentDescription = label) }
+    }
+}
+
+/**
+ * [content] with [label] as a plain tooltip: shown on hover with a mouse (the desktop) and on a long press by touch.
+ * The tooltip never takes focus, so the caret stays in the text.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun Labelled(label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+        modifier = modifier,
+        focusable = false,
+        content = content,
+    )
 }
 
 /** A toolbar on/off button whose shape and colour show when it is on. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ToolToggle(icon: ImageVector, label: String, checked: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    IconToggleButton(
-        checked = checked,
-        onCheckedChange = { onClick() },
-        enabled = enabled,
-        shapes = IconButtonDefaults.toggleableShapes(),
-        colors = IconButtonDefaults.iconToggleButtonColors(
-            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ),
-    ) {
-        Icon(icon, contentDescription = label)
+    Labelled(label) {
+        IconToggleButton(
+            checked = checked,
+            onCheckedChange = { onClick() },
+            enabled = enabled,
+            shapes = IconButtonDefaults.toggleableShapes(),
+            colors = IconButtonDefaults.iconToggleButtonColors(
+                checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
+            modifier = Modifier.size(ControlHeight),
+        ) {
+            Icon(icon, contentDescription = label)
+        }
     }
 }
 
@@ -472,26 +528,3 @@ internal fun FloatingEditorToolbar(
  * button acts on) in the text. Keyboards reach the same commands through shortcuts.
  */
 internal fun Modifier.keepsTextFocus(): Modifier = focusProperties { canFocus = false }
-
-/** Fades the edges of a sideways-scrolling row where more is hidden, on the reading side it continues to. */
-private fun Modifier.fadedEdges(state: ScrollState, width: Dp = 28.dp): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        val w = width.toPx()
-        val rtl = layoutDirection == LayoutDirection.Rtl
-        // The scroll value counts from the reading start: the left in English, the right in Arabic.
-        val moreBefore = state.value > 0
-        val moreAfter = state.value < state.maxValue
-        if (if (rtl) moreAfter else moreBefore) {
-            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = w), size = Size(w, size.height), blendMode = BlendMode.DstIn)
-        }
-        if (if (rtl) moreBefore else moreAfter) {
-            drawRect(
-                Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
-                topLeft = Offset(size.width - w, 0f),
-                size = Size(w, size.height),
-                blendMode = BlendMode.DstIn,
-            )
-        }
-    }

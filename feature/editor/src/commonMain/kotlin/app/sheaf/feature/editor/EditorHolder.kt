@@ -13,6 +13,7 @@ import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +59,12 @@ internal class EditorHolder(notes: NoteRepository, id: NoteId, newNote: NewNoteS
             if (cleared) session.release(discardIfEmpty = true) else _controller.value = EditorController(session, newNote)
         }
     }
+
+    /**
+     * Runs [work] for as long as the editor lives rather than its screen, for waits that can span the screen being
+     * made again (a picker open while the activity is recreated). Cancelled when the note is let go.
+     */
+    fun launch(work: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = work)
 
     /** Saves, closes and moves the note to the trash. */
     fun trash() {

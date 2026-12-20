@@ -52,6 +52,12 @@ class EditorController(
      */
     val pending: StateFlow<PendingStyles?> = _pending.asStateFlow()
 
+    /**
+     * The note is only read, as one in the trash is: every edit, undo, pin and move is refused, so nothing a key, a
+     * tap or a shortcut does can change it. Set by the screen from the note's state.
+     */
+    var readOnly: Boolean = false
+
     /** The block that last had the caret, kept while a picker or menu holds focus, so inserts land there. */
     private var lastFocused: BlockId? = null
 
@@ -83,7 +89,7 @@ class EditorController(
      * was nothing to undo.
      */
     fun undo(): Boolean {
-        if (!canUndo()) return false
+        if (readOnly || !canUndo()) return false
         val before = _selection.value
         if (!session.undo()) return false
         if (content.value.blocks.isEmpty()) {
@@ -98,6 +104,7 @@ class EditorController(
 
     /** Applies again what [undo] reverted. Returns false when there was nothing to redo. */
     fun redo(): Boolean {
+        if (readOnly) return false
         val before = _selection.value
         if (!session.redo()) return false
         _undoFloor.value = false
@@ -122,7 +129,7 @@ class EditorController(
     fun markdown(): String = session.markdown()
 
     fun setTitle(title: String) {
-        if (title != content.value.title) edit { setTitle(title) }
+        if (!readOnly && title != content.value.title) edit { setTitle(title) }
     }
 
     /** Asks the UI to put the caret at [offset] in [id]. */
@@ -132,6 +139,7 @@ class EditorController(
 
     /** A tap below the last block: the caret goes to its end, or into a new line after a divider or picture. */
     fun focusEnd() {
+        if (readOnly) return
         val last = content.value.blocks.lastOrNull()
         if (last != null && last.kind.hasText) requestFocus(last.id, last.text.length) else addBlockAfter(null)
     }
@@ -155,10 +163,12 @@ class EditorController(
 
     // Pins and folders organize the note rather than edit it; undo skips them, so they leave the floor alone.
     fun setPinned(pinned: Boolean) {
+        if (readOnly) return
         session.edit { setPinned(pinned) }
     }
 
     fun moveTo(folder: FolderId?) {
+        if (readOnly) return
         session.edit { setFolder(folder) }
     }
 
@@ -177,6 +187,7 @@ class EditorController(
 
     /** The format bar's kind buttons: [kind] for the focused block, or back to a paragraph when it already is one. */
     fun toggleKind(kind: BlockKind) {
+        if (readOnly) return
         val id = _selection.value?.block ?: lastFocused ?: return
         val block = block(id) ?: return
         val same = when (kind) {
@@ -193,6 +204,7 @@ class EditorController(
      * Ctrl+1, 2, 3 and 0 shortcuts do. Unlike [toggleKind] a second press leaves it as it is.
      */
     fun applyKind(kind: BlockKind) {
+        if (readOnly) return
         val id = _selection.value?.block ?: lastFocused ?: return
         val block = block(id) ?: return
         if (!block.kind.hasText || block.kind == kind) return
@@ -205,6 +217,7 @@ class EditorController(
      * a caret they turn [style] on or off for the text typed next there.
      */
     fun toggleStyle(style: TextStyle) {
+        if (readOnly) return
         val selected = _selection.value ?: return
         if (!selected.collapsed) {
             toggleStyle(selected.block, selected.start, selected.end, style)
@@ -234,12 +247,14 @@ class EditorController(
 
     /**
      * The text field of [id] now holds [text] with the caret at [caret] (UTF-16). Returns false when the change
-     * was refused (the block is gone), so the field can redraw from [content].
+     * was refused (the block is gone, or the note is [readOnly]), so the field can redraw from [content].
      */
     fun onTextChange(id: BlockId, text: String, caret: Int): Boolean {
         val block = block(id) ?: return false
         val old = block.text
+        // Moving the caret or the selection is fine in a note only being read; changing its text isn't.
         if (text == old) return true
+        if (readOnly) return false
         val change = diff(old, text, caret)
         if (change.inserted.hasLoneSurrogate()) return false
 
@@ -267,6 +282,7 @@ class EditorController(
 
     /** Backspace with the caret at the very start of [id]. */
     fun onBackspaceAtStart(id: BlockId) {
+        if (readOnly) return
         val block = block(id) ?: return
         when {
             // First undo the block's kind, as Markdown editors do; a second Backspace merges.
@@ -281,6 +297,7 @@ class EditorController(
 
     /** Tab: nest [id] under the block above it at the same level. */
     fun indent(id: BlockId) {
+        if (readOnly) return
         val blocks = content.value.blocks
         val block = blocks.find { it.id == id } ?: return
         val siblings = blocks.filter { it.parent == block.parent }
@@ -294,6 +311,7 @@ class EditorController(
 
     /** Shift+Tab: move [id] out of its parent, just after it. */
     fun outdent(id: BlockId) {
+        if (readOnly) return
         val blocks = content.value.blocks
         val block = blocks.find { it.id == id } ?: return
         val parent = blocks.find { it.id == block.parent } ?: return
@@ -308,6 +326,7 @@ class EditorController(
      * open, in the same edit, so one undo puts both back.
      */
     fun setChecked(id: BlockId, checked: Boolean, toBottom: Boolean = false) {
+        if (readOnly) return
         val block = block(id) ?: return
         if (block.kind !is BlockKind.Todo) return
         val target = if (toBottom) checkedTarget(block, checked) else null
@@ -341,12 +360,13 @@ class EditorController(
     }
 
     fun setKind(id: BlockId, kind: BlockKind) {
+        if (readOnly) return
         step { setKind(id, kind) }
     }
 
     /** Adds [style] to the range, or removes it when the whole range already has it. */
     fun toggleStyle(id: BlockId, start: Int, end: Int, style: TextStyle) {
-        if (start >= end) return
+        if (readOnly || start >= end) return
         val block = block(id) ?: return
         if (block.hasStyle(start, end, style)) {
             step { removeStyle(id, start, end, style) }
@@ -360,6 +380,7 @@ class EditorController(
      * at the end of the note. Either way the caret goes into it.
      */
     fun addChecklistAtEnd() {
+        if (readOnly) return
         val last = content.value.blocks.lastOrNull()
         if (last != null && last.kind.hasText && last.text.isEmpty() && last.parent == null) {
             if (last.kind !is BlockKind.Todo) step { setKind(last.id, BlockKind.Todo(false)) }
@@ -373,6 +394,7 @@ class EditorController(
 
     /** A new empty paragraph after [id] (after the last block when null), with the caret in it. */
     fun addBlockAfter(id: BlockId?) {
+        if (readOnly) return
         val blocks = content.value.blocks
         val anchor = id?.let { a -> blocks.find { it.id == a } } ?: blocks.lastOrNull()
         val parent = anchor?.parent
@@ -382,6 +404,7 @@ class EditorController(
     }
 
     fun delete(id: BlockId) {
+        if (readOnly) return
         step { deleteBlock(id) }
         if (content.value.blocks.isEmpty()) addBlockAfter(null)
     }
@@ -397,6 +420,7 @@ class EditorController(
     fun insertDivider() = insertAfterCaret(BlockKind.Divider)
 
     private fun insertAfterCaret(kind: BlockKind) {
+        if (readOnly) return
         val blocks = content.value.blocks
         val anchor = (_selection.value?.block ?: lastFocused)?.let { block(it) } ?: blocks.lastOrNull()
         val parent = anchor?.parent

@@ -101,7 +101,7 @@ internal fun SheafStrings.dateTime(millis: Long): String {
 internal fun PictureViewer(
     attachment: String,
     attachmentPath: suspend (String) -> String?,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     val strings = SheafTheme.strings
@@ -124,7 +124,10 @@ internal fun PictureViewer(
             ) {
                 IconButton(onClick = onDismiss, colors = onImage) { Icon(Icons.Rounded.Close, contentDescription = strings.close) }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onDelete, colors = onImage) { Icon(Icons.Rounded.Delete, contentDescription = strings.deletePicture) }
+                // A note in the trash is only read, so its pictures can't be deleted from it.
+                if (onDelete != null) {
+                    IconButton(onClick = onDelete, colors = onImage) { Icon(Icons.Rounded.Delete, contentDescription = strings.deletePicture) }
+                }
             }
         }
     }
