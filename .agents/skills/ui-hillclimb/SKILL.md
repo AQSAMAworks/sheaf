@@ -7,7 +7,8 @@ description: >-
   assigned by job: an Opus co-designer and implementer, a blind visual judge, a fresh Opus code+screenshot
   auditor, and an optional pre-ship engineering check. Works on the laptop (T3 Code: Gemini judge, GPT Sol
   check) and in Claude Code cloud sessions (Claude subagents only). Use when the user asks for `ui-hillclimb`,
-  UI hill climbing, skin vs skeleton redesign, or a deep multi-agent UI/UX overhaul.
+  UI hill climbing, skin vs skeleton redesign, or a deep multi-agent UI/UX overhaul. Explicit user request only.
+disable-model-invocation: true
 ---
 
 # UI Hillclimb (`skin` & `skeleton`)
@@ -164,10 +165,12 @@ data integrity:
 - Push back with evidence on invalid or regressive suggestions from any reviewer.
 
 ### Stop conditions & budget
-- **Default private goal:** visual judge ≥ 9.2/10 with zero P0/P1 (and Structural Ambition ≥ 9.0 in `skeleton`
-  mode), **and** the audit reports zero P0/P1 with a design score ≥ 8.5/10.
-- **Round cap:** 5 evaluation rounds (judge + audit = 1 round). Stop early after 2 stalled rounds or a hard
-  blocker. At most one implementer per family per round.
+- **Default stop:** stop as soon as there are zero P0/P1 defects and no concrete actionable visual/UX flaw
+  remains. Use the numeric scores as diagnostic signal, never as a reason to run an extra round when no specific
+  defect exists. A score the user asked for (say "reach 9/10") is a target to report against, not a licence to
+  keep spending once nothing concrete is left to fix.
+- **Round cap:** 3 evaluation rounds by default (judge + audit = 1 round; hard cap 5 if explicitly requested).
+  Stop early after a stalled round or a hard blocker. At most one implementer per family per round.
 - **Cloud budget:** every subagent spends the owner's Claude quota. Keep at most 2 Opus subagents running at
   once and prefer bigger, fewer rounds.
 
