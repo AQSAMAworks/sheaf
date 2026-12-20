@@ -305,6 +305,11 @@ interface SheafStrings {
     /** The desktop app started a second time, while the first still has the notes open. */
     val alreadyOpenTitle: String
     val alreadyOpenBody: String
+    // Round 4: library and shell
+    /** All notes' short name on the navigation rail. */
+    val railNotes: String
+    /** The rail's way to the drawer that holds the folders and the tags. */
+    val railFoldersAndTags: String
 }
 
 /** A heading in a date-grouped list. Months are 1 to 12. */
@@ -569,9 +574,9 @@ object EnglishStrings : SheafStrings {
     override val undoAction = "Undo"
     override fun restoredCount(count: Int) = if (count == 1) "Note restored" else "$count notes restored"
     override fun deletesIn(days: Int) = when (days) {
-        0 -> "Deleted today"
-        1 -> "Deleted tomorrow"
-        else -> "Deleted in $days days"
+        0 -> "Deleted for good today"
+        1 -> "Deleted for good tomorrow"
+        else -> "Deleted for good in $days days"
     }
     override val keptUntilDeleted = "Kept until you delete it"
     override fun trashRetention(days: Int) =
@@ -582,7 +587,7 @@ object EnglishStrings : SheafStrings {
     override val noNoteOpen = "No note open"
     override val noNoteOpenHint = "Pick a note from the list, or start a new one."
     override val emptyAllTitle = "No notes yet"
-    override val emptyAllBody = "Your first note is one tap away."
+    override val emptyAllBody = "Notes you write show up here."
     override val emptyPinned = "Pin the notes you come back to and they stay at the top."
     override val noResultsHint = "Try fewer words, or a different spelling."
     override fun todoProgress(done: Int, total: Int) = "$done/$total"
@@ -670,6 +675,9 @@ object EnglishStrings : SheafStrings {
     // Round 4: editor and data
     override val alreadyOpenTitle = "Sheaf is already open"
     override val alreadyOpenBody = "Sheaf is already running in another window. Switch to that window to keep writing: only one can hold your notes at a time."
+    // Round 4: library and shell
+    override val railNotes = "Notes"
+    override val railFoldersAndTags = "Folders & tags"
 }
 
 object ArabicStrings : SheafStrings {
@@ -917,9 +925,9 @@ object ArabicStrings : SheafStrings {
         ArabicPlural.Many, ArabicPlural.Other -> "استُعيدت $count ملاحظة"
     }
     override fun deletesIn(days: Int) = when (days) {
-        0 -> "تُحذف اليوم"
-        1 -> "تُحذف غدًا"
-        else -> "تُحذف بعد " + counted(days.toLong(), "يوم", "يومين", "أيام", "يومًا")
+        0 -> "تُحذف نهائيًا اليوم"
+        1 -> "تُحذف نهائيًا غدًا"
+        else -> "تُحذف نهائيًا بعد " + counted(days.toLong(), "يوم", "يومين", "أيام", "يومًا")
     }
     override val keptUntilDeleted = "تبقى حتى تحذفها"
     override fun trashRetention(days: Int) =
@@ -935,10 +943,11 @@ object ArabicStrings : SheafStrings {
     override val noNoteOpen = "لا ملاحظة مفتوحة"
     override val noNoteOpenHint = "اختر ملاحظة من القائمة، أو ابدأ واحدة جديدة."
     override val emptyAllTitle = "لا ملاحظات بعد"
-    override val emptyAllBody = "ملاحظتك الأولى على بُعد نقرة."
+    override val emptyAllBody = "تظهر هنا الملاحظات التي تكتبها."
     override val emptyPinned = "ثبّت الملاحظات التي تعود إليها لتبقى في الأعلى."
     override val noResultsHint = "جرّب كلمات أقل أو تهجئة أخرى."
-    override fun todoProgress(done: Int, total: Int) = "$done/$total"
+    // Isolated left to right, so the count reads 1/4 inside Arabic text whatever comes before or after it.
+    override fun todoProgress(done: Int, total: Int) = "\u2066$done/$total\u2069"
     override val settings = "الإعدادات"
     override val appearance = "المظهر"
     override val theme = "السمة"
@@ -1024,7 +1033,8 @@ object ArabicStrings : SheafStrings {
     // Round 3: library and shell
     override val searchNotes = "ابحث في الملاحظات"
     override val searchDeleted = "ابحث في المحذوفات"
-    override fun moreTags(count: Int) = "+$count"
+    // Isolated left to right, or the plus sign would trail the number ("1+") in a right-to-left line.
+    override fun moreTags(count: Int) = "\u2066+$count\u2069"
     override fun moreTagsDescription(count: Int) = when (arabicPlural(count.toLong())) {
         ArabicPlural.Zero -> "لا وسوم أخرى"
         ArabicPlural.One -> "وسم آخر"
@@ -1042,6 +1052,9 @@ object ArabicStrings : SheafStrings {
     // Round 4: editor and data
     override val alreadyOpenTitle = "Sheaf مفتوح بالفعل"
     override val alreadyOpenBody = "يعمل Sheaf في نافذة أخرى. انتقل إلى تلك النافذة لمتابعة الكتابة، فلا يمكن إلا لنافذة واحدة أن تحفظ ملاحظاتك في الوقت نفسه."
+    // Round 4: library and shell
+    override val railNotes = "الملاحظات"
+    override val railFoldersAndTags = "المجلدات والوسوم"
 }
 
 /** The CLDR plural categories of Arabic. */

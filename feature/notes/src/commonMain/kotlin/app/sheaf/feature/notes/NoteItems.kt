@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -134,7 +136,11 @@ internal fun SectionHeader(text: String, modifier: Modifier = Modifier, inset: D
 
 /**
  * One note in a list: title and time, the start of its text, then its checklist progress, folder and tags, with
- * the note's first picture at the end. In selection mode a check mark leads the row.
+ * the note's first picture at the end. In selection mode a check mark leads the row. The pin sits at the end of the
+ * title's line, so the title always starts where the text under it does.
+ *
+ * [tight] is a narrow pane at a large font size: the title keeps to one line, the text gets three, and the picture
+ * moves under the text as a short band rather than taking a column beside it.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -155,9 +161,14 @@ internal fun NoteRow(
     supporting: String? = null,
     titleText: AnnotatedString? = null,
     previewText: AnnotatedString? = null,
+    tight: Boolean = false,
 ) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
+    // Beside a picture there is no room for the time by the title, so it leads the line under the text; so too in a
+    // tight pane, where the title keeps its one line to itself (and the pin).
+    val besidePicture = note.thumbnail != null && !tight
+    val timeUnder = besidePicture || tight
     SegmentedListItem(
         selected = selected || active,
         onClick = onClick,
@@ -173,7 +184,7 @@ internal fun NoteRow(
         } else {
             null
         },
-        trailingContent = note.thumbnail?.let { hash -> { NoteThumbnail(notes, hash, 56.dp) } },
+        trailingContent = note.thumbnail?.takeIf { besidePicture }?.let { hash -> { NoteThumbnail(notes, hash, 56.dp) } },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val body = previewText ?: supporting?.let(::AnnotatedString)
@@ -187,16 +198,27 @@ internal fun NoteRow(
                         body,
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = if (tight) 3 else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // Beside a picture there is no room for the time by the title, so it leads the line under the text.
-                NoteMeta(note, folderName, strings, time = time.takeIf { note.thumbnail != null })
+                if (tight) {
+                    note.thumbnail?.let { hash ->
+                        NoteThumbnail(notes, hash, size = null, modifier = Modifier.fillMaxWidth().height(72.dp))
+                    }
+                }
+                NoteMeta(note, folderName, strings, time = time.takeIf { timeUnder })
             }
         },
     ) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                titleText ?: AnnotatedString(note.title.ifBlank { strings.untitled }),
+                style = rowTitleStyle(),
+                maxLines = if (tight) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             if (note.pinned) {
                 Icon(
                     Icons.Rounded.PushPin,
@@ -205,26 +227,28 @@ internal fun NoteRow(
                     modifier = Modifier.padding(top = 3.dp).size(16.dp),
                 )
             }
-            Text(
-                titleText ?: AnnotatedString(note.title.ifBlank { strings.untitled }),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (note.thumbnail == null) {
+            if (!timeUnder) {
                 Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
             }
         }
     }
 }
 
+/**
+ * A note's title in a list or a card: a clear step above the text under it, by weight as well as size (semibold,
+ * where titleMedium's own medium weight reads close to the body at large font sizes). The rest stays the theme's
+ * titleMedium, with its tuning for Arabic.
+ */
+@Composable
+internal fun rowTitleStyle(): TextStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+
 /** The most tags a row tries to fit under a note; the rest are counted in "+N". */
 internal const val MAX_ROW_TAGS = 4
 
 /**
  * Checklist progress, folder and tags under a note, when it has any. Tags are never cut: as many whole tags as
- * fit follow the folder, then "+N" counts the rest.
+ * fit follow the folder, then "+N" counts the rest. When not one tag fits after the folder, the tags take a line
+ * of their own, so a count never stands for tags without one of them showing.
  */
 @Composable
 internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStrings, time: String? = null) {
@@ -244,7 +268,11 @@ internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStri
                 }
                 if (folderName != null) MetaLabel(Icons.Outlined.Folder, folderName, colors.onSurfaceVariant, modifier = Modifier.widthIn(max = 140.dp))
             },
-            { tags.forEach { tag -> Text(strings.tag(tag), style = tagStyle, color = tagColor, maxLines = 1, softWrap = false) } },
+            {
+                tags.forEach { tag ->
+                    Text(strings.tag(tag), style = tagStyle, color = tagColor, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            },
             {
                 hiddenCounts.forEach { n ->
                     Text(
@@ -260,29 +288,60 @@ internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStri
         ),
     ) { (leading, tagItems, more), constraints ->
         val gap = 10.dp.roundToPx()
+        val lineGap = 4.dp.roundToPx()
         val max = constraints.maxWidth
         var used = 0
         val first = leading.map { item ->
             val room = (max - used - if (used > 0) gap else 0).coerceAtLeast(0)
             item.measure(Constraints(maxWidth = room)).also { used += it.width + if (used > 0) gap else 0 }
         }
-        val tagPlaceables = tagItems.map { it.measure(Constraints()) }
-        val morePlaceables = more.map { it.measure(Constraints()) }
-        val shown = fittingTags(used, tagPlaceables.map { it.width }, gap, max) { hidden ->
-            morePlaceables.getOrNull(hiddenCounts.indexOf(note.tags.size - tags.size + hidden))?.width
+        // Widths decide what shows; each label is then measured once, at the room it gets.
+        val tagWidths = tagItems.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val moreWidths = more.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val fit = fitTags(used, tagWidths, gap, max) { hidden ->
+            moreWidths.getOrNull(hiddenCounts.indexOf(note.tags.size - tags.size + hidden))
         }
-        val hidden = note.tags.size - shown
-        val counter = if (hidden > 0) morePlaceables.getOrNull(hiddenCounts.indexOf(hidden)) else null
-        val row = first + tagPlaceables.take(shown) + listOfNotNull(counter)
-        val height = row.maxOfOrNull { it.height } ?: 0
-        layout((row.sumOf { it.width } + gap * (row.size - 1).coerceAtLeast(0)).coerceAtMost(max), height) {
-            var x = 0
-            row.forEach { placeable ->
-                placeable.placeRelative(x, (height - placeable.height) / 2)
-                x += placeable.width + gap
+        val hidden = note.tags.size - fit.shown
+        val counter = if (hidden > 0) more.getOrNull(hiddenCounts.indexOf(hidden))?.measure(Constraints()) else null
+        val counterRoom = counter?.let { it.width + gap } ?: 0
+        var x = if (fit.ownLine) 0 else used
+        val shownTags = tagItems.take(fit.shown).map { item ->
+            val room = (max - x - (if (x > 0) gap else 0) - counterRoom).coerceAtLeast(0)
+            item.measure(Constraints(maxWidth = room)).also { x += it.width + if (x > 0) gap else 0 }
+        }
+        val tail = shownTags + listOfNotNull(counter)
+        val lines = if (fit.ownLine) listOf(first, tail) else listOf(first + tail)
+        fun widthOf(line: List<androidx.compose.ui.layout.Placeable>) = line.sumOf { it.width } + gap * (line.size - 1).coerceAtLeast(0)
+        val heights = lines.map { line -> line.maxOfOrNull { it.height } ?: 0 }
+        val height = heights.sum() + lineGap * (lines.size - 1)
+        layout(lines.maxOf { widthOf(it) }.coerceAtMost(max), height) {
+            var y = 0
+            lines.forEachIndexed { i, line ->
+                var lineX = 0
+                line.forEach { placeable ->
+                    placeable.placeRelative(lineX, y + (heights[i] - placeable.height) / 2)
+                    lineX += placeable.width + gap
+                }
+                y += heights[i] + lineGap
             }
         }
     }
+}
+
+/** How many tags show under a note, and whether they start a line of their own after the folder's line. */
+internal data class TagFit(val shown: Int, val ownLine: Boolean)
+
+/**
+ * Fits a note's candidate tags (their [widths]) after [used] pixels of other labels, as [fittingTags] does, but
+ * never leaves every tag out: when none fits after the other labels, the tags take a line of their own; when not
+ * even one fits a whole line, the first shows anyway (shortened only then, as the line's sole tag).
+ */
+internal fun fitTags(used: Int, widths: List<Int>, gap: Int, max: Int, counterWidth: (leftOut: Int) -> Int?): TagFit {
+    if (widths.isEmpty()) return TagFit(0, ownLine = false)
+    val inline = fittingTags(used, widths, gap, max, counterWidth)
+    if (inline > 0) return TagFit(inline, ownLine = false)
+    if (used == 0) return TagFit(1, ownLine = false)
+    return TagFit(fittingTags(0, widths, gap, max, counterWidth).coerceAtLeast(1), ownLine = true)
 }
 
 /**
@@ -336,13 +395,17 @@ internal fun NoteThumbnail(notes: NoteRepository, hash: String, size: Dp?, modif
                 model = request,
                 contentDescription = SheafTheme.strings.picture,
                 contentScale = ContentScale.Crop,
-                modifier = if (size != null) Modifier.size(size) else Modifier.fillMaxWidth().aspectRatio(4f / 3f),
+                // Without a size, the picture fills whatever box the caller gives it (a card's 4:3, a row's band).
+                modifier = if (size != null) Modifier.size(size) else Modifier.matchParentSize(),
             )
         }
     }
 }
 
-/** A note in the gallery: its picture if it has one, then the title, the start of its text and when it changed. */
+/**
+ * A note in the gallery: its picture if it has one, then the title, the start of its text and when it changed.
+ * A [wide] card (the gallery's one column beside a note) crops its picture to 16:9, so it doesn't fill the pane.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GalleryCard(
@@ -356,6 +419,7 @@ internal fun GalleryCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    wide: Boolean = false,
 ) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
@@ -381,13 +445,13 @@ internal fun GalleryCard(
         // The card takes its cell's whole width, so the badges sit in its corners in either direction.
         Box(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth()) {
-                note.thumbnail?.let { NoteThumbnail(notes, it, size = null, modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f)) }
+                note.thumbnail?.let { NoteThumbnail(notes, it, size = null, modifier = Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else 4f / 3f)) }
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     // Without a picture the badges sit over the title's line: it keeps clear of them.
                     val overTitle = note.thumbnail == null
                     Text(
                         note.title.ifBlank { strings.untitled },
-                        style = MaterialTheme.typography.titleSmall,
+                        style = rowTitleStyle(),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(

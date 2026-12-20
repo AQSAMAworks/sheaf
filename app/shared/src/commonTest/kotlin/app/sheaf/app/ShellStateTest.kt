@@ -27,6 +27,18 @@ class ShellStateTest {
     }
 
     @Test
+    fun theListGrowsWithAWideWindowAndTheDrawerLeavesRoomToTapAway() {
+        assertNull(listPaneWidth(ShellLayout.Compact, 400.dp))
+        assertEquals(320.dp, listPaneWidth(ShellLayout.Medium, 700.dp))
+        // A 1280dp desktop window: the list gets 420dp beside the 280dp drawer, not a narrow 360dp column.
+        assertEquals(420.dp, listPaneWidth(ShellLayout.Expanded, 1280.dp))
+        assertEquals(480.dp, listPaneWidth(ShellLayout.Expanded, 2560.dp))
+        // A 320dp phone keeps a 56dp strip of scrim beside the drawer; a big one stops at 360dp.
+        assertEquals(264.dp, modalDrawerWidth(320.dp))
+        assertEquals(360.dp, modalDrawerWidth(800.dp))
+    }
+
+    @Test
     fun anUnreadableRouteIsTheStart() {
         assertEquals(ShellRoute(), ShellRoute.decode("{not json"))
         assertEquals(ShellRoute(), ShellRoute.decode(""))

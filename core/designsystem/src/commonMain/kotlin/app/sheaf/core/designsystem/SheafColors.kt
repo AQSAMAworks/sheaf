@@ -45,10 +45,13 @@ data class SheafExtras(
     /** A ticked to-do's text. */
     val checkedText: Color,
     /**
-     * Rows and cards in a list, on the pane's surface: two container steps up, so a card reads as a card
-     * against the ground in light as in dark, and stays apart from the search bar's higher tone.
+     * Rows and cards in a list, on the pane's surface: two container steps up in light, the highest container in
+     * dark (where tones sit closer together), so a card reads as a card against the ground in either, and stays
+     * apart from the search bar's own tone.
      */
     val listContainer: Color = Color.Unspecified,
+    /** The closed search bar and the selection bar over a list: a step past the cards in light as in dark. */
+    val searchBar: Color = Color.Unspecified,
     /**
      * A hashtag under a note: the tertiary hue where it reads at 4.5:1 or more on a list card and on a picked
      * (secondary container) card, else the deeper tertiary-container ink, else the plain variant ink.
@@ -57,7 +60,8 @@ data class SheafExtras(
 )
 
 fun ColorScheme.sheafExtras(): SheafExtras {
-    val card = surfaceContainerHigh
+    val dark = surface.luminance() < 0.5f
+    val card = if (dark) surfaceContainerHighest else surfaceContainerHigh
     val tag = listOf(tertiary, onTertiaryContainer, onSurfaceVariant)
         .firstOrNull { contrastRatio(it, card) >= 4.5 && contrastRatio(it, secondaryContainer) >= 4.5 }
         ?: onSurface
@@ -67,6 +71,7 @@ fun ColorScheme.sheafExtras(): SheafExtras {
         paperLine = outlineVariant.copy(alpha = 0.4f),
         checkedText = onSurfaceVariant,
         listContainer = card,
+        searchBar = if (dark) surfaceBright else surfaceContainerHighest,
         tagText = tag,
     )
 }

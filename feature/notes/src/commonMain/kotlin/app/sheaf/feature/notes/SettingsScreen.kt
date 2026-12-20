@@ -76,6 +76,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +96,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.sheafColorScheme
 import app.sheaf.core.model.AccentSeed
@@ -148,15 +151,20 @@ fun SettingsScreen(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                Modifier.widthIn(max = 720.dp).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
-            ) {
-                appearance(settings, onChange, dynamicColorAvailable)
-                notesGroup(settings, onChange)
-                deletedGroup(settings, onChange)
-                dataGroup(onImport, onExport)
-                aboutGroup(version)
+            // Every choice row sees every row's labels, so they all stay segmented or all stack together.
+            val choiceSets = listOf(themeOptions(strings), paperOptions(strings), languageOptions(strings), newNoteOptions(strings), layoutOptions(strings))
+                .map { options -> options.map { it.second } }
+            CompositionLocalProvider(LocalChoiceSets provides choiceSets) {
+                LazyColumn(
+                    Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+                ) {
+                    appearance(settings, onChange, dynamicColorAvailable)
+                    notesGroup(settings, onChange)
+                    deletedGroup(settings, onChange)
+                    dataGroup(onImport, onExport)
+                    aboutGroup(version)
+                }
             }
         }
     }
@@ -167,7 +175,7 @@ private fun LazyListScope.appearance(settings: AppSettings, onChange: ((AppSetti
     val rows = buildList<@Composable (Int, Int) -> Unit> {
         add { i, n ->
             val s = SheafTheme.strings
-            ChoiceRow(i, n, Icons.Outlined.DarkMode, s.theme, listOf(ThemeMode.System to s.themeSystem, ThemeMode.Light to s.themeLight, ThemeMode.Dark to s.themeDark), settings.theme) { v ->
+            ChoiceRow(i, n, Icons.Outlined.DarkMode, s.theme, themeOptions(s), settings.theme) { v ->
                 onChange { it.copy(theme = v) }
             }
         }
@@ -185,7 +193,7 @@ private fun LazyListScope.appearance(settings: AppSettings, onChange: ((AppSetti
         add { i, n -> TextSizeRow(i, n, settings, onChange) }
         add { i, n ->
             val s = SheafTheme.strings
-            ChoiceRow(i, n, Icons.Outlined.Texture, s.paper, listOf(PaperStyle.Plain to s.paperPlain, PaperStyle.Lines to s.paperLines, PaperStyle.Grid to s.paperGrid), settings.paper) { v ->
+            ChoiceRow(i, n, Icons.Outlined.Texture, s.paper, paperOptions(s), settings.paper) { v ->
                 onChange { it.copy(paper = v) }
             }
         }
@@ -196,7 +204,7 @@ private fun LazyListScope.appearance(settings: AppSettings, onChange: ((AppSetti
                 n,
                 Icons.Outlined.Language,
                 s.languageSetting,
-                listOf(AppLanguage.System to s.languageSystem, AppLanguage.English to "English", AppLanguage.Arabic to "العربية"),
+                languageOptions(s),
                 settings.language,
             ) { v -> onChange { it.copy(language = v) } }
         }
@@ -213,7 +221,7 @@ private fun LazyListScope.notesGroup(settings: AppSettings, onChange: ((AppSetti
                 val s = SheafTheme.strings
                 ChoiceRow(
                     i, n, Icons.Outlined.Title, s.newNotesStartWith,
-                    listOf(NewNoteStyle.Title to s.startWithTitle, NewNoteStyle.Heading to s.startWithHeading, NewNoteStyle.Body to s.startWithBody),
+                    newNoteOptions(s),
                     settings.newNoteStartsWith,
                 ) { v -> onChange { it.copy(newNoteStartsWith = v) } }
             },
@@ -235,7 +243,7 @@ private fun LazyListScope.notesGroup(settings: AppSettings, onChange: ((AppSetti
             },
             { i, n ->
                 val s = SheafTheme.strings
-                ChoiceRow(i, n, Icons.Outlined.GridView, s.defaultView, listOf(LibraryLayout.List to s.layoutList, LibraryLayout.Gallery to s.layoutGallery), settings.defaultView) { v ->
+                ChoiceRow(i, n, Icons.Outlined.GridView, s.defaultView, layoutOptions(s), settings.defaultView) { v ->
                     onChange { it.copy(defaultView = v) }
                 }
             },
@@ -246,6 +254,21 @@ private fun LazyListScope.notesGroup(settings: AppSettings, onChange: ((AppSetti
         ),
     )
 }
+
+private fun themeOptions(s: SheafStrings) = listOf(ThemeMode.System to s.themeSystem, ThemeMode.Light to s.themeLight, ThemeMode.Dark to s.themeDark)
+
+private fun paperOptions(s: SheafStrings) = listOf(PaperStyle.Plain to s.paperPlain, PaperStyle.Lines to s.paperLines, PaperStyle.Grid to s.paperGrid)
+
+/** Each language by its own name, so it can be found whatever the app is showing now. */
+private fun languageOptions(s: SheafStrings) = listOf(AppLanguage.System to s.languageSystem, AppLanguage.English to "English", AppLanguage.Arabic to "العربية")
+
+private fun newNoteOptions(s: SheafStrings) =
+    listOf(NewNoteStyle.Title to s.startWithTitle, NewNoteStyle.Heading to s.startWithHeading, NewNoteStyle.Body to s.startWithBody)
+
+private fun layoutOptions(s: SheafStrings) = listOf(LibraryLayout.List to s.layoutList, LibraryLayout.Gallery to s.layoutGallery)
+
+/** The labels of every choice row on the page, so the rows decide together whether to stack. */
+private val LocalChoiceSets = staticCompositionLocalOf<List<List<String>>> { emptyList() }
 
 private val TrashChoices = listOf(7, 30, 60, 0)
 
@@ -370,7 +393,8 @@ private fun ActionRow(index: Int, count: Int, icon: ImageVector, title: String, 
  * A setting with a few short choices, as connected segmented buttons under its name. The buttons take the row's
  * whole width, from under the icon to the end, and drop the check mark when each would be narrower than 96dp.
  * When a label still wouldn't fit whole in its button (a 320dp phone with a large font, a long translation), the
- * choices stack as a list of radio buttons instead, so no label is ever cut.
+ * choices stack as a list of radio buttons instead, so no label is ever cut. The rows decide together: when any
+ * choice row on the page would stack, they all do, so Theme and Language never look like two different controls.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -390,9 +414,13 @@ private fun <T> ChoiceRow(index: Int, count: Int, icon: ImageVector, title: Stri
             BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 val segment = maxWidth / options.size
                 val roomy = segment >= 96.dp
-                val widest = options.maxOf { (_, label) -> with(density) { measurer.measure(label, labelStyle, maxLines = 1).size.width.toDp() } }
                 // A segment keeps room around its label, and 26dp more for the check mark when it shows.
-                val fits = widest + SegmentPadding + (if (roomy) 26.dp else 0.dp) <= segment
+                fun fitsSegmented(labels: List<String>): Boolean {
+                    val each = maxWidth / labels.size
+                    val widest = labels.maxOf { label -> with(density) { measurer.measure(label, labelStyle, maxLines = 1).size.width.toDp() } }
+                    return widest + SegmentPadding + (if (each >= 96.dp) 26.dp else 0.dp) <= each
+                }
+                val fits = (LocalChoiceSets.current + listOf(options.map { it.second })).all(::fitsSegmented)
                 if (!fits) {
                     Column(Modifier.fillMaxWidth().selectableGroup()) {
                         options.forEach { (value, label) ->
@@ -560,7 +588,7 @@ private fun TextSizeRow(index: Int, count: Int, settings: AppSettings, onChange:
                     .fillMaxWidth()
                     .padding(top = 4.dp, bottom = 4.dp)
                     .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .background(MaterialTheme.colorScheme.surface)
                     .animateContentSize()
                     .padding(12.dp),
             )

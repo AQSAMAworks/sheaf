@@ -60,7 +60,7 @@ class ContrastTest {
             val color = Color(seed.argb)
             for ((label, scheme, min) in listOf(
                 Triple("${seed.name} light", sheafColorScheme(color, dark = false), 1.1),
-                Triple("${seed.name} dark", sheafColorScheme(color, dark = true), 1.2),
+                Triple("${seed.name} dark", sheafColorScheme(color, dark = true), 1.35),
                 Triple("${seed.name} black", sheafColorScheme(color, dark = true).pureBlack(), 1.2),
             )) {
                 val card = scheme.sheafExtras().listContainer
@@ -72,9 +72,13 @@ class ContrastTest {
                 val tag = scheme.sheafExtras().tagText
                 assertReadable("$label tag on a card", tag, card)
                 assertReadable("$label tag on a picked card", tag, scheme.secondaryContainer)
-                // The search bar sits a step above the cards, so the two never share one tone.
-                assertTrue(scheme.surfaceContainerHighest != card || label.endsWith("black"), "$label search bar matches the cards")
-                assertReadable("$label search placeholder", scheme.onSurfaceVariant, scheme.surfaceContainerHighest)
+                // Times, previews and folder names under a note are small variant ink: AA on a card and a picked card.
+                assertReadable("$label time on a card", scheme.onSurfaceVariant, card)
+                assertReadable("$label time on a picked card", scheme.onSurfaceVariant, scheme.secondaryContainer)
+                // The search bar sits a step past the cards, so the two never share one tone.
+                val bar = scheme.sheafExtras().searchBar
+                assertTrue(bar != card, "$label search bar matches the cards")
+                assertReadable("$label search placeholder", scheme.onSurfaceVariant, bar)
             }
         }
     }

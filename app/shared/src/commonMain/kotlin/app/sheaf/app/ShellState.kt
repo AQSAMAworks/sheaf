@@ -142,6 +142,26 @@ enum class ShellLayout {
     }
 }
 
+/** The navigation rail's width, for sharing the rest of a medium window. */
+internal val RailWidth: Dp = 80.dp
+
+/** The always-open drawer's width in an expanded window. */
+internal val PermanentDrawerWidth: Dp = 280.dp
+
+/**
+ * The list's width beside the note in a [window] of [width]: under half of what the rail or the drawer leaves,
+ * growing with the window between a floor and a ceiling, so a wide window gives the list real room instead of
+ * leaving a vast empty note pane. Null on a phone, where the list takes the whole width.
+ */
+fun listPaneWidth(window: ShellLayout, width: Dp): Dp? = when (window) {
+    ShellLayout.Compact -> null
+    ShellLayout.Medium -> ((width - RailWidth) * 0.45f).coerceIn(320.dp, 380.dp)
+    ShellLayout.Expanded -> ((width - PermanentDrawerWidth) * 0.42f).coerceIn(360.dp, 480.dp)
+}
+
+/** A drawer that slides over the window: at most 360dp, and always 56dp short of the edge, so the scrim shows to tap. */
+fun modalDrawerWidth(width: Dp): Dp = minOf(360.dp, width - 56.dp)
+
 /** What Back does first. Each step happens alone; the next press goes on to the next one. */
 enum class BackStep { CloseMenu, ClearSelection, CloseSearch, CloseDrawer, Navigate, None }
 

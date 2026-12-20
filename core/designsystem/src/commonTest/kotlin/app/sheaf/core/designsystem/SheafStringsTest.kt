@@ -40,14 +40,17 @@ class SheafStringsTest {
         // The library's counts and the trash's countdown.
         assertEquals("تم تحديد 2", a.selectedCount(2))
         assertEquals("نُقلت ملاحظتان إلى المحذوفات", a.movedToTrash(2))
-        assertEquals("تُحذف بعد يومين", a.deletesIn(2))
-        assertEquals("تُحذف بعد 29 يومًا", a.deletesIn(29))
+        assertEquals("تُحذف نهائيًا بعد يومين", a.deletesIn(2))
+        assertEquals("تُحذف نهائيًا بعد 29 يومًا", a.deletesIn(29))
         assertEquals("100 يوم", a.keepDays(100))
         // The tags a row has no room for, and a search that hit its limit.
         assertEquals("وسم آخر", a.moreTagsDescription(1))
         assertEquals("وسمان آخران", a.moreTagsDescription(2))
         assertEquals("3 وسوم أخرى", a.moreTagsDescription(3))
         assertEquals("11 وسمًا آخر", a.moreTagsDescription(11))
+        // Technical tokens in a row's meta line keep their left-to-right order inside Arabic: "+2", "1/4".
+        assertEquals("\u2066+2\u2069", a.moreTags(2))
+        assertEquals("\u20661/4\u2069", a.todoProgress(1, 4))
         assertEquals("50 نتيجة أو أكثر لـ«خطة»", a.resultsAtLeast(50, "خطة"))
     }
 
@@ -56,6 +59,7 @@ class SheafStringsTest {
         val e = EnglishStrings
         assertEquals("50+ results for “plan”", e.resultsAtLeast(50, "plan"))
         assertEquals("+2", e.moreTags(2))
+        assertEquals("Deleted for good in 29 days", e.deletesIn(29))
         assertEquals("1 more tag", e.moreTagsDescription(1))
         assertEquals("3 more tags", e.moreTagsDescription(3))
     }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -75,6 +76,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
@@ -204,7 +206,7 @@ fun LibraryDrawerContent(
             color = if (below) MaterialTheme.colorScheme.outlineVariant else Color.Transparent,
         )
         Column(Modifier.padding(vertical = 8.dp)) {
-            DrawerItem(Icons.Outlined.Delete, strings.recentlyDeleted, counts.trash, current == NoteView.Trash) { onSelect(NoteView.Trash) }
+            DrawerItem(Icons.Outlined.Delete, strings.trash, counts.trash, current == NoteView.Trash) { onSelect(NoteView.Trash) }
             DrawerItem(if (current == null) Icons.Rounded.Settings else Icons.Outlined.Settings, strings.settings, null, current == null) { onSettings() }
         }
     }
@@ -234,8 +236,9 @@ private fun Modifier.fadingBottom(on: Boolean, height: Dp = 40.dp): Modifier = i
 private const val TAGS_FOLDED = 5
 
 /**
- * The destinations of a medium window's navigation rail: new note and new checklist at the top, then All notes,
- * Pinned, To-dos, Folders (which opens the drawer with the folders and tags), the trash and settings.
+ * The destinations of a medium window's navigation rail: new note and new checklist at the top, then Notes (all of
+ * them), Pinned, To-dos, Folders & tags (which opens the drawer that holds both), the trash and settings. Labels are
+ * the rail's own short names, and may take two lines, so none is cut in either language.
  * [current] is the list's view; [settingsOpen] marks Settings.
  */
 @Composable
@@ -269,11 +272,11 @@ fun LibraryRail(
     ) {
         val list = !settingsOpen
         val folders = current is NoteView.InFolder || current is NoteView.Tagged || current == NoteView.Unfiled
-        RailItem(Icons.AutoMirrored.Outlined.Notes, Icons.AutoMirrored.Rounded.Notes, strings.allNotes, list && current == NoteView.All) { onSelect(NoteView.All) }
+        RailItem(Icons.AutoMirrored.Outlined.Notes, Icons.AutoMirrored.Rounded.Notes, strings.railNotes, list && current == NoteView.All) { onSelect(NoteView.All) }
         RailItem(Icons.Outlined.PushPin, Icons.Rounded.PushPin, strings.pinnedSection, list && current == NoteView.Pinned) { onSelect(NoteView.Pinned) }
         RailItem(Icons.Outlined.Checklist, Icons.Rounded.Checklist, strings.todos, list && current == NoteView.Todos) { onSelect(NoteView.Todos) }
-        RailItem(Icons.Outlined.Folder, Icons.Rounded.Folder, strings.folders, list && folders, onFolders)
-        RailItem(Icons.Outlined.Delete, Icons.Rounded.Delete, strings.deletedShort, list && current == NoteView.Trash) { onSelect(NoteView.Trash) }
+        RailItem(Icons.Outlined.Folder, Icons.Rounded.Folder, strings.railFoldersAndTags, list && folders, onFolders)
+        RailItem(Icons.Outlined.Delete, Icons.Rounded.Delete, strings.trash, list && current == NoteView.Trash) { onSelect(NoteView.Trash) }
         RailItem(Icons.Outlined.Settings, Icons.Rounded.Settings, strings.settings, settingsOpen, onSettings)
     }
 }
@@ -284,7 +287,8 @@ private fun RailItem(icon: ImageVector, selectedIcon: ImageVector, label: String
         selected = selected,
         onClick = onClick,
         icon = { Icon(if (selected) selectedIcon else icon, contentDescription = null) },
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        // The label wraps within the rail's 80dp (less its inset) rather than running past its edges.
+        label = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 68.dp)) },
         modifier = Modifier.padding(vertical = 2.dp),
     )
 }

@@ -37,6 +37,10 @@ class NotesPaneState(
     /** The pane is asking whether to empty the trash. */
     var confirmingEmptyTrash by mutableStateOf(confirmingEmptyTrash)
 
+    /** The list has loaded and has no notes in its view; the pane beside it then stays quiet. */
+    var listEmpty by mutableStateOf(false)
+        internal set
+
     var query by mutableStateOf(query)
     var searching by mutableStateOf(searching)
     var selection by mutableStateOf(selection)

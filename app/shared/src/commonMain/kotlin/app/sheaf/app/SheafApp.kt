@@ -418,6 +418,7 @@ private fun Shell(
                 onNewNote = ::newNote,
                 onViewChange = ::show,
                 modifier = mod,
+                singleColumnGallery = layout.twoPane,
                 // The rail and the always-open drawer carry the way in and the new-note buttons themselves.
                 onMenu = if (layout == ShellLayout.Compact) ({ scope.launch { drawer.open() } }) else null,
                 showFab = layout == ShellLayout.Compact,
@@ -500,7 +501,7 @@ private fun Shell(
                 ShellLayout.Compact -> ModalNavigationDrawer(
                     drawerState = drawer,
                     gesturesEnabled = route.detail == null || drawer.isOpen,
-                    drawerContent = { ModalDrawerSheet(drawerState = drawer) { drawerContent(false) } },
+                    drawerContent = { ModalDrawerSheet(drawerState = drawer, modifier = Modifier.width(modalDrawerWidth(width))) { drawerContent(false) } },
                 ) {
                     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                     AnimatedContent(
@@ -530,7 +531,7 @@ private fun Shell(
                 ShellLayout.Medium -> ModalNavigationDrawer(
                     drawerState = drawer,
                     gesturesEnabled = drawer.isOpen,
-                    drawerContent = { ModalDrawerSheet(drawerState = drawer) { drawerContent(false) } },
+                    drawerContent = { ModalDrawerSheet(drawerState = drawer, modifier = Modifier.width(modalDrawerWidth(width))) { drawerContent(false) } },
                 ) {
                     Row(Modifier.fillMaxSize()) {
                         LibraryRail(
@@ -542,9 +543,10 @@ private fun Shell(
                             onNewNote = ::newNote,
                         )
                         Panes(
-                            listWidth = ((width - RailWidth) * 0.45f).coerceIn(320.dp, 380.dp),
+                            listWidth = listPaneWidth(layout, width)!!,
                             list = { listPane(it) },
                             detailEntry = route.detail,
+                            quiet = pane.listEmpty,
                             detail = { entry -> focusedDetail(entry) { detail(entry, false) } },
                         )
                     }
@@ -552,16 +554,17 @@ private fun Shell(
                 ShellLayout.Expanded -> PermanentNavigationDrawer(
                     drawerContent = {
                         PermanentDrawerSheet(
-                            Modifier.width(280.dp),
+                            Modifier.width(PermanentDrawerWidth),
                             drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
                         ) { drawerContent(true) }
                     },
                 ) {
                     Panes(
-                        listWidth = 360.dp,
+                        listWidth = listPaneWidth(layout, width)!!,
                         list = { listPane(it) },
                         detailEntry = route.detail,
+                        quiet = pane.listEmpty,
                         detail = { entry -> focusedDetail(entry) { detail(entry, false) } },
                     )
                 }
@@ -586,18 +589,17 @@ private fun Shell(
     }
 }
 
-/** The navigation rail's width, for sharing the rest of a medium window. */
-private val RailWidth = 80.dp
-
 /**
  * The list beside the detail. The detail fades through when it changes; with nothing open it says so near the
- * top, where the eye starts. It offers no button of its own: the rail or the drawer beside it has New note.
+ * top, where the eye starts, unless the list is empty ([quiet]): then the list's own message is the only one. It
+ * offers no button of its own: the rail or the drawer beside it has New note.
  */
 @Composable
 private fun Panes(
     listWidth: androidx.compose.ui.unit.Dp,
     list: @Composable (Modifier) -> Unit,
     detailEntry: DetailKey?,
+    quiet: Boolean,
     detail: @Composable (DetailKey) -> Unit,
 ) {
     Row(Modifier.fillMaxSize()) {
@@ -610,7 +612,9 @@ private fun Panes(
                 transitionSpec = { fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90)) },
                 label = "detail",
             ) { entry ->
-                if (entry == null) {
+                if (entry == null && quiet) {
+                    Box(Modifier.fillMaxSize())
+                } else if (entry == null) {
                     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
                         Spacer(Modifier.weight(1f))
                         val strings = SheafTheme.strings

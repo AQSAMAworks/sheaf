@@ -32,6 +32,19 @@ class RowMetaTest {
         assertEquals(1, fittingTags(used = 0, widths = listOf(40, 40), gap = 10, max = 95, counterWidth = always))
     }
 
+    @Test
+    fun aCounterNeverStandsAloneForTagsThatAreAllHidden() {
+        // "1/4 · Home" uses 190 of 220: no tag fits after it, so the tags start their own line rather than "+2".
+        assertEquals(TagFit(shown = 2, ownLine = true), fitTags(used = 190, widths = listOf(40, 40), gap = 10, max = 220, counterWidth = counter))
+        // One tag fits on the line after the folder: it stays there, with the counter for the other.
+        assertEquals(TagFit(shown = 1, ownLine = false), fitTags(used = 100, widths = listOf(40, 40, 40), gap = 10, max = 220, counterWidth = counter))
+        // A tag too long for any line still shows (as the line's only tag) rather than a bare "+1".
+        assertEquals(TagFit(shown = 1, ownLine = true), fitTags(used = 50, widths = listOf(500, 40), gap = 10, max = 220, counterWidth = counter))
+        assertEquals(TagFit(shown = 1, ownLine = false), fitTags(used = 0, widths = listOf(500), gap = 10, max = 220, counterWidth = counter))
+        // No tags, nothing to fit.
+        assertEquals(TagFit(shown = 0, ownLine = false), fitTags(used = 190, widths = emptyList(), gap = 10, max = 220, counterWidth = counter))
+    }
+
     private fun note(id: String, title: String, preview: String) =
         NoteSummary(NoteId(id), title, preview, createdAt = 0, updatedAt = 0, trashed = true)
 
