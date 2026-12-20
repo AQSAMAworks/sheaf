@@ -597,7 +597,7 @@ private fun NoteMeta(
                 Text(
                     strings.tag(tag),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.tertiary,
+                    color = SheafTheme.extras.tagText,
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
