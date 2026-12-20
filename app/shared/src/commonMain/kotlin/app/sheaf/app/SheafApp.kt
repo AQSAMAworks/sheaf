@@ -168,7 +168,7 @@ internal fun SheafRoot(
     sharedText: String? = null,
     onSharedTextHandled: () -> Unit = {},
     onShare: ((title: String, text: String) -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") pickImage: (suspend () -> Pair<ByteArray, String>?)? = null,
+    pickImage: (suspend () -> Pair<ByteArray, String>?)? = null,
     pickMarkdownFiles: (suspend () -> List<String>?)? = null,
     saveExport: (suspend (List<Pair<String, String>>) -> Boolean)? = null,
     commands: Flow<AppCommand> = emptyFlow(),
@@ -185,7 +185,7 @@ internal fun SheafRoot(
         pureBlack = current.pureBlack,
         strings = strings,
     ) {
-        Shell(notes, settings, current, modifier, sharedText, onSharedTextHandled, onShare, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts)
+        Shell(notes, settings, current, modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts)
     }
 }
 
@@ -199,6 +199,7 @@ private fun Shell(
     sharedText: String?,
     onSharedTextHandled: () -> Unit,
     onShare: ((title: String, text: String) -> Unit)?,
+    pickImage: (suspend () -> Pair<ByteArray, String>?)?,
     pickMarkdownFiles: (suspend () -> List<String>?)?,
     saveExport: (suspend (List<Pair<String, String>>) -> Boolean)?,
     commands: Flow<AppCommand>,
@@ -233,6 +234,8 @@ private fun Shell(
     BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         val width = maxWidth
         val layout = ShellLayout.of(width)
+        // Notes made here in this run: the editor starts them per "New notes start with" and drops them if left empty.
+        var fresh by remember { mutableStateOf(emptySet<String>()) }
 
         fun show(view: NoteView) {
             route = route.show(view, layout.twoPane)
@@ -261,6 +264,7 @@ private fun Shell(
             scope.launch {
                 val view = route.view.toView()
                 val id = notes.createNote()
+                fresh = fresh + id.value
                 when (view) {
                     is NoteView.InFolder -> notes.moveNote(id, view.id)
                     NoteView.Pinned -> notes.setPinned(id, true)
@@ -385,10 +389,15 @@ private fun Shell(
                         NoteEditorScreen(
                             notes = notes,
                             id = NoteId(entry.id),
-                            onBack = ::closeDetail,
+                            onBack = if (stacked) ::closeDetail else null,
+                            settings = settings,
+                            isNew = entry.id in fresh,
                             folderPicker = { current, onPick, onDismiss -> FolderPickerSheet(notes, current, onPick, onDismiss) },
                             onShare = onShare,
-                            onNew = { newNote(checklist = false) },
+                            onNew = if (stacked) ({ newNote(checklist = false) }) else null,
+                            onDuplicated = ::open,
+                            pickImage = pickImage,
+                            wide = layout == ShellLayout.ThreePane,
                         )
                     }
                 }
