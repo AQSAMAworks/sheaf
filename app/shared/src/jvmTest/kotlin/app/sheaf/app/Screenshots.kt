@@ -171,7 +171,7 @@ class Screenshots {
             ).runTest {
                 mainClock.autoAdvance = false
                 setContent {
-                    SheafRoot(notes = data.notes, settings = settings, saveExport = { true }, version = "0.1.0", start = start)
+                    SheafRoot(notes = data.notes, settings = settings, onShare = { _, _ -> }, saveExport = { true }, version = "0.1.0", start = start)
                 }
                 // Repository flows and pictures load on IO threads; let them land, then let animations settle.
                 repeat(14) {

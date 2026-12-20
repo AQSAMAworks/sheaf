@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentDecrease
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentIncrease
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatItalic
 import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.FormatListNumberedRtl
 import androidx.compose.material.icons.rounded.FormatStrikethrough
 import androidx.compose.material.icons.rounded.FormatUnderlined
 import androidx.compose.material.icons.rounded.HorizontalRule
@@ -62,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -70,12 +75,15 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sheaf.core.data.NoteRepository
@@ -140,6 +148,7 @@ internal fun DockedEditorToolbar(
     onInsertImage: (() -> Unit)?,
     onHideKeyboard: () -> Unit,
     modifier: Modifier = Modifier,
+    compactPanel: Boolean = false,
 ) {
     val strings = SheafTheme.strings
     Surface(modifier.fillMaxWidth().keepsTextFocus(), color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -149,7 +158,7 @@ internal fun DockedEditorToolbar(
             label = "format panel",
         ) { open ->
             if (open) {
-                FormatPanel(editor, onClose = { onPanel(false) }, onInsertImage = onInsertImage)
+                FormatPanel(editor, onClose = { onPanel(false) }, onInsertImage = onInsertImage, compact = compactPanel)
             } else {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = DockedBarHeight).padding(horizontal = 4.dp),
@@ -200,12 +209,17 @@ private fun RowScope.QuickActions(editor: EditorController, onFormat: () -> Unit
         ToolToggle(Icons.AutoMirrored.Rounded.FormatListBulleted, strings.bulletedList, checked = caret.kind == BlockKind.Bullet) {
             editor.toggleKind(BlockKind.Bullet)
         }
-        ToolToggle(Icons.Rounded.FormatListNumbered, strings.numberedList, checked = caret.kind == BlockKind.Numbered) {
+        ToolToggle(numberedListIcon(), strings.numberedList, checked = caret.kind == BlockKind.Numbered) {
             editor.toggleKind(BlockKind.Numbered)
         }
         if (onInsertImage != null) ToolButton(Icons.Rounded.AddPhotoAlternate, strings.insertImage, onClick = onInsertImage)
     }
 }
+
+/** The numbered-list icon, its numbers on the side a list starts from (the right, in Arabic). */
+@Composable
+private fun numberedListIcon(): ImageVector =
+    if (LocalLayoutDirection.current == LayoutDirection.Rtl) Icons.Rounded.FormatListNumberedRtl else Icons.Rounded.FormatListNumbered
 
 @Composable
 private fun InlineStyleButtons(editor: EditorController, caret: Caretstate) {
@@ -221,47 +235,55 @@ private fun InlineStyleButtons(editor: EditorController, caret: Caretstate) {
 }
 
 /**
- * The format panel: paragraph styles in two connected rows (each label set in its own style), then inline styles,
- * lists and nesting, and blocks to insert. It replaces the toolbar row where it stands. Every control is 48 dp tall
- * and every label fits whole, down to a 320 dp phone with large text: a label too long for its button shrinks a
- * little rather than being cut.
+ * The format panel: paragraph styles (each label set in its own style), then inline styles, lists and nesting, and
+ * blocks to insert. It replaces the toolbar row where it stands. Every control is 48 dp tall and has its name for
+ * screen readers. With room, the paragraph styles are two connected rows, every label whole down to a 320 dp phone
+ * (a label too long for its button shrinks a little rather than being cut). [compact] (a short window, or large
+ * text) puts them in one row that scrolls sideways instead, so the panel is four rows and the note keeps more of
+ * the screen.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun FormatPanel(editor: EditorController, onClose: () -> Unit, onInsertImage: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun FormatPanel(
+    editor: EditorController,
+    onClose: () -> Unit,
+    onInsertImage: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
     val strings = SheafTheme.strings
     val type = rememberEditorType(1f)
     val caret = caretState(editor)
     val kind = caret.kind
-    // Five short rows and no title bar, so with the keyboard up the line being formatted stays in view.
+    val headings = listOf(
+        ParagraphStyle(strings.styleTitle, BlockKind.Heading(1), type.heading1),
+        ParagraphStyle(strings.styleHeading, BlockKind.Heading(2), type.heading2),
+        ParagraphStyle(strings.styleSubheading, BlockKind.Heading(3), type.heading3),
+    )
+    val texts = listOf(
+        ParagraphStyle(strings.styleBody, BlockKind.Paragraph, type.body),
+        ParagraphStyle(strings.styleMonospaced, BlockKind.Code(), type.code),
+        ParagraphStyle(strings.quote, BlockKind.Quote, type.body),
+    )
+    // Short rows and no title bar, so with the keyboard up the line being formatted stays in view.
     Column(
         modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 8.dp).semantics { paneTitle = strings.format },
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // Headings on the first row, with the panel's close button; text styles on the second.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ParagraphStyles(
-                editor,
-                kind,
-                listOf(
-                    ParagraphStyle(strings.styleTitle, BlockKind.Heading(1), type.heading1),
-                    ParagraphStyle(strings.styleHeading, BlockKind.Heading(2), type.heading2),
-                    ParagraphStyle(strings.styleSubheading, BlockKind.Heading(3), type.heading3),
-                ),
-                Modifier.weight(1f),
-            )
-            ToolButton(Icons.Rounded.Close, strings.close, onClick = onClose)
+        if (compact) {
+            // Every paragraph style in one sideways row, with the panel's close button.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ParagraphStyleStrip(editor, kind, headings + texts, Modifier.weight(1f))
+                ToolButton(Icons.Rounded.Close, strings.close, onClick = onClose)
+            }
+        } else {
+            // Headings on the first row, with the panel's close button; text styles on the second.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ParagraphStyles(editor, kind, headings, Modifier.weight(1f))
+                ToolButton(Icons.Rounded.Close, strings.close, onClick = onClose)
+            }
+            ParagraphStyles(editor, kind, texts, Modifier.fillMaxWidth().padding(end = 8.dp))
         }
-        ParagraphStyles(
-            editor,
-            kind,
-            listOf(
-                ParagraphStyle(strings.styleBody, BlockKind.Paragraph, type.body),
-                ParagraphStyle(strings.styleMonospaced, BlockKind.Code(), type.code),
-                ParagraphStyle(strings.quote, BlockKind.Quote, type.body),
-            ),
-            Modifier.fillMaxWidth().padding(end = 8.dp),
-        )
         Row(
             Modifier.fillMaxWidth().padding(end = 8.dp).semantics { contentDescription = strings.textStyles },
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -287,7 +309,7 @@ internal fun FormatPanel(editor: EditorController, onClose: () -> Unit, onInsert
                 GroupIcon(Icons.AutoMirrored.Rounded.FormatListBulleted, strings.bulletedList, kind == BlockKind.Bullet, kind != null, 0, 3) {
                     editor.toggleKind(BlockKind.Bullet)
                 }
-                GroupIcon(Icons.Rounded.FormatListNumbered, strings.numberedList, kind == BlockKind.Numbered, kind != null, 1, 3) {
+                GroupIcon(numberedListIcon(), strings.numberedList, kind == BlockKind.Numbered, kind != null, 1, 3) {
                     editor.toggleKind(BlockKind.Numbered)
                 }
                 GroupIcon(Icons.Rounded.Checklist, strings.checklist, kind is BlockKind.Todo, kind != null, 2, 3) {
@@ -329,7 +351,74 @@ internal fun FormatPanel(editor: EditorController, onClose: () -> Unit, onInsert
 }
 
 /** One paragraph style button: its label, the kind it makes, and the type the label is set in. */
-private class ParagraphStyle(val label: String, val kind: BlockKind, val style: androidx.compose.ui.text.TextStyle)
+private class ParagraphStyle(val label: String, val kind: BlockKind, val style: androidx.compose.ui.text.TextStyle) {
+    /** Whether the block with the caret already has this style. */
+    fun isOn(current: BlockKind?): Boolean = when (kind) {
+        is BlockKind.Code -> current is BlockKind.Code
+        else -> current == kind
+    }
+
+    /** The label's size: the style's own, up to [max] sp so a title fits a button. */
+    fun labelSize(max: Float = 18f) = minOf(style.fontSize.value, max).sp
+}
+
+/** [choice]'s label, set in its own style; a monospaced face can't join Arabic letters, so Arabic keeps the reading face. */
+@Composable
+private fun StyleLabel(choice: ParagraphStyle, size: TextUnit, autoSize: TextAutoSize?) {
+    val rtl = directionOf(choice.label) == TextDirection.Rtl
+    val face = if (rtl) choice.style.copy(fontFamily = null, textDirection = TextDirection.Rtl) else choice.style
+    Text(
+        choice.label,
+        style = face.copy(fontSize = size, lineHeight = 22.sp),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = autoSize,
+    )
+}
+
+/**
+ * The compact panel's paragraph styles: one row of separate buttons, each as wide as its label, that scrolls sideways
+ * (the cut-off button at the edge shows there is more). The style the caret's line has is scrolled into view.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ParagraphStyleStrip(editor: EditorController, kind: BlockKind?, choices: List<ParagraphStyle>, modifier: Modifier) {
+    val strings = SheafTheme.strings
+    val haptics = LocalHapticFeedback.current
+    val state = rememberLazyListState()
+    val selected = choices.indexOfFirst { it.isOn(kind) }
+    LaunchedEffect(selected) {
+        if (selected < 0) return@LaunchedEffect
+        val info = state.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.index == selected }
+        val whole = item != null && item.offset >= info.viewportStartOffset && item.offset + item.size <= info.viewportEndOffset
+        if (!whole) state.animateScrollToItem(selected)
+    }
+    LazyRow(
+        state = state,
+        modifier = modifier.semantics { contentDescription = strings.paragraphStyles },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        itemsIndexed(choices, key = { i, _ -> i }) { _, choice ->
+            ToggleButton(
+                checked = choice.isOn(kind),
+                onCheckedChange = {
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    editor.applyKind(choice.kind)
+                },
+                enabled = kind?.hasText == true,
+                colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                elevation = null,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                modifier = Modifier.heightIn(min = ControlHeight),
+            ) {
+                // A little smaller than in the roomy rows, so more of the styles show at once.
+                StyleLabel(choice, choice.labelSize(max = 16f), autoSize = null)
+            }
+        }
+    }
+}
 
 /**
  * A connected row of paragraph styles. Each button's width follows its label's length, so a long label ("Subheading")
@@ -345,13 +434,8 @@ private fun ParagraphStyles(editor: EditorController, kind: BlockKind?, choices:
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
         choices.forEachIndexed { i, choice ->
-            val on = when (choice.kind) {
-                is BlockKind.Code -> kind is BlockKind.Code
-                else -> kind == choice.kind
-            }
-            val size = minOf(choice.style.fontSize.value, 18f).sp
             ToggleButton(
-                checked = on,
+                checked = choice.isOn(kind),
                 onCheckedChange = {
                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     editor.applyKind(choice.kind)
@@ -364,16 +448,8 @@ private fun ParagraphStyles(editor: EditorController, kind: BlockKind?, choices:
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.weight(choice.label.length.coerceAtLeast(4).toFloat()).heightIn(min = ControlHeight),
             ) {
-                // A monospaced face can't join Arabic letters, so an Arabic label keeps the reading face.
-                val rtl = directionOf(choice.label) == TextDirection.Rtl
-                val face = if (rtl) choice.style.copy(fontFamily = null, textDirection = TextDirection.Rtl) else choice.style
-                Text(
-                    choice.label,
-                    style = face.copy(fontSize = size, lineHeight = 22.sp),
-                    maxLines = 1,
-                    softWrap = false,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = size, stepSize = .5.sp),
-                )
+                val size = choice.labelSize()
+                StyleLabel(choice, size, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = size, stepSize = .5.sp))
             }
         }
     }
@@ -487,6 +563,7 @@ internal fun FloatingEditorToolbar(
     onInsertImage: (() -> Unit)?,
     onNew: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    compactPanel: Boolean = false,
 ) {
     val strings = SheafTheme.strings
     Column(modifier.keepsTextFocus(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -497,7 +574,13 @@ internal fun FloatingEditorToolbar(
                 shadowElevation = 6.dp,
                 modifier = Modifier.widthIn(max = 520.dp).padding(horizontal = 16.dp),
             ) {
-                FormatPanel(editor, onClose = { onPanel(false) }, onInsertImage = onInsertImage, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                FormatPanel(
+                    editor,
+                    onClose = { onPanel(false) },
+                    onInsertImage = onInsertImage,
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                    compact = compactPanel,
+                )
             }
         }
         val actions: @Composable RowScope.() -> Unit = {

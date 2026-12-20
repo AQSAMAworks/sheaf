@@ -95,6 +95,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -157,12 +158,10 @@ fun NoteEditorScreen(
     val controller by holder.controller.collectAsState()
     val trashedHere by holder.trashed.collectAsState()
     val missing by holder.missing.collectAsState()
-    val summary by remember(notes, id) { notes.summary(id) }.collectAsState(initial = null)
+    val summary by holder.summary.collectAsState()
+    val vanished by holder.vanished.collectAsState()
     var deletedHere by remember(id) { mutableStateOf(false) }
     var confirmingDelete by remember(id) { mutableStateOf(false) }
-    // Until the note's state has loaded it may be in the trash, so it shows no tools yet.
-    val known = summary != null
-    val readOnly = trashedHere || deletedHere || summary?.trashed == true
 
     val strings = SheafTheme.strings
     val scope = rememberCoroutineScope()
@@ -180,6 +179,12 @@ fun NoteEditorScreen(
     var viewing by remember(id) { mutableStateOf<Block?>(null) }
 
     val editor = controller
+    // Deleted for good while open (from the list beside it, or by emptying the trash): nothing typed now could be
+    // kept, so the note says it is gone instead of silently dropping what is written.
+    val gone = vanished || deletedHere || editor?.gone?.collectAsState()?.value == true
+    // Until the note's state has loaded it may be in the trash, so it shows nothing and takes no edits yet.
+    val known = summary != null && !gone
+    val readOnly = !known || trashedHere || summary?.trashed == true
     SideEffect { editor?.readOnly = readOnly }
     val content = editor?.content?.collectAsState()?.value
     val typing = editor?.selection?.collectAsState()?.value != null
@@ -229,7 +234,7 @@ fun NoteEditorScreen(
 
     fun shortcut(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
-        val e = editor?.takeIf { !trashedHere && !deletedHere } ?: return false
+        val e = editor?.takeIf { known && !trashedHere } ?: return false
         if (event.key == Key.Escape) {
             return when {
                 findOpen -> closeFind().let { true }
@@ -276,7 +281,7 @@ fun NoteEditorScreen(
                         }
                     },
                     actions = {
-                        if (editor != null && content != null && !trashedHere && !deletedHere) {
+                        if (editor != null && content != null && known && !trashedHere) {
                             // Undo and redo appear once there is history, so a note just opened has a calm bar.
                             val canUndo = editor.canUndo(content)
                             if (!readOnly && (canUndo || content.canRedo)) {
@@ -355,64 +360,71 @@ fun NoteEditorScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         val bottomInsets = WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)
-        Box(Modifier.fillMaxSize().padding(padding).windowInsetsPadding(bottomInsets)) {
-            when {
-                trashedHere || missing || deletedHere -> Text(
-                    if (trashedHere) strings.movedToTrash else strings.noteGone,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                )
-                editor != null && content != null -> {
-                    Column(Modifier.fillMaxSize()) {
-                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                            val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
-                            val listState = rememberLazyListState()
-                            NoteEditor(
-                                controller = editor,
-                                modifier = Modifier.fillMaxSize(),
-                                settings = settings,
-                                listState = listState,
-                                // The floating toolbar (large screens) covers the page's foot: keep the last line clear of it.
-                                contentPadding = PaddingValues(start = side, end = side, bottom = if (wide && !readOnly) FloatingToolbarRoom else 24.dp),
-                                header = {
-                                    NoteMeta(
-                                        summary = summary,
-                                        folderName = folderName(notes, content.folder),
-                                        canMove = folderPicker != null && !readOnly,
-                                        // A note just made and still empty hasn't been edited yet.
-                                        showEdited = !content.isEmpty(),
-                                        onMove = { picking = true },
-                                        onRestore = { scope.launch { notes.restore(id) } },
-                                    )
-                                },
-                                find = FindMarks(matches, matchIndex),
-                                attachmentPath = notes::attachmentPath,
-                                onOpenImage = { viewing = it },
-                                readOnly = readOnly,
-                            )
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            // Measured before the keyboard takes its share, so the panel doesn't change shape as the keyboard moves.
+            // Large text makes every line of the note taller, so it counts as less room.
+            val compactPanel = maxHeight / LocalDensity.current.fontScale < CompactPanelBelow
+            Box(Modifier.fillMaxSize().windowInsetsPadding(bottomInsets)) {
+                when {
+                    trashedHere || missing || gone -> Text(
+                        if (trashedHere) strings.movedToTrash else strings.noteGone,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                    )
+                    editor != null && content != null && known -> {
+                        Column(Modifier.fillMaxSize()) {
+                            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                                val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
+                                val listState = rememberLazyListState()
+                                NoteEditor(
+                                    controller = editor,
+                                    modifier = Modifier.fillMaxSize(),
+                                    settings = settings,
+                                    listState = listState,
+                                    // The floating toolbar (large screens) covers the page's foot: keep the last line clear of it.
+                                    contentPadding = PaddingValues(start = side, end = side, bottom = if (wide && !readOnly) FloatingToolbarRoom else 24.dp),
+                                    header = {
+                                        NoteMeta(
+                                            summary = summary,
+                                            folderName = folderName(notes, content.folder),
+                                            canMove = folderPicker != null && !readOnly,
+                                            // A note just made and still empty hasn't been edited yet.
+                                            showEdited = !content.isEmpty(),
+                                            onMove = { picking = true },
+                                            onRestore = { scope.launch { notes.restore(id) } },
+                                        )
+                                    },
+                                    find = FindMarks(matches, matchIndex),
+                                    attachmentPath = notes::attachmentPath,
+                                    onOpenImage = { viewing = it },
+                                    readOnly = readOnly,
+                                )
+                            }
+                            if (!wide && !readOnly) {
+                                DockedEditorToolbar(
+                                    editor = editor,
+                                    typing = typing,
+                                    panelOpen = panelOpen,
+                                    onPanel = { panelOpen = it },
+                                    onInsertImage = insertImage,
+                                    onHideKeyboard = hideKeyboard,
+                                    compactPanel = compactPanel,
+                                )
+                            }
                         }
-                        if (!wide && known && !readOnly) {
-                            DockedEditorToolbar(
+                        if (wide && !readOnly) {
+                            FloatingEditorToolbar(
                                 editor = editor,
                                 typing = typing,
                                 panelOpen = panelOpen,
                                 onPanel = { panelOpen = it },
                                 onInsertImage = insertImage,
-                                onHideKeyboard = hideKeyboard,
+                                onNew = onNew,
+                                compactPanel = compactPanel,
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
                             )
                         }
-                    }
-                    if (wide && known && !readOnly) {
-                        FloatingEditorToolbar(
-                            editor = editor,
-                            typing = typing,
-                            panelOpen = panelOpen,
-                            onPanel = { panelOpen = it },
-                            onInsertImage = insertImage,
-                            onNew = onNew,
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
-                        )
                     }
                 }
             }
@@ -430,7 +442,7 @@ fun NoteEditorScreen(
             { picking = false },
         )
     }
-    if (info && open != null) {
+    if (info && open != null && known) {
         NoteInfoSheet(
             content = open.content.collectAsState().value,
             summary = summary,
@@ -440,7 +452,7 @@ fun NoteEditorScreen(
     }
     viewing?.let { block ->
         val kind = block.kind as? BlockKind.Image
-        if (kind == null || open == null) {
+        if (kind == null || open == null || !known) {
             viewing = null
         } else {
             PictureViewer(
@@ -467,6 +479,12 @@ fun NoteEditorScreen(
         )
     }
 }
+
+/**
+ * Below this much height under the top bar (in text-scaled dp), the format panel takes its compact shape (four rows
+ * instead of five), so the lines being formatted stay in view on a small phone or with large text.
+ */
+private val CompactPanelBelow = 700.dp
 
 /** Room under the last line for the floating toolbar on a large screen, so it never covers what is written. */
 private val FloatingToolbarRoom = 112.dp
@@ -536,7 +554,11 @@ private fun OverflowMenu(
     }
 }
 
-/** Under the title: the folder chip, the note's tags and when it was last edited; a banner if it is in the trash. */
+/**
+ * Under the title: the folder chip, the note's tags and when it was last edited; a banner if it is in the trash.
+ * One flowing row: every item sits centred in a slot as tall as the chip's touch target, so whether it all fits on
+ * one line (a wide window) or wraps (a narrow phone, large text), the lines are evenly spaced and aligned alike.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoteMeta(
@@ -569,8 +591,9 @@ private fun NoteMeta(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
+            val slot = Modifier.heightIn(min = MetaSlot)
             if (!canMove && folderName != null) {
-                Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(slot, verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.Rounded.Folder,
                         contentDescription = null,
@@ -587,6 +610,7 @@ private fun NoteMeta(
                     )
                 }
             } else if (canMove) {
+                // The chip's own touch target (48 dp, around a 32 dp chip) is the slot every other item is centred in.
                 AssistChip(
                     onClick = onMove,
                     label = { Text(folderName ?: strings.noFolder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -594,23 +618,24 @@ private fun NoteMeta(
                 )
             }
             summary?.tags?.forEach { tag ->
-                Text(
-                    strings.tag(tag),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = SheafTheme.extras.tagText,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
+                MetaText(strings.tag(tag), SheafTheme.extras.tagText, slot)
             }
             summary?.takeIf { showEdited }?.let {
                 val now = remember(it.updatedAt) { Clock.System.now().toEpochMilliseconds() }
-                Text(
-                    strings.editedAgo(Elapsed.between(it.updatedAt, now)),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
+                MetaText(strings.editedAgo(Elapsed.between(it.updatedAt, now)), MaterialTheme.colorScheme.onSurfaceVariant, slot)
             }
         }
+    }
+}
+
+/** The height of each item under the title: the folder chip's touch target, so wrapped lines are spaced alike. */
+private val MetaSlot = 48.dp
+
+/** A tag or the edited time under the title, centred in its slot. */
+@Composable
+private fun MetaText(text: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.CenterStart) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = color)
     }
 }
 

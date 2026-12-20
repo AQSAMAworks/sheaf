@@ -86,6 +86,46 @@ class EditorControllerTest {
     }
 
     @Test
+    fun aNoteDeletedForGoodWhileOpenRefusesEdits() = runTest {
+        val notes = NoteRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler))
+        val id = notes.createNote()
+        val editor = EditorController(notes.open(id))
+        editor.setTitle("Beside the list")
+        editor.type(0, "milk")
+        editor.flush()
+        val before = editor.content.value
+
+        // Delete forever from the list, while the note is still open beside it; the screen hasn't caught up.
+        notes.trash(id)
+        notes.deleteForever(id)
+        assertTrue(editor.gone.value)
+        assertTrue(editor.readOnly, "read-only whatever the screen set")
+        val first = editor.blocks[0]
+        editor.onSelection(first.id, 4, 4)
+        assertFalse(editor.onTextChange(first.id, "milk and eggs", 13), "typing is refused, so nothing is silently lost")
+        editor.setTitle("Changed")
+        editor.addChecklistAtEnd()
+        editor.setPinned(true)
+        assertEquals(before, editor.content.value)
+        editor.readOnly = false
+        assertTrue(editor.readOnly, "the screen can't make a deleted note editable again")
+
+        // Emptying the trash does the same to a trashed note that is open.
+        val other = notes.createNote()
+        val second = EditorController(notes.open(other))
+        second.setTitle("In the trash")
+        second.flush()
+        notes.trash(other)
+        val kept = EditorController(notes.open(notes.createNote()))
+        notes.emptyTrash()
+        assertTrue(second.gone.value)
+        assertFalse(second.onTextChange(second.blocks[0].id, "x", 1))
+        assertFalse(kept.gone.value, "a note outside the trash is untouched")
+        kept.setTitle("Still here")
+        assertEquals("Still here", kept.content.value.title)
+    }
+
+    @Test
     fun theChecklistButtonReusesAnEmptyLastLineOrAddsOne() = runTest {
         val editor = editor()
         val first = editor.blocks.single().id

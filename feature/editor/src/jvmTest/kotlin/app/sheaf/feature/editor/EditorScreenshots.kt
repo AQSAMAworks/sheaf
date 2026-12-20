@@ -248,7 +248,7 @@ class EditorScreenshots {
                     onAllNodesWithText(if (strings.rightToLeft) "الجمعة" else "Friday", substring = true).onFirst().requestFocus()
                 },
             ) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = null, wide = true, pickImage = { null }, folderPicker = { _, _, _ -> })
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = null, wide = true, onShare = { _, _ -> }, pickImage = { null }, folderPicker = { _, _, _ -> })
             }
         }
         // A note just made: no history yet, so no undo or redo in the bar, and the docked toolbar at the foot.
@@ -275,7 +275,7 @@ class EditorScreenshots {
                 onNodeWithText(EnglishStrings.noteInfo).performClick()
             },
         ) {
-            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, pickImage = { null })
+            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
         }
         shoot(
             "editor-en-paper-large",
@@ -287,11 +287,12 @@ class EditorScreenshots {
                 seeded.note,
                 onBack = {},
                 settings = AppSettings(paper = PaperStyle.Lines, textSize = TextSize.Large),
+                onShare = { _, _ -> },
                 pickImage = { null },
             )
         }
         shoot("editor-en-grid-dark", dark = true, strings = EnglishStrings) {
-            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, settings = AppSettings(paper = PaperStyle.Grid), pickImage = { null })
+            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, settings = AppSettings(paper = PaperStyle.Grid), onShare = { _, _ -> }, pickImage = { null })
         }
         // A note in the trash opens only to be read: the banner with Restore, no toolbar, no pin.
         for (strings in listOf(EnglishStrings, ArabicStrings)) {
@@ -302,7 +303,7 @@ class EditorScreenshots {
                 NoteEditorScreen(trashed.notes, trashed.note, onBack = {}, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, pickImage = { null })
             }
             shoot("editor-$lang-trashed-wide", dark = false, strings = strings, widthDp = 1280, heightDp = 800, density = 2f) {
-                NoteEditorScreen(trashed.notes, trashed.note, onBack = null, wide = true, folderPicker = { _, _, _ -> }, pickImage = { null })
+                NoteEditorScreen(trashed.notes, trashed.note, onBack = null, wide = true, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, pickImage = { null })
             }
         }
     }

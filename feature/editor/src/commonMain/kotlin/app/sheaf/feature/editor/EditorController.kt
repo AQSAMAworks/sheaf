@@ -54,9 +54,14 @@ class EditorController(
 
     /**
      * The note is only read, as one in the trash is: every edit, undo, pin and move is refused, so nothing a key, a
-     * tap or a shortcut does can change it. Set by the screen from the note's state.
+     * tap or a shortcut does can change it. Set by the screen from the note's state, and always true once the note
+     * is [gone], whatever the screen set.
      */
     var readOnly: Boolean = false
+        get() = field || session.gone.value
+
+    /** The note was deleted for good while open: there is nothing left to save to, so every edit is refused. */
+    val gone: StateFlow<Boolean> get() = session.gone
 
     /** The block that last had the caret, kept while a picker or menu holds focus, so inserts land there. */
     private var lastFocused: BlockId? = null

@@ -11,6 +11,7 @@ import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.engine.EngineException
 import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,7 +49,26 @@ internal class EditorHolder(notes: NoteRepository, id: NoteId, newNote: NewNoteS
     /** The note was moved to the trash from this editor, which has let it go. */
     val trashed: StateFlow<Boolean> = _trashed.asStateFlow()
 
+    private val _summary = MutableStateFlow<NoteSummary?>(null)
+
+    /**
+     * The note's summary (whether it is in the trash, its tags, when it was edited), null until it has loaded. Kept
+     * here rather than in the screen, so a screen made again (rotation) has it at once.
+     */
+    val summary: StateFlow<NoteSummary?> = _summary.asStateFlow()
+
+    private val _vanished = MutableStateFlow(false)
+
+    /** The note's summary was there and then wasn't: it was deleted for good while open (from the list). */
+    val vanished: StateFlow<Boolean> = _vanished.asStateFlow()
+
     init {
+        scope.launch {
+            notes.summary(id).collect { summary ->
+                if (summary == null && _summary.value != null) _vanished.value = true
+                _summary.value = summary
+            }
+        }
         scope.launch {
             val session = try {
                 notes.open(id)
