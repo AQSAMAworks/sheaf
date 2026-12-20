@@ -59,7 +59,6 @@ interface SheafStrings {
     val newFolderInside: String
     val notes: String
     val close: String
-    val recentlyDeleted: String
     val move: String
 
     /** When a note was last edited, at the top of the note: "December 11, 2026 at 10:31 PM". Months are 1 to 12. */
@@ -277,8 +276,6 @@ interface SheafStrings {
     val createMenu: String
     /** The plain note in that menu, beside [checklist]. */
     val noteKind: String
-    /** The trash's short name on the navigation rail. */
-    val deletedShort: String
     /** The small and large letter at the ends of the text size slider. */
     val textSizeGlyph: String
     val showAll: String
@@ -406,7 +403,6 @@ object EnglishStrings : SheafStrings {
     override val newFolderInside = "New folder inside"
     override val notes = "Notes"
     override val close = "Close"
-    override val recentlyDeleted = "Recently deleted"
     override val move = "Move"
 
     override fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int) =
@@ -658,7 +654,6 @@ object EnglishStrings : SheafStrings {
     // Round 2: library and shell
     override val createMenu = "Create a note or checklist"
     override val noteKind = "Note"
-    override val deletedShort = "Deleted"
     override val textSizeGlyph = "A"
     override val showAll = "Show all"
     override val showFewer = "Show fewer"
@@ -721,7 +716,6 @@ object ArabicStrings : SheafStrings {
     override val newFolderInside = "مجلد جديد بداخله"
     override val notes = "الملاحظات"
     override val close = "إغلاق"
-    override val recentlyDeleted = "المحذوفة مؤخرًا"
     override val move = "نقل"
 
     override fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int) =
@@ -1024,7 +1018,6 @@ object ArabicStrings : SheafStrings {
     // Round 2: library and shell
     override val createMenu = "إنشاء ملاحظة أو قائمة مهام"
     override val noteKind = "ملاحظة"
-    override val deletedShort = "المحذوفة"
     override val textSizeGlyph = "أ"
     override val showAll = "عرض الكل"
     override val showFewer = "عرض أقل"
