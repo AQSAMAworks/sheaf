@@ -1,0 +1,625 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.editor
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.Elapsed
+import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.Block
+import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteSummary
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+
+/**
+ * A note open for editing. Opens the note on entry and saves and closes it when it leaves; a new note left empty
+ * is deleted.
+ *
+ * @param onBack null when the editor is the detail pane beside the list (no back arrow).
+ * @param isNew the note was just made: [AppSettings.newNoteStartsWith] decides where the caret starts.
+ * @param folderPicker shows a folder chooser for "Move to folder" and the folder chip.
+ * @param onShare shares the note's title and Markdown.
+ * @param onNew starts another note (the button beside the floating toolbar on a phone).
+ * @param onDuplicated opens the copy "Duplicate" made.
+ * @param pickImage asks the platform for a picture: its bytes and MIME type, or null when cancelled.
+ * @param wide a large screen or the desktop: the toolbar floats and stays, and the text column is capped.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NoteEditorScreen(
+    notes: NoteRepository,
+    id: NoteId,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    settings: AppSettings = AppSettings(),
+    isNew: Boolean = false,
+    folderPicker: (@Composable (current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) -> Unit)? = null,
+    onShare: ((title: String, text: String) -> Unit)? = null,
+    onNew: (() -> Unit)? = null,
+    onDuplicated: (NoteId) -> Unit = {},
+    pickImage: (suspend () -> Pair<ByteArray, String>?)? = null,
+    wide: Boolean = false,
+) {
+    var controller by remember(id) { mutableStateOf<EditorController?>(null) }
+    var trashedHere by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id) {
+        val editor = EditorController(notes.open(id), newNote = if (isNew) settings.newNoteStartsWith else null)
+        controller = editor
+        try {
+            awaitCancellation()
+        } finally {
+            controller = null
+            editor.release()
+        }
+    }
+    val summary by remember(notes, id) { notes.summary(id) }.collectAsState(initial = null)
+
+    val strings = SheafTheme.strings
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+
+    var findOpen by remember(id) { mutableStateOf(false) }
+    var query by remember(id) { mutableStateOf("") }
+    var matchIndex by remember(id) { mutableIntStateOf(0) }
+    var panelOpen by remember(id) { mutableStateOf(false) }
+    var info by remember(id) { mutableStateOf(false) }
+    var picking by remember(id) { mutableStateOf(false) }
+    var viewing by remember(id) { mutableStateOf<Block?>(null) }
+
+    val editor = controller
+    val content = editor?.content?.collectAsState()?.value
+    val typing = editor?.selection?.collectAsState()?.value != null
+    val matches = remember(content, query, findOpen) {
+        if (!findOpen || content == null) emptyList() else findMatches(content.title, content.blocks, query)
+    }
+    if (matchIndex >= matches.size && matches.isNotEmpty()) matchIndex = matches.lastIndex
+    LaunchedEffect(typing) { if (!typing && !wide) panelOpen = false }
+
+    val hideKeyboard = {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        Unit
+    }
+    val insertImage: (() -> Unit)? = pickImage?.let { pick ->
+        {
+            scope.launch {
+                val (bytes, mime) = pick() ?: return@launch
+                val hash = notes.putAttachment(bytes, mime)
+                controller?.insertImage(hash)
+            }
+        }
+    }
+    val openFind = {
+        findOpen = true
+        matchIndex = 0
+    }
+    val closeFind = {
+        findOpen = false
+        query = ""
+    }
+
+    fun shortcut(event: KeyEvent): Boolean {
+        if (event.type != KeyEventType.KeyDown) return false
+        val e = editor ?: return false
+        if (event.key == Key.Escape) {
+            return when {
+                findOpen -> closeFind().let { true }
+                panelOpen -> {
+                    panelOpen = false
+                    true
+                }
+                else -> false
+            }
+        }
+        if (!(event.isCtrlPressed || event.isMetaPressed)) return false
+        when (event.key) {
+            Key.Z -> if (event.isShiftPressed) e.redo() else e.undo()
+            Key.Y -> e.redo()
+            Key.F -> openFind()
+            Key.One, Key.NumPad1 -> e.applyKind(BlockKind.Heading(1))
+            Key.Two, Key.NumPad2 -> e.applyKind(BlockKind.Heading(2))
+            Key.Three, Key.NumPad3 -> e.applyKind(BlockKind.Heading(3))
+            Key.Zero, Key.NumPad0 -> e.applyKind(BlockKind.Paragraph)
+            Key.L -> if (event.isShiftPressed) e.toggleKind(BlockKind.Todo(false)) else return false
+            else -> return false
+        }
+        return true
+    }
+
+    Scaffold(
+        modifier = modifier
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
+            .onPreviewKeyEvent(::shortcut),
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = {},
+                    navigationIcon = {
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.backToNotes)
+                            }
+                        }
+                    },
+                    actions = {
+                        if (editor != null && content != null && !trashedHere) {
+                            IconButton(onClick = { editor.undo() }, enabled = editor.canUndo(content), modifier = Modifier.keepsTextFocus()) {
+                                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.undo)
+                            }
+                            IconButton(onClick = { editor.redo() }, enabled = content.canRedo, modifier = Modifier.keepsTextFocus()) {
+                                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.redo)
+                            }
+                            IconToggleButton(checked = content.pinned, onCheckedChange = editor::setPinned) {
+                                Icon(
+                                    if (content.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                    contentDescription = strings.pin,
+                                )
+                            }
+                            if (onShare != null) {
+                                IconButton(onClick = { onShare(content.title, editor.markdown()) }) {
+                                    Icon(Icons.Rounded.Share, contentDescription = strings.share)
+                                }
+                            }
+                            OverflowMenu(
+                                canMove = folderPicker != null,
+                                onFind = openFind,
+                                onDuplicate = {
+                                    scope.launch {
+                                        editor.flush()
+                                        onDuplicated(notes.duplicate(id))
+                                    }
+                                },
+                                onMove = { picking = true },
+                                onCopy = { markdown ->
+                                    markdown(editor.markdown())
+                                    scope.launch { snackbar.showSnackbar(strings.copied) }
+                                },
+                                onInfo = {
+                                    info = true
+                                    scope.launch { editor.flush() }
+                                },
+                                onTrash = {
+                                    editor.trash()
+                                    trashedHere = true
+                                    onBack?.invoke()
+                                },
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                    scrollBehavior = scrollBehavior,
+                )
+                AnimatedVisibility(findOpen, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    FindBar(
+                        query = query,
+                        onQuery = {
+                            query = it
+                            matchIndex = 0
+                        },
+                        index = matchIndex,
+                        total = matches.size,
+                        onMove = { step -> if (matches.isNotEmpty()) matchIndex = (matchIndex + step).mod(matches.size) },
+                        onClose = closeFind,
+                    )
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { padding ->
+        val bottomInsets = WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)
+        Box(Modifier.fillMaxSize().padding(padding).windowInsetsPadding(bottomInsets)) {
+            when {
+                trashedHere -> Text(
+                    strings.movedToTrash,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                )
+                editor != null && content != null -> {
+                    val floating = wide || !typing
+                    Column(Modifier.fillMaxSize()) {
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                            val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
+                            val listState = rememberLazyListState()
+                            NoteEditor(
+                                controller = editor,
+                                modifier = Modifier.fillMaxSize(),
+                                settings = settings,
+                                listState = listState,
+                                contentPadding = PaddingValues(start = side, end = side, bottom = if (floating) 112.dp else 24.dp),
+                                header = {
+                                    NoteMeta(
+                                        summary = summary,
+                                        folderName = folderName(notes, content.folder),
+                                        canMove = folderPicker != null,
+                                        onMove = { picking = true },
+                                        onRestore = { scope.launch { notes.restore(id) } },
+                                    )
+                                },
+                                find = FindMarks(matches, matchIndex),
+                                attachmentPath = notes::attachmentPath,
+                                onOpenImage = { viewing = it },
+                            )
+                        }
+                        if (!floating) {
+                            KeyboardToolbar(
+                                editor = editor,
+                                panelOpen = panelOpen,
+                                onPanel = { panelOpen = it },
+                                onInsertImage = insertImage,
+                                onHideKeyboard = hideKeyboard,
+                            )
+                        }
+                    }
+                    if (floating) {
+                        FloatingEditorToolbar(
+                            editor = editor,
+                            typing = typing,
+                            panelOpen = panelOpen,
+                            onPanel = { panelOpen = it },
+                            onInsertImage = insertImage,
+                            onNew = onNew.takeIf { !wide },
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val open = controller
+    if (picking && folderPicker != null && open != null) {
+        folderPicker(
+            open.content.value.folder,
+            { folder ->
+                picking = false
+                open.moveTo(folder)
+            },
+            { picking = false },
+        )
+    }
+    if (info && open != null) {
+        NoteInfoSheet(
+            content = open.content.collectAsState().value,
+            summary = summary,
+            folderName = folderName(notes, open.content.collectAsState().value.folder),
+            onDismiss = { info = false },
+        )
+    }
+    viewing?.let { block ->
+        val kind = block.kind as? BlockKind.Image
+        if (kind == null || open == null) {
+            viewing = null
+        } else {
+            PictureViewer(
+                attachment = kind.attachment,
+                attachmentPath = notes::attachmentPath,
+                onDelete = {
+                    viewing = null
+                    open.delete(block.id)
+                },
+                onDismiss = { viewing = null },
+            )
+        }
+    }
+}
+
+/** The name of [folder], from the folder list (a short list, unlike the notes). */
+@Composable
+private fun folderName(notes: NoteRepository, folder: FolderId?): String? {
+    if (folder == null) return null
+    val folders by notes.folders.collectAsState(initial = emptyList())
+    return folders.firstOrNull { it.id == folder }?.name
+}
+
+/** Puts [text] on the clipboard. */
+@Composable
+private fun rememberClipboard(): (String) -> Unit {
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    return remember(clipboard) {
+        { text: String ->
+            @Suppress("DEPRECATION")
+            clipboard.setText(AnnotatedString(text))
+        }
+    }
+}
+
+@Composable
+private fun OverflowMenu(
+    canMove: Boolean,
+    onFind: () -> Unit,
+    onDuplicate: () -> Unit,
+    onMove: () -> Unit,
+    onCopy: (markdown: (String) -> Unit) -> Unit,
+    onInfo: () -> Unit,
+    onTrash: () -> Unit,
+) {
+    val strings = SheafTheme.strings
+    val copy = rememberClipboard()
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            @Composable
+            fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, action: () -> Unit) = DropdownMenuItem(
+                text = { Text(label) },
+                leadingIcon = { Icon(icon, contentDescription = null) },
+                onClick = {
+                    open = false
+                    action()
+                },
+            )
+            item(strings.findInNote, Icons.Rounded.Search, onFind)
+            item(strings.duplicate, Icons.Rounded.LibraryAdd, onDuplicate)
+            if (canMove) item(strings.moveToFolder, Icons.AutoMirrored.Rounded.DriveFileMove, onMove)
+            item(strings.copyAsMarkdown, Icons.Rounded.ContentCopy) { onCopy(copy) }
+            item(strings.noteInfo, Icons.Rounded.Info, onInfo)
+            HorizontalDivider()
+            item(strings.moveToTrash, Icons.Rounded.Delete, onTrash)
+        }
+    }
+}
+
+/** Under the title: the folder chip, the note's tags and when it was last edited; a banner if it is in the trash. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NoteMeta(
+    summary: NoteSummary?,
+    folderName: String?,
+    canMove: Boolean,
+    onMove: () -> Unit,
+    onRestore: () -> Unit,
+) {
+    val strings = SheafTheme.strings
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (summary?.trashed == true) {
+            Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        strings.inTrash,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                    )
+                    TextButton(onClick = onRestore) {
+                        Icon(Icons.Rounded.RestoreFromTrash, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(strings.restore, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!canMove && folderName != null) {
+                Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.Folder,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(AssistChipDefaults.IconSize),
+                    )
+                    Text(
+                        folderName,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            } else if (canMove) {
+                AssistChip(
+                    onClick = onMove,
+                    label = { Text(folderName ?: strings.noFolder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+                )
+            }
+            summary?.tags?.forEach { tag ->
+                Text(
+                    strings.tag(tag),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+            summary?.let {
+                val now = remember(it.updatedAt) { Clock.System.now().toEpochMilliseconds() }
+                Text(
+                    strings.edited(Elapsed.between(it.updatedAt, now)),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Find in note: the query, which match of how many, previous and next, and close. Enter goes to the next match. */
+@Composable
+private fun FindBar(
+    query: String,
+    onQuery: (String) -> Unit,
+    index: Int,
+    total: Int,
+    onMove: (Int) -> Unit,
+    onClose: () -> Unit,
+) {
+    val strings = SheafTheme.strings
+    val colors = MaterialTheme.colorScheme
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+    Surface(color = colors.surfaceContainer) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.onSurfaceVariant)
+            val style = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
+            BasicTextField(
+                value = query,
+                onValueChange = { onQuery(it.replace("\n", "")) },
+                singleLine = true,
+                textStyle = style,
+                cursorBrush = SolidColor(colors.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onMove(1) }),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp)
+                    .focusRequester(requester)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            Key.Enter, Key.NumPadEnter -> {
+                                onMove(if (event.isShiftPressed) -1 else 1)
+                                true
+                            }
+                            Key.Escape -> {
+                                onClose()
+                                true
+                            }
+                            else -> false
+                        }
+                    },
+                decorationBox = { inner ->
+                    Box {
+                        if (query.isEmpty()) Text(strings.findInNote, style = style.copy(color = colors.onSurfaceVariant))
+                        inner()
+                    }
+                },
+            )
+            if (query.isNotBlank()) {
+                Text(
+                    if (total == 0) strings.noMatches else strings.matchOf(index + 1, total),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            IconButton(onClick = { onMove(-1) }, enabled = total > 0) {
+                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = strings.findPrevious)
+            }
+            IconButton(onClick = { onMove(1) }, enabled = total > 0) {
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = strings.findNext)
+            }
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = strings.closeFind) }
+        }
+    }
+}

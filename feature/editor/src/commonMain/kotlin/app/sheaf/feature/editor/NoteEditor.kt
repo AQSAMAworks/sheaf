@@ -1,63 +1,66 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.BrokenImage
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -67,316 +70,162 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import app.sheaf.core.data.NoteRepository
-import app.sheaf.core.designsystem.SheafColors
-import app.sheaf.core.designsystem.SheafDimens
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
-import app.sheaf.core.model.FolderId
-import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.PaperStyle
 import app.sheaf.core.model.Span
+import coil3.compose.AsyncImage
 import app.sheaf.core.model.TextStyle as InlineStyle
-import com.composables.icons.lucide.Bold
-import com.composables.icons.lucide.Check
-import com.composables.icons.lucide.ChevronLeft
-import com.composables.icons.lucide.Copy
-import com.composables.icons.lucide.Ellipsis
-import com.composables.icons.lucide.FolderInput
-import com.composables.icons.lucide.Italic
-import com.composables.icons.lucide.KeyboardOff
-import com.composables.icons.lucide.List
-import com.composables.icons.lucide.ListChecks
-import com.composables.icons.lucide.ListIndentDecrease
-import com.composables.icons.lucide.ListIndentIncrease
-import com.composables.icons.lucide.ListOrdered
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Pin
-import com.composables.icons.lucide.PinOff
-import com.composables.icons.lucide.Quote
-import com.composables.icons.lucide.Share
-import com.composables.icons.lucide.SquarePen
-import com.composables.icons.lucide.Strikethrough
-import com.composables.icons.lucide.Trash2
-import com.composables.icons.lucide.Type
-import com.composables.icons.lucide.Underline
-import com.composables.icons.lucide.X
-import kotlin.time.Instant
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.number
-import kotlinx.datetime.toLocalDateTime
 
-/** A note open for editing, with a back button. Opens the note on entry and saves and closes it on exit. */
+/** What the find bar has found, for the editor to mark and scroll to. */
+class FindMarks(val matches: List<FindMatch>, val current: Int) {
+    val currentMatch: FindMatch? get() = matches.getOrNull(current)
+
+    companion object {
+        val None = FindMarks(emptyList(), 0)
+    }
+}
+
+/**
+ * The title and the blocks of one note. Every change goes through [controller]; nothing here owns text.
+ *
+ * [header] sits under the title (the note's folder, tags and when it was edited). [find] marks matches and
+ * brings the current one on screen. [attachmentPath] resolves a picture's hash to a file.
+ */
 @Composable
-fun NoteEditorScreen(
-    notes: NoteRepository,
-    id: NoteId,
-    onBack: () -> Unit,
+fun NoteEditor(
+    controller: EditorController,
     modifier: Modifier = Modifier,
-    folderPicker: (@Composable (current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) -> Unit)? = null,
-    onShare: ((title: String, text: String) -> Unit)? = null,
-    onNew: (() -> Unit)? = null,
-) {
-    var controller by remember(id) { mutableStateOf<EditorController?>(null) }
-    val summaries by notes.notes.collectAsState(initial = emptyList())
-    val edited = summaries.firstOrNull { it.id == id }?.updatedAt
-    LaunchedEffect(id) {
-        val editor = EditorController(notes.open(id))
-        controller = editor
-        try {
-            awaitCancellation()
-        } finally {
-            controller = null
-            editor.release()
-        }
-    }
-
-    val colors = SheafTheme.colors
-    Column(
-        modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .imePadding(),
-    ) {
-        val focusManager = LocalFocusManager.current
-        val typing = controller?.let { it.selection.collectAsState().value != null } ?: false
-        Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BackButton(onBack)
-            Box(Modifier.weight(1f))
-            controller?.let { editor ->
-                if (onShare != null) {
-                    HeaderIcon(Lucide.Share, SheafTheme.strings.share, colors.accent) {
-                        onShare(editor.content.value.title, editor.markdown())
-                    }
-                }
-                NoteActions(
-                    editor = editor,
-                    folderPicker = folderPicker,
-                    onTrash = {
-                        editor.trash()
-                        onBack()
-                    },
-                )
-                if (typing) {
-                    Box(
-                        Modifier
-                            .heightIn(min = SheafDimens.minTouch)
-                            .clip(SheafTheme.shapes.pill)
-                            .clickable(role = Role.Button) { focusManager.clearFocus() }
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            SheafTheme.strings.done,
-                            style = SheafTheme.typography.control.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.accentText,
-                        )
-                    }
-                }
-            }
-        }
-        val strings = SheafTheme.strings
-        val stamp = remember(edited) {
-            edited?.let {
-                val time = Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.currentSystemDefault())
-                time.day to Triple(time.month.number, time.year, time.hour * 60 + time.minute)
-            }
-        }?.let { (day, rest) -> strings.editedStamp(day, rest.first, rest.second, rest.third / 60, rest.third % 60) }
-        controller?.let { NoteEditor(it, Modifier.weight(1f), stamp = stamp) }
-        controller?.let { editor ->
-            if (typing) {
-                FormatBar(editor, onHideKeyboard = { focusManager.clearFocus() })
-            } else {
-                NoteToolbar(editor, onNew)
-            }
-        }
-    }
-}
-
-/** Pin, and a menu to move the note into a folder or to the trash. */
-@Composable
-private fun NoteActions(
-    editor: EditorController,
-    folderPicker: (@Composable (current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) -> Unit)?,
-    onTrash: () -> Unit,
+    settings: AppSettings = AppSettings(),
+    listState: LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp),
+    header: (@Composable () -> Unit)? = null,
+    find: FindMarks = FindMarks.None,
+    attachmentPath: suspend (String) -> String? = { null },
+    onOpenImage: (Block) -> Unit = {},
 ) {
     val strings = SheafTheme.strings
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
-    val content by editor.content.collectAsState()
-    var menu by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
-    HeaderIcon(
-        icon = if (content.pinned) Lucide.PinOff else Lucide.Pin,
-        label = if (content.pinned) strings.unpin else strings.pin,
-        tint = SheafTheme.colors.accent,
-        onClick = { editor.setPinned(!content.pinned) },
-    )
-    Box {
-        HeaderIcon(Lucide.Ellipsis, strings.moreActions, SheafTheme.colors.accent, onClick = { menu = true })
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            if (folderPicker != null) {
-                DropdownMenuItem(
-                    text = { Text(strings.moveToFolder) },
-                    leadingIcon = { Icon(Lucide.FolderInput, contentDescription = null) },
-                    onClick = {
-                        menu = false
-                        picking = true
-                    },
-                )
-            }
-            DropdownMenuItem(
-                text = { Text(strings.copyAsMarkdown) },
-                leadingIcon = { Icon(Lucide.Copy, contentDescription = null) },
-                onClick = {
-                    menu = false
-                    @Suppress("DEPRECATION")
-                    clipboard.setText(AnnotatedString(editor.markdown()))
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(strings.moveToTrash) },
-                leadingIcon = { Icon(Lucide.Trash2, contentDescription = null) },
-                onClick = {
-                    menu = false
-                    onTrash()
-                },
-            )
-        }
-    }
-    if (picking && folderPicker != null) {
-        folderPicker(
-            content.folder,
-            { folder ->
-                picking = false
-                editor.moveTo(folder)
-            },
-            { picking = false },
-        )
-    }
-}
-
-@Composable
-private fun HeaderIcon(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(SheafDimens.minTouch)
-            .clip(SheafTheme.shapes.pill)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-    }
-}
-
-@Composable
-private fun BackButton(onBack: () -> Unit) {
-    val strings = SheafTheme.strings
-    val colors = SheafTheme.colors
-    val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Row(
-        Modifier
-            .heightIn(min = SheafDimens.minTouch)
-            .clip(SheafTheme.shapes.pill)
-            .clickable(role = Role.Button, onClick = onBack)
-            .semantics(mergeDescendants = true) { contentDescription = strings.backToNotes }
-            .padding(start = 6.dp, end = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            Lucide.ChevronLeft,
-            contentDescription = null,
-            tint = colors.accent,
-            modifier = Modifier.size(26.dp).graphicsLayer { if (mirrored) scaleX = -1f },
-        )
-        Text(strings.notes, style = SheafTheme.typography.control, color = colors.accentText, maxLines = 1)
-    }
-}
-
-/** The title and the blocks of one note. Every change goes through [controller]; nothing here owns text. */
-@Composable
-fun NoteEditor(controller: EditorController, modifier: Modifier = Modifier, stamp: String? = null) {
-    val strings = SheafTheme.strings
+    val type = rememberEditorType(settings.textSize.scale)
     val content by controller.content.collectAsState()
     val focus by controller.focus.collectAsState()
-    val listState = rememberLazyListState()
+    val titleFocus by controller.titleFocus.collectAsState()
     val requesters = remember(controller) { HashMap<BlockId, FocusRequester>() }
+    var collapsed by remember(controller) { mutableStateOf(emptySet<BlockId>()) }
+    val shown = remember(content.blocks, collapsed) { visibleBlocks(content.blocks, collapsed) }
     val numbers = remember(content.blocks) { listNumbers(content.blocks) }
-    val onlyEmptyBlock = content.blocks.singleOrNull()?.let { it.kind == BlockKind.Paragraph && it.text.isEmpty() } == true
+    val onlyEmptyBlock = content.blocks.singleOrNull()?.let { it.kind.hasText && it.text.isEmpty() } == true
+    val headerItems = if (header != null) 2 else 1
+    val marksByBlock = remember(find) { find.matches.groupBy { it.block } }
+    val paper = paperColor().takeIf { settings.paper != PaperStyle.Plain }
+    val lines = paper.takeIf { settings.paper == PaperStyle.Lines }
 
     // Bring the block that should get the caret on screen; its row then takes focus.
     LaunchedEffect(focus) {
         val caret = focus ?: return@LaunchedEffect
-        val index = content.blocks.indexOfFirst { it.id == caret.block }
+        val hiding = togglesHiding(content.blocks, caret.block, collapsed)
+        if (hiding.isNotEmpty()) collapsed = collapsed - hiding
+        val index = visibleBlocks(content.blocks, collapsed - hiding).indexOfFirst { it.id == caret.block }
         if (index < 0) return@LaunchedEffect
-        val item = index + 2 // the date and the title come first
-        val visible = listState.layoutInfo.visibleItemsInfo
-        if (visible.none { it.index == item }) listState.scrollToItem(item)
+        val item = index + headerItems
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == item }) listState.scrollToItem(item)
     }
 
+    // The find bar's current match: open the toggles hiding it and scroll to it.
+    val current = find.currentMatch
+    LaunchedEffect(current) {
+        val match = current ?: return@LaunchedEffect
+        val block = match.block
+        if (block == null) {
+            listState.animateScrollToItem(0)
+            return@LaunchedEffect
+        }
+        val hiding = togglesHiding(content.blocks, block, collapsed)
+        val open = collapsed - hiding
+        if (hiding.isNotEmpty()) collapsed = open
+        val index = visibleBlocks(content.blocks, open).indexOfFirst { it.id == block }
+        if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index + headerItems }) {
+            listState.animateScrollToItem(index + headerItems)
+        }
+    }
+
+    val gridColor = paper.takeIf { settings.paper == PaperStyle.Grid }
+    val gridStep = with(LocalDensity.current) { type.body.lineHeight.toDp() }
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = SheafDimens.screenPadding, vertical = 8.dp),
+        modifier = modifier.then(if (gridColor != null) Modifier.paperGrid(listState, gridColor, gridStep) else Modifier),
+        contentPadding = contentPadding,
     ) {
-        item(key = "stamp") {
-            Text(
-                stamp.orEmpty(),
-                style = SheafTheme.typography.label,
-                color = SheafTheme.colors.inkMuted,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        item(key = "title", contentType = "title") {
+            TitleField(
+                title = content.title,
+                controller = controller,
+                style = type.title,
+                marks = marksByBlock[null].orEmpty(),
+                current = current?.takeIf { it.block == null },
+                focusNow = titleFocus,
+                onNext = { content.blocks.firstOrNull { it.kind.hasText }?.let { controller.requestFocus(it.id) } },
             )
         }
-        item(key = "title") {
-            TitleField(content.title, controller) {
-                content.blocks.firstOrNull { it.kind.hasText }?.let { controller.requestFocus(it.id) }
-            }
-        }
-        items(content.blocks, key = { it.id.value }) { block ->
+        if (header != null) item(key = "header", contentType = "header") { header() }
+        items(shown, key = { it.id.value }, contentType = { it.kind::class }) { block ->
             BlockRow(
                 block = block,
                 number = numbers[block.id] ?: 1,
                 controller = controller,
+                settings = settings,
+                type = type,
                 caret = focus,
                 requester = requesters.getOrPut(block.id) { FocusRequester() },
                 placeholder = if (onlyEmptyBlock) strings.startWriting else null,
+                marks = marksByBlock[block.id].orEmpty(),
+                current = current?.takeIf { it.block == block.id },
+                lines = lines,
+                collapsed = block.id in collapsed,
+                onToggle = { collapsed = if (block.id in collapsed) collapsed - block.id else collapsed + block.id },
+                attachmentPath = attachmentPath,
+                onOpenImage = onOpenImage,
+                modifier = Modifier.animateItem(),
             )
         }
-        item(key = "end") {
+        item(key = "end", contentType = "end") {
             // Tapping the empty space under the note continues it.
+            val ruled = lines
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(160.dp)
+                    .height(200.dp)
+                    .then(if (ruled != null) Modifier.ruled(ruled, gridStep) else Modifier)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         controller.focusEnd()
                     },
@@ -385,13 +234,34 @@ fun NoteEditor(controller: EditorController, modifier: Modifier = Modifier, stam
     }
 }
 
+/** The paper's rule colour, from the theme: a quiet outline. */
 @Composable
-private fun TitleField(title: String, controller: EditorController, onNext: () -> Unit) {
-    val colors = SheafTheme.colors
-    val style = SheafTheme.typography.noteTitle.copy(color = colors.ink)
+internal fun paperColor(): Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f)
+
+@Composable
+private fun TitleField(
+    title: String,
+    controller: EditorController,
+    style: androidx.compose.ui.text.TextStyle,
+    marks: List<FindMatch>,
+    current: FindMatch?,
+    focusNow: Boolean,
+    onNext: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val textStyle = style.copy(color = colors.onSurface).withDirectionOf(title)
+    val requester = remember { FocusRequester() }
     // The field keeps its own copy so the keyboard's state survives; the note is told of every change.
     var value by remember { mutableStateOf(title) }
-    if (value != title && !controllerOwnsTitle(value, controller)) value = title
+    if (value != title && controller.content.value.title != value) value = title
+    LaunchedEffect(focusNow) {
+        if (!focusNow) return@LaunchedEffect
+        runCatching { requester.requestFocus() }
+        controller.titleFocusConsumed()
+    }
+    val markColor = colors.tertiaryContainer
+    val currentColor = colors.tertiary
+    val onCurrent = colors.onTertiary
     BasicTextField(
         value = value,
         onValueChange = {
@@ -399,99 +269,268 @@ private fun TitleField(title: String, controller: EditorController, onNext: () -
             value = line
             controller.setTitle(line)
         },
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
-        textStyle = style,
-        singleLine = true,
-        cursorBrush = SolidColor(colors.accent),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).focusRequester(requester),
+        textStyle = textStyle,
+        cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
         keyboardActions = KeyboardActions(onNext = { onNext() }),
+        visualTransformation = if (marks.isEmpty()) {
+            androidx.compose.ui.text.input.VisualTransformation.None
+        } else {
+            androidx.compose.ui.text.input.VisualTransformation { text ->
+                val marked = buildAnnotatedString {
+                    append(text)
+                    marks.forEach { m ->
+                        if (m.end <= text.length) {
+                            val on = m == current
+                            addStyle(
+                                SpanStyle(
+                                    background = if (on) currentColor else markColor,
+                                    color = if (on) onCurrent else Color.Unspecified,
+                                ),
+                                m.start,
+                                m.end,
+                            )
+                        }
+                    }
+                }
+                TransformedText(marked, OffsetMapping.Identity)
+            }
+        },
         decorationBox = { inner ->
-            Box {
-                if (value.isEmpty()) Text(SheafTheme.strings.titlePlaceholder, style = style.copy(color = colors.inkMuted))
+            // Full width, so a line aligns to its own side (an Arabic title in an English note goes right).
+            Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) {
+                if (value.isEmpty()) {
+                    Text(SheafTheme.strings.titlePlaceholder, style = textStyle.copy(color = colors.onSurfaceVariant.copy(alpha = .7f)))
+                }
                 inner()
             }
         },
     )
 }
 
-/** True while the note already holds what the field shows, so a late redraw doesn't undo typing. */
-private fun controllerOwnsTitle(value: String, controller: EditorController) = controller.content.value.title == value
-
 @Composable
 private fun BlockRow(
     block: Block,
     number: Int,
     controller: EditorController,
+    settings: AppSettings,
+    type: EditorType,
     caret: Caret?,
     requester: FocusRequester,
     placeholder: String?,
+    marks: List<FindMatch>,
+    current: FindMatch?,
+    lines: Color?,
+    collapsed: Boolean,
+    onToggle: () -> Unit,
+    attachmentPath: suspend (String) -> String?,
+    onOpenImage: (Block) -> Unit,
+    modifier: Modifier,
 ) {
-    val strings = SheafTheme.strings
-    val colors = SheafTheme.colors
-    val indent = (block.depth * 24).dp
+    // A nested block starts where its parent's text does after a checkbox or a chevron.
+    val indent = (block.depth * 36).dp
     when (val kind = block.kind) {
-        BlockKind.Divider -> Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = indent, top = 14.dp, bottom = 14.dp)
-                .height(SheafDimens.hairline)
-                .background(colors.divider),
-        )
-        is BlockKind.Image -> Text(
-            strings.picture,
-            style = SheafTheme.typography.preview,
-            color = colors.inkMuted,
-            modifier = Modifier.padding(start = indent, top = 8.dp, bottom = 8.dp),
-        )
-        else -> Row(
-            Modifier.fillMaxWidth().padding(start = indent, top = 3.dp, bottom = 3.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Leading(block, kind, number, controller)
-            BlockField(block, kind, controller, caret, requester, placeholder, Modifier.weight(1f))
+        BlockKind.Divider -> DividerRow(block, controller, modifier.padding(start = indent))
+        is BlockKind.Image -> ImageRow(block, kind, attachmentPath, onOpenImage, modifier.padding(start = indent))
+        else -> {
+            val style = type.styleFor(kind)
+            val field = @Composable { m: Modifier ->
+                BlockField(block, kind, controller, caret, requester, placeholder, style, marks, current, lines, m)
+            }
+            val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
+            when (kind) {
+                is BlockKind.Todo -> Row(
+                    modifier.fillMaxWidth().padding(start = indent).heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    TodoBox(block, kind, controller, settings.checkedToBottom)
+                    field(Modifier.weight(1f).padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
+                }
+                BlockKind.Toggle -> Row(
+                    modifier.fillMaxWidth().padding(start = indent).heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    ToggleChevron(collapsed, onToggle)
+                    field(Modifier.weight(1f).padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
+                }
+                BlockKind.Callout -> Row(
+                    modifier
+                        .fillMaxWidth()
+                        .padding(start = indent, top = 6.dp, bottom = 6.dp)
+                        .clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.height(firstLine), contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.Lightbulb,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    field(Modifier.weight(1f))
+                }
+                is BlockKind.Code -> Box(
+                    modifier
+                        .fillMaxWidth()
+                        .padding(start = indent, top = 6.dp, bottom = 6.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) { field(Modifier.fillMaxWidth()) }
+                BlockKind.Quote -> Box(
+                    modifier
+                        .fillMaxWidth()
+                        .padding(start = indent, top = 4.dp, bottom = 4.dp)
+                        .quoteBar(MaterialTheme.colorScheme.primary)
+                        .padding(start = 16.dp),
+                ) { field(Modifier.fillMaxWidth()) }
+                else -> Row(
+                    modifier.fillMaxWidth().padding(start = indent, top = type.spaceAbove(kind), bottom = 4.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    ListMarker(kind, number, block.depth, style, firstLine)
+                    field(Modifier.weight(1f))
+                }
+            }
         }
     }
 }
 
-/** What sits before a block's text: a bullet, a number or a checkbox. */
 @Composable
-private fun Leading(block: Block, kind: BlockKind, number: Int, controller: EditorController) {
-    val colors = SheafTheme.colors
+private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorController, toBottom: Boolean) {
     val haptics = LocalHapticFeedback.current
-    val body = SheafTheme.typography.body
-    val lineHeight = 24.dp
+    val strings = SheafTheme.strings
+    val label = block.text.ifBlank { strings.checklist }
+    // The box lines up with the text margin; its 48 dp touch target reaches into the page margin.
+    Box(Modifier.width(36.dp).height(48.dp)) {
+        Checkbox(
+            checked = kind.checked,
+            onCheckedChange = {
+                haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                controller.setChecked(block.id, it, toBottom)
+            },
+            modifier = Modifier.offset(x = (-13).dp).semantics { contentDescription = label },
+        )
+    }
+}
+
+@Composable
+private fun ToggleChevron(collapsed: Boolean, onToggle: () -> Unit) {
+    val strings = SheafTheme.strings
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val angle by animateFloatAsState(if (collapsed) 0f else if (rtl) -90f else 90f)
+    IconButton(
+        onClick = onToggle,
+        modifier = Modifier.width(36.dp).offset(x = (-12).dp).semantics {
+            stateDescription = if (collapsed) strings.collapsed else strings.expanded
+        },
+    ) {
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = if (collapsed) strings.expand else strings.collapse,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.rotate(angle),
+        )
+    }
+}
+
+/** What sits before a list item's text: a bullet or a number, centred on the first line. */
+@Composable
+private fun ListMarker(kind: BlockKind, number: Int, depth: Int, style: androidx.compose.ui.text.TextStyle, firstLine: Dp) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
     when (kind) {
-        BlockKind.Bullet -> Box(Modifier.width(24.dp).height(lineHeight), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(colors.inkSecondary))
+        BlockKind.Bullet -> Box(Modifier.width(28.dp).height(firstLine), contentAlignment = Alignment.Center) {
+            val dot = Modifier.size(6.dp).clip(CircleShape)
+            // Nested levels alternate a filled dot and a ring, so a level reads at a glance.
+            Box(if (depth % 2 == 0) dot.background(color) else dot.border(1.5.dp, color, CircleShape))
         }
         BlockKind.Numbered -> Text(
             "$number.",
-            style = body,
-            color = colors.inkSecondary,
-            modifier = Modifier.width(28.dp),
+            style = style.copy(fontFeatureSettings = "tnum"),
+            color = color,
+            maxLines = 1,
+            modifier = Modifier.widthIn(min = 28.dp).padding(end = 4.dp),
         )
-        is BlockKind.Todo -> Box(
-            Modifier
-                .size(32.dp, lineHeight)
-                .toggleable(value = kind.checked, role = Role.Checkbox) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    controller.setChecked(block.id, it)
-                },
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            val shape = CircleShape
-            Box(
-                Modifier
-                    .size(22.dp)
-                    .clip(shape)
-                    .background(if (kind.checked) colors.accent else colors.surface)
-                    .border(SheafDimens.hairline, if (kind.checked) colors.accent else colors.control, shape),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (kind.checked) Icon(Lucide.Check, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(14.dp))
-            }
-        }
         else -> Unit
+    }
+}
+
+@Composable
+private fun DividerRow(block: Block, controller: EditorController, modifier: Modifier) {
+    var menu by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 32.dp)
+                .clickable(role = Role.Button, onClickLabel = SheafTheme.strings.divider) { menu = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(SheafTheme.strings.delete) },
+                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    controller.delete(block.id)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImageRow(
+    block: Block,
+    kind: BlockKind.Image,
+    attachmentPath: suspend (String) -> String?,
+    onOpen: (Block) -> Unit,
+    modifier: Modifier,
+) {
+    val strings = SheafTheme.strings
+    // Null while looking; an empty path when this device doesn't have the file (it hasn't synced yet).
+    val path by produceState<String?>(initialValue = null, kind.attachment) { value = attachmentPath(kind.attachment).orEmpty() }
+    val shape = MaterialTheme.shapes.medium
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(role = Role.Image, onClickLabel = strings.openPicture) { onOpen(block) }
+            .semantics { contentDescription = strings.picture },
+        contentAlignment = Alignment.Center,
+    ) {
+        val file = path
+        when {
+            !file.isNullOrEmpty() -> AsyncImage(
+                model = file,
+                contentDescription = null,
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 520.dp),
+            )
+            file != null -> Column(
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Rounded.BrokenImage, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    strings.pictureMissing,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            else -> Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        }
     }
 }
 
@@ -503,28 +542,35 @@ private fun BlockField(
     caret: Caret?,
     requester: FocusRequester,
     placeholder: String?,
+    style: androidx.compose.ui.text.TextStyle,
+    marks: List<FindMatch>,
+    current: FindMatch?,
+    lines: Color?,
     modifier: Modifier,
 ) {
-    val colors = SheafTheme.colors
-    val type = SheafTheme.typography
+    val colors = MaterialTheme.colorScheme
     val checked = kind is BlockKind.Todo && kind.checked
-    val textStyle = when (kind) {
-        is BlockKind.Heading -> when (kind.level) {
-            1 -> type.heading1
-            2 -> type.heading2
-            else -> type.heading3
-        }
-        is BlockKind.Code -> type.code
-        else -> type.body
-    }.copy(
-        color = if (checked || kind == BlockKind.Quote) colors.inkSecondary else colors.ink,
+    val textStyle = style.copy(
+        color = when {
+            checked -> colors.onSurfaceVariant
+            kind == BlockKind.Callout -> colors.onSecondaryContainer
+            else -> colors.onSurface
+        },
         textDecoration = if (checked) TextDecoration.LineThrough else null,
-    )
+    ).withDirectionOf(block.text)
 
     // The engine holds the text; the field only keeps where the caret is and what the keyboard is composing.
     var selection by remember(block.id) { mutableStateOf(TextRange(block.text.length)) }
     var composition by remember(block.id) { mutableStateOf<TextRange?>(null) }
-    val annotated = remember(block.spans, colors) { block.spans.annotated(colors) }
+    val inline = InlineColors(
+        code = colors.surfaceContainerHighest,
+        highlight = colors.tertiaryContainer.copy(alpha = .7f),
+        link = colors.primary,
+        mark = colors.tertiaryContainer,
+        current = colors.tertiary,
+        onCurrent = colors.onTertiary,
+    )
+    val annotated = remember(block.spans, inline, marks, current) { block.spans.annotated(inline, marks, current) }
     val length = annotated.length
     val value = TextFieldValue(
         annotatedString = annotated,
@@ -541,15 +587,7 @@ private fun BlockField(
         controller.focusConsumed()
     }
 
-    val decorated = when (kind) {
-        BlockKind.Quote -> Modifier.quoteBar(colors.accent).padding(start = 14.dp)
-        is BlockKind.Code -> Modifier
-            .clip(SheafTheme.shapes.tag)
-            .background(colors.surfaceRaised)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-        else -> Modifier
-    }
-
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     BasicTextField(
         value = value,
         onValueChange = { new ->
@@ -561,7 +599,6 @@ private fun BlockField(
             }
         },
         modifier = modifier
-            .then(decorated)
             .focusRequester(requester)
             .onFocusChanged { state ->
                 if (state.isFocused) {
@@ -573,7 +610,7 @@ private fun BlockField(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val shortcut = event.isCtrlPressed || event.isMetaPressed
-                val style = when (event.key) {
+                val inlineStyle = when (event.key) {
                     Key.B -> InlineStyle.Bold
                     Key.I -> InlineStyle.Italic
                     Key.U -> InlineStyle.Underline
@@ -590,19 +627,27 @@ private fun BlockField(
                         if (event.isShiftPressed) controller.outdent(block.id) else controller.indent(block.id)
                         true
                     }
-                    shortcut && style != null && !selection.collapsed -> {
-                        controller.toggleStyle(block.id, selection.min, selection.max, style)
+                    shortcut && inlineStyle != null && !selection.collapsed -> {
+                        controller.toggleStyle(block.id, selection.min, selection.max, inlineStyle)
                         true
                     }
                     else -> false
                 }
             },
         textStyle = textStyle,
-        cursorBrush = SolidColor(colors.accent),
+        cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        onTextLayout = { layout = it },
         decorationBox = { inner ->
-            Box {
+            // Full width, so each line aligns to its own side whatever the note's direction.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (lines != null) Modifier.drawBehind { layout?.let { drawRules(it, lines) } } else Modifier),
+                propagateMinConstraints = true,
+            ) {
                 if (placeholder != null && value.text.isEmpty()) {
-                    Text(placeholder, style = textStyle.copy(color = colors.inkMuted))
+                    Text(placeholder, style = textStyle.copy(color = colors.onSurfaceVariant.copy(alpha = .7f)))
                 }
                 inner()
             }
@@ -610,14 +655,74 @@ private fun BlockField(
     )
 }
 
-/** A bar on the reading-start side, which is the right in Arabic. */
-private fun Modifier.quoteBar(color: Color): Modifier = drawBehind {
-    val width = 3.dp.toPx()
-    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
-    drawRect(color, topLeft = Offset(x, 0f), size = Size(width, size.height))
+/** A rule under every line of text, for lined paper. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRules(layout: TextLayoutResult, color: Color) {
+    val stroke = 1.dp.toPx()
+    for (line in 0 until layout.lineCount) {
+        val y = layout.getLineBottom(line) - stroke
+        drawRect(color, topLeft = Offset(-size.width, y), size = Size(size.width * 3, stroke))
+    }
 }
 
-internal fun List<Span>.annotated(colors: SheafColors): AnnotatedString = buildAnnotatedString {
+/** Rules every [step] down an empty area, continuing the lined paper under the last block. */
+private fun Modifier.ruled(color: Color, step: Dp): Modifier = drawBehind {
+    val stroke = 1.dp.toPx()
+    val gap = step.toPx()
+    var y = gap - stroke
+    while (y < size.height) {
+        drawRect(color, topLeft = Offset(0f, y), size = Size(size.width, stroke))
+        y += gap
+    }
+}
+
+/**
+ * Grid paper behind the whole list, moving with the text. The scroll offset is estimated from the item sizes
+ * seen so far, which is exact once the items above have been on screen.
+ */
+private fun Modifier.paperGrid(state: LazyListState, color: Color, step: Dp): Modifier {
+    val sizes = HashMap<Int, Int>()
+    return drawBehind {
+        state.layoutInfo.visibleItemsInfo.forEach { sizes[it.index] = it.size }
+        val first = state.firstVisibleItemIndex
+        var scrolled = state.firstVisibleItemScrollOffset.toFloat()
+        for (i in 0 until first) scrolled += sizes[i] ?: 0
+        val gap = step.toPx()
+        val stroke = 1.dp.toPx()
+        var x = (size.width / 2) % gap
+        while (x < size.width) {
+            drawRect(color, topLeft = Offset(x, 0f), size = Size(stroke, size.height))
+            x += gap
+        }
+        var y = -(scrolled % gap)
+        while (y < size.height) {
+            drawRect(color, topLeft = Offset(0f, y), size = Size(size.width, stroke))
+            y += gap
+        }
+    }
+}
+
+/** A bar on the reading-start side, which is the right in Arabic. */
+private fun Modifier.quoteBar(color: Color): Modifier = drawBehind {
+    val width = 4.dp.toPx()
+    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+    drawRoundRect(color, topLeft = Offset(x, 0f), size = Size(width, size.height), cornerRadius = CornerRadius(width / 2))
+}
+
+/** Colours the inline styles and find marks use, from the theme. */
+internal data class InlineColors(
+    val code: Color,
+    val highlight: Color,
+    val link: Color,
+    val mark: Color,
+    val current: Color,
+    val onCurrent: Color,
+)
+
+internal fun List<Span>.annotated(
+    colors: InlineColors,
+    marks: List<FindMatch> = emptyList(),
+    current: FindMatch? = null,
+): AnnotatedString = buildAnnotatedString {
     for (span in this@annotated) {
         if (span.styles.isEmpty()) {
             append(span.text)
@@ -627,9 +732,18 @@ internal fun List<Span>.annotated(colors: SheafColors): AnnotatedString = buildA
             addStyle(span.styles.toSpanStyle(colors), start, length)
         }
     }
+    for (m in marks) {
+        if (m.end > length) continue
+        val on = m == current
+        addStyle(
+            SpanStyle(background = if (on) colors.current else colors.mark, color = if (on) colors.onCurrent else Color.Unspecified),
+            m.start,
+            m.end,
+        )
+    }
 }
 
-private fun Set<InlineStyle>.toSpanStyle(colors: SheafColors): SpanStyle {
+private fun Set<InlineStyle>.toSpanStyle(colors: InlineColors): SpanStyle {
     var weight: FontWeight? = null
     var fontStyle: FontStyle? = null
     var family: FontFamily? = null
@@ -644,11 +758,11 @@ private fun Set<InlineStyle>.toSpanStyle(colors: SheafColors): SpanStyle {
             InlineStyle.Strikethrough -> decorations += TextDecoration.LineThrough
             InlineStyle.Code -> {
                 family = FontFamily.Monospace
-                background = colors.surfaceRaised
+                background = colors.code
             }
-            InlineStyle.Highlight -> background = colors.accentSoft
+            InlineStyle.Highlight -> background = colors.highlight
             is InlineStyle.Link -> {
-                color = colors.accentText
+                color = colors.link
                 decorations += TextDecoration.Underline
             }
         }
@@ -664,221 +778,21 @@ private fun Set<InlineStyle>.toSpanStyle(colors: SheafColors): SpanStyle {
 }
 
 /**
- * Above the keyboard while typing. The row holds Aa, checklist, bulleted and numbered lists, and a key that hides
- * the keyboard. Aa opens the format panel over it: paragraph styles as a row of samples, then bold, italic,
- * underline and strikethrough for the selected text, then lists and nesting. Nothing here opens a popup, so the
- * text keeps focus.
+ * [text]'s own direction, from its first letter: Arabic and Hebrew right to left, any other letter left to right.
+ * Set explicitly rather than left to the text engine, so an Arabic line in an English note (and the reverse) also
+ * aligns to its own side on every platform. Text with no letter yet keeps the style's direction.
  */
-@Composable
-private fun FormatBar(editor: EditorController, onHideKeyboard: () -> Unit) {
-    val strings = SheafTheme.strings
-    val colors = SheafTheme.colors
-    val haptics = LocalHapticFeedback.current
-    val selection by editor.selection.collectAsState()
-    val content by editor.content.collectAsState()
-    val kind = content.blocks.firstOrNull { it.id == selection?.block }?.kind
-    val hasRange = selection?.collapsed == false
-    // The styles every run under the selection shares, so B, I, U and S show as on.
-    val styled = selection?.takeIf { !it.collapsed }?.let { sel ->
-        val block = content.blocks.firstOrNull { it.id == sel.block } ?: return@let emptySet()
-        var at = 0
-        block.spans
-            .filter { span ->
-                val from = at
-                at += span.text.length
-                from < sel.end && at > sel.start
-            }
-            .map { it.styles }
-            .reduceOrNull { a, b -> a intersect b }
-            .orEmpty()
-    }.orEmpty()
-    var panel by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(colors.surface)) {
-        Box(Modifier.fillMaxWidth().height(SheafDimens.hairline).background(colors.divider))
-        if (panel) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        strings.format,
-                        style = SheafTheme.typography.control.copy(fontWeight = FontWeight.Bold),
-                        color = colors.ink,
-                        modifier = Modifier.weight(1f).padding(start = 4.dp),
-                    )
-                    FormatButton(Lucide.X, strings.close) { panel = false }
-                }
-                val type = SheafTheme.typography
-                val choices = listOf(
-                    Triple(strings.styleTitle, BlockKind.Heading(1) as BlockKind, type.heading1),
-                    Triple(strings.styleHeading, BlockKind.Heading(2), type.heading2),
-                    Triple(strings.styleSubheading, BlockKind.Heading(3), type.heading3),
-                    Triple(strings.styleBody, BlockKind.Paragraph, type.body),
-                    Triple(strings.styleMonospaced, BlockKind.Code(), type.code),
-                    Triple(strings.quote, BlockKind.Quote, type.body),
-                )
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    choices.forEach { (label, choice, style) ->
-                        val on = when (choice) {
-                            is BlockKind.Code -> kind is BlockKind.Code
-                            else -> kind == choice
-                        }
-                        Box(
-                            Modifier
-                                .heightIn(min = 44.dp)
-                                .clip(SheafTheme.shapes.field)
-                                .background(if (on) colors.accent else colors.surfaceRaised)
-                                .clickable(role = Role.Button) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (choice == BlockKind.Paragraph) {
-                                        selection?.block?.let { editor.setKind(it, BlockKind.Paragraph) }
-                                    } else if (!on) {
-                                        editor.toggleKind(choice)
-                                    }
-                                }
-                                .semantics { this.selected = on }
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                label,
-                                style = style.copy(fontSize = minOf(style.fontSize.value, 18f).sp, lineHeight = 22.sp),
-                                color = if (on) colors.onAccent else colors.ink,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ButtonGroup(Modifier.weight(1f)) {
-                        listOf(
-                            Triple(Lucide.Bold, strings.bold, InlineStyle.Bold),
-                            Triple(Lucide.Italic, strings.italic, InlineStyle.Italic),
-                            Triple(Lucide.Underline, strings.underline, InlineStyle.Underline),
-                            Triple(Lucide.Strikethrough, strings.strikethrough, InlineStyle.Strikethrough),
-                        ).forEach { (icon, label, style) ->
-                            FormatButton(icon, label, on = style in styled, enabled = hasRange, modifier = Modifier.weight(1f)) {
-                                editor.toggleStyle(style)
-                            }
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ButtonGroup(Modifier.weight(1.5f)) {
-                        FormatButton(Lucide.List, strings.bulletedList, on = kind == BlockKind.Bullet, modifier = Modifier.weight(1f)) {
-                            editor.toggleKind(BlockKind.Bullet)
-                        }
-                        FormatButton(Lucide.ListOrdered, strings.numberedList, on = kind == BlockKind.Numbered, modifier = Modifier.weight(1f)) {
-                            editor.toggleKind(BlockKind.Numbered)
-                        }
-                        FormatButton(Lucide.ListChecks, strings.checklist, on = kind is BlockKind.Todo, modifier = Modifier.weight(1f)) {
-                            editor.toggleKind(BlockKind.Todo(false))
-                        }
-                    }
-                    ButtonGroup(Modifier.weight(1f)) {
-                        FormatButton(Lucide.ListIndentDecrease, strings.outdent, mirror = true, modifier = Modifier.weight(1f)) {
-                            selection?.block?.let(editor::outdent)
-                        }
-                        FormatButton(Lucide.ListIndentIncrease, strings.indent, mirror = true, modifier = Modifier.weight(1f)) {
-                            selection?.block?.let(editor::indent)
-                        }
-                    }
-                }
-            }
-        } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                FormatButton(Lucide.Type, strings.format) { panel = true }
-                FormatButton(Lucide.ListChecks, strings.checklist, on = kind is BlockKind.Todo) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    editor.toggleKind(BlockKind.Todo(false))
-                }
-                FormatButton(Lucide.List, strings.bulletedList, on = kind == BlockKind.Bullet) { editor.toggleKind(BlockKind.Bullet) }
-                FormatButton(Lucide.ListOrdered, strings.numberedList, on = kind == BlockKind.Numbered) {
-                    editor.toggleKind(BlockKind.Numbered)
-                }
-                FormatButton(Lucide.Quote, strings.quote, on = kind == BlockKind.Quote) { editor.toggleKind(BlockKind.Quote) }
-                Box(Modifier.weight(1f))
-                FormatButton(Lucide.KeyboardOff, strings.done, onClick = onHideKeyboard)
-            }
-        }
-    }
+internal fun androidx.compose.ui.text.TextStyle.withDirectionOf(text: String): androidx.compose.ui.text.TextStyle {
+    if (textDirection == TextDirection.Ltr) return this // code stays left to right
+    val direction = directionOf(text) ?: return this
+    return copy(textDirection = direction)
 }
 
-/**
- * At the foot of a note while not typing: start a checklist at the end of the note, open the format panel, and
- * write a new note.
- */
-@Composable
-private fun NoteToolbar(editor: EditorController, onNew: (() -> Unit)?) {
-    val strings = SheafTheme.strings
-    val colors = SheafTheme.colors
-    Column(Modifier.fillMaxWidth().background(colors.background)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 10.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            FormatButton(Lucide.ListChecks, strings.checklist) { editor.addChecklistAtEnd() }
-            FormatButton(Lucide.Type, strings.format) { editor.focusEnd() }
-            if (onNew != null) {
-                FormatButton(Lucide.SquarePen, strings.newNote, onClick = onNew)
-            } else {
-                Box(Modifier.size(SheafDimens.minTouch))
-            }
-        }
+internal fun directionOf(text: String): TextDirection? {
+    for (c in text) {
+        val code = c.code
+        if (code in 0x0590..0x08FF || code in 0xFB1D..0xFDFF || code in 0xFE70..0xFEFF) return TextDirection.Rtl
+        if (c.isLetter()) return TextDirection.Ltr
     }
-}
-
-/** Buttons that belong together, on one rounded grey plate. */
-@Composable
-private fun ButtonGroup(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Row(
-        modifier.clip(SheafTheme.shapes.field).background(SheafTheme.colors.surfaceRaised),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
-}
-
-@Composable
-private fun FormatButton(
-    icon: ImageVector,
-    label: String,
-    on: Boolean = false,
-    enabled: Boolean = true,
-    mirror: Boolean = false,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val colors = SheafTheme.colors
-    val mirrored = mirror && LocalLayoutDirection.current == LayoutDirection.Rtl
-    Box(
-        modifier
-            .padding(vertical = 4.dp)
-            .heightIn(min = SheafDimens.minTouch)
-            .widthIn(min = SheafDimens.minTouch)
-            .clip(SheafTheme.shapes.field)
-            .background(if (on) colors.accentSoft else Color.Transparent)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = label
-                selected = on
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = when {
-                !enabled -> colors.control
-                on -> colors.accentText
-                else -> colors.accent
-            },
-            modifier = Modifier.size(22.dp).graphicsLayer { if (mirrored) scaleX = -1f },
-        )
-    }
+    return null
 }

@@ -142,6 +142,44 @@ interface SheafStrings {
     val strikethrough: String
     val indent: String
     val outdent: String
+
+    // Editor (M3)
+    val undo: String
+    val redo: String
+    val findInNote: String
+    val findPrevious: String
+    val findNext: String
+    val closeFind: String
+    val noMatches: String
+    val duplicate: String
+    val noteInfo: String
+    val created: String
+    val lastEdited: String
+    val words: String
+    val characters: String
+    val blocks: String
+    val noTags: String
+    val hideKeyboard: String
+    val insertImage: String
+    val highlight: String
+    val callout: String
+    val toggleList: String
+    val divider: String
+    val expand: String
+    val collapse: String
+    val expanded: String
+    val collapsed: String
+    val openPicture: String
+    val deletePicture: String
+    val pictureMissing: String
+    val inTrash: String
+    val movedToTrash: String
+    val paragraphStyles: String
+    val textStyles: String
+    val listsAndIndents: String
+    val insertBlocks: String
+    /** Which match of how many the find bar is on: "2 of 7". */
+    fun matchOf(current: Int, total: Int): String
 }
 
 /** A heading in a date-grouped list. Months are 1 to 12. */
@@ -348,6 +386,43 @@ object EnglishStrings : SheafStrings {
         "July", "August", "September", "October", "November", "December",
     )
     private val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+    // Editor (M3)
+    override val undo = "Undo"
+    override val redo = "Redo"
+    override val findInNote = "Find in note"
+    override val findPrevious = "Previous match"
+    override val findNext = "Next match"
+    override val closeFind = "Close find"
+    override val noMatches = "No matches"
+    override val duplicate = "Duplicate"
+    override val noteInfo = "Note info"
+    override val created = "Created"
+    override val lastEdited = "Edited"
+    override val words = "Words"
+    override val characters = "Characters"
+    override val blocks = "Blocks"
+    override val noTags = "No tags"
+    override val hideKeyboard = "Hide keyboard"
+    override val insertImage = "Insert picture"
+    override val highlight = "Highlight"
+    override val callout = "Callout"
+    override val toggleList = "Toggle list"
+    override val divider = "Divider"
+    override val expand = "Expand"
+    override val collapse = "Collapse"
+    override val expanded = "Expanded"
+    override val collapsed = "Collapsed"
+    override val openPicture = "Open picture"
+    override val deletePicture = "Delete picture"
+    override val pictureMissing = "This picture isn’t on this device yet"
+    override val inTrash = "This note is in the trash"
+    override val movedToTrash = "Moved to trash"
+    override val paragraphStyles = "Paragraph styles"
+    override val textStyles = "Text styles"
+    override val listsAndIndents = "Lists and indents"
+    override val insertBlocks = "Insert"
+    override fun matchOf(current: Int, total: Int) = "$current of $total"
 }
 
 object ArabicStrings : SheafStrings {
@@ -523,6 +598,43 @@ object ArabicStrings : SheafStrings {
         ArabicPlural.Many -> "$n $many"
         ArabicPlural.Other -> "$n $one"
     }
+
+    // Editor (M3)
+    override val undo = "تراجع"
+    override val redo = "إعادة"
+    override val findInNote = "البحث في الملاحظة"
+    override val findPrevious = "النتيجة السابقة"
+    override val findNext = "النتيجة التالية"
+    override val closeFind = "إغلاق البحث"
+    override val noMatches = "لا نتائج"
+    override val duplicate = "إنشاء نسخة"
+    override val noteInfo = "معلومات الملاحظة"
+    override val created = "تاريخ الإنشاء"
+    override val lastEdited = "آخر تعديل"
+    override val words = "الكلمات"
+    override val characters = "الأحرف"
+    override val blocks = "الكتل"
+    override val noTags = "بلا وسوم"
+    override val hideKeyboard = "إخفاء لوحة المفاتيح"
+    override val insertImage = "إدراج صورة"
+    override val highlight = "تظليل"
+    override val callout = "ملاحظة بارزة"
+    override val toggleList = "قائمة قابلة للطي"
+    override val divider = "فاصل"
+    override val expand = "توسيع"
+    override val collapse = "طي"
+    override val expanded = "موسّعة"
+    override val collapsed = "مطويّة"
+    override val openPicture = "فتح الصورة"
+    override val deletePicture = "حذف الصورة"
+    override val pictureMissing = "هذه الصورة ليست على هذا الجهاز بعد"
+    override val inTrash = "هذه الملاحظة في المحذوفات"
+    override val movedToTrash = "نُقلت إلى المحذوفات"
+    override val paragraphStyles = "أنماط الفقرة"
+    override val textStyles = "أنماط النص"
+    override val listsAndIndents = "القوائم والمسافات البادئة"
+    override val insertBlocks = "إدراج"
+    override fun matchOf(current: Int, total: Int) = "$current من $total"
 }
 
 /** The CLDR plural categories of Arabic. */

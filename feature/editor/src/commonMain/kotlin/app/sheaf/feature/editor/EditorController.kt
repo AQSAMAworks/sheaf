@@ -2,11 +2,13 @@
 package app.sheaf.feature.editor
 
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.TextStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +22,11 @@ import kotlinx.coroutines.flow.asStateFlow
  * start of a block, Markdown shortcuts, indenting and styles. The engine stays the only copy of the note: the
  * UI redraws from [content] after every edit and moves the caret to [focus].
  */
-class EditorController(private val session: NoteRepository.NoteSession) {
+class EditorController(
+    private val session: NoteRepository.NoteSession,
+    /** How a note opened right after it was made starts, or null for a note that already existed. */
+    newNote: NewNoteStyle? = null,
+) {
     val content: StateFlow<NoteRepository.NoteContent> get() = session.content
 
     private val _focus = MutableStateFlow<Caret?>(null)
@@ -28,23 +34,87 @@ class EditorController(private val session: NoteRepository.NoteSession) {
     /** Where the caret should go after the last structural edit, or null to leave it where it is. */
     val focus: StateFlow<Caret?> = _focus.asStateFlow()
 
+    private val _titleFocus = MutableStateFlow(false)
+
+    /** Whether the title field should take the caret (a new note that starts with its title). */
+    val titleFocus: StateFlow<Boolean> = _titleFocus.asStateFlow()
+
     private val _selection = MutableStateFlow<Selection?>(null)
 
     /** The block being typed in and its selection, or null when no block has focus. The format bar acts on it. */
     val selection: StateFlow<Selection?> = _selection.asStateFlow()
 
+    /** The block that last had the caret, kept while a picker or menu holds focus, so inserts land there. */
+    private var lastFocused: BlockId? = null
+
+    private val _undoFloor = MutableStateFlow(false)
+
+    /**
+     * True when the only step left to undo is the empty first line this controller made, which undo keeps (a
+     * note always shows one block). The undo button reads `canUndo && !undoFloor`.
+     */
+    val undoFloor: StateFlow<Boolean> = _undoFloor.asStateFlow()
+
     init {
         if (session.content.value.blocks.isEmpty()) {
-            val id = session.edit { insertBlock(null, 0, BlockKind.Paragraph) }
-            _focus.value = Caret(id, 0)
+            val kind = if (newNote == NewNoteStyle.Heading) BlockKind.Heading(2) else BlockKind.Paragraph
+            val id = edit { insertBlock(null, 0, kind) }
+            // The first line is a step of its own, so undoing what is typed next never takes it away.
+            session.newUndoStep()
+            _undoFloor.value = true
+            if (newNote == NewNoteStyle.Title) _titleFocus.value = true else _focus.value = Caret(id, 0)
         }
     }
+
+    /** Whether the undo button has something to do. */
+    fun canUndo(content: NoteRepository.NoteContent = this.content.value): Boolean = content.canUndo && !_undoFloor.value
+
+    /**
+     * Reverts the latest undo step (typing undoes in word-sized chunks; Enter, pastes and format changes are
+     * steps of their own). The caret stays in its block when that block is still there. Returns false when there
+     * was nothing to undo.
+     */
+    fun undo(): Boolean {
+        if (!canUndo()) return false
+        val before = _selection.value
+        if (!session.undo()) return false
+        if (content.value.blocks.isEmpty()) {
+            // That was the first line this controller made; keep it.
+            session.redo()
+            _undoFloor.value = true
+            return false
+        }
+        keepCaret(before)
+        return true
+    }
+
+    /** Applies again what [undo] reverted. Returns false when there was nothing to redo. */
+    fun redo(): Boolean {
+        val before = _selection.value
+        if (!session.redo()) return false
+        _undoFloor.value = false
+        keepCaret(before)
+        return true
+    }
+
+    private fun keepCaret(before: Selection?) {
+        val block = before?.let { block(it.block) } ?: return
+        if (block.kind.hasText) _focus.value = Caret(block.id, minOf(before.end, block.text.length))
+    }
+
+    /** The title field took the caret [titleFocus] asked for. */
+    fun titleFocusConsumed() {
+        _titleFocus.value = false
+    }
+
+    /** Saves now, before something reads the stored note (a duplicate, the info sheet). */
+    suspend fun flush() = session.flush()
 
     /** The whole note as Markdown. */
     fun markdown(): String = session.markdown()
 
     fun setTitle(title: String) {
-        if (title != content.value.title) session.edit { setTitle(title) }
+        if (title != content.value.title) edit { setTitle(title) }
     }
 
     /** Asks the UI to put the caret at [offset] in [id]. */
@@ -75,6 +145,7 @@ class EditorController(private val session: NoteRepository.NoteSession) {
         session.release(discardIfEmpty = true, thenTrash = true)
     }
 
+    // Pins and folders organize the note rather than edit it; undo skips them, so they leave the floor alone.
     fun setPinned(pinned: Boolean) {
         session.edit { setPinned(pinned) }
     }
@@ -86,6 +157,7 @@ class EditorController(private val session: NoteRepository.NoteSession) {
     /** The field of [id] has focus, with the selection from [start] to [end] (UTF-16, either order). */
     fun onSelection(id: BlockId, start: Int, end: Int) {
         _selection.value = Selection(id, minOf(start, end), maxOf(start, end))
+        lastFocused = id
     }
 
     /** The field of [id] lost focus. Another block may already have taken it. */
@@ -95,14 +167,26 @@ class EditorController(private val session: NoteRepository.NoteSession) {
 
     /** The format bar's kind buttons: [kind] for the focused block, or back to a paragraph when it already is one. */
     fun toggleKind(kind: BlockKind) {
-        val id = _selection.value?.block ?: return
+        val id = _selection.value?.block ?: lastFocused ?: return
         val block = block(id) ?: return
         val same = when (kind) {
             is BlockKind.Todo -> block.kind is BlockKind.Todo
             is BlockKind.Code -> block.kind is BlockKind.Code
             else -> block.kind == kind
         }
-        session.edit { setKind(id, if (same) BlockKind.Paragraph else kind) }
+        step { setKind(id, if (same) BlockKind.Paragraph else kind) }
+        _focus.value = Caret(id, _selection.value?.end ?: block.text.length)
+    }
+
+    /**
+     * Makes the focused block (or the one that last had the caret) a [kind], as the paragraph styles and the
+     * Ctrl+1, 2, 3 and 0 shortcuts do. Unlike [toggleKind] a second press leaves it as it is.
+     */
+    fun applyKind(kind: BlockKind) {
+        val id = _selection.value?.block ?: lastFocused ?: return
+        val block = block(id) ?: return
+        if (!block.kind.hasText || block.kind == kind) return
+        step { setKind(id, kind) }
         _focus.value = Caret(id, _selection.value?.end ?: block.text.length)
     }
 
@@ -125,18 +209,22 @@ class EditorController(private val session: NoteRepository.NoteSession) {
         val block = block(id) ?: return false
         val old = block.text
         if (text == old) return true
-        val edit = diff(old, text, caret)
-        if (edit.inserted.hasLoneSurrogate()) return false
+        val change = diff(old, text, caret)
+        if (change.inserted.hasLoneSurrogate()) return false
 
-        if ('\n' in edit.inserted) {
-            onLineBreaks(block, edit)
+        if ('\n' in change.inserted) {
+            onLineBreaks(block, change)
             return true
         }
-        session.edit {
-            if (edit.removed > 0) deleteText(id, edit.start, edit.removed)
-            if (edit.inserted.isNotEmpty()) insertText(id, edit.start, edit.inserted)
+        // A paste is an undo step of its own; typing groups by time in the engine.
+        val pasted = change.inserted.length > PASTE_LENGTH
+        if (pasted) session.newUndoStep()
+        edit {
+            if (change.removed > 0) deleteText(id, change.start, change.removed)
+            if (change.inserted.isNotEmpty()) insertText(id, change.start, change.inserted)
         }
-        if (edit.inserted.isNotEmpty()) applyShortcut(id, edit.start + edit.inserted.length)
+        if (pasted) session.newUndoStep()
+        if (change.inserted.isNotEmpty()) applyShortcut(id, change.start + change.inserted.length)
         return true
     }
 
@@ -146,11 +234,11 @@ class EditorController(private val session: NoteRepository.NoteSession) {
         when {
             // First undo the block's kind, as Markdown editors do; a second Backspace merges.
             block.kind != BlockKind.Paragraph && block.kind.hasText -> {
-                session.edit { setKind(id, BlockKind.Paragraph) }
+                step { setKind(id, BlockKind.Paragraph) }
                 _focus.value = Caret(id, 0)
             }
             block.depth > 0 -> outdent(id)
-            else -> session.edit { mergeIntoPrevious(id) }?.let { _focus.value = it }
+            else -> step { mergeIntoPrevious(id) }?.let { _focus.value = it }
         }
     }
 
@@ -163,7 +251,7 @@ class EditorController(private val session: NoteRepository.NoteSession) {
         if (index <= 0) return
         val newParent = siblings[index - 1]
         val children = blocks.count { it.parent == newParent.id }
-        session.edit { moveBlock(id, newParent.id, children) }
+        step { moveBlock(id, newParent.id, children) }
         _focus.value = Caret(id, caretFor(id))
     }
 
@@ -173,17 +261,50 @@ class EditorController(private val session: NoteRepository.NoteSession) {
         val block = blocks.find { it.id == id } ?: return
         val parent = blocks.find { it.id == block.parent } ?: return
         val index = blocks.filter { it.parent == parent.parent }.indexOfFirst { it.id == parent.id }
-        session.edit { moveBlock(id, parent.parent, index + 1) }
+        step { moveBlock(id, parent.parent, index + 1) }
         _focus.value = Caret(id, 0)
     }
 
-    fun setChecked(id: BlockId, checked: Boolean) {
+    /**
+     * Ticks or unticks a to-do. With [toBottom] (the "checked items move to the bottom" setting) a ticked item
+     * also moves to the end of its run of to-dos, and an unticked one back up to just after the last item still
+     * open, in the same edit, so one undo puts both back.
+     */
+    fun setChecked(id: BlockId, checked: Boolean, toBottom: Boolean = false) {
         val block = block(id) ?: return
-        if (block.kind is BlockKind.Todo) session.edit { setKind(id, BlockKind.Todo(checked)) }
+        if (block.kind !is BlockKind.Todo) return
+        val target = if (toBottom) checkedTarget(block, checked) else null
+        step {
+            setKind(id, BlockKind.Todo(checked))
+            if (target != null) moveBlock(id, block.parent, target)
+        }
+    }
+
+    /**
+     * Where [block] goes among its siblings once ticked or unticked, as the index [NoteDocument.moveBlock] takes
+     * (counted without the block itself), or null to stay. Only the run of to-dos around it takes part.
+     */
+    private fun checkedTarget(block: Block, checked: Boolean): Int? {
+        val siblings = content.value.blocks.filter { it.parent == block.parent }
+        val at = siblings.indexOfFirst { it.id == block.id }
+        var first = at
+        while (first > 0 && siblings[first - 1].kind is BlockKind.Todo) first--
+        var last = at
+        while (last < siblings.lastIndex && siblings[last + 1].kind is BlockKind.Todo) last++
+        val others = (first..last).filter { it != at }
+        if (others.isEmpty()) return null
+        val target = if (checked) {
+            last // the end of the run, counted without the block
+        } else {
+            val open = others.lastOrNull { (siblings[it].kind as BlockKind.Todo).checked.not() }
+            // Just after the last open item, or the start of the run when none is open.
+            if (open == null) first else if (open < at) open + 1 else open
+        }
+        return target.takeIf { it != at }
     }
 
     fun setKind(id: BlockId, kind: BlockKind) {
-        session.edit { setKind(id, kind) }
+        step { setKind(id, kind) }
     }
 
     /** Adds [style] to the range, or removes it when the whole range already has it. */
@@ -191,9 +312,9 @@ class EditorController(private val session: NoteRepository.NoteSession) {
         if (start >= end) return
         val block = block(id) ?: return
         if (block.hasStyle(start, end, style)) {
-            session.edit { removeStyle(id, start, end, style) }
+            step { removeStyle(id, start, end, style) }
         } else {
-            session.edit { addStyle(id, start, end, style) }
+            step { addStyle(id, start, end, style) }
         }
     }
 
@@ -204,12 +325,12 @@ class EditorController(private val session: NoteRepository.NoteSession) {
     fun addChecklistAtEnd() {
         val last = content.value.blocks.lastOrNull()
         if (last != null && last.kind.hasText && last.text.isEmpty() && last.parent == null) {
-            if (last.kind !is BlockKind.Todo) session.edit { setKind(last.id, BlockKind.Todo(false)) }
+            if (last.kind !is BlockKind.Todo) step { setKind(last.id, BlockKind.Todo(false)) }
             _focus.value = Caret(last.id, 0)
             return
         }
         val index = content.value.blocks.count { it.parent == null }
-        val id = session.edit { insertBlock(null, index, BlockKind.Todo(false)) }
+        val id = step { insertBlock(null, index, BlockKind.Todo(false)) }
         _focus.value = Caret(id, 0)
     }
 
@@ -219,26 +340,57 @@ class EditorController(private val session: NoteRepository.NoteSession) {
         val anchor = id?.let { a -> blocks.find { it.id == a } } ?: blocks.lastOrNull()
         val parent = anchor?.parent
         val index = if (anchor == null) 0 else blocks.filter { it.parent == parent }.indexOfFirst { it.id == anchor.id } + 1
-        val newId = session.edit { insertBlock(parent, index, BlockKind.Paragraph) }
+        val newId = step { insertBlock(parent, index, BlockKind.Paragraph) }
         _focus.value = Caret(newId, 0)
     }
 
     fun delete(id: BlockId) {
-        session.edit { deleteBlock(id) }
+        step { deleteBlock(id) }
         if (content.value.blocks.isEmpty()) addBlockAfter(null)
     }
 
-    private fun onLineBreaks(block: Block, edit: TextEdit) {
-        val lines = edit.inserted.split('\n')
+    /**
+     * A picture, stored already as [attachment], goes after the block that has (or last had) the caret, or in
+     * place of it when that line is empty, so the empty line stays below for writing on. Without a caret it goes
+     * at the end. The caret moves to the text line after the picture, which is made when there is none.
+     */
+    fun insertImage(attachment: String) = insertAfterCaret(BlockKind.Image(attachment))
+
+    /** A divider where [insertImage] would put a picture. */
+    fun insertDivider() = insertAfterCaret(BlockKind.Divider)
+
+    private fun insertAfterCaret(kind: BlockKind) {
+        val blocks = content.value.blocks
+        val anchor = (_selection.value?.block ?: lastFocused)?.let { block(it) } ?: blocks.lastOrNull()
+        val parent = anchor?.parent
+        val siblings = blocks.filter { it.parent == parent }
+        val at = anchor?.let { a -> siblings.indexOfFirst { it.id == a.id } } ?: -1
+        val emptyLine = anchor != null && anchor.kind == BlockKind.Paragraph && anchor.text.isEmpty() &&
+            blocks.none { it.parent == anchor.id }
+        val caret = step {
+            if (emptyLine) {
+                insertBlock(parent, at, kind)
+                anchor.id
+            } else {
+                insertBlock(parent, at + 1, kind)
+                val next = siblings.getOrNull(at + 1)
+                if (next != null && next.kind.hasText && next.text.isEmpty()) next.id else insertBlock(parent, at + 2, BlockKind.Paragraph)
+            }
+        }
+        _focus.value = Caret(caret, 0)
+    }
+
+    private fun onLineBreaks(block: Block, change: TextEdit) {
+        val lines = change.inserted.split('\n')
         // Enter in an empty list item ends the list instead of adding another item.
-        if (edit.inserted == "\n" && block.text.isEmpty() && block.kind.continues) {
-            session.edit { setKind(block.id, BlockKind.Paragraph) }
+        if (change.inserted == "\n" && block.text.isEmpty() && block.kind.continues) {
+            step { setKind(block.id, BlockKind.Paragraph) }
             _focus.value = Caret(block.id, 0)
             return
         }
-        val caret = session.edit {
-            if (edit.removed > 0) deleteText(block.id, edit.start, edit.removed)
-            var at = Caret(block.id, edit.start)
+        val caret = step {
+            if (change.removed > 0) deleteText(block.id, change.start, change.removed)
+            var at = Caret(block.id, change.start)
             lines.forEachIndexed { i, line ->
                 if (i > 0) at = splitBlock(at.block, at.offset)
                 if (line.isNotEmpty()) {
@@ -256,7 +408,7 @@ class EditorController(private val session: NoteRepository.NoteSession) {
         if (block.kind != BlockKind.Paragraph) return
         val text = block.text
         if (text == DIVIDER) {
-            session.edit { deleteText(id, 0, text.length); setKind(id, BlockKind.Divider) }
+            step { deleteText(id, 0, text.length); setKind(id, BlockKind.Divider) }
             addBlockAfter(id)
             return
         }
@@ -264,11 +416,27 @@ class EditorController(private val session: NoteRepository.NoteSession) {
             ?: return
         // Only right after typing the space, so deleting back to "# x" doesn't turn a line into a heading.
         if (text[caret - 1] != ' ') return
-        session.edit {
+        step {
             deleteText(id, 0, shortcut.first.length)
             setKind(id, shortcut.second)
         }
         _focus.value = Caret(id, 0)
+    }
+
+
+    /** Every change goes through here, so the undo floor lifts once something real has changed. */
+    private fun <R> edit(change: NoteDocument.() -> R): R {
+        val result = session.edit(change)
+        _undoFloor.value = false
+        return result
+    }
+
+    /** [change] as an undo step of its own: Enter, a paste, a style or a kind. */
+    private fun <R> step(change: NoteDocument.() -> R): R {
+        session.newUndoStep()
+        val result = edit(change)
+        session.newUndoStep()
+        return result
     }
 
     private fun caretFor(id: BlockId) = block(id)?.text?.length ?: 0
@@ -277,6 +445,9 @@ class EditorController(private val session: NoteRepository.NoteSession) {
 
     internal companion object {
         const val DIVIDER = "---"
+
+        /** Text arriving in one change longer than this is a paste (or dictation), and undoes on its own. */
+        const val PASTE_LENGTH = 8
 
         /** Typed at the start of a paragraph, followed by a space. Longest first. */
         val SHORTCUTS: List<Pair<String, BlockKind>> = listOf(

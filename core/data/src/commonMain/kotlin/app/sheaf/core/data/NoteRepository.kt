@@ -78,6 +78,12 @@ class NoteRepository(
     /** How many notes each smart view holds. */
     val counts: Flow<LibraryCounts> = shared { store.libraryCounts() }
 
+    /**
+     * One note's summary (times, words, folder, tags, whether it is in the trash), fresh after every save; null
+     * once the note is deleted. For a screen that shows one note, so it doesn't list them all to read one.
+     */
+    fun summary(id: NoteId): Flow<NoteSummary?> = live { store.note(id) }
+
     /** The notes one library view shows, in [sort] order, kept fresh as notes change. */
     fun view(view: NoteView, sort: NoteSort = NoteSort.Edited): Flow<List<NoteSummary>> =
         live { store.listView(view, sort) }

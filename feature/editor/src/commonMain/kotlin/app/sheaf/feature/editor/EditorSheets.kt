@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.model.NoteSummary
+import coil3.compose.AsyncImage
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
+import kotlinx.datetime.toLocalDateTime
+
+/** Note info: when the note was made and last edited, how long it is, and where it is filed. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun NoteInfoSheet(
+    content: NoteRepository.NoteContent,
+    summary: NoteSummary?,
+    folderName: String?,
+    onDismiss: () -> Unit,
+) {
+    val strings = SheafTheme.strings
+    val stats = noteStats(content.title, content.blocks)
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            strings.noteInfo,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        )
+        val rows = buildList {
+            summary?.let {
+                add(strings.created to strings.dateTime(it.createdAt))
+                add(strings.lastEdited to strings.dateTime(it.updatedAt))
+            }
+            add(strings.words to stats.words.toString())
+            add(strings.characters to stats.characters.toString())
+            add(strings.blocks to stats.blocks.toString())
+            add(strings.folder to (folderName ?: strings.noFolder))
+            add(strings.tags to (summary?.tags?.takeIf { it.isNotEmpty() }?.joinToString("  ") { strings.tag(it) } ?: strings.noTags))
+        }
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            rows.forEach { (label, value) ->
+                ListItem(
+                    overlineContent = { Text(label) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                ) { Text(value, style = MaterialTheme.typography.bodyLarge) }
+            }
+        }
+        Spacer(Modifier.padding(bottom = 16.dp).windowInsetsBottomHeight(WindowInsets.navigationBars))
+    }
+}
+
+/** A time as "December 11, 2026 at 10:31 PM", in this device's time zone. */
+internal fun SheafStrings.dateTime(millis: Long): String {
+    val time = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.currentSystemDefault())
+    return editedStamp(time.day, time.month.number, time.year, time.hour, time.minute)
+}
+
+/** A picture on its own, over a dark backdrop, with close and delete. */
+@Composable
+internal fun PictureViewer(
+    attachment: String,
+    attachmentPath: suspend (String) -> String?,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val strings = SheafTheme.strings
+    val path by produceState<String?>(null, attachment) { value = attachmentPath(attachment) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // A picture viewer keeps its backdrop dark in either theme, as photos read best on black.
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            path?.let {
+                AsyncImage(
+                    model = it,
+                    contentDescription = strings.picture,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+                )
+            }
+            val onImage = IconButtonDefaults.iconButtonColors(contentColor = Color.White)
+            Row(
+                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onDismiss, colors = onImage) { Icon(Icons.Rounded.Close, contentDescription = strings.close) }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onDelete, colors = onImage) { Icon(Icons.Rounded.Delete, contentDescription = strings.deletePicture) }
+            }
+        }
+    }
+}

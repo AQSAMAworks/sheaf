@@ -157,6 +157,28 @@ class NoteRepositoryTest {
     }
 
     @Test
+    fun oneNotesSummaryFollowsItsSavesAndTheTrash() = runTest {
+        val notes = repository()
+        val id = notes.createNote()
+        val session = notes.open(id)
+        session.edit {
+            setTitle("Plan")
+            insertBlock(null, 0, BlockKind.Paragraph, "ship it #work")
+        }
+        session.flush()
+        val saved = notes.summary(id).first()
+        assertEquals("Plan", saved?.title)
+        assertEquals(listOf("work"), saved?.tags)
+        assertFalse(saved!!.trashed)
+
+        session.close()
+        notes.trash(id)
+        assertTrue(notes.summary(id).first()!!.trashed, "a note trashed elsewhere shows as trashed")
+        notes.deleteForever(id)
+        assertEquals(null, notes.summary(id).first())
+    }
+
+    @Test
     fun undoRevertsTypingSavesAndRedoes() = runTest {
         val notes = repository()
         val id = notes.createNote()

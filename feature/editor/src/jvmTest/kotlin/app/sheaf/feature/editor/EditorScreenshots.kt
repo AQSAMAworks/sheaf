@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.editor
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
+import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.ArabicStrings
+import app.sheaf.core.designsystem.EnglishStrings
+import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.PaperStyle
+import app.sheaf.core.model.TextSize
+import com.materialkolor.dynamicColorScheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+
+/**
+ * The editor's capture harness for design work: renders [NoteEditorScreen] with a synthetic note (checklist,
+ * headings, code, quote, callout, toggle and a generated picture) in English and Arabic, light and dark, at a
+ * phone size (390 x 844 dp at 3x) and a desktop size (1280 x 800 dp at 2x), plus the format panel, find and the
+ * info sheet. PNGs go to `build/hillclimb/`. Nothing here asserts a look; it only has to render.
+ */
+@OptIn(ExperimentalTestApi::class)
+class EditorScreenshots {
+    private val out = File("build/hillclimb").apply { mkdirs() }
+
+    private class Seeded(val notes: NoteRepository, val note: NoteId)
+
+    private fun seed(strings: SheafStrings): Seeded = runBlocking {
+        val store = noteEngine().openStore(Files.createTempDirectory("sheaf-editor-shots").toString())
+        val notes = NoteRepository(store, scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
+        val arabic = strings.rightToLeft
+        val home = notes.createFolder(if (arabic) "المنزل" else "Home")
+        val id = notes.importMarkdown(
+            if (arabic) {
+                "# رحلة نهاية الأسبوع\n\nنغادر صباح الجمعة ونعود مساء السبت. #رحلات\n\n" +
+                    "## الأغراض\n\n- [ ] شاحن الهاتف\n- [ ] سترة خفيفة\n- [x] التذاكر\n- [ ] قهوة **مختصة**\n\n" +
+                    "## الطريق\n\n1. الانطلاق عند السابعة\n2. استراحة في منتصف الطريق\n\n" +
+                    "> لا تنسَ أن تأخذ صورًا عند الغروب.\n\n" +
+                    "> [!NOTE]\n> الفندق يقبل الدفع نقدًا فقط.\n\n" +
+                    "```\nwifi: guest-2026\n```\n"
+            } else {
+                "# Weekend trip\n\nWe leave Friday morning and come back Saturday night. #trips\n\n" +
+                    "## Packing\n\n- [ ] Phone charger\n- [ ] Light jacket\n- [x] Tickets\n- [ ] Coffee **beans**\n\n" +
+                    "## Route\n\n1. Leave at seven\n2. Stop halfway for lunch\n\n" +
+                    "> Take photos at sunset.\n\n" +
+                    "نلتقي عند المحطة.\n\n" +
+                    "> [!NOTE]\n> The hotel only takes cash.\n\n" +
+                    "```\nwifi: guest-2026\n```\n"
+            },
+        )
+        notes.moveNote(id, home)
+        val picture = notes.putAttachment(samplePicture(), "image/png")
+        val session = notes.open(id)
+        session.edit {
+            val blocks = blocks().filter { it.parent == null }
+            val afterIntro = blocks.indexOfFirst { it.kind == BlockKind.Paragraph } + 1
+            insertBlock(null, afterIntro, BlockKind.Image(picture))
+            val top = blocks().count { it.parent == null }
+            val toggle = insertBlock(null, top, BlockKind.Toggle, if (arabic) "تفاصيل الحجز" else "Booking details")
+            insertBlock(toggle, 0, BlockKind.Paragraph, if (arabic) "رقم الحجز 4821" else "Confirmation 4821")
+        }
+        session.close()
+        Seeded(notes, id)
+    }
+
+    /** A soft landscape, drawn here so the harness needs no image files. */
+    private fun samplePicture(): ByteArray {
+        val surface = Surface.makeRasterN32Premul(1200, 720)
+        val canvas = surface.canvas
+        // A sky fading from blue to warm sand, in bands.
+        val top = intArrayOf(0x9C, 0xC9, 0xD9)
+        val bottom = intArrayOf(0xF3, 0xD9, 0xB1)
+        for (band in 0 until 72) {
+            val t = band / 71f
+            val rgb = IntArray(3) { (top[it] + (bottom[it] - top[it]) * t).toInt() }
+            val paint = Paint().apply { color = (0xFF shl 24) or (rgb[0] shl 16) or (rgb[1] shl 8) or rgb[2] }
+            canvas.drawRect(Rect.makeXYWH(0f, band * 10f, 1200f, 10f), paint)
+        }
+        canvas.drawCircle(860f, 300f, 90f, Paint().apply { color = 0xFFFFF1CC.toInt() })
+        val hills = Paint().apply { color = 0xFF5C8A6E.toInt() }
+        canvas.drawCircle(250f, 900f, 480f, hills)
+        canvas.drawCircle(950f, 1000f, 560f, Paint().apply { color = 0xFF3F6B55.toInt() })
+        return surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
+    }
+
+    private fun shoot(
+        name: String,
+        dark: Boolean,
+        strings: SheafStrings,
+        widthDp: Int = 390,
+        heightDp: Int = 844,
+        density: Float = 3f,
+        act: ComposeUiTest.() -> Unit = {},
+        content: @Composable () -> Unit,
+    ) = runDesktopComposeUiTest(width = (widthDp * density).toInt(), height = (heightDp * density).toInt()) {
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density)) {
+                SheafTheme(darkTheme = dark, strings = strings) {
+                    // The scheme the app theme builds from Sheaf's seed when dynamic colour is off.
+                    val scheme = dynamicColorScheme(seedColor = Color(0xFF3B6B5A), isDark = dark, isAmoled = false)
+                    MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, content = content)
+                }
+            }
+        }
+        settle()
+        act()
+        settle()
+        val roots = onAllNodes(isRoot()).fetchSemanticsNodes()
+        val node: SemanticsNodeInteraction = if (roots.size == 1) onNode(isRoot()) else onAllNodes(isRoot())[roots.lastIndex]
+        val bitmap = node.captureToImage().asSkiaBitmap()
+        val png = Image.makeFromBitmap(bitmap).encodeToData(EncodedImageFormat.PNG)!!.bytes
+        File(out, "$name.png").writeBytes(png)
+    }
+
+    private fun ComposeUiTest.settle() {
+        // Repository flows and picture loading run on IO threads; give them a moment, then let composition settle.
+        repeat(8) {
+            Thread.sleep(150)
+            waitForIdle()
+        }
+    }
+
+    @Test
+    fun captureEditor() {
+        for (strings in listOf(EnglishStrings, ArabicStrings)) {
+            val seeded = seed(strings)
+            val lang = if (strings.rightToLeft) "ar" else "en"
+            for (dark in listOf(false, true)) {
+                val theme = if (dark) "dark" else "light"
+                shoot("editor-$lang-$theme", dark, strings) {
+                    NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, onNew = {}, pickImage = { null })
+                }
+            }
+            shoot(
+                "editor-$lang-end",
+                dark = strings.rightToLeft,
+                strings = strings,
+                act = { onNode(hasScrollToIndexAction()).performScrollToIndex(12) },
+            ) {
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, onNew = {})
+            }
+            shoot(
+                "editor-$lang-selection",
+                dark = false,
+                strings = strings,
+                act = {
+                    val item = onAllNodesWithText(if (strings.rightToLeft) "سترة خفيفة" else "Light jacket").onFirst()
+                    item.requestFocus()
+                    settle()
+                    item.performTextInputSelection(TextRange(0, 5))
+                },
+            ) {
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+            }
+            shoot(
+                "editor-$lang-format",
+                dark = false,
+                strings = strings,
+                act = {
+                    onAllNodesWithText(if (strings.rightToLeft) "سترة خفيفة" else "Light jacket").onFirst().requestFocus()
+                    settle()
+                    onNodeWithContentDescription(strings.format).performClick()
+                },
+            ) {
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+            }
+            shoot(
+                "editor-$lang-find",
+                dark = true,
+                strings = strings,
+                act = {
+                    onNodeWithContentDescription(strings.moreActions).performClick()
+                    settle()
+                    onNodeWithText(strings.findInNote).performClick()
+                    settle()
+                    onAllNodesWithText(strings.findInNote).onFirst().performTextInput(if (strings.rightToLeft) "ال" else "e")
+                },
+            ) {
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> })
+            }
+            shoot(
+                "editor-$lang-wide",
+                dark = false,
+                strings = strings,
+                widthDp = 1280,
+                heightDp = 800,
+                density = 2f,
+                act = {
+                    onAllNodesWithText(if (strings.rightToLeft) "الجمعة" else "Friday", substring = true).onFirst().requestFocus()
+                },
+            ) {
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = null, wide = true, pickImage = { null }, folderPicker = { _, _, _ -> })
+            }
+        }
+        val seeded = seed(EnglishStrings)
+        shoot(
+            "editor-en-info",
+            dark = false,
+            strings = EnglishStrings,
+            act = {
+                onNodeWithContentDescription(EnglishStrings.moreActions).performClick()
+                settle()
+                onNodeWithText(EnglishStrings.noteInfo).performClick()
+            },
+        ) {
+            NoteEditorScreen(seeded.notes, seeded.note, onBack = {})
+        }
+        shoot(
+            "editor-en-paper-large",
+            dark = false,
+            strings = EnglishStrings,
+        ) {
+            NoteEditorScreen(
+                seeded.notes,
+                seeded.note,
+                onBack = {},
+                settings = AppSettings(paper = PaperStyle.Lines, textSize = TextSize.Large),
+            )
+        }
+        shoot("editor-en-grid-dark", dark = true, strings = EnglishStrings) {
+            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, settings = AppSettings(paper = PaperStyle.Grid))
+        }
+    }
+}

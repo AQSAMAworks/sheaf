@@ -6,6 +6,7 @@ import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
+import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.TextStyle
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -13,15 +14,16 @@ import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class EditorControllerTest {
     private val store = noteEngine().openStore(Files.createTempDirectory("sheaf-editor").toString())
 
-    private suspend fun TestScope.editor(): EditorController {
+    private suspend fun TestScope.editor(newNote: NewNoteStyle? = null): EditorController {
         val notes = NoteRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler))
-        return EditorController(notes.open(notes.createNote()))
+        return EditorController(notes.open(notes.createNote()), newNote)
     }
 
     private val EditorController.blocks get() = content.value.blocks
@@ -265,6 +267,231 @@ class EditorControllerTest {
 
         editor.delete(todo.id)
         assertEquals(BlockKind.Paragraph, editor.blocks.single().kind, "a note always keeps one block")
+    }
+
+    /** A list of to-dos "a", "b", "c" and a paragraph "p" after them. */
+    private fun EditorController.checklist(): Map<String, BlockId> {
+        type(0, "[] a")
+        onTextChange(blocks[0].id, "a\n", 2)
+        type(1, "b")
+        onTextChange(blocks[1].id, "b\n", 2)
+        type(2, "c")
+        onTextChange(blocks[2].id, "c\n", 2)
+        onTextChange(blocks[3].id, "\n", 1) // Enter on an empty item ends the list
+        type(3, "p")
+        assertEquals(listOf("a", "b", "c", "p"), blocks.map { it.text })
+        assertEquals(BlockKind.Paragraph, blocks[3].kind)
+        return blocks.associate { it.text to it.id }
+    }
+
+    @Test
+    fun undoAndRedoGoThroughTheEngineAndKindChangesAreTheirOwnStep() = runTest {
+        val editor = editor()
+        editor.type(0, "milk")
+        val id = editor.blocks.single().id
+        editor.onSelection(id, 4, 4)
+        editor.toggleKind(BlockKind.Todo(false))
+        assertTrue(editor.canUndo())
+
+        assertTrue(editor.undo())
+        assertEquals(BlockKind.Paragraph, editor.blocks.single().kind, "the kind change undoes on its own")
+        assertEquals("milk", editor.blocks.single().text, "the typing before it stays")
+        assertEquals(Caret(id, 4), editor.focus.value, "the caret stays in its block")
+        assertTrue(editor.content.value.canRedo)
+
+        assertTrue(editor.redo())
+        assertEquals(BlockKind.Todo(false), editor.blocks.single().kind)
+        assertFalse(editor.content.value.canRedo)
+    }
+
+    @Test
+    fun undoNeverTakesAwayTheFirstLineAndRedoStillWorks() = runTest {
+        val editor = editor()
+        assertFalse(editor.canUndo(), "a fresh note has nothing to undo")
+        editor.type(0, "a")
+        assertTrue(editor.canUndo())
+
+        assertTrue(editor.undo())
+        assertEquals("", editor.blocks.single().text)
+        assertFalse(editor.undo(), "the empty first line stays")
+        assertEquals(1, editor.blocks.size)
+        assertFalse(editor.canUndo())
+
+        assertTrue(editor.redo(), "what was undone can still come back")
+        assertEquals("a", editor.blocks.single().text)
+        assertTrue(editor.canUndo())
+    }
+
+    @Test
+    fun aPasteUndoesOnItsOwn() = runTest {
+        val editor = editor()
+        editor.type(0, "hello ")
+        val id = editor.blocks.single().id
+        editor.onTextChange(id, "hello world wide web", 20)
+        assertTrue(editor.undo())
+        assertEquals("hello ", editor.blocks.single().text)
+    }
+
+    @Test
+    fun enterIsAnUndoStepOfItsOwn() = runTest {
+        val editor = editor()
+        editor.type(0, "one")
+        editor.onTextChange(editor.blocks[0].id, "one\n", 4)
+        editor.type(1, "two")
+        assertTrue(editor.undo())
+        assertEquals(listOf("one", ""), editor.blocks.map { it.text })
+        assertTrue(editor.undo())
+        assertEquals(listOf("one"), editor.blocks.map { it.text })
+    }
+
+    @Test
+    fun tickedItemsMoveToTheEndOfTheirListInOneUndoStep() = runTest {
+        val editor = editor()
+        val ids = editor.checklist()
+
+        editor.setChecked(ids.getValue("a"), true, toBottom = true)
+        assertEquals(listOf("b", "c", "a", "p"), editor.blocks.map { it.text }, "a ticked item goes to the end of its run")
+        assertEquals(BlockKind.Todo(true), editor.blocks[2].kind)
+
+        editor.setChecked(ids.getValue("b"), true, toBottom = true)
+        assertEquals(listOf("c", "a", "b", "p"), editor.blocks.map { it.text })
+
+        editor.setChecked(ids.getValue("b"), false, toBottom = true)
+        assertEquals(listOf("c", "b", "a", "p"), editor.blocks.map { it.text }, "unticked, it goes after the open items")
+        assertEquals(BlockKind.Todo(false), editor.blocks[1].kind)
+
+        assertTrue(editor.undo())
+        assertEquals(listOf("c", "a", "b", "p"), editor.blocks.map { it.text }, "one undo puts back the tick and the move")
+        assertEquals(BlockKind.Todo(true), editor.blocks[2].kind)
+    }
+
+    @Test
+    fun withoutTheSettingATickedItemStays() = runTest {
+        val editor = editor()
+        val ids = editor.checklist()
+        editor.setChecked(ids.getValue("a"), true)
+        assertEquals(listOf("a", "b", "c", "p"), editor.blocks.map { it.text })
+        assertEquals(BlockKind.Todo(true), editor.blocks[0].kind)
+    }
+
+    @Test
+    fun aPictureGoesAfterTheLineThatHadTheCaret() = runTest {
+        val editor = editor()
+        editor.type(0, "hello")
+        val first = editor.blocks.single().id
+        editor.onSelection(first, 5, 5)
+        editor.onBlur(first) // the picker takes focus
+        editor.insertImage("abc")
+        assertEquals(listOf(BlockKind.Paragraph, BlockKind.Image("abc"), BlockKind.Paragraph), editor.blocks.map { it.kind })
+        val after = editor.blocks[2].id
+        assertEquals(Caret(after, 0), editor.focus.value, "the caret goes to a new line under the picture")
+
+        editor.onSelection(after, 0, 0)
+        editor.insertImage("def")
+        assertEquals(
+            listOf(BlockKind.Paragraph, BlockKind.Image("abc"), BlockKind.Image("def"), BlockKind.Paragraph),
+            editor.blocks.map { it.kind },
+            "on an empty line the picture goes in its place and the line stays below",
+        )
+        assertEquals(after, editor.blocks[3].id)
+        assertEquals(Caret(after, 0), editor.focus.value)
+
+        assertTrue(editor.undo())
+        assertEquals(listOf(BlockKind.Paragraph, BlockKind.Image("abc"), BlockKind.Paragraph), editor.blocks.map { it.kind })
+    }
+
+    @Test
+    fun headingShortcutsSetTheFocusedBlocksKind() = runTest {
+        val editor = editor()
+        editor.type(0, "plan")
+        val id = editor.blocks.single().id
+        editor.onSelection(id, 2, 2)
+        editor.applyKind(BlockKind.Heading(1))
+        assertEquals(BlockKind.Heading(1), editor.blocks.single().kind)
+        editor.applyKind(BlockKind.Heading(1))
+        assertEquals(BlockKind.Heading(1), editor.blocks.single().kind, "a second press keeps it, unlike the toggles")
+        editor.applyKind(BlockKind.Heading(3))
+        assertEquals(BlockKind.Heading(3), editor.blocks.single().kind)
+        editor.applyKind(BlockKind.Paragraph)
+        assertEquals(BlockKind.Paragraph, editor.blocks.single().kind)
+        assertEquals("plan", editor.blocks.single().text)
+    }
+
+    @Test
+    fun aNewNoteStartsAsTheSettingSays() = runTest {
+        val title = editor(NewNoteStyle.Title)
+        assertTrue(title.titleFocus.value)
+        assertNull(title.focus.value)
+        assertEquals(BlockKind.Paragraph, title.blocks.single().kind)
+
+        val heading = editor(NewNoteStyle.Heading)
+        assertEquals(BlockKind.Heading(2), heading.blocks.single().kind)
+        assertEquals(Caret(heading.blocks.single().id, 0), heading.focus.value)
+        assertFalse(heading.titleFocus.value)
+        assertFalse(heading.canUndo(), "the first line, heading or not, is not an undo step")
+
+        val body = editor(NewNoteStyle.Body)
+        assertEquals(BlockKind.Paragraph, body.blocks.single().kind)
+        assertEquals(Caret(body.blocks.single().id, 0), body.focus.value)
+    }
+}
+
+class NoteQueriesTest {
+    private fun block(id: String, kind: BlockKind, text: String = "", parent: String? = null, depth: Int = 0) =
+        app.sheaf.core.model.Block(
+            id = BlockId(id),
+            parent = parent?.let { BlockId(it) },
+            depth = depth,
+            kind = kind,
+            spans = listOf(app.sheaf.core.model.Span(text)),
+        )
+
+    @Test
+    fun findMatchesIgnoresCaseAndCountsUtf16() {
+        val blocks = listOf(
+            block("a", BlockKind.Paragraph, "😀Plan the PLAN"),
+            block("d", BlockKind.Divider),
+            block("b", BlockKind.Todo(false), "no match"),
+        )
+        val matches = findMatches("plan for today", blocks, "plan")
+        assertEquals(
+            listOf(FindMatch(null, 0, 4), FindMatch(BlockId("a"), 2, 6), FindMatch(BlockId("a"), 11, 15)),
+            matches,
+        )
+        assertTrue(findMatches("plan", blocks, "  ").isEmpty(), "a blank query finds nothing")
+    }
+
+    @Test
+    fun collapsedTogglesHideWhatIsNestedInThem() {
+        val blocks = listOf(
+            block("t", BlockKind.Toggle, "details"),
+            block("t1", BlockKind.Paragraph, parent = "t", depth = 1),
+            block("t2", BlockKind.Toggle, parent = "t", depth = 1),
+            block("t21", BlockKind.Paragraph, parent = "t2", depth = 2),
+            block("after", BlockKind.Paragraph),
+        )
+        assertEquals(blocks, visibleBlocks(blocks, emptySet()))
+        assertEquals(listOf("t", "after"), visibleBlocks(blocks, setOf(BlockId("t"))).map { it.id.value })
+        assertEquals(listOf("t", "t1", "t2", "after"), visibleBlocks(blocks, setOf(BlockId("t2"))).map { it.id.value })
+        assertEquals(
+            setOf(BlockId("t"), BlockId("t2")),
+            togglesHiding(blocks, BlockId("t21"), setOf(BlockId("t"), BlockId("t2"))),
+        )
+    }
+
+    @Test
+    fun eachLineTakesTheDirectionOfItsFirstLetter() {
+        assertEquals(androidx.compose.ui.text.style.TextDirection.Rtl, directionOf("12 مرحبا hello"))
+        assertEquals(androidx.compose.ui.text.style.TextDirection.Ltr, directionOf("42 hello مرحبا"))
+        assertNull(directionOf("123 !"), "no letter yet: the line keeps the note's direction")
+    }
+
+    @Test
+    fun statsCountWordsAndCodePoints() {
+        val stats = noteStats("Two words", listOf(block("a", BlockKind.Paragraph, "and 😀 three"), block("d", BlockKind.Divider)))
+        assertEquals(5, stats.words)
+        assertEquals(9 + 11, stats.characters, "the emoji counts once")
+        assertEquals(2, stats.blocks)
     }
 }
 
