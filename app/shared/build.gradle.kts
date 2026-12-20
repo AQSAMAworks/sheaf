@@ -52,4 +52,6 @@ val shotFilter = providers.systemProperty("sheaf.shots").orElse("")
 tasks.withType<Test>().configureEach {
     systemProperty("sheaf.shots", shotFilter.get())
     outputs.dir(layout.buildDirectory.dir("hillclimb"))
+    // The capture harness copies the editor's own captures; when both run, let the editor's land first.
+    mustRunAfter(":feature:editor:jvmTest")
 }

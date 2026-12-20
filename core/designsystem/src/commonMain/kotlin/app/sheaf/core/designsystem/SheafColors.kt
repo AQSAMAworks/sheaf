@@ -4,6 +4,7 @@ package app.sheaf.core.designsystem
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 
@@ -43,6 +44,11 @@ data class SheafExtras(
     val paperLine: Color,
     /** A ticked to-do's text. */
     val checkedText: Color,
+    /**
+     * Rows and cards in a list, on the pane's surface: one container step in light, two in dark, where the
+     * first step is too close to the ground to read as a card.
+     */
+    val listContainer: Color = Color.Unspecified,
 )
 
 fun ColorScheme.sheafExtras(): SheafExtras = SheafExtras(
@@ -50,6 +56,7 @@ fun ColorScheme.sheafExtras(): SheafExtras = SheafExtras(
     onMark = onTertiaryContainer,
     paperLine = outlineVariant.copy(alpha = 0.4f),
     checkedText = onSurfaceVariant,
+    listContainer = if (surface.luminance() < 0.5f) surfaceContainerHigh else surfaceContainer,
 )
 
 /**

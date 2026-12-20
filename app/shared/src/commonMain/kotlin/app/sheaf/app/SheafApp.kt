@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -34,6 +33,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -94,6 +95,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
+import app.sheaf.feature.notes.LibraryRail
+import app.sheaf.feature.notes.NewNoteAction
 
 /**
  * Root of the app on every platform: the theme and language from [settings], then the library and the editor
@@ -158,6 +168,10 @@ internal data class ShellStart(
     val drawerOpen: Boolean = false,
     val query: String? = null,
     val selection: Set<NoteId> = emptySet(),
+    /** The new-note menu is open. */
+    val creating: Boolean = false,
+    /** The trash is asking whether to empty it. */
+    val confirmingEmptyTrash: Boolean = false,
 )
 
 @Composable
@@ -185,7 +199,10 @@ internal fun SheafRoot(
         pureBlack = current.pureBlack,
         strings = strings,
     ) {
-        Shell(notes, settings, current, modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts)
+        // The root surface gives every screen the theme's ground and its content colour, so nothing falls back to black.
+        Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts)
+        }
     }
 }
 
@@ -210,7 +227,13 @@ private fun Shell(
     val strings = SheafTheme.strings
     var route by rememberSaveable(stateSaver = ShellRoute.Saver) { mutableStateOf(start.route) }
     val pane = rememberNotesPaneState {
-        NotesPaneState(query = start.query.orEmpty(), searching = start.query != null, selection = start.selection)
+        NotesPaneState(
+            query = start.query.orEmpty(),
+            searching = start.query != null,
+            selection = start.selection,
+            creating = start.creating,
+            confirmingEmptyTrash = start.confirmingEmptyTrash,
+        )
     }
     val drawer = rememberDrawerState(if (start.drawerOpen) DrawerValue.Open else DrawerValue.Closed)
     val snackbar = remember { SnackbarHostState() }
@@ -219,11 +242,8 @@ private fun Shell(
     val focusManager = LocalFocusManager.current
     val rootFocus = remember { FocusRequester() }
     var pasting by remember { mutableStateOf(false) }
-    var detailFocused by remember { mutableStateOf(false) }
+    val detailFocus = remember { DetailFocus() }
     val change: ((AppSettings) -> AppSettings) -> Unit = { settingsRepository.change(it) }
-
-    // Notes past the trash's retention go when the app starts.
-    LaunchedEffect(Unit) { runCatching { notes.purgeTrash(settingsRepository.settings.value.trashDays) } }
 
     // A closed entry's ViewModels go once its screen has finished leaving.
     LaunchedEffect(route.detail?.key) {
@@ -231,7 +251,7 @@ private fun Shell(
         stores.retainOnly(setOfNotNull(route.detail?.key))
     }
 
-    BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
         val width = maxWidth
         val layout = ShellLayout.of(width)
         // Notes made here in this run: the editor starts them per "New notes start with" and drops them if left empty.
@@ -258,6 +278,10 @@ private fun Shell(
 
         fun closeDetail() {
             route = route.copy(detail = null)
+        }
+
+        fun openFolders() {
+            scope.launch { drawer.open() }
         }
 
         fun newNote(checklist: Boolean) {
@@ -325,10 +349,11 @@ private fun Shell(
             open(id)
         }
 
-        val backStep = backStep(drawer.isOpen, pane.selecting, pane.searching, route)
+        val backStep = backStep(drawer.isOpen, pane.selecting, pane.searching, route, menuOpen = pane.creating)
         BackHandler(enabled = backStep != BackStep.None) {
             when (backStep) {
                 BackStep.CloseDrawer -> scope.launch { drawer.close() }
+                BackStep.CloseMenu -> pane.closeMenu()
                 BackStep.ClearSelection -> pane.clearSelection()
                 BackStep.CloseSearch -> pane.closeSearch()
                 BackStep.Navigate -> route.back()?.let { route = it }
@@ -349,8 +374,10 @@ private fun Shell(
 
         fun escape(event: KeyEvent): Boolean {
             if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) return false
-            when (escapeStep(drawer.isOpen, detailFocused, pane.searching, pane.selecting, route, layout)) {
+            val editing = detailFocus.editing(route.detail?.key)
+            when (escapeStep(drawer.isOpen, editing, pane.searching, pane.selecting, route, layout, menuOpen = pane.creating)) {
                 EscapeStep.CloseDrawer -> scope.launch { drawer.close() }
+                EscapeStep.CloseMenu -> pane.closeMenu()
                 EscapeStep.LeaveField -> {
                     focusManager.clearFocus()
                     runCatching { rootFocus.requestFocus() }
@@ -363,7 +390,7 @@ private fun Shell(
             return true
         }
 
-        val listPane: @Composable (Modifier, Boolean) -> Unit = { mod, permanentDrawer ->
+        val listPane: @Composable (Modifier) -> Unit = { mod ->
             NotesPane(
                 notes = notes,
                 view = route.view.toView(),
@@ -376,9 +403,11 @@ private fun Shell(
                 onNewNote = ::newNote,
                 onViewChange = ::show,
                 modifier = mod,
-                onMenu = if (permanentDrawer) null else ({ scope.launch { drawer.open() } }),
-                showFab = !permanentDrawer,
+                // The rail and the always-open drawer carry the way in and the new-note buttons themselves.
+                onMenu = if (layout == ShellLayout.Compact) ({ scope.launch { drawer.open() } }) else null,
+                showFab = layout == ShellLayout.Compact,
                 onTrashed = { ids -> if (route.openNote in ids) closeDetail() },
+                actionScope = scope,
             )
         }
 
@@ -397,7 +426,20 @@ private fun Shell(
                             onNew = if (stacked) ({ newNote(checklist = false) }) else null,
                             onDuplicated = ::open,
                             pickImage = pickImage,
-                            wide = layout == ShellLayout.ThreePane,
+                            wide = layout != ShellLayout.Compact,
+                            onTrashed = { id ->
+                                scope.launch {
+                                    val result = snackbar.showSnackbar(
+                                        strings.movedToTrash(1),
+                                        actionLabel = strings.undoAction,
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        notes.restore(id)
+                                        open(id)
+                                    }
+                                }
+                            },
                         )
                     }
                 }
@@ -423,6 +465,12 @@ private fun Shell(
                 onSettings = ::openSettings,
                 onNewNote = if (permanent) ::newNote else null,
             )
+        }
+
+        // Each detail entry reports its own focus, and lets it go when it leaves, so Esc never sticks.
+        val focusedDetail: @Composable (DetailKey, @Composable () -> Unit) -> Unit = { entry, content ->
+            DisposableEffect(entry.key) { onDispose { detailFocus.left(entry.key) } }
+            Box(Modifier.fillMaxSize().onFocusChanged { detailFocus.changed(entry.key, it.hasFocus) }) { content() }
         }
 
         Box(
@@ -458,39 +506,50 @@ private fun Shell(
                         label = "screens",
                     ) { entry ->
                         if (entry == null) {
-                            listPane(Modifier.fillMaxSize(), false)
+                            listPane(Modifier.fillMaxSize())
                         } else {
-                            Box(Modifier.fillMaxSize().onFocusChanged { detailFocused = it.hasFocus }) { detail(entry, true) }
+                            focusedDetail(entry) { detail(entry, true) }
                         }
                     }
                 }
-                ShellLayout.TwoPane -> ModalNavigationDrawer(
+                ShellLayout.Medium -> ModalNavigationDrawer(
                     drawerState = drawer,
+                    gesturesEnabled = drawer.isOpen,
                     drawerContent = { ModalDrawerSheet(drawerState = drawer) { drawerContent(false) } },
                 ) {
-                    Panes(
-                        listWidth = (width * 0.42f).coerceIn(300.dp, 380.dp),
-                        list = { listPane(it, false) },
-                        detailEntry = route.detail,
-                        detail = { detail(it, false) },
-                        onDetailFocus = { detailFocused = it },
-                    )
+                    Row(Modifier.fillMaxSize()) {
+                        LibraryRail(
+                            current = route.view.toView(),
+                            settingsOpen = route.detail == DetailKey.Settings,
+                            onSelect = ::show,
+                            onFolders = ::openFolders,
+                            onSettings = ::openSettings,
+                            onNewNote = ::newNote,
+                        )
+                        Panes(
+                            listWidth = ((width - RailWidth) * 0.45f).coerceIn(320.dp, 380.dp),
+                            list = { listPane(it) },
+                            detailEntry = route.detail,
+                            detail = { entry -> focusedDetail(entry) { detail(entry, false) } },
+                            onNewNote = { newNote(checklist = false) },
+                        )
+                    }
                 }
-                ShellLayout.ThreePane -> PermanentNavigationDrawer(
+                ShellLayout.Expanded -> PermanentNavigationDrawer(
                     drawerContent = {
                         PermanentDrawerSheet(
                             Modifier.width(280.dp),
                             drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            windowInsets = WindowInsets.statusBars,
+                            windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
                         ) { drawerContent(true) }
                     },
                 ) {
                     Panes(
                         listWidth = 360.dp,
-                        list = { listPane(it, true) },
+                        list = { listPane(it) },
                         detailEntry = route.detail,
-                        detail = { detail(it, false) },
-                        onDetailFocus = { detailFocused = it },
+                        detail = { entry -> focusedDetail(entry) { detail(entry, false) } },
+                        onNewNote = { newNote(checklist = false) },
                     )
                 }
             }
@@ -514,19 +573,25 @@ private fun Shell(
     }
 }
 
-/** The list beside the detail. The detail fades through when it changes; nothing open shows a quiet placeholder. */
+/** The navigation rail's width, for sharing the rest of a medium window. */
+private val RailWidth = 80.dp
+
+/**
+ * The list beside the detail. The detail fades through when it changes; with nothing open it says so near the
+ * top, where the eye starts, with a New note button.
+ */
 @Composable
 private fun Panes(
     listWidth: androidx.compose.ui.unit.Dp,
     list: @Composable (Modifier) -> Unit,
     detailEntry: DetailKey?,
     detail: @Composable (DetailKey) -> Unit,
-    onDetailFocus: (Boolean) -> Unit,
+    onNewNote: () -> Unit,
 ) {
     Row(Modifier.fillMaxSize()) {
         list(Modifier.width(listWidth).fillMaxHeight())
         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { onDetailFocus(it.hasFocus) }) {
+        Box(Modifier.weight(1f).fillMaxHeight()) {
             AnimatedContent(
                 targetState = detailEntry,
                 contentKey = { it?.key },
@@ -534,9 +599,16 @@ private fun Panes(
                 label = "detail",
             ) { entry ->
                 if (entry == null) {
-                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars), contentAlignment = Alignment.Center) {
+                    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+                        Spacer(Modifier.weight(1f))
                         val strings = SheafTheme.strings
-                        EmptyState(Icons.Outlined.Description, strings.noNoteOpen, strings.noNoteOpenHint)
+                        EmptyState(
+                            Icons.Outlined.Description,
+                            strings.noNoteOpen,
+                            strings.noNoteOpenHint,
+                            action = { NewNoteAction(onNewNote) },
+                        )
+                        Spacer(Modifier.weight(2f))
                     }
                 } else {
                     detail(entry)

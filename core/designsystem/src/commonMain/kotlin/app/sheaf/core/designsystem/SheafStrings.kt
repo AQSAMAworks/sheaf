@@ -272,6 +272,17 @@ interface SheafStrings {
     fun editedAgo(elapsed: Elapsed): String
     /** Where an editor stood when its note was deleted meanwhile (emptied from the trash, say). */
     val noteGone: String
+    // Round 2: library and shell
+    /** The new-note button that opens a small menu of what to make. */
+    val createMenu: String
+    /** The plain note in that menu, beside [checklist]. */
+    val noteKind: String
+    /** The trash's short name on the navigation rail. */
+    val deletedShort: String
+    /** The small and large letter at the ends of the text size slider. */
+    val textSizeGlyph: String
+    val showAll: String
+    val showFewer: String
 }
 
 /** A heading in a date-grouped list. Months are 1 to 12. */
@@ -549,7 +560,7 @@ object EnglishStrings : SheafStrings {
     override val noNoteOpen = "No note open"
     override val noNoteOpenHint = "Pick a note from the list, or start a new one."
     override val emptyAllTitle = "No notes yet"
-    override val emptyAllBody = "Tap New note to write your first one."
+    override val emptyAllBody = "Your first note is one tap away."
     override val emptyPinned = "Pin the notes you come back to and they stay at the top."
     override val noResultsHint = "Try fewer words, or a different spelling."
     override fun todoProgress(done: Int, total: Int) = "$done/$total"
@@ -617,6 +628,13 @@ object EnglishStrings : SheafStrings {
         }
     }
     override val noteGone = "This note is no longer here."
+    // Round 2: library and shell
+    override val createMenu = "Create a note or checklist"
+    override val noteKind = "Note"
+    override val deletedShort = "Deleted"
+    override val textSizeGlyph = "A"
+    override val showAll = "Show all"
+    override val showFewer = "Show fewer"
 }
 
 object ArabicStrings : SheafStrings {
@@ -882,7 +900,7 @@ object ArabicStrings : SheafStrings {
     override val noNoteOpen = "لا ملاحظة مفتوحة"
     override val noNoteOpenHint = "اختر ملاحظة من القائمة، أو ابدأ واحدة جديدة."
     override val emptyAllTitle = "لا ملاحظات بعد"
-    override val emptyAllBody = "اضغط «ملاحظة جديدة» لتكتب أول ملاحظة."
+    override val emptyAllBody = "ملاحظتك الأولى على بُعد نقرة."
     override val emptyPinned = "ثبّت الملاحظات التي تعود إليها لتبقى في الأعلى."
     override val noResultsHint = "جرّب كلمات أقل أو تهجئة أخرى."
     override fun todoProgress(done: Int, total: Int) = "$done/$total"
@@ -959,6 +977,13 @@ object ArabicStrings : SheafStrings {
         is Elapsed.Years -> "قبل " + counted(elapsed.count, "سنة", "سنتين", "سنوات", "سنة")
     }
     override val noteGone = "لم تعد هذه الملاحظة موجودة."
+    // Round 2: library and shell
+    override val createMenu = "إنشاء ملاحظة أو قائمة مهام"
+    override val noteKind = "ملاحظة"
+    override val deletedShort = "المحذوفة"
+    override val textSizeGlyph = "أ"
+    override val showAll = "عرض الكل"
+    override val showFewer = "عرض أقل"
 }
 
 /** The CLDR plural categories of Arabic. */

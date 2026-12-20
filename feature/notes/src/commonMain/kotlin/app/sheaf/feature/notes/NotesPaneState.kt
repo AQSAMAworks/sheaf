@@ -15,7 +15,8 @@ import app.sheaf.core.model.NoteId
 
 /**
  * What the notes pane is doing beyond the notes themselves: the search (open or not, and its words), the notes
- * picked for a bulk action, and the scroll positions. The app shell holds it, so the pane keeps its place while
+ * picked for a bulk action, the scroll positions, whether the new-note menu is open ([creating]) and whether it
+ * is asking to empty the trash. The app shell holds it, so the pane keeps its place while
  * the editor covers it on a phone, and so Back and Esc can close search and selection first.
  */
 @Stable
@@ -27,7 +28,15 @@ class NotesPaneState(
     listOffset: Int = 0,
     gridIndex: Int = 0,
     gridOffset: Int = 0,
+    creating: Boolean = false,
+    confirmingEmptyTrash: Boolean = false,
 ) {
+    /** The new-note button's menu (note or checklist) is open. Back and Esc close it first. */
+    var creating by mutableStateOf(creating)
+
+    /** The pane is asking whether to empty the trash. */
+    var confirmingEmptyTrash by mutableStateOf(confirmingEmptyTrash)
+
     var query by mutableStateOf(query)
     var searching by mutableStateOf(searching)
     var selection by mutableStateOf(selection)
@@ -48,6 +57,10 @@ class NotesPaneState(
 
     fun clearSelection() {
         selection = emptySet()
+    }
+
+    fun closeMenu() {
+        creating = false
     }
 
     fun closeSearch() {

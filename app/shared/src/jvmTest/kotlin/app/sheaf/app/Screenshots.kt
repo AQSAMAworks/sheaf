@@ -3,7 +3,6 @@ package app.sheaf.app
 
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import app.sheaf.core.data.NoteRepository
@@ -38,7 +37,9 @@ import kotlin.test.assertTrue
 /**
  * The capture harness for design work. It renders the real app root (theme, language and layout from settings,
  * the adaptive shell, the library and the editor) over synthetic notes, at phone, small phone, tablet and desktop
- * sizes, in English and Arabic, light and dark, and writes PNGs and `manifest.tsv` to `build/hillclimb/`.
+ * sizes, in English and Arabic, light and dark, and writes PNGs and `manifest.tsv` to `build/hillclimb/`. Each PNG
+ * is the whole scene, so dialogs and menus show. The editor's own captures (`:feature:editor:jvmTest`) are copied
+ * in too, so the folder holds every screen; run that task alongside to refresh them.
  *
  * `./gradlew :app:shared:jvmTest --tests '*Screenshots*'` makes the full set; add `-Dsheaf.shots=<text>` to make
  * only the shots whose names contain it (for example `compact-home` or `-ar-`). Nothing here asserts a look; it
@@ -49,7 +50,7 @@ class Screenshots {
     private val out = File("build/hillclimb").apply { mkdirs() }
     private val filter = System.getProperty("sheaf.shots").orEmpty().trim()
 
-    private class Seeded(val store: NoteStore, val notes: NoteRepository, val groceries: NoteId, val trip: NoteId)
+    private class Seeded(val store: NoteStore, val notes: NoteRepository, val groceries: NoteId, val trip: NoteId, val draft: NoteId)
 
     private class Size(val name: String, val width: Int, val height: Int, val density: Float)
 
@@ -66,7 +67,7 @@ class Screenshots {
     private val desktop = Size("desktop", 1280, 800, 2f)
 
     private val home = Shot("home")
-    private val homeWithNote = Shot("home", start = { ShellStart(ShellRoute().open(it.trip)) })
+    private val homeWithNote = Shot("home-open", start = { ShellStart(ShellRoute().open(it.trip)) })
     private val drawer = Shot("drawer", start = { ShellStart(drawerOpen = true) })
     private val search = Shot("search", start = { ShellStart(query = if (arabicSeed(it)) "الفريق" else "plan") })
     private val gallery = Shot("gallery", settings = { copy(defaultView = LibraryLayout.Gallery) })
@@ -75,6 +76,10 @@ class Screenshots {
     private val settingsShot = Shot("settings", start = { ShellStart(ShellRoute(detail = DetailKey.Settings)) })
     private val editor = Shot("editor", start = { ShellStart(ShellRoute().open(it.groceries)) })
     private val empty = Shot("empty", empty = true)
+    private val fabMenu = Shot("fabmenu", start = { ShellStart(creating = true) })
+    private val trashConfirm = Shot("trash-confirm", start = { ShellStart(ShellRoute(ViewKey.Trash), confirmingEmptyTrash = true) })
+    private val noResults = Shot("search-none", start = { ShellStart(query = if (arabicSeed(it)) "زرافة" else "giraffe") })
+    private val trashWithNote = Shot("trash", start = { ShellStart(ShellRoute(ViewKey.Trash).open(it.draft)) })
 
     private val arabicStores = HashSet<NoteStore>()
 
@@ -88,14 +93,16 @@ class Screenshots {
         val runs = buildList {
             for (lang in listOf("en", "ar")) {
                 for (dark in listOf(false, true)) {
-                    listOf(home, drawer, search, gallery, select, trash, settingsShot, editor, empty).forEach { add(Run(compact, it, lang, dark, 1f)) }
+                    listOf(home, drawer, search, gallery, select, trash, settingsShot, editor, empty, fabMenu).forEach { add(Run(compact, it, lang, dark, 1f)) }
                 }
-                listOf(home, editor, settingsShot, drawer).forEach { add(Run(small, it, lang, false, 1f)) }
-                listOf(home, editor).forEach { add(Run(compact, it, lang, false, 1.3f)) }
-                listOf(homeWithNote, drawer, search, gallery, settingsShot).forEach { add(Run(medium, it, lang, false, 1f)) }
-                add(Run(medium, homeWithNote, lang, true, 1f))
-                listOf(homeWithNote, search, gallery, settingsShot, select, trash, empty).forEach { add(Run(desktop, it, lang, false, 1f)) }
-                listOf(homeWithNote, gallery).forEach { add(Run(desktop, it, lang, true, 1f)) }
+                listOf(noResults, trashConfirm).forEach { add(Run(compact, it, lang, false, 1f)) }
+                listOf(home, editor, settingsShot, drawer, gallery, select, trash, fabMenu).forEach { add(Run(small, it, lang, false, 1f)) }
+                listOf(home, settingsShot).forEach { add(Run(small, it, lang, false, 1.3f)) }
+                listOf(home, editor, gallery).forEach { add(Run(compact, it, lang, false, 1.3f)) }
+                listOf(home, homeWithNote, drawer, search, gallery, settingsShot, trashWithNote, select).forEach { add(Run(medium, it, lang, false, 1f)) }
+                listOf(homeWithNote, gallery).forEach { add(Run(medium, it, lang, true, 1f)) }
+                listOf(homeWithNote, search, noResults, gallery, settingsShot, select, trash, trashConfirm, empty).forEach { add(Run(desktop, it, lang, false, 1f)) }
+                listOf(homeWithNote, gallery, settingsShot, empty).forEach { add(Run(desktop, it, lang, true, 1f)) }
             }
         }.filter { filter.isEmpty() || filter in it.fileName }
 
@@ -109,9 +116,25 @@ class Screenshots {
             }
             shoot(run, data)
         }
+        if (filter.isEmpty() || "editor" in filter) copyEditorShots()
         File(out, "manifest.tsv").writeText(manifest.toString())
         if (skipped.isNotEmpty()) println("Screenshots skipped (timed out): ${skipped.joinToString()}")
         assertTrue(filter.isNotEmpty() || runs.size > skipped.size, "no screenshot finished")
+    }
+
+    /**
+     * The editor's own captures (format panel, find bar, note info and the rest), made by `:feature:editor:jvmTest`,
+     * copied here so one folder holds every screen. Run that task first, or alongside, to refresh them.
+     */
+    private fun copyEditorShots() {
+        val editorShots = File("../../feature/editor/build/hillclimb")
+        val pictures = editorShots.listFiles { file -> file.extension == "png" }.orEmpty().sortedBy { it.name }
+        for (picture in pictures) {
+            val name = if (picture.name.startsWith("editor-")) picture.name else "editor-${picture.name}"
+            picture.copyTo(File(out, name), overwrite = true)
+            manifest.append("$name\teditor\t-\t-\t-\t-\teditor (from :feature:editor:jvmTest)\n")
+        }
+        if (pictures.isEmpty()) println("No editor captures found; run :feature:editor:jvmTest to add them.")
     }
 
     private inner class Run(val size: Size, val shot: Shot, val lang: String, val dark: Boolean, val fontScale: Float) {
@@ -152,7 +175,8 @@ class Screenshots {
                     Thread.sleep(90)
                     mainClock.advanceTimeBy(250)
                 }
-                val bitmap = onRoot().captureToImage().asSkiaBitmap()
+                // The whole scene, so dialogs, sheets and menus in their own windows show over the app.
+                val bitmap = captureToImage().asSkiaBitmap()
                 val png = Image.makeFromBitmap(bitmap).encodeToData(EncodedImageFormat.PNG)!!.bytes
                 File(out, "${run.fileName}.png").writeBytes(png)
             }
@@ -177,7 +201,7 @@ class Screenshots {
 
     private fun emptySeed(): Seeded {
         val (store, notes) = repository()
-        return Seeded(store, notes, NoteId("none"), NoteId("none"))
+        return Seeded(store, notes, NoteId("none"), NoteId("none"), NoteId("none"))
     }
 
     private fun seed(arabic: Boolean): Seeded = runBlocking {
@@ -239,7 +263,7 @@ class Screenshots {
         notes.trash(draft)
         val receipt = notes.importMarkdown(t("# Receipt\n\nCafé, 4.50", "# إيصال\n\nمقهى، 4.50"))
         notes.trash(receipt)
-        Seeded(store, notes, groceries, trip)
+        Seeded(store, notes, groceries, trip, draft)
     }
 
     /** A small landscape drawn with Skia, so thumbnails and image blocks have a real picture to show. */

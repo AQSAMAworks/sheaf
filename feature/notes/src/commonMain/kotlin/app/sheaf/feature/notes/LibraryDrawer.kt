@@ -2,6 +2,20 @@
 package app.sheaf.feature.notes
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,7 +53,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -64,11 +77,13 @@ import app.sheaf.core.model.NoteView
 import kotlinx.coroutines.launch
 
 /**
- * Every way into the notes, for a navigation drawer: the smart views with their counts, the folder tree (each
- * folder with a menu to rename it, make one inside it or delete it), the hashtags in use, the trash and settings.
- * Put it in a `ModalDrawerSheet` or a `PermanentDrawerSheet`. With [onNewNote], new-note buttons lead.
+ * Every way into the notes, for a navigation drawer: the smart views with their counts, the folder tree, the
+ * hashtags in use (folded to the first few when there are many), and, pinned at the foot so they never scroll
+ * away, the trash and settings. Put it in a `ModalDrawerSheet` or a `PermanentDrawerSheet`. With [onNewNote],
+ * new-note buttons lead. A folder's own menu (rename, new folder inside, delete) sits in its list's header; here
+ * it is offered to screen readers as actions on the folder, so every count lines up in one column.
  *
- * [current] is the view the list shows; null while settings are open.
+ * [current] is the view the list shows; null while settings are open, which marks Settings instead.
  */
 @Composable
 fun LibraryDrawerContent(
@@ -85,93 +100,97 @@ fun LibraryDrawerContent(
     val tags by notes.tags.collectAsState(initial = emptyList())
     val tree = remember(folders) { folderTree(folders) }
     var dialog by remember { mutableStateOf<FolderDialog?>(null) }
+    var allTags by rememberSaveable { mutableStateOf(false) }
 
-    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-        Text(
-            strings.appName,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
-        )
-        if (onNewNote != null) {
-            Row(
-                Modifier.padding(start = 4.dp, end = 4.dp, bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ExtendedFloatingActionButton(
-                    onClick = { onNewNote(false) },
-                    icon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                    text = { Text(strings.newNote) },
-                    elevation = FloatingActionButtonDefaults.loweredElevation(),
-                )
-                SmallFloatingActionButton(
-                    onClick = { onNewNote(true) },
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    elevation = FloatingActionButtonDefaults.loweredElevation(),
-                ) {
-                    Icon(Icons.Rounded.Checklist, contentDescription = strings.newChecklist)
-                }
-            }
-        }
-
-        DrawerItem(Icons.AutoMirrored.Outlined.Notes, strings.allNotes, counts.all, current == NoteView.All) { onSelect(NoteView.All) }
-        DrawerItem(
-            if (current == NoteView.Pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
-            strings.pinnedSection,
-            counts.pinned,
-            current == NoteView.Pinned,
-        ) { onSelect(NoteView.Pinned) }
-        DrawerItem(Icons.Outlined.Checklist, strings.todos, counts.todos, current == NoteView.Todos) { onSelect(NoteView.Todos) }
-        if (folders.isNotEmpty()) {
-            DrawerItem(Icons.Outlined.Inbox, strings.notInFolder, counts.unfiled, current == NoteView.Unfiled) { onSelect(NoteView.Unfiled) }
-        }
-
-        DrawerSection(strings.folders) {
-            IconButton(onClick = { dialog = FolderDialog.Create(parent = null) }) {
-                Icon(Icons.Outlined.CreateNewFolder, contentDescription = strings.newFolder)
-            }
-        }
-        tree.forEach { (folder, depth) ->
-            val selected = current == NoteView.InFolder(folder.id)
-            Box(Modifier.padding(start = (depth * 16).dp)) {
-                NavigationDrawerItem(
-                    label = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    icon = { Icon(if (selected) Icons.Rounded.Folder else Icons.Outlined.Folder, contentDescription = null) },
-                    badge = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(folder.noteCount.toString(), style = MaterialTheme.typography.labelLarge)
-                            FolderMenuButton(folder, onAction = { dialog = it })
-                        }
-                    },
-                    selected = selected,
-                    onClick = { onSelect(NoteView.InFolder(folder.id)) },
-                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding).height(52.dp),
-                )
-            }
-        }
-        if (tree.isEmpty()) {
+    Column(modifier.fillMaxHeight()) {
+        // Items keep Material's own 12dp from the sheet's edges; headings line up with their text at 28dp.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Text(
-                strings.foldersEmpty,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                strings.appName,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 12.dp).semantics { heading() },
             )
-        }
-
-        if (tags.isNotEmpty()) {
-            DrawerSection(strings.tags)
-            tags.forEach { tag ->
-                DrawerItem(Icons.Outlined.Tag, tag.label, tag.noteCount, current is NoteView.Tagged && current.tag.equals(tag.label, ignoreCase = true)) {
-                    onSelect(NoteView.Tagged(tag.label))
+            if (onNewNote != null) {
+                Row(
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ExtendedFloatingActionButton(
+                        onClick = { onNewNote(false) },
+                        icon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        text = { Text(strings.newNote) },
+                        elevation = FloatingActionButtonDefaults.loweredElevation(),
+                    )
+                    FilledTonalIconButton(onClick = { onNewNote(true) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Checklist, contentDescription = strings.newChecklist)
+                    }
                 }
             }
+
+            DrawerItem(Icons.AutoMirrored.Outlined.Notes, strings.allNotes, counts.all, current == NoteView.All) { onSelect(NoteView.All) }
+            DrawerItem(
+                if (current == NoteView.Pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                strings.pinnedSection,
+                counts.pinned,
+                current == NoteView.Pinned,
+            ) { onSelect(NoteView.Pinned) }
+            DrawerItem(Icons.Outlined.Checklist, strings.todos, counts.todos, current == NoteView.Todos) { onSelect(NoteView.Todos) }
+            if (folders.isNotEmpty()) {
+                DrawerItem(Icons.Outlined.Inbox, strings.notInFolder, counts.unfiled, current == NoteView.Unfiled) { onSelect(NoteView.Unfiled) }
+            }
+
+            DrawerSection(strings.folders) {
+                IconButton(onClick = { dialog = FolderDialog.Create(parent = null) }) {
+                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = strings.newFolder)
+                }
+            }
+            tree.forEach { (folder, depth) ->
+                val selected = current == NoteView.InFolder(folder.id)
+                DrawerItem(
+                    icon = if (selected) Icons.Rounded.Folder else Icons.Outlined.Folder,
+                    label = folder.name,
+                    count = folder.noteCount,
+                    selected = selected,
+                    indent = (depth * 16).dp,
+                    actions = listOf(
+                        CustomAccessibilityAction(strings.rename) { dialog = FolderDialog.Rename(folder); true },
+                        CustomAccessibilityAction(strings.newFolderInside) { dialog = FolderDialog.Create(parent = folder.id); true },
+                        CustomAccessibilityAction(strings.deleteNamed(folder.name)) { dialog = FolderDialog.Delete(folder); true },
+                    ),
+                ) { onSelect(NoteView.InFolder(folder.id)) }
+            }
+            if (tree.isEmpty()) {
+                Text(
+                    strings.foldersEmpty,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+                )
+            }
+
+            if (tags.isNotEmpty()) {
+                val folds = tags.size > TAGS_FOLDED + 1
+                DrawerSection(strings.tags) {
+                    if (folds) {
+                        TextButton(onClick = { allTags = !allTags }) { Text(if (allTags) strings.showFewer else strings.showAll) }
+                    }
+                }
+                (if (folds && !allTags) tags.take(TAGS_FOLDED) else tags).forEach { tag ->
+                    DrawerItem(Icons.Outlined.Tag, tag.label, tag.noteCount, current is NoteView.Tagged && current.tag.equals(tag.label, ignoreCase = true)) {
+                        onSelect(NoteView.Tagged(tag.label))
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
         }
 
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-        DrawerItem(Icons.Outlined.Delete, strings.recentlyDeleted, counts.trash, current == NoteView.Trash) { onSelect(NoteView.Trash) }
-        DrawerItem(Icons.Outlined.Settings, strings.settings, null, current == null) { onSettings() }
-        Spacer(Modifier.height(24.dp))
+        HorizontalDivider(Modifier.padding(horizontal = 28.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        Column(Modifier.padding(vertical = 8.dp)) {
+            DrawerItem(Icons.Outlined.Delete, strings.recentlyDeleted, counts.trash, current == NoteView.Trash) { onSelect(NoteView.Trash) }
+            DrawerItem(if (current == null) Icons.Rounded.Settings else Icons.Outlined.Settings, strings.settings, null, current == null) { onSettings() }
+        }
     }
 
     FolderDialogs(notes, dialog, onDone = { dialog = null }, onDeleted = { id ->
@@ -179,29 +198,100 @@ fun LibraryDrawerContent(
     })
 }
 
+/** Tags shown before the list folds, when there are more than one past it. */
+private const val TAGS_FOLDED = 5
+
+/**
+ * The destinations of a medium window's navigation rail: new note and new checklist at the top, then All notes,
+ * Pinned, To-dos, Folders (which opens the drawer with the folders and tags), the trash and settings.
+ * [current] is the list's view; [settingsOpen] marks Settings.
+ */
 @Composable
-private fun DrawerItem(icon: ImageVector, label: String, count: Int?, selected: Boolean, onClick: () -> Unit) {
+fun LibraryRail(
+    current: NoteView,
+    settingsOpen: Boolean,
+    onSelect: (NoteView) -> Unit,
+    onFolders: () -> Unit,
+    onSettings: () -> Unit,
+    onNewNote: (checklist: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = SheafTheme.strings
+    NavigationRail(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        header = {
+            Column(
+                Modifier.padding(top = 12.dp, bottom = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FloatingActionButton(onClick = { onNewNote(false) }, elevation = FloatingActionButtonDefaults.loweredElevation()) {
+                    Icon(Icons.Rounded.Edit, contentDescription = strings.newNote)
+                }
+                FilledTonalIconButton(onClick = { onNewNote(true) }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.Checklist, contentDescription = strings.newChecklist)
+                }
+            }
+        },
+    ) {
+        val list = !settingsOpen
+        val folders = current is NoteView.InFolder || current is NoteView.Tagged || current == NoteView.Unfiled
+        RailItem(Icons.AutoMirrored.Outlined.Notes, Icons.AutoMirrored.Rounded.Notes, strings.allNotes, list && current == NoteView.All) { onSelect(NoteView.All) }
+        RailItem(Icons.Outlined.PushPin, Icons.Rounded.PushPin, strings.pinnedSection, list && current == NoteView.Pinned) { onSelect(NoteView.Pinned) }
+        RailItem(Icons.Outlined.Checklist, Icons.Rounded.Checklist, strings.todos, list && current == NoteView.Todos) { onSelect(NoteView.Todos) }
+        RailItem(Icons.Outlined.Folder, Icons.Rounded.Folder, strings.folders, list && folders, onFolders)
+        RailItem(Icons.Outlined.Delete, Icons.Rounded.Delete, strings.deletedShort, list && current == NoteView.Trash) { onSelect(NoteView.Trash) }
+        RailItem(Icons.Outlined.Settings, Icons.Rounded.Settings, strings.settings, settingsOpen, onSettings)
+    }
+}
+
+@Composable
+private fun RailItem(icon: ImageVector, selectedIcon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    NavigationRailItem(
+        selected = selected,
+        onClick = onClick,
+        icon = { Icon(if (selected) selectedIcon else icon, contentDescription = null) },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        modifier = Modifier.padding(vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun DrawerItem(
+    icon: ImageVector,
+    label: String,
+    count: Int?,
+    selected: Boolean,
+    indent: Dp = 0.dp,
+    actions: List<CustomAccessibilityAction> = emptyList(),
+    onClick: () -> Unit,
+) {
     NavigationDrawerItem(
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         icon = { Icon(icon, contentDescription = null) },
+        // Every count sits in the same end column; an empty view or folder shows none.
         badge = count?.takeIf { it > 0 }?.let { { Text(it.toString(), style = MaterialTheme.typography.labelLarge) } },
         selected = selected,
         onClick = onClick,
-        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+        modifier = Modifier
+            .padding(NavigationDrawerItemDefaults.ItemPadding)
+            .padding(start = indent)
+            .semantics { if (actions.isNotEmpty()) customActions = actions },
     )
 }
 
 @Composable
 private fun DrawerSection(title: String, action: @Composable (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp).height(48.dp),
+        Modifier.fillMaxWidth().padding(start = 28.dp, end = 16.dp, top = 12.dp).height(48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             title,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).semantics { heading() },
         )
         action?.invoke()
     }

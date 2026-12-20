@@ -2,6 +2,11 @@
 package app.sheaf.feature.notes
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
+import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -354,27 +359,43 @@ private fun ActionRow(index: Int, count: Int, icon: ImageVector, title: String, 
     SettingRow(index, count, icon, title, supporting = hint?.let { { Text(it) } }, onClick = onClick)
 }
 
-/** A setting with a few short choices, as connected segmented buttons under its name. */
+/**
+ * A setting with a few short choices, as connected segmented buttons under its name. The buttons take the row's
+ * whole width, from under the icon to the end, and drop the check mark when each would be narrower than 96dp,
+ * so "System" fits on a 320dp phone and at large font sizes.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun <T> ChoiceRow(index: Int, count: Int, icon: ImageVector, title: String, options: List<Pair<T, String>>, current: T, onPick: (T) -> Unit) {
-    SettingRow(
-        index,
-        count,
-        icon,
-        title,
-        supporting = {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                options.forEachIndexed { i, (value, label) ->
-                    SegmentedButton(
-                        selected = value == current,
-                        onClick = { onPick(value) },
-                        shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
-                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    )
+    SegmentedListItem(
+        shapes = segmentShapes(index, count),
+        colors = rowColors(),
+    ) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(title)
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                val roomy = maxWidth / options.size >= 96.dp
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    options.forEachIndexed { i, (value, label) ->
+                        SegmentedButton(
+                            selected = value == current,
+                            onClick = { onPick(value) },
+                            shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
+                            icon = if (roomy) {
+                                { SegmentedButtonDefaults.Icon(value == current) }
+                            } else {
+                                {}
+                            },
+                            label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
                 }
             }
-        },
-    )
+        }
+    }
 }
 
 /** A setting with more or longer choices: its value under its name, and a menu to change it. */
@@ -458,40 +479,50 @@ private fun AccentRow(index: Int, count: Int, settings: AppSettings, enabled: Bo
 
 private fun Color.luminanceIsDark(): Boolean = (0.299f * red + 0.587f * green + 0.114f * blue) < 0.5f
 
-/** Note text size as a four-step slider, with a sample line at the chosen size. */
+/**
+ * Note text size as a four-step slider between a small and a large letter, with the chosen size's name, and a
+ * sample paragraph that redraws at the size while the slider moves. Slider and sample take the row's whole width.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TextSizeRow(index: Int, count: Int, settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
     val strings = SheafTheme.strings
     val sizes = TextSize.entries
     val at = sizes.indexOf(settings.textSize)
-    SettingRow(
-        index,
-        count,
-        Icons.Outlined.FormatSize,
-        strings.textSize,
-        supporting = {
-            Column {
-                // The size's name sits with the slider, so the slider and the sample get the row's full width.
+    val body = MaterialTheme.typography.bodyLarge
+    SegmentedListItem(shapes = segmentShapes(index, count), colors = rowColors()) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Icon(Icons.Outlined.FormatSize, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(strings.textSize, modifier = Modifier.weight(1f))
                 Text(strings.textSizeNames[at], style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(strings.textSizeGlyph, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics {})
                 Slider(
                     value = at.toFloat(),
-                    onValueChange = { v -> onChange { it.copy(textSize = sizes[v.toInt().coerceIn(0, sizes.lastIndex)]) } },
+                    onValueChange = { v -> onChange { it.copy(textSize = sizes[v.roundToInt().coerceIn(0, sizes.lastIndex)]) } },
                     valueRange = 0f..sizes.lastIndex.toFloat(),
                     steps = sizes.size - 2,
-                    modifier = Modifier.semantics { stateDescription = strings.textSizeNames[at] },
+                    modifier = Modifier.weight(1f).semantics {
+                        contentDescription = strings.textSize
+                        stateDescription = strings.textSizeNames[at]
+                    },
                 )
-                Text(
-                    strings.textSample,
-                    style = MaterialTheme.typography.bodyLarge.let { it.copy(fontSize = (16 * settings.textSize.scale).sp, lineHeight = (24 * settings.textSize.scale).sp) },
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .padding(12.dp),
-                )
+                Text(strings.textSizeGlyph, fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics {})
             }
-        },
-    )
+            Text(
+                strings.textSample,
+                style = body.copy(fontSize = body.fontSize * settings.textSize.scale, lineHeight = body.lineHeight * settings.textSize.scale),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 4.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .animateContentSize()
+                    .padding(12.dp),
+            )
+        }
+    }
 }

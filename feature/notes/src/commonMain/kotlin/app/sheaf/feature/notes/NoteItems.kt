@@ -94,9 +94,23 @@ internal fun segmentCorners(index: Int, count: Int): RoundedCornerShape {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun rowColors(): ListItemColors = ListItemDefaults.segmentedColors(
-    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    containerColor = SheafTheme.extras.listContainer,
     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
 )
+
+/** The gutter every block of a pane starts at: the search bar, the title, chips, headings and the rows' edges. */
+internal val Gutter: Dp = 16.dp
+
+/** A picked or unpicked mark, leading a row while notes are being picked. */
+@Composable
+internal fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
+    Icon(
+        if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+        contentDescription = null,
+        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
+}
 
 /** The gap between rows of a segmented group. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -104,7 +118,7 @@ internal val SegmentGap: Dp get() = ListItemDefaults.SegmentedGap
 
 /** A list subheader: "Pinned", "Today", "Previous 7 days". */
 @Composable
-internal fun SectionHeader(text: String, modifier: Modifier = Modifier, inset: Dp = 28.dp) {
+internal fun SectionHeader(text: String, modifier: Modifier = Modifier, inset: Dp = Gutter) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
@@ -150,13 +164,7 @@ internal fun NoteRow(
             if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
         },
         leadingContent = if (selecting) {
-            {
-                Icon(
-                    if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = null,
-                    tint = if (selected) colors.primary else colors.onSurfaceVariant,
-                )
-            }
+            { SelectionMark(selected) }
         } else {
             null
         },
@@ -164,8 +172,12 @@ internal fun NoteRow(
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val body = previewText ?: supporting?.let(::AnnotatedString)
-                    ?: if (showPreview) AnnotatedString(note.preview.ifBlank { strings.noAdditionalText }) else null
-                if (body != null) {
+                    ?: if (showPreview) {
+                        AnnotatedString(if (note.preview.isBlank()) strings.noAdditionalText else rowPreview(note.preview, note.tags.take(MAX_ROW_TAGS)))
+                    } else {
+                        null
+                    }
+                if (body != null && body.isNotEmpty()) {
                     Text(
                         body,
                         style = MaterialTheme.typography.bodyMedium,
@@ -174,38 +186,45 @@ internal fun NoteRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                NoteMeta(note, folderName, strings)
+                // Beside a picture there is no room for the time by the title, so it leads the line under the text.
+                NoteMeta(note, folderName, strings, time = time.takeIf { note.thumbnail != null })
             }
         },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (note.pinned) {
                 Icon(
                     Icons.Rounded.PushPin,
                     contentDescription = strings.pinned,
                     tint = colors.primary,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.padding(top = 3.dp).size(16.dp),
                 )
             }
             Text(
                 titleText ?: AnnotatedString(note.title.ifBlank { strings.untitled }),
                 style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
+            if (note.thumbnail == null) {
+                Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+            }
         }
     }
 }
 
+/** How many tags a row shows under a note. */
+internal const val MAX_ROW_TAGS = 2
+
 /** Checklist progress, folder and tags under a note, when it has any. */
 @Composable
-internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStrings, maxTags: Int = 2) {
+internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStrings, maxTags: Int = MAX_ROW_TAGS, time: String? = null) {
     val total = note.openTodos + note.doneTodos
-    if (total == 0 && folderName == null && note.tags.isEmpty()) return
+    if (total == 0 && folderName == null && note.tags.isEmpty() && time == null) return
     val colors = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (time != null) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
         if (total > 0) {
             MetaLabel(Icons.Rounded.CheckBox, strings.todoProgress(note.doneTodos, total), colors.primary, strings.todosDone(note.doneTodos, total))
         }
@@ -295,7 +314,7 @@ internal fun GalleryCard(
             },
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = if (highlighted) colors.secondaryContainer else colors.surfaceContainer,
+            containerColor = if (highlighted) colors.secondaryContainer else SheafTheme.extras.listContainer,
             contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
         ),
     ) {
@@ -309,9 +328,10 @@ internal fun GalleryCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (note.preview.isNotBlank()) {
+                    val preview = rowPreview(note.preview, note.tags.take(1))
+                    if (preview.isNotBlank()) {
                         Text(
-                            note.preview,
+                            preview,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                             maxLines = if (note.thumbnail != null) 3 else 7,
@@ -322,26 +342,25 @@ internal fun GalleryCard(
                     Text(time, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
                 }
             }
-            if (selecting || note.pinned) {
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).clip(CircleShape)
-                        .background(colors.surfaceContainerHighest.copy(alpha = 0.9f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        when {
-                            selecting && selected -> Icons.Rounded.CheckCircle
-                            selecting -> Icons.Rounded.RadioButtonUnchecked
-                            else -> Icons.Rounded.PushPin
-                        },
-                        contentDescription = if (!selecting) strings.pinned else null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
+            // The pin stays at the top end while notes are picked; the pick mark takes the top start.
+            if (note.pinned) {
+                CardBadge(Modifier.align(Alignment.TopEnd)) {
+                    Icon(Icons.Rounded.PushPin, contentDescription = strings.pinned, tint = colors.primary, modifier = Modifier.size(18.dp))
                 }
+            }
+            if (selecting) {
+                CardBadge(Modifier.align(Alignment.TopStart)) { SelectionMark(selected, Modifier.size(22.dp)) }
             }
         }
     }
+}
+
+@Composable
+private fun CardBadge(modifier: Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier.padding(8.dp).size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 /** What a list shows beside a note: the time of its last edit (or of its creation, when sorted that way). */

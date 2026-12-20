@@ -22,7 +22,8 @@ README has the full picture.
 - Design: Android-native **Material 3** (Expressive where the APIs exist). Dynamic colour on Android 12+, Sheaf's
   own seed scheme elsewhere (desktop, older Android); components and tokens come from `MaterialTheme`, set up by
   `SheafTheme` in `:core:designsystem` with a small `SheafExtras` for roles Material lacks. Adaptive layouts by
-  window width: list then editor on phones, list | editor on medium, drawer | list | editor on expanded and desktop.
+  window width (`ShellLayout`): under 600dp the list then the editor, with a modal drawer; 600 to 1200dp a
+  navigation rail | list | editor; from 1200dp a permanent drawer | list | editor.
   Icons are Material icons (`material-icons-extended`, Apache-2.0); the font is the system font. Sheaf matches the
   feature depth of a mature notes app, but never copy another app's look, icons, fonts, names or artwork.
 - Markdown: `crates/sheaf-core/src/markdown.rs` is the one converter both ways; change it with a test in

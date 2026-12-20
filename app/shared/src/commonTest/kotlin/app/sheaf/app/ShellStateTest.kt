@@ -60,10 +60,14 @@ class ShellStateTest {
     fun layoutFollowsTheWindowWidth() {
         assertEquals(ShellLayout.Compact, ShellLayout.of(320.dp))
         assertEquals(ShellLayout.Compact, ShellLayout.of(599.dp))
-        assertEquals(ShellLayout.TwoPane, ShellLayout.of(600.dp))
-        assertEquals(ShellLayout.TwoPane, ShellLayout.of(840.dp))
-        assertEquals(ShellLayout.ThreePane, ShellLayout.of(1000.dp))
-        assertEquals(ShellLayout.ThreePane, ShellLayout.of(1280.dp))
+        assertEquals(ShellLayout.Medium, ShellLayout.of(600.dp))
+        assertEquals(ShellLayout.Medium, ShellLayout.of(840.dp))
+        assertEquals(ShellLayout.Medium, ShellLayout.of(1100.dp))
+        assertEquals(ShellLayout.Medium, ShellLayout.of(1199.dp))
+        assertEquals(ShellLayout.Expanded, ShellLayout.of(1200.dp))
+        assertEquals(ShellLayout.Expanded, ShellLayout.of(1280.dp))
+        assertEquals(false, ShellLayout.Compact.twoPane)
+        assertEquals(true, ShellLayout.Medium.twoPane)
     }
 
     @Test
@@ -75,6 +79,29 @@ class ShellStateTest {
         // A note opened from search goes back to the results.
         assertEquals(BackStep.Navigate, backStep(drawerOpen = false, selecting = false, searching = true, route = open))
         assertEquals(BackStep.None, backStep(drawerOpen = false, selecting = false, searching = false, route = ShellRoute()))
+        // The new-note menu closes before anything under it.
+        assertEquals(BackStep.CloseMenu, backStep(drawerOpen = false, selecting = true, searching = true, route = open, menuOpen = true))
+        assertEquals(BackStep.CloseDrawer, backStep(drawerOpen = true, selecting = false, searching = false, route = open, menuOpen = true))
+    }
+
+    @Test
+    fun escapeLetsGoOfAFieldOnceItsNoteLeaves() {
+        val focus = DetailFocus()
+        focus.changed("note:a", focused = true)
+        assertEquals(true, focus.editing("note:a"))
+        // Another note shows: the old one's focus no longer counts, and leaving lets it go for good.
+        assertEquals(false, focus.editing("note:b"))
+        focus.left("note:a")
+        assertEquals(false, focus.editing("note:a"))
+        // A late blur from a leaving entry never clears the entry that holds the focus now.
+        focus.changed("note:b", focused = true)
+        focus.changed("note:a", focused = false)
+        focus.left("note:a")
+        assertEquals(true, focus.editing("note:b"))
+        val open = ShellRoute().open(NoteId("b"))
+        assertEquals(EscapeStep.LeaveField, escapeStep(false, focus.editing("note:b"), false, false, open, ShellLayout.Expanded))
+        focus.left("note:b")
+        assertEquals(EscapeStep.None, escapeStep(false, focus.editing("note:b"), false, false, open, ShellLayout.Expanded))
     }
 
     @Test
@@ -82,12 +109,13 @@ class ShellStateTest {
         val open = ShellRoute().open(NoteId("a"))
         fun esc(drawer: Boolean = false, field: Boolean = false, search: Boolean = false, select: Boolean = false, layout: ShellLayout) =
             escapeStep(drawer, field, search, select, open, layout)
-        assertEquals(EscapeStep.CloseDrawer, esc(drawer = true, field = true, search = true, layout = ShellLayout.TwoPane))
-        assertEquals(EscapeStep.LeaveField, esc(field = true, search = true, layout = ShellLayout.ThreePane))
-        assertEquals(EscapeStep.CloseSearch, esc(search = true, select = true, layout = ShellLayout.ThreePane))
-        assertEquals(EscapeStep.ClearSelection, esc(select = true, layout = ShellLayout.ThreePane))
-        assertEquals(EscapeStep.None, esc(layout = ShellLayout.ThreePane))
-        assertEquals(EscapeStep.None, esc(layout = ShellLayout.TwoPane))
+        assertEquals(EscapeStep.CloseDrawer, esc(drawer = true, field = true, search = true, layout = ShellLayout.Medium))
+        assertEquals(EscapeStep.LeaveField, esc(field = true, search = true, layout = ShellLayout.Expanded))
+        assertEquals(EscapeStep.CloseSearch, esc(search = true, select = true, layout = ShellLayout.Expanded))
+        assertEquals(EscapeStep.ClearSelection, esc(select = true, layout = ShellLayout.Expanded))
+        assertEquals(EscapeStep.None, esc(layout = ShellLayout.Expanded))
+        assertEquals(EscapeStep.None, esc(layout = ShellLayout.Medium))
         assertEquals(EscapeStep.CloseDetail, esc(layout = ShellLayout.Compact))
+        assertEquals(EscapeStep.CloseMenu, escapeStep(false, true, true, true, open, ShellLayout.Compact, menuOpen = true))
     }
 }

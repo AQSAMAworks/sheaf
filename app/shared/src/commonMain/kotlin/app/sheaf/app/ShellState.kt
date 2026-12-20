@@ -114,32 +114,41 @@ data class ShellRoute(val view: ViewKey = ViewKey.All, val detail: DetailKey? = 
 
 /** How the window is split, by its width. */
 enum class ShellLayout {
-    /** A phone: the list, with notes and settings pushed over it, and the drawer as a sheet. */
+    /** A phone (under 600dp): the list, with notes and settings pushed over it, and the drawer as a sheet. */
     Compact,
 
-    /** A small tablet or a narrow window: list and note side by side, the drawer as a sheet. */
-    TwoPane,
+    /**
+     * A tablet or a narrow desktop window (600 to 1200dp): a navigation rail, then the list and the note side by
+     * side. The rail's Folders opens the drawer as a sheet.
+     */
+    Medium,
 
-    /** A tablet or desktop: the drawer always open, then the list, then the note. */
-    ThreePane,
+    /** A wide tablet or desktop (1200dp and up): the drawer always open, then the list, then the note. */
+    Expanded,
     ;
 
+    /** Whether the list and the note sit side by side. */
     val twoPane: Boolean get() = this != Compact
 
     companion object {
+        /** Where the rail gives way to the always-open drawer. */
+        val ExpandedFrom: Dp = 1200.dp
+
         fun of(width: Dp): ShellLayout = when {
             width < 600.dp -> Compact
-            width < 1000.dp -> TwoPane
-            else -> ThreePane
+            width < ExpandedFrom -> Medium
+            else -> Expanded
         }
     }
 }
 
 /** What Back does first. Each step happens alone; the next press goes on to the next one. */
-enum class BackStep { ClearSelection, CloseSearch, CloseDrawer, Navigate, None }
+enum class BackStep { CloseMenu, ClearSelection, CloseSearch, CloseDrawer, Navigate, None }
 
-fun backStep(drawerOpen: Boolean, selecting: Boolean, searching: Boolean, route: ShellRoute): BackStep = when {
+/** [menuOpen] is the new-note button's menu. */
+fun backStep(drawerOpen: Boolean, selecting: Boolean, searching: Boolean, route: ShellRoute, menuOpen: Boolean = false): BackStep = when {
     drawerOpen -> BackStep.CloseDrawer
+    menuOpen -> BackStep.CloseMenu
     selecting -> BackStep.ClearSelection
     searching && route.detail == null -> BackStep.CloseSearch
     route.back() != null -> BackStep.Navigate
@@ -148,18 +157,47 @@ fun backStep(drawerOpen: Boolean, selecting: Boolean, searching: Boolean, route:
 }
 
 /** What Esc does first on a keyboard. */
-enum class EscapeStep { CloseDrawer, LeaveField, CloseSearch, ClearSelection, CloseDetail, None }
+enum class EscapeStep { CloseDrawer, CloseMenu, LeaveField, CloseSearch, ClearSelection, CloseDetail, None }
 
 /**
- * Esc closes the nearest thing: an open drawer (dialogs and menus close themselves first), then leaves a text
- * field in the note, then closes search, then drops the picked notes. With one pane it then goes back from the
- * note; with two panes it never closes the note beside the list.
+ * Esc closes the nearest thing: an open drawer or the new-note menu (dialogs and menus close themselves first),
+ * then leaves a text field in the note, then closes search, then drops the picked notes. With one pane it then
+ * goes back from the note; with two panes it never closes the note beside the list.
  */
-fun escapeStep(drawerOpen: Boolean, editingField: Boolean, searching: Boolean, selecting: Boolean, route: ShellRoute, layout: ShellLayout): EscapeStep = when {
+fun escapeStep(
+    drawerOpen: Boolean,
+    editingField: Boolean,
+    searching: Boolean,
+    selecting: Boolean,
+    route: ShellRoute,
+    layout: ShellLayout,
+    menuOpen: Boolean = false,
+): EscapeStep = when {
     drawerOpen -> EscapeStep.CloseDrawer
+    menuOpen -> EscapeStep.CloseMenu
     editingField -> EscapeStep.LeaveField
     searching -> EscapeStep.CloseSearch
     selecting -> EscapeStep.ClearSelection
     route.detail != null && !layout.twoPane -> EscapeStep.CloseDetail
     else -> EscapeStep.None
+}
+
+/**
+ * Which detail entry holds the keyboard focus, so Esc knows a text field in it is being edited. An entry that
+ * loses focus or leaves the screen (closed, replaced, or gone with a change of layout) lets it go; only the entry
+ * that is showing counts.
+ */
+class DetailFocus {
+    var holder: String? = null
+        private set
+
+    fun changed(key: String, focused: Boolean) {
+        if (focused) holder = key else if (holder == key) holder = null
+    }
+
+    fun left(key: String) {
+        if (holder == key) holder = null
+    }
+
+    fun editing(showing: String?): Boolean = holder != null && holder == showing
 }

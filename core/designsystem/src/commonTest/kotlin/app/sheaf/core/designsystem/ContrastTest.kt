@@ -55,6 +55,24 @@ class ContrastTest {
     }
 
     @Test
+    fun listRowsStandApartAndTheirMarksShow() {
+        for (seed in AccentSeed.entries) {
+            val color = Color(seed.argb)
+            for ((label, scheme, min) in listOf(
+                Triple("${seed.name} light", sheafColorScheme(color, dark = false), 1.1),
+                Triple("${seed.name} dark", sheafColorScheme(color, dark = true), 1.2),
+                Triple("${seed.name} black", sheafColorScheme(color, dark = true).pureBlack(), 1.2),
+            )) {
+                val card = scheme.sheafExtras().listContainer
+                assertReadable("$label list row on the surface", card, scheme.surface, min = min)
+                // A picked row turns secondaryContainer; its check mark is primary and must still read as a control.
+                assertReadable("$label selection mark", scheme.primary, scheme.secondaryContainer, min = 3.0)
+                assertReadable("$label unpicked mark", scheme.onSurfaceVariant, card, min = 3.0)
+            }
+        }
+    }
+
+    @Test
     fun theDefaultSeedIsVerdigris() {
         assertEquals(Color(AccentSeed.Verdigris.argb), SheafSeed)
     }
