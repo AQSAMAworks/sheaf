@@ -6,11 +6,15 @@
 //! index of folded text (see [`crate::search`]), so search finds substrings in Arabic and English alike.
 //!
 //! Pins and folders live in the note itself (so they sync like its text); the database copies them into columns,
-//! with the note's hashtags and to-do counts, so the library can list and filter without opening notes.
+//! with the note's hashtags, to-do counts, word count and first picture, so the library can list, filter, sort
+//! and count without opening notes.
+//!
+//! A small key/value table holds this device's settings. They don't sync.
 //!
 //! Attachments are files named by the BLAKE3 hash of their bytes, so the same picture is stored once. The
 //! database records which notes use which attachment, and unused files can be removed.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -35,7 +39,8 @@ const MAX_FOLDER_NAME_CHARS: usize = 100;
 const SUMMARY: &str = "SELECT n.id, n.title, n.body, n.created_at, n.updated_at, n.trashed_at, n.pinned,
      (SELECT f.id FROM folders f WHERE f.id = n.folder), n.open_todos, n.done_todos,
      (SELECT group_concat(label, char(31)) FROM (SELECT label FROM note_tags t WHERE t.note = n.rowid
-      ORDER BY label COLLATE NOCASE))
+      ORDER BY label COLLATE NOCASE)),
+     n.thumbnail, n.word_count
      FROM notes n";
 const SNIPPET_CHARS: usize = 120;
 
@@ -49,6 +54,8 @@ pub struct NoteSummary {
     pub created_at: i64,
     pub updated_at: i64,
     pub trashed: bool,
+    /// When the note went to the trash, or `None` outside it.
+    pub trashed_at: Option<i64>,
     pub pinned: bool,
     /// The folder holding the note, if that folder exists on this device.
     pub folder: Option<String>,
@@ -56,6 +63,35 @@ pub struct NoteSummary {
     pub tags: Vec<String>,
     pub open_todos: u32,
     pub done_todos: u32,
+    /// The attachment hash of the note's first picture, for a thumbnail in the list.
+    pub thumbnail: Option<String>,
+    /// Words in the title and text.
+    pub word_count: u32,
+}
+
+/// The order of a library list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum NoteSort {
+    /// Most recently changed first; in the trash, most recently trashed first.
+    #[default]
+    Edited,
+    /// Newest first.
+    Created,
+    /// By title, ignoring case, accents and Arabic spelling variants; notes without a title last.
+    Title,
+}
+
+/// How many notes each smart view of the library holds.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LibraryCounts {
+    /// Every note outside the trash.
+    pub all: u32,
+    pub pinned: u32,
+    /// Notes with to-dos left to tick.
+    pub todos: u32,
+    /// Notes in no folder this device knows.
+    pub unfiled: u32,
+    pub trash: u32,
 }
 
 /// Which notes a library list shows. Every view but [`NoteView::Trash`] leaves out trashed notes.
@@ -134,16 +170,10 @@ impl NoteStore {
     /// A new, empty note. Returns its id.
     pub fn create_note(&self) -> Result<String, SheafError> {
         let id = new_id()?;
-        let now = now_ms();
-        let db = self.db()?;
-        db.execute(
-            "INSERT INTO notes (id, created_at, updated_at) VALUES (?1, ?2, ?2)",
-            params![id, now],
-        )?;
-        db.execute(
-            "INSERT INTO notes_fts (rowid, title, body) VALUES (last_insert_rowid(), '', '')",
-            [],
-        )?;
+        let mut db = self.db()?;
+        let tx = db.transaction()?;
+        insert_note(&tx, &id)?;
+        tx.commit()?;
         Ok(id)
     }
 
@@ -165,7 +195,9 @@ impl NoteStore {
     pub fn load_note(&self, id: String, peer: u64) -> Result<Arc<NoteDoc>, SheafError> {
         let db = self.db()?;
         let rowid = rowid(&db, &id)?;
-        Ok(Arc::new(load(&db, rowid, peer)?))
+        let note = load(&db, rowid, peer)?;
+        note.track_undo()?;
+        Ok(Arc::new(note))
     }
 
     /// Saves what changed in `note` since the last save. Returns false when there was nothing to save.
@@ -189,15 +221,7 @@ impl NoteStore {
         let note = match existing {
             Some(rowid) => load(&tx, rowid, 0)?,
             None => {
-                let now = now_ms();
-                tx.execute(
-                    "INSERT INTO notes (id, created_at, updated_at) VALUES (?1, ?2, ?2)",
-                    params![id, now],
-                )?;
-                tx.execute(
-                    "INSERT INTO notes_fts (rowid, title, body) VALUES (last_insert_rowid(), '', '')",
-                    [],
-                )?;
+                insert_note(&tx, &id)?;
                 NoteDoc::empty(0)?
             }
         };
@@ -223,15 +247,20 @@ impl NoteStore {
 
     /// Notes, most recently changed first: the trash when `trashed` is true, everything else otherwise.
     pub fn list_notes(&self, trashed: bool) -> Result<Vec<NoteSummary>, SheafError> {
-        self.list_view(if trashed {
+        let view = if trashed {
             NoteView::Trash
         } else {
             NoteView::All
-        })
+        };
+        self.list_view(view, NoteSort::Edited)
     }
 
-    /// The notes one view of the library shows, most recently changed first (the trash: most recently trashed).
-    pub fn list_view(&self, view: NoteView) -> Result<Vec<NoteSummary>, SheafError> {
+    /// The notes one view of the library shows, in `sort` order. Pinned notes are not lifted to the top here.
+    pub fn list_view(
+        &self,
+        view: NoteView,
+        sort: NoteSort,
+    ) -> Result<Vec<NoteSummary>, SheafError> {
         let live = "n.trashed_at IS NULL";
         let (filter, arg): (String, Option<String>) = match view {
             NoteView::All => (live.into(), None),
@@ -250,18 +279,76 @@ impl NoteStore {
             NoteView::Todos => (format!("{live} AND n.open_todos > 0"), None),
             NoteView::Trash => ("n.trashed_at IS NOT NULL".into(), None),
         };
-        let order = if filter.starts_with("n.trashed_at IS NOT NULL") {
-            "n.trashed_at DESC"
-        } else {
-            "n.updated_at DESC"
+        let trash = filter.starts_with("n.trashed_at IS NOT NULL");
+        let order = match sort {
+            NoteSort::Edited if trash => "n.trashed_at DESC, n.rowid DESC",
+            NoteSort::Created => "n.created_at DESC, n.rowid DESC",
+            // Titles are sorted below, from the most recently changed, so equal titles keep that order.
+            NoteSort::Edited | NoteSort::Title => "n.updated_at DESC, n.rowid DESC",
         };
         let db = self.db()?;
         let mut stmt = db.prepare_cached(&format!("{SUMMARY} WHERE {filter} ORDER BY {order}"))?;
-        let rows = match &arg {
+        let mut rows: Vec<NoteSummary> = match &arg {
             Some(a) => stmt.query_map([a], summary)?.collect::<Result<_, _>>()?,
             None => stmt.query_map([], summary)?.collect::<Result<_, _>>()?,
         };
+        if sort == NoteSort::Title {
+            let mut keyed: Vec<(Option<String>, NoteSummary)> = rows
+                .into_iter()
+                .map(|n| {
+                    let key = search::fold(n.title.trim());
+                    ((!key.is_empty()).then_some(key), n)
+                })
+                .collect();
+            // `None` (no title) after every title; a stable sort keeps the recency order among equals.
+            keyed.sort_by(|a, b| match (&a.0, &b.0) {
+                (Some(x), Some(y)) => x.cmp(y),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => std::cmp::Ordering::Equal,
+            });
+            rows = keyed.into_iter().map(|(_, n)| n).collect();
+        }
         Ok(rows)
+    }
+
+    /// How many notes each smart view holds, in one query.
+    pub fn library_counts(&self) -> Result<LibraryCounts, SheafError> {
+        let db = self.db()?;
+        let mut stmt = db.prepare_cached(
+            "SELECT
+                 coalesce(sum(n.trashed_at IS NULL), 0),
+                 coalesce(sum(n.trashed_at IS NULL AND n.pinned = 1), 0),
+                 coalesce(sum(n.trashed_at IS NULL AND n.open_todos > 0), 0),
+                 coalesce(sum(n.trashed_at IS NULL
+                     AND NOT EXISTS (SELECT 1 FROM folders f WHERE f.id = n.folder)), 0),
+                 coalesce(sum(n.trashed_at IS NOT NULL), 0)
+             FROM notes n",
+        )?;
+        Ok(stmt.query_row([], |r| {
+            Ok(LibraryCounts {
+                all: r.get::<_, i64>(0)? as u32,
+                pinned: r.get::<_, i64>(1)? as u32,
+                todos: r.get::<_, i64>(2)? as u32,
+                unfiled: r.get::<_, i64>(3)? as u32,
+                trash: r.get::<_, i64>(4)? as u32,
+            })
+        })?)
+    }
+
+    /// A copy of a note: the same title, blocks and folder, not pinned, with a history of its own. Returns the
+    /// copy's id.
+    pub fn duplicate_note(&self, id: String) -> Result<String, SheafError> {
+        let mut db = self.db()?;
+        let tx = db.transaction()?;
+        let original = load(&tx, rowid(&tx, &id)?, random_peer()?)?;
+        let copy = NoteDoc::empty(random_peer()?)?;
+        original.copy_into(&copy)?;
+        let copy_id = new_id()?;
+        insert_note(&tx, &copy_id)?;
+        save(&tx, &copy_id, &copy)?;
+        tx.commit()?;
+        Ok(copy_id)
     }
 
     /// Pins or unpins a note.
@@ -507,6 +594,66 @@ impl NoteStore {
         Ok(())
     }
 
+    /// Deletes for good every note trashed before `older_than_ms` (milliseconds since the Unix epoch), as
+    /// [`NoteStore::delete_note`] does. Returns how many.
+    pub fn purge_trash(&self, older_than_ms: i64) -> Result<u32, SheafError> {
+        let mut db = self.db()?;
+        let tx = db.transaction()?;
+        tx.execute(
+            "DELETE FROM notes_fts WHERE rowid IN
+                 (SELECT rowid FROM notes WHERE trashed_at IS NOT NULL AND trashed_at < ?1)",
+            [older_than_ms],
+        )?;
+        // Updates, tags and attachment uses go with each note (ON DELETE CASCADE).
+        let purged = tx.execute(
+            "DELETE FROM notes WHERE trashed_at IS NOT NULL AND trashed_at < ?1",
+            [older_than_ms],
+        )?;
+        tx.commit()?;
+        Ok(purged as u32)
+    }
+
+    /// One of this device's settings, or `None` when it was never set.
+    pub fn get_setting(&self, key: String) -> Result<Option<String>, SheafError> {
+        Ok(self
+            .db()?
+            .prepare_cached("SELECT value FROM settings WHERE key = ?1")?
+            .query_row([key], |r| r.get(0))
+            .optional()?)
+    }
+
+    pub fn set_setting(&self, key: String, value: String) -> Result<(), SheafError> {
+        self.set_settings(HashMap::from([(key, value)]))
+    }
+
+    /// Sets several settings at once: all of them are stored, or none.
+    pub fn set_settings(&self, values: HashMap<String, String>) -> Result<(), SheafError> {
+        let mut db = self.db()?;
+        let tx = db.transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            )?;
+            for (key, value) in &values {
+                if key.is_empty() {
+                    return Err(SheafError::invalid("a setting needs a key"));
+                }
+                stmt.execute(params![key, value])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Every setting stored on this device.
+    pub fn all_settings(&self) -> Result<HashMap<String, String>, SheafError> {
+        let db = self.db()?;
+        let mut stmt = db.prepare_cached("SELECT key, value FROM settings")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// Stores an attachment and returns its hash, which an image block keeps.
     pub fn put_attachment(&self, bytes: Vec<u8>, mime: String) -> Result<String, SheafError> {
         let hash = blake3::hash(&bytes).to_hex().to_string();
@@ -677,6 +824,55 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
         tx.execute_batch("PRAGMA user_version = 2;")?;
         tx.commit()?;
     }
+    if version < 3 {
+        let tx = db.transaction()?;
+        tx.execute_batch(
+            "ALTER TABLE notes ADD COLUMN thumbnail TEXT;
+             ALTER TABLE notes ADD COLUMN word_count INTEGER NOT NULL DEFAULT 0;
+             CREATE INDEX notes_by_creation ON notes (trashed_at, created_at);
+             CREATE TABLE settings (
+                 key TEXT PRIMARY KEY,
+                 value TEXT NOT NULL
+             ) WITHOUT ROWID;",
+        )?;
+        // Notes saved before this version have words to count and pictures to find.
+        let rowids: Vec<i64> = tx
+            .prepare("SELECT rowid FROM notes")?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        for rowid in rowids {
+            let note = load(&tx, rowid, 0)?;
+            index_details(&tx, rowid, &note)?;
+        }
+        tx.execute_batch("PRAGMA user_version = 3;")?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+/// Adds the rows of a new, empty note.
+fn insert_note(tx: &Transaction, id: &str) -> Result<(), SheafError> {
+    tx.execute(
+        "INSERT INTO notes (id, created_at, updated_at) VALUES (?1, ?2, ?2)",
+        params![id, now_ms()],
+    )?;
+    tx.execute(
+        "INSERT INTO notes_fts (rowid, title, body) VALUES (last_insert_rowid(), '', '')",
+        [],
+    )?;
+    Ok(())
+}
+
+/// Copies a note's word count and first picture into the columns the library shows.
+fn index_details(tx: &Connection, rowid: i64, note: &NoteDoc) -> Result<(), SheafError> {
+    tx.execute(
+        "UPDATE notes SET word_count = ?2, thumbnail = ?3 WHERE rowid = ?1",
+        params![
+            rowid,
+            note.word_count(),
+            note.attachments().into_iter().next()
+        ],
+    )?;
     Ok(())
 }
 
@@ -768,6 +964,7 @@ fn save(tx: &Transaction, id: &str, note: &NoteDoc) -> Result<bool, SheafError> 
         )?;
     }
     index_organization(tx, rowid, current)?;
+    index_details(tx, rowid, current)?;
     if pending + 1 >= COMPACT_AFTER {
         compact(tx, rowid)?;
     }
@@ -800,6 +997,7 @@ fn summary(r: &rusqlite::Row) -> rusqlite::Result<NoteSummary> {
         preview: flat,
         created_at: r.get(3)?,
         updated_at: r.get(4)?,
+        trashed_at: r.get(5)?,
         trashed: r.get::<_, Option<i64>>(5)?.is_some(),
         pinned: r.get(6)?,
         folder: r.get(7)?,
@@ -809,6 +1007,8 @@ fn summary(r: &rusqlite::Row) -> rusqlite::Result<NoteSummary> {
             .get::<_, Option<String>>(10)?
             .map(|s| s.split('\u{1f}').map(str::to_string).collect())
             .unwrap_or_default(),
+        thumbnail: r.get(11)?,
+        word_count: r.get::<_, i64>(12)? as u32,
     })
 }
 

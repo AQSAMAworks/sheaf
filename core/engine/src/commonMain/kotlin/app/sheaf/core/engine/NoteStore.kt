@@ -3,7 +3,9 @@ package app.sheaf.core.engine
 
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SearchHit
@@ -37,8 +39,14 @@ interface NoteStore : AutoCloseable {
     /** Most recently changed first: the trash when [trashed] is true, everything else otherwise. */
     fun listNotes(trashed: Boolean = false): List<NoteSummary>
 
-    /** The notes one library view shows, most recently changed first (the trash: most recently trashed). */
-    fun listView(view: NoteView): List<NoteSummary>
+    /** The notes one library view shows, in [sort] order. Pinned notes are not lifted to the top. */
+    fun listView(view: NoteView, sort: NoteSort = NoteSort.Edited): List<NoteSummary>
+
+    /** How many notes each smart view holds, in one query. */
+    fun libraryCounts(): LibraryCounts
+
+    /** A copy of a note with the same title, blocks and folder, not pinned, with a history of its own. */
+    fun duplicateNote(id: NoteId): NoteId
 
     /** A new note made from Markdown, such as text shared into the app or a file from another one. */
     fun importMarkdown(markdown: String): NoteId
@@ -81,6 +89,20 @@ interface NoteStore : AutoCloseable {
 
     /** Removes the note and its history for good. */
     fun deleteNote(id: NoteId)
+
+    /** Deletes for good the notes trashed before [olderThanMillis] (since the Unix epoch). Returns how many. */
+    fun purgeTrash(olderThanMillis: Long): Int
+
+    /** One of this device's settings, or null when it was never set. Settings don't sync. */
+    fun setting(key: String): String?
+
+    fun setSetting(key: String, value: String)
+
+    /** Stores several settings at once: all of them, or none. */
+    fun setSettings(values: Map<String, String>)
+
+    /** Every setting stored on this device. */
+    fun allSettings(): Map<String, String>
 
     /** Stores an attachment once per content and returns its hash, for an image block. */
     fun putAttachment(bytes: ByteArray, mimeType: String): String

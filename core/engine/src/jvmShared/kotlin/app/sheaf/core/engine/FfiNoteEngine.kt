@@ -10,7 +10,9 @@ import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SearchHit
@@ -24,6 +26,8 @@ import app.sheaf.core.engine.ffi.BlockKind as FfiKind
 import app.sheaf.core.engine.ffi.Caret as FfiCaret
 import app.sheaf.core.engine.ffi.Folder as FfiFolder
 import app.sheaf.core.engine.ffi.Highlight as FfiHighlight
+import app.sheaf.core.engine.ffi.LibraryCounts as FfiCounts
+import app.sheaf.core.engine.ffi.NoteSort as FfiSort
 import app.sheaf.core.engine.ffi.NoteStore as FfiStore
 import app.sheaf.core.engine.ffi.NoteSummary as FfiSummary
 import app.sheaf.core.engine.ffi.NoteView as FfiView
@@ -63,7 +67,12 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun listNotes(trashed: Boolean): List<NoteSummary> = ffi { store.listNotes(trashed).map { it.toModel() } }
 
-    override fun listView(view: NoteView): List<NoteSummary> = ffi { store.listView(view.toFfi()).map { it.toModel() } }
+    override fun listView(view: NoteView, sort: NoteSort): List<NoteSummary> =
+        ffi { store.listView(view.toFfi(), sort.toFfi()).map { it.toModel() } }
+
+    override fun libraryCounts(): LibraryCounts = ffi { store.libraryCounts().toModel() }
+
+    override fun duplicateNote(id: NoteId): NoteId = ffi { NoteId(store.duplicateNote(id.value)) }
 
     override fun importMarkdown(markdown: String): NoteId = ffi { NoteId(store.importMarkdown(markdown)) }
 
@@ -95,6 +104,16 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun deleteNote(id: NoteId) = ffi { store.deleteNote(id.value) }
 
+    override fun purgeTrash(olderThanMillis: Long): Int = ffi { store.purgeTrash(olderThanMillis).toInt() }
+
+    override fun setting(key: String): String? = ffi { store.getSetting(key) }
+
+    override fun setSetting(key: String, value: String) = ffi { store.setSetting(key, value) }
+
+    override fun setSettings(values: Map<String, String>) = ffi { store.setSettings(values) }
+
+    override fun allSettings(): Map<String, String> = ffi { store.allSettings() }
+
     override fun putAttachment(bytes: ByteArray, mimeType: String): String = ffi { store.putAttachment(bytes, mimeType) }
 
     override fun attachmentPath(hash: String): String? = store.attachmentPath(hash)
@@ -116,6 +135,16 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
     override val folder: FolderId? get() = ffi { doc.folder()?.let(::FolderId) }
 
     override fun setFolder(folder: FolderId?) = ffi { doc.setFolder(folder?.value) }
+
+    override val canUndo: Boolean get() = ffi { doc.canUndo() }
+
+    override val canRedo: Boolean get() = ffi { doc.canRedo() }
+
+    override fun undo(): Boolean = ffi { doc.undo() }
+
+    override fun redo(): Boolean = ffi { doc.redo() }
+
+    override fun newUndoStep() = ffi { doc.newUndoStep() }
 
     override fun tags(): List<String> = ffi { doc.tags() }
 
@@ -207,7 +236,24 @@ private fun FfiSummary.toModel() = NoteSummary(
     tags = tags,
     openTodos = openTodos.toInt(),
     doneTodos = doneTodos.toInt(),
+    trashedAt = trashedAt,
+    thumbnail = thumbnail,
+    wordCount = wordCount.toInt(),
 )
+
+private fun FfiCounts.toModel() = LibraryCounts(
+    all = all.toInt(),
+    pinned = pinned.toInt(),
+    todos = todos.toInt(),
+    unfiled = unfiled.toInt(),
+    trash = trash.toInt(),
+)
+
+private fun NoteSort.toFfi(): FfiSort = when (this) {
+    NoteSort.Edited -> FfiSort.EDITED
+    NoteSort.Created -> FfiSort.CREATED
+    NoteSort.Title -> FfiSort.TITLE
+}
 
 private fun FfiFolder.toModel() = Folder(FolderId(id), name, parent?.let(::FolderId), noteCount.toInt())
 

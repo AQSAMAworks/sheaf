@@ -1,4 +1,4 @@
-use sheaf_core::{BlockKind, COMPACT_AFTER, NoteDoc, NoteStore, NoteView, Style};
+use sheaf_core::{BlockKind, COMPACT_AFTER, NoteDoc, NoteSort, NoteStore, NoteView, Style};
 use std::sync::Arc;
 
 fn store() -> (tempfile::TempDir, Arc<NoteStore>) {
@@ -256,7 +256,7 @@ fn hashtags_and_todos_are_indexed_and_filterable() {
 
     let ids = |view| -> Vec<String> {
         store
-            .list_view(view)
+            .list_view(view, NoteSort::Edited)
             .unwrap()
             .into_iter()
             .map(|n| n.id)
@@ -316,7 +316,13 @@ fn pins_and_folders_live_in_the_note_and_sync() {
         folders.iter().find(|f| f.id == work).unwrap().name,
         "Work stuff"
     );
-    assert_eq!(store.list_view(NoteView::Pinned).unwrap().len(), 1);
+    assert_eq!(
+        store
+            .list_view(NoteView::Pinned, NoteSort::Edited)
+            .unwrap()
+            .len(),
+        1
+    );
 
     // The pin and folder travel with the note.
     let (_dir2, phone) = store_pair();
@@ -327,7 +333,13 @@ fn pins_and_folders_live_in_the_note_and_sync() {
     assert!(copy.pinned());
     assert_eq!(copy.folder(), Some(projects.clone()));
     // The phone doesn't know the folder, so it lists the note as unfiled.
-    assert_eq!(phone.list_view(NoteView::Unfiled).unwrap().len(), 1);
+    assert_eq!(
+        phone
+            .list_view(NoteView::Unfiled, NoteSort::Edited)
+            .unwrap()
+            .len(),
+        1
+    );
 
     // A folder can't move inside its own child.
     assert!(

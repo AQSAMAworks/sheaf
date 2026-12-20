@@ -1,9 +1,10 @@
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use loro::cursor::PosType;
 use loro::{
     ExportMode, LoroDoc, LoroMap, LoroText, LoroTree, LoroValue, TextDelta, TreeID, TreeParentId,
-    VersionVector,
+    UndoManager, VersionVector,
 };
 
 use crate::block::TEXT;
@@ -18,6 +19,14 @@ const PROPS: &str = "props";
 const PINNED: &str = "pinned";
 const FOLDER: &str = "folder";
 
+/// Local edits closer together than this undo as one step, so typing undoes in word-sized chunks.
+pub const UNDO_MERGE_MS: i64 = 600;
+/// How many steps back undo can go.
+const UNDO_STEPS: usize = 500;
+/// The commit origin of pin and folder changes. They organize the note rather than edit it, so undo skips
+/// them.
+const PROPS_ORIGIN: &str = "sheaf:props";
+
 /// Where the cursor should go after a split or a merge.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Caret {
@@ -26,11 +35,19 @@ pub struct Caret {
     pub offset: u32,
 }
 
-/// One note. Every method that changes the note commits, so one call is one undoable change that syncs.
+/// One note. Every method that changes the note commits, so one call is one change that syncs.
 /// All text offsets are UTF-16 code units.
+///
+/// A note opened for editing (by [`NoteDoc::new`], [`NoteDoc::open`] or `NoteStore::load_note`) keeps an undo
+/// history of this session's own edits: changes merged from other copies are never undone, and edits within
+/// [`UNDO_MERGE_MS`] of each other undo together. Pins and folders are not part of it.
 #[derive(uniffi::Object)]
 pub struct NoteDoc {
     doc: LoroDoc,
+    /// `None` for copies the store opens for its own work, which never undo.
+    undo: Mutex<Option<UndoManager>>,
+    /// Set by [`NoteDoc::new_undo_step`]: the next edit starts a step of its own.
+    split_undo: AtomicBool,
 }
 
 #[uniffi::export]
@@ -38,7 +55,9 @@ impl NoteDoc {
     /// A new, empty note. `peer` must be unique to this device and session; a random 64-bit value works.
     #[uniffi::constructor]
     pub fn new(peer: u64) -> Result<Arc<Self>, SheafError> {
-        Ok(Arc::new(Self::with_peer(peer)?))
+        let note = Self::with_peer(peer)?;
+        note.track_undo()?;
+        Ok(Arc::new(note))
     }
 
     /// Opens a note from a snapshot and any updates saved after it.
@@ -53,6 +72,7 @@ impl NoteDoc {
         if !updates.is_empty() {
             note.doc.import_batch(&updates)?;
         }
+        note.track_undo()?;
         Ok(Arc::new(note))
     }
 
@@ -93,7 +113,7 @@ impl NoteDoc {
             .map_err(|e| SheafError::Engine {
                 reason: format!("{e:?}"),
             })?;
-        self.doc.commit();
+        self.commit();
         Ok(())
     }
 
@@ -108,7 +128,7 @@ impl NoteDoc {
     pub fn set_pinned(&self, pinned: bool) -> Result<(), SheafError> {
         if self.pinned() != pinned {
             self.props().insert(PINNED, pinned)?;
-            self.doc.commit();
+            self.commit_props();
         }
         Ok(())
     }
@@ -130,7 +150,49 @@ impl NoteDoc {
             Some(id) => props.insert(FOLDER, id)?,
             None => props.delete(FOLDER)?,
         }
-        self.doc.commit();
+        self.commit_props();
+        Ok(())
+    }
+
+    /// Reverts this session's most recent undo step. Returns false when there was nothing to undo.
+    pub fn undo(&self) -> Result<bool, SheafError> {
+        match self.undo_manager()?.as_mut() {
+            Some(undo) => Ok(undo.undo()?),
+            None => Ok(false),
+        }
+    }
+
+    /// Applies again the step the last [`NoteDoc::undo`] reverted. Returns false when there was nothing to redo.
+    /// Any new edit clears what can be redone.
+    pub fn redo(&self) -> Result<bool, SheafError> {
+        match self.undo_manager()?.as_mut() {
+            Some(undo) => Ok(undo.redo()?),
+            None => Ok(false),
+        }
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.undo_manager()
+            .ok()
+            .and_then(|u| u.as_ref().map(UndoManager::can_undo))
+            .unwrap_or(false)
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.undo_manager()
+            .ok()
+            .and_then(|u| u.as_ref().map(UndoManager::can_redo))
+            .unwrap_or(false)
+    }
+
+    /// Ends the current undo step, so the next edit undoes on its own even if it comes quickly (after Enter,
+    /// a style change or a paste, say).
+    pub fn new_undo_step(&self) -> Result<(), SheafError> {
+        if let Some(undo) = self.undo_manager()?.as_mut() {
+            // Merging is judged when an edit commits, so it is turned off until the next one has.
+            undo.set_merge_interval(0);
+            self.split_undo.store(true, Ordering::Relaxed);
+        }
         Ok(())
     }
 
@@ -198,7 +260,7 @@ impl NoteDoc {
         if !text.is_empty() {
             body.insert_utf16(0, &text)?;
         }
-        self.doc.commit();
+        self.commit();
         Ok(id.to_string())
     }
 
@@ -206,7 +268,7 @@ impl NoteDoc {
     pub fn delete_block(&self, id: String) -> Result<(), SheafError> {
         let node = self.node(&id)?;
         self.tree().delete(node)?;
-        self.doc.commit();
+        self.commit();
         Ok(())
     }
 
@@ -233,14 +295,14 @@ impl NoteDoc {
             )));
         }
         tree.mov_to(node, parent, index as usize)?;
-        self.doc.commit();
+        self.commit();
         Ok(())
     }
 
     pub fn set_kind(&self, id: String, kind: BlockKind) -> Result<(), SheafError> {
         let meta = self.meta(&id)?;
         kind.write(&meta)?;
-        self.doc.commit();
+        self.commit();
         Ok(())
     }
 
@@ -248,7 +310,7 @@ impl NoteDoc {
         let body = self.text(&id)?;
         check_offset(&body, offset)?;
         body.insert_utf16(offset as usize, &text)?;
-        self.doc.commit();
+        self.commit();
         Ok(())
     }
 
@@ -256,7 +318,7 @@ impl NoteDoc {
         let body = self.text(&id)?;
         check_range(&body, offset, offset.saturating_add(length))?;
         body.delete_utf16(offset as usize, length as usize)?;
-        self.doc.commit();
+        self.commit();
         Ok(())
     }
 
@@ -272,7 +334,7 @@ impl NoteDoc {
         check_range(&body, start, end)?;
         if start < end {
             body.mark_utf16(start as usize..end as usize, style.key(), style.value())?;
-            self.doc.commit();
+            self.commit();
         }
         Ok(())
     }
@@ -289,7 +351,7 @@ impl NoteDoc {
         check_range(&body, start, end)?;
         if start < end {
             body.unmark_utf16(start as usize..end as usize, style.key())?;
-            self.doc.commit();
+            self.commit();
         }
         Ok(())
     }
@@ -312,7 +374,7 @@ impl NoteDoc {
             let above = tree.create_at(parent, index)?;
             next_kind.write(&tree.get_meta(above)?)?;
             text_of(&tree.get_meta(above)?)?;
-            self.doc.commit();
+            self.commit();
             return Ok(Caret {
                 block: id,
                 offset: 0,
@@ -327,7 +389,7 @@ impl NoteDoc {
         if (offset as usize) < len {
             body.delete_utf16(offset as usize, len - offset as usize)?;
         }
-        self.doc.commit();
+        self.commit();
         Ok(Caret {
             block: below.to_string(),
             offset: 0,
@@ -354,7 +416,7 @@ impl NoteDoc {
             BlockKind::Divider | BlockKind::Image { .. }
         ) {
             tree.delete(prev)?;
-            self.doc.commit();
+            self.commit();
             return Ok(Some(Caret {
                 block: id,
                 offset: 0,
@@ -374,7 +436,7 @@ impl NoteDoc {
             tree.mov_to(child, parent, index)?;
         }
         tree.delete(node)?;
-        self.doc.commit();
+        self.commit();
         Ok(Some(Caret {
             block: prev.to_string(),
             offset: offset as u32,
@@ -449,6 +511,66 @@ impl NoteDoc {
             })
     }
 
+    /// Words in the title and text, for the library. Latin, Arabic and other alphabets count runs of
+    /// letters and digits (marks such as harakat, and an apostrophe or hyphen inside a word, don't split one);
+    /// each Chinese or Japanese character counts as a word.
+    pub(crate) fn word_count(&self) -> u32 {
+        let mut count = count_words(&self.title());
+        for line in self.block_lines() {
+            count += count_words(&line);
+        }
+        count
+    }
+
+    /// Starts keeping undo history. Called once the note's saved history is loaded, so that is not undoable.
+    pub(crate) fn track_undo(&self) -> Result<(), SheafError> {
+        let mut slot = self.undo_manager()?;
+        if slot.is_none() {
+            let mut undo = UndoManager::new(&self.doc);
+            undo.set_merge_interval(UNDO_MERGE_MS);
+            undo.set_max_undo_steps(UNDO_STEPS);
+            undo.add_exclude_origin_prefix(PROPS_ORIGIN);
+            *slot = Some(undo);
+        }
+        Ok(())
+    }
+
+    /// Writes this note's title, blocks (with their styles) and folder into `target`, an empty note, in one
+    /// commit. The copy starts a history of its own: nothing deleted from this note comes with it.
+    pub(crate) fn copy_into(&self, target: &NoteDoc) -> Result<(), SheafError> {
+        let title = self.title();
+        if !title.is_empty() {
+            target.title_text().insert(0, &title)?;
+        }
+        let from = self.tree();
+        let to = target.tree();
+        let mut stack: Vec<(TreeID, TreeParentId)> = children(&from, TreeParentId::Root)
+            .into_iter()
+            .rev()
+            .map(|id| (id, TreeParentId::Root))
+            .collect();
+        while let Some((id, parent)) = stack.pop() {
+            let Ok(meta) = from.get_meta(id) else {
+                continue;
+            };
+            let index = children(&to, parent).len();
+            let copy = to.create_at(parent, index)?;
+            let copy_meta = to.get_meta(copy)?;
+            BlockKind::read(&meta).write(&copy_meta)?;
+            let body = text_of(&meta)?;
+            let delta = body.slice_delta(0, body.len_utf16(), PosType::Utf16)?;
+            write_delta(&text_of(&copy_meta)?, &delta)?;
+            for child in children(&from, TreeParentId::Node(id)).into_iter().rev() {
+                stack.push((child, TreeParentId::Node(copy)));
+            }
+        }
+        if let Some(folder) = self.folder() {
+            target.props().insert(FOLDER, folder)?;
+        }
+        target.doc.commit();
+        Ok(())
+    }
+
     pub(crate) fn loro(&self) -> &LoroDoc {
         &self.doc
     }
@@ -474,7 +596,33 @@ impl NoteDoc {
         doc.set_peer_id(peer)?;
         doc.config_text_style(style_config());
         doc.get_tree(BLOCKS).enable_fractional_index(0);
-        Ok(Self { doc })
+        Ok(Self {
+            doc,
+            undo: Mutex::new(None),
+            split_undo: AtomicBool::new(false),
+        })
+    }
+
+    fn undo_manager(&self) -> Result<MutexGuard<'_, Option<UndoManager>>, SheafError> {
+        self.undo.lock().map_err(|_| SheafError::Engine {
+            reason: "the undo history is unusable after an earlier crash".into(),
+        })
+    }
+
+    /// Commits an edit as one change, and as its own undo step after [`NoteDoc::new_undo_step`].
+    fn commit(&self) {
+        self.doc.commit();
+        if self.split_undo.swap(false, Ordering::Relaxed)
+            && let Ok(mut slot) = self.undo_manager()
+            && let Some(undo) = slot.as_mut()
+        {
+            undo.set_merge_interval(UNDO_MERGE_MS);
+        }
+    }
+
+    fn commit_props(&self) {
+        self.doc.set_next_commit_origin(PROPS_ORIGIN);
+        self.doc.commit();
     }
 
     fn title_text(&self) -> LoroText {
@@ -527,6 +675,55 @@ impl NoteDoc {
         }
         out
     }
+}
+
+fn count_words(text: &str) -> u32 {
+    let chars: Vec<char> = text.chars().collect();
+    let mut count = 0;
+    let mut in_word = false;
+    for (i, &c) in chars.iter().enumerate() {
+        let next = chars.get(i + 1).copied();
+        if is_ideograph(c) {
+            count += 1;
+            in_word = false;
+        } else if c.is_alphanumeric() {
+            if !in_word {
+                count += 1;
+                in_word = true;
+            }
+        } else if unicode_normalization::char::is_combining_mark(c)
+            || matches!(c, '\u{0640}' | '\u{200C}' | '\u{200D}')
+        {
+            // Harakat, accents, tatweel and joiners never split a word.
+        } else if in_word && inside_word(c, chars[i - 1], next) {
+            // "don't", "well-known", "3.14" and "1,000" are one word each.
+        } else {
+            in_word = false;
+        }
+    }
+    count
+}
+
+/// Whether punctuation between `prev` and `next` keeps a word going.
+fn inside_word(c: char, prev: char, next: Option<char>) -> bool {
+    let Some(next) = next.filter(|n| n.is_alphanumeric() && !is_ideograph(*n)) else {
+        return false;
+    };
+    match c {
+        '\'' | '\u{2019}' | '-' => true,
+        '.' | ',' => prev.is_numeric() && next.is_numeric(),
+        _ => false,
+    }
+}
+
+/// Characters of scripts written without spaces between words: Chinese ideographs and Japanese kana.
+fn is_ideograph(c: char) -> bool {
+    matches!(c,
+        '\u{3040}'..='\u{30FF}' // Hiragana, Katakana
+        | '\u{3400}'..='\u{4DBF}' // CJK Extension A
+        | '\u{4E00}'..='\u{9FFF}' // CJK Unified Ideographs
+        | '\u{F900}'..='\u{FAFF}' // CJK Compatibility Ideographs
+        | '\u{20000}'..='\u{2FA1F}') // CJK Extensions B and later
 }
 
 fn children(tree: &LoroTree, parent: TreeParentId) -> Vec<TreeID> {

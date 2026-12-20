@@ -14,6 +14,10 @@ import app.sheaf.core.model.TextStyle
  *
  * Calls fail with [EngineException] on bad input (an unknown block, an offset past the end or inside an
  * emoji); the note is unchanged when they do.
+ *
+ * A note opened for editing keeps an undo history of this session's own edits. Changes merged in from other
+ * copies are never undone, edits close together in time undo as one step, and pins and folders are not part
+ * of it.
  */
 interface NoteDocument : AutoCloseable {
     val title: String
@@ -29,6 +33,21 @@ interface NoteDocument : AutoCloseable {
     val folder: FolderId?
 
     fun setFolder(folder: FolderId?)
+
+    /** Whether [undo] has a step to revert. */
+    val canUndo: Boolean
+
+    /** Whether [redo] has a step to apply again. */
+    val canRedo: Boolean
+
+    /** Reverts this session's latest undo step. Returns false when there was nothing to undo. */
+    fun undo(): Boolean
+
+    /** Applies again what the last [undo] reverted. Returns false when there was nothing to redo. */
+    fun redo(): Boolean
+
+    /** Makes the next edit an undo step of its own, even if it follows quickly (after Enter or a paste, say). */
+    fun newUndoStep()
 
     /** Hashtags written in the title and text (not in code), each once, as first written, without the `#`. */
     fun tags(): List<String>

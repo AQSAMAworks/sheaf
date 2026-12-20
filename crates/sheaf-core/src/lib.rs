@@ -17,10 +17,13 @@ mod style;
 mod tags;
 
 pub use block::{Block, BlockKind, Span};
-pub use doc::{Caret, NoteDoc};
+pub use doc::{Caret, NoteDoc, UNDO_MERGE_MS};
 pub use error::SheafError;
 pub use search::Highlight;
-pub use store::{COMPACT_AFTER, Folder, NoteStore, NoteSummary, NoteView, SearchHit, Tag};
+pub use store::{
+    COMPACT_AFTER, Folder, LibraryCounts, NoteSort, NoteStore, NoteSummary, NoteView, SearchHit,
+    Tag,
+};
 pub use style::Style;
 
 uniffi::setup_scaffolding!();

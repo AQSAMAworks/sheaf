@@ -7,7 +7,9 @@ import app.sheaf.core.model.TextStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Calls the real Rust core through JNA, so it proves the native library loads and the bindings agree. */
 class NoteEngineTest {
@@ -57,5 +59,27 @@ class NoteEngineTest {
         assertEquals("milk and eggs", a.block(id).text)
         a.close()
         b.close()
+    }
+
+    @Test
+    fun undoAndRedoKeepRemoteChanges() = engine.newNote().use { mine ->
+        engine.newNote().use { theirs ->
+            assertFalse(mine.canUndo)
+            val line = mine.insertBlock(null, 0, BlockKind.Paragraph, "shared")
+            theirs.import(mine.exportUpdates())
+            mine.newUndoStep()
+            mine.insertText(line, 6, " and mine")
+            theirs.setTitle("Theirs")
+            mine.import(theirs.exportUpdates(mine.version()))
+
+            assertTrue(mine.canUndo)
+            assertTrue(mine.undo())
+            assertEquals(listOf("shared"), mine.blocks().map { it.text })
+            assertEquals("Theirs", mine.title)
+            assertTrue(mine.canRedo)
+            assertTrue(mine.redo())
+            assertEquals(listOf("shared and mine"), mine.blocks().map { it.text })
+            assertFalse(mine.redo())
+        }
     }
 }

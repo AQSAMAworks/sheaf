@@ -1,4 +1,4 @@
-use sheaf_core::{Block, BlockKind, NoteDoc, NoteStore, NoteView, Span, Style};
+use sheaf_core::{Block, BlockKind, NoteDoc, NoteSort, NoteStore, NoteView, Span, Style};
 
 /// Blocks without their ids, which a round trip can't keep.
 fn shape(blocks: &[Block]) -> Vec<(u32, BlockKind, Vec<Span>)> {
@@ -151,7 +151,13 @@ fn the_store_imports_and_exports_markdown() {
     assert_eq!(summary.title, "Shared");
     assert_eq!(summary.open_todos, 1);
     assert_eq!(summary.tags, vec!["car".to_owned()]);
-    assert_eq!(store.list_view(NoteView::Todos).unwrap().len(), 1);
+    assert_eq!(
+        store
+            .list_view(NoteView::Todos, NoteSort::Edited)
+            .unwrap()
+            .len(),
+        1
+    );
     assert_eq!(store.search("garage".into(), 10).unwrap().len(), 1);
     assert_eq!(
         store.export_markdown(id).unwrap(),
