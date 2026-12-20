@@ -24,7 +24,7 @@ use loro::VersionVector;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::search::{self, Highlight};
-use crate::{NoteDoc, SheafError};
+use crate::{BlockKind, NoteDoc, SheafError};
 
 /// Updates kept in the log before they are folded into a snapshot.
 pub const COMPACT_AFTER: i64 = 32;
@@ -576,12 +576,27 @@ impl NoteStore {
         Ok(hits)
     }
 
+    /// Moves a note to the trash. A note already there keeps the time it went, so trashing it again (an editor
+    /// and the list both sending it) never restarts its retention.
     pub fn trash_note(&self, id: String) -> Result<(), SheafError> {
-        self.set_trashed(&id, Some(now_ms()))
+        let changed = self.db()?.execute(
+            "UPDATE notes SET trashed_at = coalesce(trashed_at, ?2) WHERE id = ?1",
+            params![id, now_ms()],
+        )?;
+        if changed == 0 {
+            return Err(unknown_note(&id));
+        }
+        Ok(())
     }
 
     pub fn restore_note(&self, id: String) -> Result<(), SheafError> {
-        self.set_trashed(&id, None)
+        let changed = self
+            .db()?
+            .execute("UPDATE notes SET trashed_at = NULL WHERE id = ?1", [&id])?;
+        if changed == 0 {
+            return Err(unknown_note(&id));
+        }
+        Ok(())
     }
 
     /// Removes a note and its history for good.
@@ -612,6 +627,53 @@ impl NoteStore {
         )?;
         tx.commit()?;
         Ok(purged as u32)
+    }
+
+    /// Deletes for good the notes left with nothing in them, such as one made with + just before the app was
+    /// stopped: no title, no text in any block, no divider or picture, outside the trash, not pinned, and made
+    /// before `created_before_ms`. Notes in `keep` (open in an editor) stay. Returns the ids deleted.
+    pub fn remove_empty_notes(
+        &self,
+        created_before_ms: i64,
+        keep: Vec<String>,
+    ) -> Result<Vec<String>, SheafError> {
+        let mut db = self.db()?;
+        let tx = db.transaction()?;
+        // The stored columns narrow it down; the note itself has the last word.
+        let candidates: Vec<(i64, String)> = tx
+            .prepare(
+                "SELECT n.rowid, n.id FROM notes n
+                 WHERE n.trashed_at IS NULL AND n.pinned = 0 AND n.created_at < ?1
+                   AND trim(n.title, ' ' || char(9) || char(10) || char(13)) = ''
+                   AND trim(n.body, ' ' || char(9) || char(10) || char(13)) = ''
+                   AND NOT EXISTS (SELECT 1 FROM note_attachments a WHERE a.note = n.rowid)",
+            )?
+            .query_map([created_before_ms], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        let mut removed = Vec::new();
+        for (rowid, id) in candidates {
+            if keep.contains(&id) {
+                continue;
+            }
+            // A note that can't be read is kept: it may hold more than its columns show.
+            let Ok(note) = load(&tx, rowid, 0) else {
+                continue;
+            };
+            let empty = note.title().trim().is_empty()
+                && !note.pinned()
+                && note.blocks().iter().all(|b| {
+                    !matches!(b.kind, BlockKind::Divider | BlockKind::Image { .. })
+                        && b.spans.iter().all(|s| s.text.trim().is_empty())
+                });
+            if !empty {
+                continue;
+            }
+            tx.execute("DELETE FROM notes_fts WHERE rowid = ?1", [rowid])?;
+            tx.execute("DELETE FROM notes WHERE rowid = ?1", [rowid])?;
+            removed.push(id);
+        }
+        tx.commit()?;
+        Ok(removed)
     }
 
     /// One of this device's settings, or `None` when it was never set.
@@ -737,17 +799,6 @@ impl NoteStore {
             .optional()?
             .ok_or_else(|| unknown_folder(id))
     }
-
-    fn set_trashed(&self, id: &str, at: Option<i64>) -> Result<(), SheafError> {
-        let changed = self.db()?.execute(
-            "UPDATE notes SET trashed_at = ?2 WHERE id = ?1",
-            params![id, at],
-        )?;
-        if changed == 0 {
-            return Err(unknown_note(id));
-        }
-        Ok(())
-    }
 }
 
 fn migrate(db: &mut Connection) -> Result<(), SheafError> {
@@ -819,8 +870,9 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
             .query_map([], |r| r.get(0))?
             .collect::<Result<_, _>>()?;
         for rowid in rowids {
-            let note = load(&tx, rowid, 0)?;
-            index_organization(&tx, rowid, &note)?;
+            if let Some(note) = load_for_migration(&tx, rowid)? {
+                index_organization(&tx, rowid, &note)?;
+            }
         }
         tx.execute_batch("PRAGMA user_version = 2;")?;
         tx.commit()?;
@@ -842,13 +894,32 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
             .query_map([], |r| r.get(0))?
             .collect::<Result<_, _>>()?;
         for rowid in rowids {
-            let note = load(&tx, rowid, 0)?;
-            index_details(&tx, rowid, &note)?;
+            if let Some(note) = load_for_migration(&tx, rowid)? {
+                index_details(&tx, rowid, &note)?;
+            }
         }
         tx.execute_batch("PRAGMA user_version = 3;")?;
         tx.commit()?;
     }
     Ok(())
+}
+
+/// A stored note for a migration to index, or `None` when its saved history can't be read: one damaged note
+/// keeps its columns' defaults (no tags, no words, no picture) rather than stopping the store from opening.
+/// The note itself is left as it is. Only its id is reported, never what it says. A failing database still fails.
+fn load_for_migration(tx: &Transaction, rowid: i64) -> Result<Option<NoteDoc>, SheafError> {
+    match load(tx, rowid, 0) {
+        Ok(note) => Ok(Some(note)),
+        Err(SheafError::Engine { .. }) => {
+            let id: String =
+                tx.query_row("SELECT id FROM notes WHERE rowid = ?1", [rowid], |r| {
+                    r.get(0)
+                })?;
+            eprintln!("sheaf: note {id} could not be read while upgrading the store; skipped");
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Adds the rows of a new, empty note.

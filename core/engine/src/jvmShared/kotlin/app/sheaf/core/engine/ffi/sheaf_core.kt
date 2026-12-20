@@ -841,6 +841,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_put_attachment(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_remove_empty_notes(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_remove_unused_attachments(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_rename_folder(
@@ -1007,6 +1009,8 @@ internal object UniffiLib {
     external fun uniffi_sheaf_core_fn_method_notestore_purge_trash(`ptr`: Long,`olderThanMs`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_sheaf_core_fn_method_notestore_put_attachment(`ptr`: Long,`bytes`: RustBuffer.ByValue,`mime`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_remove_empty_notes(`ptr`: Long,`createdBeforeMs`: Long,`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_remove_unused_attachments(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
@@ -1307,6 +1311,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_put_attachment() and 0xFFFF) != 27670) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_empty_notes() and 0xFFFF) != 34589) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_unused_attachments() and 0xFFFF) != 3231) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1331,7 +1338,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_settings() and 0xFFFF) != 35060) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_trash_note() and 0xFFFF) != 53512) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_trash_note() and 0xFFFF) != 42992) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_constructor_notedoc_new() and 0xFFFF) != 1230) {
@@ -2848,6 +2855,13 @@ public interface NoteStoreInterface {
     fun `putAttachment`(`bytes`: kotlin.ByteArray, `mime`: kotlin.String): kotlin.String
     
     /**
+     * Deletes for good the notes left with nothing in them, such as one made with + just before the app was
+     * stopped: no title, no text in any block, no divider or picture, outside the trash, not pinned, and made
+     * before `created_before_ms`. Notes in `keep` (open in an editor) stay. Returns the ids deleted.
+     */
+    fun `removeEmptyNotes`(`createdBeforeMs`: kotlin.Long, `keep`: List<kotlin.String>): List<kotlin.String>
+    
+    /**
      * Deletes attachments no note uses any more (notes in the trash still count). Returns how many.
      */
     fun `removeUnusedAttachments`(): kotlin.UInt
@@ -2878,6 +2892,10 @@ public interface NoteStoreInterface {
      */
     fun `setSettings`(`values`: Map<kotlin.String, kotlin.String>)
     
+    /**
+     * Moves a note to the trash. A note already there keeps the time it went, so trashing it again (an editor
+     * and the list both sending it) never restarts its retention.
+     */
     fun `trashNote`(`id`: kotlin.String)
     
     companion object
@@ -3402,6 +3420,27 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
+     * Deletes for good the notes left with nothing in them, such as one made with + just before the app was
+     * stopped: no title, no text in any block, no divider or picture, outside the trash, not pinned, and made
+     * before `created_before_ms`. Notes in `keep` (open in an editor) stay. Returns the ids deleted.
+     */
+    @Throws(SheafException::class)override fun `removeEmptyNotes`(`createdBeforeMs`: kotlin.Long, `keep`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_remove_empty_notes(
+        it,
+        
+        FfiConverterLong.lower(`createdBeforeMs`),
+        FfiConverterSequenceString.lower(`keep`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Deletes attachments no note uses any more (notes in the trash still count). Returns how many.
      */
     @Throws(SheafException::class)override fun `removeUnusedAttachments`(): kotlin.UInt {
@@ -3535,6 +3574,10 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
     
 
     
+    /**
+     * Moves a note to the trash. A note already there keeps the time it went, so trashing it again (an editor
+     * and the list both sending it) never restarts its retention.
+     */
     @Throws(SheafException::class)override fun `trashNote`(`id`: kotlin.String)
         = 
     callWithHandle {

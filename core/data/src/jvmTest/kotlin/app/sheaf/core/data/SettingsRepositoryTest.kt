@@ -18,6 +18,8 @@ import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SettingsRepositoryTest {
     private val dir = Files.createTempDirectory("sheaf-settings").toString()
@@ -78,6 +80,37 @@ class SettingsRepositoryTest {
                 ),
             )
             assertEquals(AppSettings(sort = NoteSort.Title, pureBlack = true), settings(store).settings.value)
+        }
+    }
+
+    /** A store whose settings can't be read once, as after a passing disk error. */
+    private class FlakyStore(private val inner: NoteStore) : NoteStore by inner {
+        var failReads = 1
+
+        override fun allSettings(): Map<String, String> {
+            if (failReads > 0) {
+                failReads--
+                error("disk busy")
+            }
+            return inner.allSettings()
+        }
+    }
+
+    @Test
+    fun aFailedReadRunsOnTheDefaultsWithoutLosingWhatWasStored() = runTest {
+        noteEngine().openStore(dir).use { store ->
+            store.setSettings(SettingsCodec.encode(AppSettings(trashDays = 0, theme = ThemeMode.Dark)))
+            assertTrue(settings(store).loaded)
+
+            val flaky = settings(FlakyStore(store))
+            assertFalse(flaky.loaded, "the trash's retention must not be trusted")
+            assertEquals(AppSettings(), flaky.settings.value)
+            flaky.update { it.copy(accent = AccentSeed.Plum) }
+
+            val stored = settings(store).settings.value
+            assertEquals(AccentSeed.Plum, stored.accent)
+            assertEquals(0, stored.trashDays, "a change stores only what changed")
+            assertEquals(ThemeMode.Dark, stored.theme)
         }
     }
 

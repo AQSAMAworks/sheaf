@@ -283,6 +283,9 @@ interface SheafStrings {
     val textSizeGlyph: String
     val showAll: String
     val showFewer: String
+    // Round 3: editor and data
+    /** A picked or shared file was over the size the app takes in. */
+    val fileTooLarge: String
 }
 
 /** A heading in a date-grouped list. Months are 1 to 12. */
@@ -635,6 +638,8 @@ object EnglishStrings : SheafStrings {
     override val textSizeGlyph = "A"
     override val showAll = "Show all"
     override val showFewer = "Show fewer"
+    // Round 3: editor and data
+    override val fileTooLarge = "That file is too large to add"
 }
 
 object ArabicStrings : SheafStrings {
@@ -984,6 +989,8 @@ object ArabicStrings : SheafStrings {
     override val textSizeGlyph = "أ"
     override val showAll = "عرض الكل"
     override val showFewer = "عرض أقل"
+    // Round 3: editor and data
+    override val fileTooLarge = "الملف أكبر من أن يُضاف"
 }
 
 /** The CLDR plural categories of Arabic. */

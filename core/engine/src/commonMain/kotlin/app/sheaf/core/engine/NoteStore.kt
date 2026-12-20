@@ -83,9 +83,16 @@ interface NoteStore : AutoCloseable {
      */
     fun search(query: String, limit: Int = 50): List<SearchHit>
 
+    /** Moves a note to the trash. One already there keeps the time it went, so its retention doesn't restart. */
     fun trashNote(id: NoteId)
 
     fun restoreNote(id: NoteId)
+
+    /**
+     * Deletes for good the notes with nothing in them (no title, no text, no divider or picture) that are outside
+     * the trash, not pinned and made before [createdBeforeMillis], except those in [keep]. Returns their ids.
+     */
+    fun removeEmptyNotes(createdBeforeMillis: Long, keep: Set<NoteId> = emptySet()): List<NoteId>
 
     /** Removes the note and its history for good. */
     fun deleteNote(id: NoteId)

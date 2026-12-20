@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.android
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +23,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.lifecycleScope
 import app.sheaf.app.AppCommand
 import app.sheaf.app.SheafApp
 import app.sheaf.app.appStrings
@@ -27,7 +32,9 @@ import app.sheaf.app.exportFileNames
 import app.sheaf.app.isDark
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.engine.noteEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +44,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
 import java.util.zip.ZipEntry
@@ -49,13 +57,13 @@ class MainActivity : ComponentActivity() {
     /** Launcher shortcuts, waiting for the app to take them; buffered so a cold start doesn't lose one. */
     private val commands = Channel<AppCommand>(Channel.BUFFERED)
 
-    private var pendingImage: CompletableDeferred<Uri?>? = null
-    private var pendingDocuments: CompletableDeferred<List<Uri>>? = null
-    private var pendingExport: CompletableDeferred<Uri?>? = null
+    /** Picker requests in flight; they outlive this activity when it is made again while a picker is open. */
+    private val picks: PendingPicks by viewModels()
 
-    private val pickVisualMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { pendingImage?.complete(it) }
-    private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { pendingDocuments?.complete(it) }
-    private val createZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { pendingExport?.complete(it) }
+    // Registered again by each new activity; the system hands a result to whichever is current.
+    private val pickVisualMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { picks.finishImage(it) }
+    private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picks.finishDocuments(it) }
+    private val createZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { picks.finishExport(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -111,12 +119,35 @@ class MainActivity : ComponentActivity() {
             ACTION_NEW_CHECKLIST -> commands.trySend(AppCommand.NewChecklist)
             ACTION_SEARCH -> commands.trySend(AppCommand.Search)
             Intent.ACTION_SEND -> {
-                val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() } ?: return
                 val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
-                // A subject with no heading of its own becomes the title, the way a shared web page arrives.
-                sharedText = if (subject.isNotEmpty() && !text.trimStart().startsWith("# ")) "# $subject\n\n$text" else text
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+                if (text != null) {
+                    sharedText = titled(text, subject)
+                    return
+                }
+                // A Markdown or text file arrives as a stream rather than as text.
+                @Suppress("DEPRECATION")
+                val stream = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return
+                val resolver = applicationContext.contentResolver
+                lifecycleScope.launch {
+                    val bytes = withContext(Dispatchers.IO) { runCatching { resolver.readAtMost(stream, MAX_TEXT_BYTES) }.getOrNull() }
+                    when {
+                        bytes == null -> tooLarge()
+                        bytes.isNotEmpty() -> bytes.decodeToString().takeIf { it.isNotBlank() }?.let { sharedText = titled(it, subject) }
+                    }
+                }
             }
         }
+    }
+
+    /** A subject with no heading of its own becomes the title, the way a shared web page arrives. */
+    private fun titled(text: String, subject: String): String =
+        if (subject.isNotEmpty() && !text.trimStart().startsWith("# ")) "# $subject\n\n$text" else text
+
+    /** Says a picked or shared file was too big to take in. */
+    private fun tooLarge() {
+        val settings = Notes.ready()?.settings?.settings?.value ?: return
+        Toast.makeText(applicationContext, appStrings(settings.language, Locale.getDefault().toLanguageTag()).fileTooLarge, Toast.LENGTH_LONG).show()
     }
 
     private fun share(title: String, text: String) {
@@ -127,37 +158,77 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, title.ifBlank { null }))
     }
 
-    /** A picture from the system photo picker, as bytes and MIME type; null when the person backs out. */
+    /**
+     * A picture from the system photo picker, as bytes and MIME type; null when the person backs out or it is too
+     * large. The application's resolver reads it, so a result that arrives after this activity was made again
+     * still loads (the editor waits in a scope that outlives the activity).
+     */
     private suspend fun pickImage(): Pair<ByteArray, String>? {
-        val result = CompletableDeferred<Uri?>().also { pendingImage = it }
+        val request = picks.startImage()
         pickVisualMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        val uri = result.await() ?: return null
-        return withContext(Dispatchers.IO) {
-            val type = contentResolver.getType(uri) ?: "image/*"
-            contentResolver.openInputStream(uri)?.use { it.readBytes() }?.let { it to type }
+        val uri = request.await() ?: return null
+        val resolver = applicationContext.contentResolver
+        val picture = withContext(Dispatchers.IO) {
+            runCatching {
+                val type = resolver.getType(uri) ?: "image/*"
+                resolver.readAtMost(uri, MAX_IMAGE_BYTES)?.let { it to type }
+            }.getOrNull()
         }
+        if (picture == null) tooLarge()
+        return picture
     }
 
-    /** The text of the Markdown files the person picks. */
+    /**
+     * The text of the Markdown files the person picks. If the screen that asked goes away while the picker is
+     * open (the activity is made again), the files are imported anyway when they arrive.
+     */
     private suspend fun pickMarkdownFiles(): List<String>? {
-        val result = CompletableDeferred<List<Uri>>().also { pendingDocuments = it }
+        val request = picks.startDocuments()
         openDocuments.launch(arrayOf("text/markdown", "text/x-markdown", "text/plain"))
-        val uris = result.await().takeIf { it.isNotEmpty() } ?: return null
-        return withContext(Dispatchers.IO) {
-            uris.mapNotNull { uri -> contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }
-        }
+        val uris = request.awaitOrElse { late -> importLate(late) }.takeIf { it.isNotEmpty() } ?: return null
+        return readTexts(uris)
     }
 
-    /** Writes every note as a Markdown file into one zip wherever the person chooses. */
+    private suspend fun readTexts(uris: List<Uri>): List<String> {
+        val resolver = applicationContext.contentResolver
+        val texts = withContext(Dispatchers.IO) {
+            uris.map { uri -> runCatching { resolver.readAtMost(uri, MAX_TEXT_BYTES)?.decodeToString() }.getOrNull() }
+        }
+        if (texts.any { it == null }) withContext(Dispatchers.Main) { tooLarge() }
+        return texts.filterNotNull()
+    }
+
+    /** Imports files whose picker answered after the screen that asked had gone, and says how many came in. */
+    private suspend fun importLate(uris: List<Uri>) {
+        val open = Notes.ready() ?: return
+        val ids = readTexts(uris).filter { it.isNotBlank() }.map { open.notes.importMarkdown(it) }
+        if (ids.isNotEmpty()) toast { it.importedCount(ids.size) }
+    }
+
+    /**
+     * Writes every note as a Markdown file into one zip wherever the person chooses. If the screen that asked goes
+     * away while the picker is open, the zip is still written when the place is chosen, and a toast says so.
+     */
     private suspend fun exportZip(notes: List<Pair<String, String>>, settings: SettingsRepository): Boolean {
         val strings = appStrings(settings.settings.value.language, Locale.getDefault().toLanguageTag())
-        val result = CompletableDeferred<Uri?>().also { pendingExport = it }
+        val request = picks.startExport()
         createZip.launch("${strings.appName}.zip")
-        val uri = result.await() ?: return false
+        val uri = request.awaitOrElse { late ->
+            if (late != null) {
+                val written = writeZip(late, notes, settings)
+                toast { if (written) it.exportedCount(notes.size) else it.exportFailed }
+            }
+        } ?: return false
+        return writeZip(uri, notes, settings)
+    }
+
+    private suspend fun writeZip(uri: Uri, notes: List<Pair<String, String>>, settings: SettingsRepository): Boolean {
+        val strings = appStrings(settings.settings.value.language, Locale.getDefault().toLanguageTag())
+        val resolver = applicationContext.contentResolver
         return withContext(Dispatchers.IO) {
             runCatching {
                 val names = exportFileNames(notes.map { it.first }, strings.untitled)
-                contentResolver.openOutputStream(uri)?.use { stream ->
+                resolver.openOutputStream(uri)?.use { stream ->
                     ZipOutputStream(stream).use { zip ->
                         notes.forEachIndexed { i, (_, markdown) ->
                             zip.putNextEntry(ZipEntry(names[i]))
@@ -170,7 +241,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** A short message in the app's language, for work that finished after its screen went away. */
+    private suspend fun toast(text: (SheafStrings) -> String) {
+        val language = Notes.ready()?.settings?.settings?.value?.language ?: return
+        val context = applicationContext
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, text(appStrings(language, Locale.getDefault().toLanguageTag())), Toast.LENGTH_LONG).show()
+        }
+    }
+
     private companion object {
+        /** The most text a shared or imported file may hold: far more than any note, short of filling memory. */
+        const val MAX_TEXT_BYTES = 5 * 1024 * 1024
+
+        /** The largest picture taken in. */
+        const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
+
         // The launcher shortcuts in res/xml/shortcuts.xml send these.
         const val ACTION_NEW_NOTE = "app.sheaf.action.NEW_NOTE"
         const val ACTION_NEW_CHECKLIST = "app.sheaf.action.NEW_CHECKLIST"
@@ -180,7 +266,7 @@ class MainActivity : ComponentActivity() {
 
 /** One note store for the whole process, so pending saves outlive any one screen, and its settings beside it. */
 private object Notes {
-    class Open(val notes: NoteRepository, val settings: SettingsRepository)
+    class Open(val notes: NoteRepository, val settings: SettingsRepository, val scope: CoroutineScope)
 
     @Volatile private var instance: Open? = null
 
@@ -196,9 +282,11 @@ private object Notes {
                 val failures = CoroutineExceptionHandler { _, e -> Log.e("Sheaf", "Background work failed: ${e.describe()}") }
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
                 val settings = SettingsRepository(store, scope, Dispatchers.IO)
-                Open(NoteRepository(store, scope, Dispatchers.IO), settings).also { open ->
-                    // Once per process: the trash past its retention, then pictures no note uses.
-                    scope.launch { open.notes.startupMaintenance(settings.settings.value.trashDays) }
+                Open(NoteRepository(store, scope, Dispatchers.IO), settings, scope).also { open ->
+                    // Once per process: the trash past its retention (only when the settings could be read, so a
+                    // trash kept forever is never purged on a guess), empty notes left behind, unused pictures.
+                    val trashDays = settings.settings.value.trashDays.takeIf { settings.loaded }
+                    scope.launch { open.notes.startupMaintenance(trashDays) }
                 }
             }.also { instance = it }
         }
@@ -213,5 +301,76 @@ private object Notes {
             e.stackTrace.take(6).forEach { append("\n  at ").append(it) }
             e = e.cause?.takeIf { it !== e }
         }
+    }
+}
+
+/**
+ * The pickers waiting for an answer, kept in the activity's ViewModel so they outlive the activity being made again
+ * (rotation, a theme or language change) while a picker is open. The new activity's result callbacks finish them.
+ * One of each kind at a time: asking again replaces (and cancels) the one before.
+ */
+internal class PendingPicks : ViewModel() {
+    private var image: CompletableDeferred<Uri?>? = null
+    private var documents: CompletableDeferred<List<Uri>>? = null
+    private var export: CompletableDeferred<Uri?>? = null
+
+    fun startImage(): CompletableDeferred<Uri?> = CompletableDeferred<Uri?>().also {
+        image?.cancel()
+        image = it
+    }
+
+    fun startDocuments(): CompletableDeferred<List<Uri>> = CompletableDeferred<List<Uri>>().also {
+        documents?.cancel()
+        documents = it
+    }
+
+    fun startExport(): CompletableDeferred<Uri?> = CompletableDeferred<Uri?>().also {
+        export?.cancel()
+        export = it
+    }
+
+    fun finishImage(uri: Uri?) {
+        image?.complete(uri)
+        image = null
+    }
+
+    fun finishDocuments(uris: List<Uri>) {
+        documents?.complete(uris)
+        documents = null
+    }
+
+    fun finishExport(uri: Uri?) {
+        export?.complete(uri)
+        export = null
+    }
+}
+
+/**
+ * The picker's answer. If the coroutine waiting for it is cancelled first (its screen went away), [late] gets the
+ * answer instead when it comes, in the process's own scope, so what the person chose still happens.
+ */
+private suspend fun <T> CompletableDeferred<T>.awaitOrElse(late: suspend (T) -> Unit): T = try {
+    await()
+} catch (e: CancellationException) {
+    val request = this
+    request.invokeOnCompletion { cause ->
+        if (cause == null) Notes.ready()?.scope?.launch { late(request.await()) }
+    }
+    throw e
+}
+
+/** The bytes behind [uri], or null when there are more than [limit], so one huge file can't use up memory. */
+private fun ContentResolver.readAtMost(uri: Uri, limit: Int): ByteArray? {
+    val stream = openInputStream(uri) ?: return ByteArray(0)
+    return stream.use { input ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (out.size() + read > limit) return null
+            out.write(buffer, 0, read)
+        }
+        out.toByteArray()
     }
 }

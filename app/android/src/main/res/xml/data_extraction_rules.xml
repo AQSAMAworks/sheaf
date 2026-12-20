@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Nothing goes to cloud backup; a device-to-device move the person starts carries everything. -->
+<!-- Android 12 and later only (see the manifest for older versions): nothing goes to cloud backup, and with no
+     device-transfer section a device-to-device move the person starts carries everything. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

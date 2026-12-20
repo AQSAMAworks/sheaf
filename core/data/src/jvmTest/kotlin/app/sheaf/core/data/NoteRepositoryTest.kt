@@ -451,6 +451,80 @@ class NoteRepositoryTest {
     }
 
     @Test
+    fun theTrashIsKeptWhenHowLongToKeepItIsNotKnown() = runTest {
+        var clock = System.currentTimeMillis()
+        val notes = repository(now = { clock })
+        val id = notes.importMarkdown("# Old\n\nstill wanted")
+        notes.trash(id)
+        clock += 400.days.inWholeMilliseconds
+        notes.startupMaintenance(trashDays = null)
+        assertEquals(id, notes.trash.first().single().id, "unreadable settings never purge")
+        notes.startupMaintenance(trashDays = 0)
+        assertEquals(id, notes.trash.first().single().id, "0 keeps the trash forever")
+    }
+
+    @Test
+    fun startupRemovesOnlyEmptyNotesLeftBehind() = runTest {
+        var clock = System.currentTimeMillis()
+        val notes = repository(now = { clock })
+        // A note made with + whose editor added its first line, then the app was stopped before it could discard it.
+        val leftover = notes.createNote()
+        notes.open(leftover).run {
+            edit { insertBlock(null, 0, BlockKind.Paragraph) }
+            close()
+        }
+        val untouched = notes.createNote()
+        val titled = notes.createNote()
+        notes.open(titled).run {
+            edit { setTitle("Kept") }
+            close()
+        }
+        val divider = notes.createNote()
+        notes.open(divider).run {
+            edit { insertBlock(null, 0, BlockKind.Divider) }
+            close()
+        }
+        val open = notes.createNote()
+        val session = notes.open(open)
+
+        assertEquals(0, notes.removeEmptyNotes(), "a note made in the last minute may be about to be written in")
+        clock += 2 * 60_000
+        notes.startupMaintenance(trashDays = 30)
+        val left = notes.notes.first().map { it.id }.toSet()
+        assertEquals(setOf(titled, divider, open), left)
+        assertFalse(leftover in left || untouched in left)
+        session.close()
+    }
+
+    @Test
+    fun pinningOrMovingFromTheListShowsInTheOpenEditor() = runTest {
+        val notes = repository()
+        val id = notes.importMarkdown("# Trip\n\npack")
+        val folder = notes.createFolder("Travel")
+        val session = notes.open(id)
+        session.edit { setTitle("Trip plan") }
+
+        notes.setPinned(id, true)
+        notes.moveNote(id, folder)
+        assertTrue(session.content.value.pinned)
+        assertEquals(folder, session.content.value.folder)
+        val listed = notes.summary(id).first()!!
+        assertTrue(listed.pinned)
+        assertEquals(folder, listed.folder)
+        assertEquals("Trip plan", listed.title, "the open note's edits were saved with it")
+
+        // The editor's next save keeps them.
+        session.edit { setTitle("Trip plan, final") }
+        session.close()
+        val saved = notes.summary(id).first()!!
+        assertTrue(saved.pinned)
+        assertEquals(folder, saved.folder)
+
+        notes.setPinned(id, false)
+        assertFalse(notes.summary(id).first()!!.pinned, "a note that isn't open changes in the store")
+    }
+
+    @Test
     fun typingReadsBackOnlyItsBlockAndMatchesAFullRead() = runTest {
         val notes = repository()
         val id = notes.importMarkdown("# Plan\n\n- [ ] one\n- [ ] two\n\nend")

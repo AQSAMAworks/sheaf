@@ -27,7 +27,9 @@ import kotlinx.coroutines.withContext
  *
  * The stored settings are read once, when this is made: one small query, so the first frame can already use
  * the right theme and language. A setting that was never stored, or holds a value this version doesn't know,
- * reads as its default.
+ * reads as its default. If the read itself fails, the app runs on the defaults, but [loaded] says so: nothing
+ * that deletes (the trash's retention) may act on them, and a change stores only the settings it changed, so
+ * the ones that couldn't be read are kept for the next start.
  *
  * @param scope outlives the screens; [change] runs in it.
  * @param io where disk work runs (Dispatchers.IO in the app).
@@ -37,20 +39,28 @@ class SettingsRepository(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
 ) {
-    private val state = MutableStateFlow(
-        runCatching { SettingsCodec.decode(store.allSettings()) }.getOrDefault(AppSettings()),
-    )
+    private val read = runCatching { SettingsCodec.decode(store.allSettings()) }
+    private val state = MutableStateFlow(read.getOrDefault(AppSettings()))
     private val writing = Mutex()
 
     val settings: StateFlow<AppSettings> = state.asStateFlow()
 
-    /** Changes the settings. Collectors see the change at once; it is stored on [io]. */
+    /**
+     * Whether the stored settings were read. False means [settings] holds the defaults because the store couldn't
+     * be read just then, so they may not be what this person chose (a trash kept forever reads as 30 days).
+     */
+    val loaded: Boolean = read.isSuccess
+
+    /** Changes the settings. Collectors see the change at once; what changed is stored on [io]. */
     suspend fun update(transform: (AppSettings) -> AppSettings) {
         writing.withLock {
-            val next = transform(state.value)
-            if (next == state.value) return
+            val before = state.value
+            val next = transform(before)
+            if (next == before) return
             state.value = next
-            withContext(io) { store.setSettings(SettingsCodec.encode(next)) }
+            val old = SettingsCodec.encode(before)
+            val changed = SettingsCodec.encode(next).filter { (key, value) -> old[key] != value }
+            withContext(io) { store.setSettings(changed) }
         }
     }
 

@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Notes live on this device: no cloud backup copies the notes database, and the rules below keep it out on
-         Android 12 and later too. A cable or Wi-Fi move to a new phone, which the person starts, still carries it. -->
+    <!-- Notes live on this device: no cloud backup ever copies them.
+         Android 12 and later: allowBackup="false" turns off cloud backup only, and the data extraction rules keep
+         everything out of it as well; a cable or Wi-Fi move to a new phone, which the person starts, still carries
+         the notes and settings.
+         Android 11 and earlier: allowBackup="false" turns off backup and device-to-device moves alike. Those
+         versions can't let a move in while keeping cloud backup out on every device (the flag that tells them apart
+         arrived in Android 9), so there the notes stay put; export them to Markdown to bring them along. -->
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

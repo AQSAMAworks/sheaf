@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.desktop
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.text.intl.Locale
@@ -22,12 +27,16 @@ import app.sheaf.app.exportFileNames
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
 import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.LibraryLayout
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -41,43 +50,66 @@ import java.io.File
 import java.util.Properties
 import javax.swing.JFileChooser
 
+/** The open store's two ways in. */
+private class Opened(val notes: NoteRepository, val settings: SettingsRepository)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 fun main() {
     val data = dataDirectory()
-    val store = noteEngine().openStore(data.resolve("notes").path)
     // A failure in background work (a save, a query) is reported, without any note text, and the app goes on.
     val failures = CoroutineExceptionHandler { _, e -> System.err.println("Sheaf: background work failed: ${e.describe()}") }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
-    val notes = NoteRepository(store = store, scope = scope, io = Dispatchers.IO)
-    val settings = SettingsRepository(store = store, scope = scope, io = Dispatchers.IO)
-    // Once per start: the trash past its retention, then pictures no note uses.
-    scope.launch { notes.startupMaintenance(settings.settings.value.trashDays) }
+    // The store opens (and migrates its schema, on the first start of a new version) off the main thread, while the
+    // window already shows; a failure to open still ends the app, as before, when the window asks for it.
+    val opening = CompletableDeferred<Opened>()
+    Thread({
+        opening.completeWith(
+            runCatching {
+                val store = noteEngine().openStore(data.resolve("notes").path)
+                val settings = SettingsRepository(store = store, scope = scope, io = Dispatchers.IO)
+                Opened(NoteRepository(store = store, scope = scope, io = Dispatchers.IO), settings).also { open ->
+                    // Once per start: the trash past its retention (only when the settings could be read), empty
+                    // notes left behind, then pictures no note uses.
+                    val trashDays = settings.settings.value.trashDays.takeIf { settings.loaded }
+                    scope.launch { open.notes.startupMaintenance(trashDays) }
+                }
+            },
+        )
+    }, "sheaf-open").start()
     // Whatever ends the app (Cmd+Q on a Mac, a signal), open notes are saved first; quitting from the window
     // does it before exiting, and doing it twice is harmless.
-    Runtime.getRuntime().addShutdownHook(Thread { runBlocking { withTimeoutOrNull(3_000) { notes.closeAll() } } })
+    Runtime.getRuntime().addShutdownHook(
+        Thread {
+            val open = runCatching { opening.getCompleted() }.getOrNull() ?: return@Thread
+            runBlocking { withTimeoutOrNull(3_000) { open.notes.closeAll() } }
+        },
+    )
     val commands = Channel<AppCommand>(Channel.BUFFERED)
     val windowFile = data.resolve("window.properties")
 
     val state = restoredWindow(windowFile)
     application {
-        Window(
-            onCloseRequest = {
-                save(state, windowFile)
-                runBlocking { notes.closeAll() }
-                exitApplication()
-            },
-            title = "Sheaf",
-            state = state,
-        ) {
+        val open by produceState<Opened?>(null) { value = opening.await() }
+        fun quit() {
+            save(state, windowFile)
+            open?.let { runBlocking { it.notes.closeAll() } }
+            exitApplication()
+        }
+        Window(onCloseRequest = ::quit, title = "Sheaf", state = state) {
             window.minimumSize = Dimension(360, 480)
+            val ready = open
+            if (ready == null) {
+                // A quiet ground in the system's light or dark while the notes open; no spinner for a moment's wait.
+                SheafTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {} }
+                return@Window
+            }
+            val notes = ready.notes
+            val settings = ready.settings
             val current by settings.settings.collectAsState()
             val strings = appStrings(current.language, Locale.current.toLanguageTag())
             Menus(strings, current.defaultView, onCommand = { commands.trySend(it) }, onLayout = { layout ->
                 scope.launch { settings.update { it.copy(defaultView = layout) } }
-            }, onQuit = {
-                save(state, windowFile)
-                runBlocking { notes.closeAll() }
-                exitApplication()
-            })
+            }, onQuit = ::quit)
             SheafApp(
                 notes = notes,
                 settings = settings,
@@ -94,6 +126,12 @@ fun main() {
 }
 
 private const val VERSION = "0.1.0"
+
+/** The most text an imported file may hold: far more than any note, short of filling memory. */
+private const val MAX_TEXT_BYTES = 5L * 1024 * 1024
+
+/** The largest picture taken in. */
+private const val MAX_IMAGE_BYTES = 25L * 1024 * 1024
 
 /** A failure's kind and where it happened, leaving out messages, which can quote what a note says. */
 private fun Throwable.describe(): String = buildString {
@@ -156,14 +194,18 @@ private val imageTypes = mapOf(
 private suspend fun pickImage(owner: Frame): Pair<ByteArray, String>? {
     val file = chooseFiles(owner, title = null, multiple = false) { it.extension.lowercase() in imageTypes }.firstOrNull() ?: return null
     val type = imageTypes.getValue(file.extension.lowercase())
-    return withContext(Dispatchers.IO) { runCatching { file.readBytes() to type }.getOrNull() }
+    return withContext(Dispatchers.IO) {
+        runCatching { file.takeIf { it.length() <= MAX_IMAGE_BYTES }?.let { it.readBytes() to type } }.getOrNull()
+    }
 }
 
 /** The text of each Markdown or plain-text file the person picks. */
 private suspend fun pickMarkdown(owner: Frame, title: String): List<String>? {
     val files = chooseFiles(owner, title, multiple = true) { it.extension.lowercase() in setOf("md", "markdown", "txt") }
     if (files.isEmpty()) return null
-    return withContext(Dispatchers.IO) { files.mapNotNull { runCatching { it.readText() }.getOrNull() } }
+    return withContext(Dispatchers.IO) {
+        files.mapNotNull { file -> runCatching { file.takeIf { it.length() <= MAX_TEXT_BYTES }?.readText() }.getOrNull() }
+    }
 }
 
 private fun chooseFiles(owner: Frame, title: String?, multiple: Boolean, accept: (File) -> Boolean): List<File> {

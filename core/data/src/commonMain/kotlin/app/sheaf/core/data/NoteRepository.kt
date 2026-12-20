@@ -46,6 +46,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -148,9 +149,26 @@ class NoteRepository(
 
     suspend fun deleteForever(id: NoteId) = write { store.deleteNote(id) }
 
-    suspend fun setPinned(id: NoteId, pinned: Boolean) = write { store.setPinned(id, pinned) }
+    /** Pins or unpins a note; an open note changes in its editor too, so every screen shows the same pin. */
+    suspend fun setPinned(id: NoteId, pinned: Boolean) {
+        if (!editIfOpen(id) { setPinned(pinned) }) write { store.setPinned(id, pinned) }
+    }
 
-    suspend fun moveNote(id: NoteId, folder: FolderId?) = write { store.moveNote(id, folder) }
+    /** Moves a note into [folder] (null for none); an open note changes in its editor too. */
+    suspend fun moveNote(id: NoteId, folder: FolderId?) {
+        if (!editIfOpen(id) { setFolder(folder) }) write { store.moveNote(id, folder) }
+    }
+
+    /**
+     * Applies [change] to [id] through its open editor and saves at once, so the editor shows it and its next
+     * save doesn't carry a stale copy. Returns false when the note isn't open.
+     */
+    private suspend fun editIfOpen(id: NoteId, change: NoteDocument.() -> Unit): Boolean {
+        // Under the registry, so the note can't close between the look and the edit.
+        val note = registry.withLock { live[id]?.takeUnless { it.closed }?.also { it.edit(change) } } ?: return false
+        note.flush()
+        return true
+    }
 
     suspend fun createFolder(name: String, parent: FolderId? = null): FolderId =
         withContext(io) { store.createFolder(name, parent) }.also { changed() }
@@ -508,11 +526,31 @@ class NoteRepository(
     }
 
     /**
-     * The housekeeping for app start: deletes notes kept in the trash longer than [trashDays] (none for 0), then
+     * Deletes notes left with nothing in them (see [NoteStore.removeEmptyNotes]) that were made more than a minute
+     * ago and aren't open: the ones an editor never got to discard because the app was stopped first. A note with
+     * any title, text, divider or picture, a pinned one and one in the trash always stay. Returns how many went.
+     */
+    suspend fun removeEmptyNotes(): Int {
+        val removed = withContext(io) {
+            registry.withLock { store.removeEmptyNotes(now() - EmptyNoteAge.inWholeMilliseconds, keep = live.keys.toSet()) }
+        }
+        if (removed.isNotEmpty()) changed()
+        return removed.size
+    }
+
+    /**
+     * The housekeeping for app start: deletes notes kept in the trash longer than [trashDays] (none for 0, and
+     * none for null: the settings couldn't be read, so how long to keep them isn't known), notes left empty, then
      * pictures no note uses. Failures are left to the scope's handler, so housekeeping never stops the app.
      */
-    suspend fun startupMaintenance(trashDays: Int) {
-        purgeTrash(trashDays)
+    suspend fun startupMaintenance(trashDays: Int?) {
+        if (trashDays != null) purgeTrash(trashDays)
+        removeEmptyNotes()
         removeUnusedAttachments()
+    }
+
+    private companion object {
+        /** How old an empty note must be before housekeeping removes it; a newer one may be about to be written in. */
+        val EmptyNoteAge = 1.minutes
     }
 }

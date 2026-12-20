@@ -442,3 +442,127 @@ fn opening_an_older_database_fills_in_word_counts_and_thumbnails() {
         Some("Dark")
     );
 }
+
+#[test]
+fn trashing_a_note_twice_keeps_when_it_first_went() {
+    let (_dir, store) = store();
+    let id = note(&store, "twice", &["text"]);
+    store.trash_note(id.clone()).unwrap();
+    let first = store.note(id.clone()).unwrap().unwrap().trashed_at.unwrap();
+    tick();
+    store.trash_note(id.clone()).unwrap();
+    assert_eq!(
+        store.note(id.clone()).unwrap().unwrap().trashed_at,
+        Some(first),
+        "trashing again doesn't restart the retention"
+    );
+    store.restore_note(id.clone()).unwrap();
+    tick();
+    store.trash_note(id.clone()).unwrap();
+    assert!(store.note(id).unwrap().unwrap().trashed_at.unwrap() > first);
+    assert!(store.trash_note("no-such-note".into()).is_err());
+}
+
+#[test]
+fn only_notes_with_nothing_in_them_are_removed_as_empty() {
+    let (_dir, store) = store();
+    let hash = store
+        .put_attachment(b"pic".to_vec(), "image/png".into())
+        .unwrap();
+    // A note made with + and never touched, and one whose editor added an empty first line.
+    let untouched = store.create_note().unwrap();
+    let blank_line = note(&store, "", &["  "]);
+    let empty_todo = store.create_note().unwrap();
+    let doc = store.load_note(empty_todo.clone(), 2).unwrap();
+    doc.insert_block(None, 0, BlockKind::Todo { checked: false }, String::new())
+        .unwrap();
+    store.save_note(empty_todo.clone(), doc).unwrap();
+    // Everything below has something in it, is pinned, trashed or open, and stays.
+    let titled = note(&store, "A title", &[]);
+    let text = note(&store, "", &["a line"]);
+    let divider = store.create_note().unwrap();
+    let doc = store.load_note(divider.clone(), 2).unwrap();
+    doc.insert_block(None, 0, BlockKind::Divider, String::new())
+        .unwrap();
+    store.save_note(divider.clone(), doc).unwrap();
+    let picture = store.create_note().unwrap();
+    let doc = store.load_note(picture.clone(), 2).unwrap();
+    doc.insert_block(
+        None,
+        0,
+        BlockKind::Image { attachment: hash },
+        String::new(),
+    )
+    .unwrap();
+    store.save_note(picture.clone(), doc).unwrap();
+    let pinned = store.create_note().unwrap();
+    store.set_pinned(pinned.clone(), true).unwrap();
+    let trashed = store.create_note().unwrap();
+    store.trash_note(trashed.clone()).unwrap();
+    let open = store.create_note().unwrap();
+    tick();
+    let cutoff = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    tick();
+    let recent = store.create_note().unwrap();
+
+    let mut removed = store
+        .remove_empty_notes(cutoff, vec![open.clone()])
+        .unwrap();
+    removed.sort();
+    let mut expected = vec![untouched.clone(), blank_line.clone(), empty_todo.clone()];
+    expected.sort();
+    assert_eq!(removed, expected);
+    for id in &expected {
+        assert!(store.note(id.clone()).unwrap().is_none());
+    }
+    for id in [
+        titled, text, divider, picture, pinned, trashed, open, recent,
+    ] {
+        assert!(store.note(id).unwrap().is_some());
+    }
+    assert!(
+        store.remove_empty_notes(cutoff, vec![]).unwrap().len() == 1,
+        "only the open note was left to go"
+    );
+}
+
+#[test]
+fn an_unreadable_note_does_not_stop_an_older_database_from_opening() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = NoteStore::open(path(&dir)).unwrap();
+    let good = note(&store, "Good note", &["four words right here"]);
+    let bad = note(&store, "Bad note", &["text"]);
+    drop(store);
+
+    // Back to a version 2 database, with one note's saved history damaged.
+    let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
+    db.execute_batch(
+        "DROP INDEX notes_by_creation;
+         DROP TABLE settings;
+         ALTER TABLE notes DROP COLUMN thumbnail;
+         ALTER TABLE notes DROP COLUMN word_count;
+         PRAGMA user_version = 2;",
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE notes SET snapshot = x'00ff00ff13371337' WHERE id = ?1",
+        [&bad],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE updates SET data = x'deadbeef' WHERE note = (SELECT rowid FROM notes WHERE id = ?1)",
+        [&bad],
+    )
+    .unwrap();
+    drop(db);
+
+    let store = NoteStore::open(path(&dir)).unwrap();
+    assert_eq!(store.note(good).unwrap().unwrap().word_count, 6);
+    let damaged = store.note(bad).unwrap().unwrap();
+    assert_eq!(damaged.word_count, 0);
+    assert_eq!(damaged.thumbnail, None);
+    assert_eq!(damaged.title, "Bad note", "the stored columns stay");
+}

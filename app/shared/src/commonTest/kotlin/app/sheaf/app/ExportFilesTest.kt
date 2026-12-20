@@ -16,6 +16,15 @@ class ExportFilesTest {
     }
 
     @Test
+    fun windowsDeviceNamesGetADash() {
+        val names = exportFileNames(listOf("CON", "nul", "Com1", "lpt9.txt", "aux .notes", "Console", "COM10", "con"), "Untitled")
+        assertEquals(
+            listOf("CON-.md", "nul-.md", "Com1-.md", "lpt9-.txt.md", "aux- .notes.md", "Console.md", "COM10.md", "con- (2).md"),
+            names,
+        )
+    }
+
+    @Test
     fun longTitlesAreCut() {
         val name = exportFileNames(listOf("x".repeat(300)), "Untitled").single()
         assertTrue(name.length <= 83, name)
