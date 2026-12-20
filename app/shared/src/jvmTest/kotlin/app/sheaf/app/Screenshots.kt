@@ -80,6 +80,9 @@ class Screenshots {
     private val trashConfirm = Shot("trash-confirm", start = { ShellStart(ShellRoute(ViewKey.Trash), confirmingEmptyTrash = true) })
     private val noResults = Shot("search-none", start = { ShellStart(query = if (arabicSeed(it)) "زرافة" else "giraffe") })
     private val trashWithNote = Shot("trash", start = { ShellStart(ShellRoute(ViewKey.Trash).open(it.draft)) })
+    private val homeEnd = Shot("home-end", start = { ShellStart(scrolledToEnd = true) })
+    private val galleryEnd = Shot("gallery-end", start = { ShellStart(scrolledToEnd = true) }, settings = { copy(defaultView = LibraryLayout.Gallery) })
+    private val trashSearch = Shot("trash-search", start = { ShellStart(ShellRoute(ViewKey.Trash), query = if (arabicSeed(it)) "مسودة" else "draft") })
 
     private val arabicStores = HashSet<NoteStore>()
 
@@ -95,9 +98,9 @@ class Screenshots {
                 for (dark in listOf(false, true)) {
                     listOf(home, drawer, search, gallery, select, trash, settingsShot, editor, empty, fabMenu).forEach { add(Run(compact, it, lang, dark, 1f)) }
                 }
-                listOf(noResults, trashConfirm).forEach { add(Run(compact, it, lang, false, 1f)) }
-                listOf(home, editor, settingsShot, drawer, gallery, select, trash, fabMenu).forEach { add(Run(small, it, lang, false, 1f)) }
-                listOf(home, settingsShot).forEach { add(Run(small, it, lang, false, 1.3f)) }
+                listOf(noResults, trashConfirm, homeEnd, trashSearch).forEach { add(Run(compact, it, lang, false, 1f)) }
+                listOf(home, editor, settingsShot, drawer, gallery, select, trash, fabMenu, galleryEnd).forEach { add(Run(small, it, lang, false, 1f)) }
+                listOf(home, settingsShot, select, drawer, gallery).forEach { add(Run(small, it, lang, false, 1.3f)) }
                 listOf(home, editor, gallery).forEach { add(Run(compact, it, lang, false, 1.3f)) }
                 listOf(home, homeWithNote, drawer, search, gallery, settingsShot, trashWithNote, select).forEach { add(Run(medium, it, lang, false, 1f)) }
                 listOf(homeWithNote, gallery).forEach { add(Run(medium, it, lang, true, 1f)) }

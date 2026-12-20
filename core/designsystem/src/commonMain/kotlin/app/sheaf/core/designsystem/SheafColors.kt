@@ -45,19 +45,38 @@ data class SheafExtras(
     /** A ticked to-do's text. */
     val checkedText: Color,
     /**
-     * Rows and cards in a list, on the pane's surface: one container step in light, two in dark, where the
-     * first step is too close to the ground to read as a card.
+     * Rows and cards in a list, on the pane's surface: two container steps up, so a card reads as a card
+     * against the ground in light as in dark, and stays apart from the search bar's higher tone.
      */
     val listContainer: Color = Color.Unspecified,
+    /**
+     * A hashtag under a note: the tertiary hue where it reads at 4.5:1 or more on a list card and on a picked
+     * (secondary container) card, else the deeper tertiary-container ink, else the plain variant ink.
+     */
+    val tagText: Color = Color.Unspecified,
 )
 
-fun ColorScheme.sheafExtras(): SheafExtras = SheafExtras(
-    mark = tertiaryContainer,
-    onMark = onTertiaryContainer,
-    paperLine = outlineVariant.copy(alpha = 0.4f),
-    checkedText = onSurfaceVariant,
-    listContainer = if (surface.luminance() < 0.5f) surfaceContainerHigh else surfaceContainer,
-)
+fun ColorScheme.sheafExtras(): SheafExtras {
+    val card = surfaceContainerHigh
+    val tag = listOf(tertiary, onTertiaryContainer, onSurfaceVariant)
+        .firstOrNull { contrastRatio(it, card) >= 4.5 && contrastRatio(it, secondaryContainer) >= 4.5 }
+        ?: onSurface
+    return SheafExtras(
+        mark = tertiaryContainer,
+        onMark = onTertiaryContainer,
+        paperLine = outlineVariant.copy(alpha = 0.4f),
+        checkedText = onSurfaceVariant,
+        listContainer = card,
+        tagText = tag,
+    )
+}
+
+/** The WCAG 2.x contrast ratio between two opaque colours, from 1 to 21. */
+fun contrastRatio(a: Color, b: Color): Double {
+    val l1 = a.luminance().toDouble()
+    val l2 = b.luminance().toDouble()
+    return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+}
 
 /**
  * The older names of Sheaf's colour roles, mapped onto the Material 3 scheme. New code reads

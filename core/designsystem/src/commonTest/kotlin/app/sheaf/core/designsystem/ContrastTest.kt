@@ -68,7 +68,23 @@ class ContrastTest {
                 // A picked row turns secondaryContainer; its check mark is primary and must still read as a control.
                 assertReadable("$label selection mark", scheme.primary, scheme.secondaryContainer, min = 3.0)
                 assertReadable("$label unpicked mark", scheme.onSurfaceVariant, card, min = 3.0)
+                // Hashtags under a note are small text: AA on a card and on a picked card.
+                val tag = scheme.sheafExtras().tagText
+                assertReadable("$label tag on a card", tag, card)
+                assertReadable("$label tag on a picked card", tag, scheme.secondaryContainer)
+                // The search bar sits a step above the cards, so the two never share one tone.
+                assertTrue(scheme.surfaceContainerHighest != card || label.endsWith("black"), "$label search bar matches the cards")
+                assertReadable("$label search placeholder", scheme.onSurfaceVariant, scheme.surfaceContainerHighest)
             }
+        }
+    }
+
+    @Test
+    fun cardsStandApartFromTheLightGround() {
+        // A full tonal step more than the first container, so cards don't wash into the page in light.
+        for (seed in AccentSeed.entries) {
+            val light = sheafColorScheme(Color(seed.argb), dark = false)
+            assertReadable("${seed.name} light card on the page", light.sheafExtras().listContainer, light.surface, min = 1.15)
         }
     }
 

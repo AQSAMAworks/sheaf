@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -57,7 +59,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -119,13 +124,15 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val strings = SheafTheme.strings
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    // One small bar, the title beside the back arrow: no empty band above a large title. It tints as the page
+    // scrolls under it.
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     Scaffold(
         modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
         topBar = {
-            LargeTopAppBar(
+            TopAppBar(
                 title = { Text(strings.settings, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     if (onBack != null) {
@@ -361,12 +368,16 @@ private fun ActionRow(index: Int, count: Int, icon: ImageVector, title: String, 
 
 /**
  * A setting with a few short choices, as connected segmented buttons under its name. The buttons take the row's
- * whole width, from under the icon to the end, and drop the check mark when each would be narrower than 96dp,
- * so "System" fits on a 320dp phone and at large font sizes.
+ * whole width, from under the icon to the end, and drop the check mark when each would be narrower than 96dp.
+ * When a label still wouldn't fit whole in its button (a 320dp phone with a large font, a long translation), the
+ * choices stack as a list of radio buttons instead, so no label is ever cut.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun <T> ChoiceRow(index: Int, count: Int, icon: ImageVector, title: String, options: List<Pair<T, String>>, current: T, onPick: (T) -> Unit) {
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
     SegmentedListItem(
         shapes = segmentShapes(index, count),
         colors = rowColors(),
@@ -377,7 +388,30 @@ private fun <T> ChoiceRow(index: Int, count: Int, icon: ImageVector, title: Stri
                 Text(title)
             }
             BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                val roomy = maxWidth / options.size >= 96.dp
+                val segment = maxWidth / options.size
+                val roomy = segment >= 96.dp
+                val widest = options.maxOf { (_, label) -> with(density) { measurer.measure(label, labelStyle, maxLines = 1).size.width.toDp() } }
+                // A segment keeps room around its label, and 26dp more for the check mark when it shows.
+                val fits = widest + SegmentPadding + (if (roomy) 26.dp else 0.dp) <= segment
+                if (!fits) {
+                    Column(Modifier.fillMaxWidth().selectableGroup()) {
+                        options.forEach { (value, label) ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(MaterialTheme.shapes.small)
+                                    .selectable(selected = value == current, role = Role.RadioButton) { onPick(value) },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                RadioButton(selected = value == current, onClick = null)
+                                Text(label, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                    }
+                    return@BoxWithConstraints
+                }
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     options.forEachIndexed { i, (value, label) ->
                         SegmentedButton(
@@ -397,6 +431,9 @@ private fun <T> ChoiceRow(index: Int, count: Int, icon: ImageVector, title: Stri
         }
     }
 }
+
+/** The room a segmented button keeps around its label: 12dp of padding each side and its border. */
+private val SegmentPadding = 26.dp
 
 /** A setting with more or longer choices: its value under its name, and a menu to change it. */
 @Composable
@@ -439,35 +476,39 @@ private fun AccentRow(index: Int, count: Int, settings: AppSettings, enabled: Bo
         supporting = {
             Column {
                 if (!enabled) Text(strings.accentColorHint)
-                FlowRow(
-                    Modifier.padding(top = 4.dp),
-                    // The 48dp touch targets already leave a 12dp gap between the visible circles.
-                ) {
-                    AccentSeed.entries.forEach { seed ->
-                        val dark = MaterialTheme.colorScheme.surface.luminanceIsDark()
-                        val swatch = remember(seed, dark) { sheafColorScheme(Color(seed.argb), dark) }
-                        val chosen = seed == settings.accent
-                        Box(
-                            Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) { onChange { it.copy(accent = seed) } }
-                                .semantics {
-                                    contentDescription = strings.accentNames[seed.ordinal]
-                                    stateDescription = if (chosen) strings.selected else strings.notSelected
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
+                // One row of six where it fits, else two even rows of three, never four and an orphaned two.
+                // The 48dp touch targets already leave a 12dp gap between the visible circles.
+                BoxWithConstraints {
+                    FlowRow(
+                        Modifier.padding(top = 4.dp),
+                        maxItemsInEachRow = if (maxWidth >= 48.dp * AccentSeed.entries.size) AccentSeed.entries.size else (AccentSeed.entries.size + 1) / 2,
+                    ) {
+                        AccentSeed.entries.forEach { seed ->
+                            val dark = MaterialTheme.colorScheme.surface.luminanceIsDark()
+                            val swatch = remember(seed, dark) { sheafColorScheme(Color(seed.argb), dark) }
+                            val chosen = seed == settings.accent
                             Box(
                                 Modifier
-                                    .size(36.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(if (enabled) swatch.primaryContainer else swatch.primaryContainer.copy(alpha = 0.38f))
-                                    .border(if (chosen) 3.dp else 0.dp, if (chosen) swatch.primary else Color.Transparent, CircleShape),
+                                    .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) { onChange { it.copy(accent = seed) } }
+                                    .semantics {
+                                        contentDescription = strings.accentNames[seed.ordinal]
+                                        stateDescription = if (chosen) strings.selected else strings.notSelected
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Box(Modifier.size(14.dp).clip(CircleShape).background(swatch.primary.copy(alpha = if (enabled) 1f else 0.38f)))
-                                if (chosen) Icon(Icons.Rounded.Check, contentDescription = null, tint = swatch.onPrimary, modifier = Modifier.size(12.dp))
+                                Box(
+                                    Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(if (enabled) swatch.primaryContainer else swatch.primaryContainer.copy(alpha = 0.38f))
+                                        .border(if (chosen) 3.dp else 0.dp, if (chosen) swatch.primary else Color.Transparent, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(Modifier.size(14.dp).clip(CircleShape).background(swatch.primary.copy(alpha = if (enabled) 1f else 0.38f)))
+                                    if (chosen) Icon(Icons.Rounded.Check, contentDescription = null, tint = swatch.onPrimary, modifier = Modifier.size(12.dp))
+                                }
                             }
                         }
                     }

@@ -43,6 +43,21 @@ class SheafStringsTest {
         assertEquals("تُحذف بعد يومين", a.deletesIn(2))
         assertEquals("تُحذف بعد 29 يومًا", a.deletesIn(29))
         assertEquals("100 يوم", a.keepDays(100))
+        // The tags a row has no room for, and a search that hit its limit.
+        assertEquals("وسم آخر", a.moreTagsDescription(1))
+        assertEquals("وسمان آخران", a.moreTagsDescription(2))
+        assertEquals("3 وسوم أخرى", a.moreTagsDescription(3))
+        assertEquals("11 وسمًا آخر", a.moreTagsDescription(11))
+        assertEquals("50 نتيجة أو أكثر لـ«خطة»", a.resultsAtLeast(50, "خطة"))
+    }
+
+    @Test
+    fun cappedCountsSayThereMayBeMore() {
+        val e = EnglishStrings
+        assertEquals("50+ results for “plan”", e.resultsAtLeast(50, "plan"))
+        assertEquals("+2", e.moreTags(2))
+        assertEquals("1 more tag", e.moreTagsDescription(1))
+        assertEquals("3 more tags", e.moreTagsDescription(3))
     }
 
     @Test

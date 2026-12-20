@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,6 +65,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,9 +111,13 @@ fun LibraryDrawerContent(
     var dialog by remember { mutableStateOf<FolderDialog?>(null) }
     var allTags by rememberSaveable { mutableStateOf(false) }
 
+    // Trash and settings stay at the foot, always in reach. While the views, folders and tags above run on under
+    // them, a fade and a divider say so; at rest, with everything in view, there is neither.
+    val scroll = rememberScrollState()
+    val below = scroll.canScrollForward
     Column(modifier.fillMaxHeight()) {
         // Items keep Material's own 12dp from the sheet's edges; headings line up with their text at 28dp.
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).fadingBottom(below).verticalScroll(scroll)) {
             Text(
                 strings.appName,
                 style = MaterialTheme.typography.titleLarge,
@@ -186,7 +199,10 @@ fun LibraryDrawerContent(
             Spacer(Modifier.height(12.dp))
         }
 
-        HorizontalDivider(Modifier.padding(horizontal = 28.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(
+            Modifier.padding(horizontal = 28.dp),
+            color = if (below) MaterialTheme.colorScheme.outlineVariant else Color.Transparent,
+        )
         Column(Modifier.padding(vertical = 8.dp)) {
             DrawerItem(Icons.Outlined.Delete, strings.recentlyDeleted, counts.trash, current == NoteView.Trash) { onSelect(NoteView.Trash) }
             DrawerItem(if (current == null) Icons.Rounded.Settings else Icons.Outlined.Settings, strings.settings, null, current == null) { onSettings() }
@@ -196,6 +212,22 @@ fun LibraryDrawerContent(
     FolderDialogs(notes, dialog, onDone = { dialog = null }, onDeleted = { id ->
         if (current == NoteView.InFolder(id)) onSelect(NoteView.All)
     })
+}
+
+/** Fades the content's last [height] out when [on], so a row cut by the edge reads as more to scroll to. */
+private fun Modifier.fadingBottom(on: Boolean, height: Dp = 40.dp): Modifier = if (!on) {
+    this
+} else {
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        val h = height.toPx()
+        drawRect(
+            Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - h, endY = size.height),
+            topLeft = Offset(0f, size.height - h),
+            size = Size(size.width, h),
+            blendMode = BlendMode.DstIn,
+        )
+    }
 }
 
 /** Tags shown before the list folds, when there are more than one past it. */
@@ -269,14 +301,20 @@ private fun DrawerItem(
 ) {
     NavigationDrawerItem(
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        icon = { Icon(icon, contentDescription = null) },
-        // Every count sits in the same end column; an empty view or folder shows none.
-        badge = count?.takeIf { it > 0 }?.let { { Text(it.toString(), style = MaterialTheme.typography.labelLarge) } },
+        // A sub-folder nests by its icon moving in from the start edge (the right in Arabic); the row itself keeps
+        // the full width, so its highlight and its count line up with every other row.
+        icon = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (indent > 0.dp) Spacer(Modifier.width(indent))
+                Icon(icon, contentDescription = null)
+            }
+        },
+        // Every count sits in the same end column, an empty one as 0; only Settings has none.
+        badge = count?.let { { Text(it.toString(), style = MaterialTheme.typography.labelLarge) } },
         selected = selected,
         onClick = onClick,
         modifier = Modifier
             .padding(NavigationDrawerItemDefaults.ItemPadding)
-            .padding(start = indent)
             .semantics { if (actions.isNotEmpty()) customActions = actions },
     )
 }

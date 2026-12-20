@@ -286,6 +286,21 @@ interface SheafStrings {
     // Round 3: editor and data
     /** A picked or shared file was over the size the app takes in. */
     val fileTooLarge: String
+    // Round 3: library and shell
+    /** The search bar's short placeholder, short enough for a 320dp phone at a large font size. */
+    val searchNotes: String
+    /** The search bar's placeholder in the trash, where it looks only through deleted notes. */
+    val searchDeleted: String
+    /** After the tags that fit under a note, how many more it has: "+2". */
+    fun moreTags(count: Int): String
+    /** [moreTags] read aloud: "2 more tags". */
+    fun moreTagsDescription(count: Int): String
+    /** A search that stopped at its limit, so there may be more: "50+ results for “plan”". */
+    fun resultsAtLeast(count: Int, query: String): String
+    /** A trashed note's own Restore button, read aloud with its title. */
+    fun restoreNamed(title: String): String
+    /** A trashed note's own Delete forever button, read aloud with its title. */
+    fun deleteForeverNamed(title: String): String
 }
 
 /** A heading in a date-grouped list. Months are 1 to 12. */
@@ -640,6 +655,14 @@ object EnglishStrings : SheafStrings {
     override val showFewer = "Show fewer"
     // Round 3: editor and data
     override val fileTooLarge = "That file is too large to add"
+    // Round 3: library and shell
+    override val searchNotes = "Search notes"
+    override val searchDeleted = "Search deleted notes"
+    override fun moreTags(count: Int) = "+$count"
+    override fun moreTagsDescription(count: Int) = if (count == 1) "1 more tag" else "$count more tags"
+    override fun resultsAtLeast(count: Int, query: String) = "$count+ results for “$query”"
+    override fun restoreNamed(title: String) = "Restore “$title”"
+    override fun deleteForeverNamed(title: String) = "Delete “$title” forever"
 }
 
 object ArabicStrings : SheafStrings {
@@ -991,6 +1014,24 @@ object ArabicStrings : SheafStrings {
     override val showFewer = "عرض أقل"
     // Round 3: editor and data
     override val fileTooLarge = "الملف أكبر من أن يُضاف"
+    // Round 3: library and shell
+    override val searchNotes = "ابحث في الملاحظات"
+    override val searchDeleted = "ابحث في المحذوفات"
+    override fun moreTags(count: Int) = "+$count"
+    override fun moreTagsDescription(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> "لا وسوم أخرى"
+        ArabicPlural.One -> "وسم آخر"
+        ArabicPlural.Two -> "وسمان آخران"
+        ArabicPlural.Few -> "$count وسوم أخرى"
+        ArabicPlural.Many -> "$count وسمًا آخر"
+        ArabicPlural.Other -> "$count وسم آخر"
+    }
+    override fun resultsAtLeast(count: Int, query: String) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Few -> "$count نتائج أو أكثر لـ«$query»"
+        else -> "$count نتيجة أو أكثر لـ«$query»"
+    }
+    override fun restoreNamed(title: String) = "استعادة «$title»"
+    override fun deleteForeverNamed(title: String) = "حذف «$title» نهائيًا"
 }
 
 /** The CLDR plural categories of Arabic. */

@@ -94,6 +94,8 @@ import app.sheaf.feature.notes.rememberNotesPaneState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -103,7 +105,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import app.sheaf.feature.notes.LibraryRail
-import app.sheaf.feature.notes.NewNoteAction
 
 /**
  * Root of the app on every platform: the theme and language from [settings], then the library and the editor
@@ -172,6 +173,8 @@ internal data class ShellStart(
     val creating: Boolean = false,
     /** The trash is asking whether to empty it. */
     val confirmingEmptyTrash: Boolean = false,
+    /** The list (or gallery) starts scrolled to its end, to see the last note clear the new-note button. */
+    val scrolledToEnd: Boolean = false,
 )
 
 @Composable
@@ -234,6 +237,18 @@ private fun Shell(
             creating = start.creating,
             confirmingEmptyTrash = start.confirmingEmptyTrash,
         )
+    }
+    if (start.scrolledToEnd) {
+        // Once the notes have loaded (the list's own position follows its first item's key until then).
+        // Each separately: a state waits for its first layout, and only one of list and grid is shown.
+        LaunchedEffect(Unit) {
+            snapshotFlow { pane.listState.layoutInfo.totalItemsCount }.first { it > 3 }
+            pane.listState.scrollToItem(Int.MAX_VALUE / 2)
+        }
+        LaunchedEffect(Unit) {
+            snapshotFlow { pane.gridState.layoutInfo.totalItemsCount }.first { it > 3 }
+            pane.gridState.scrollToItem(Int.MAX_VALUE / 2)
+        }
     }
     val drawer = rememberDrawerState(if (start.drawerOpen) DrawerValue.Open else DrawerValue.Closed)
     val snackbar = remember { SnackbarHostState() }
@@ -531,7 +546,6 @@ private fun Shell(
                             list = { listPane(it) },
                             detailEntry = route.detail,
                             detail = { entry -> focusedDetail(entry) { detail(entry, false) } },
-                            onNewNote = { newNote(checklist = false) },
                         )
                     }
                 }
@@ -549,7 +563,6 @@ private fun Shell(
                         list = { listPane(it) },
                         detailEntry = route.detail,
                         detail = { entry -> focusedDetail(entry) { detail(entry, false) } },
-                        onNewNote = { newNote(checklist = false) },
                     )
                 }
             }
@@ -578,7 +591,7 @@ private val RailWidth = 80.dp
 
 /**
  * The list beside the detail. The detail fades through when it changes; with nothing open it says so near the
- * top, where the eye starts, with a New note button.
+ * top, where the eye starts. It offers no button of its own: the rail or the drawer beside it has New note.
  */
 @Composable
 private fun Panes(
@@ -586,7 +599,6 @@ private fun Panes(
     list: @Composable (Modifier) -> Unit,
     detailEntry: DetailKey?,
     detail: @Composable (DetailKey) -> Unit,
-    onNewNote: () -> Unit,
 ) {
     Row(Modifier.fillMaxSize()) {
         list(Modifier.width(listWidth).fillMaxHeight())
@@ -602,12 +614,7 @@ private fun Panes(
                     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
                         Spacer(Modifier.weight(1f))
                         val strings = SheafTheme.strings
-                        EmptyState(
-                            Icons.Outlined.Description,
-                            strings.noNoteOpen,
-                            strings.noNoteOpenHint,
-                            action = { NewNoteAction(onNewNote) },
-                        )
+                        EmptyState(Icons.Outlined.Description, strings.noNoteOpen, strings.noNoteOpenHint)
                         Spacer(Modifier.weight(2f))
                     }
                 } else {

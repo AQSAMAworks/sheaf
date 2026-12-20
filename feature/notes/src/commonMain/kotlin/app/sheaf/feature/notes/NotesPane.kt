@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
@@ -142,35 +141,34 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
 
 /**
  * The list of notes in one [view], with everything done to notes from a list.
  *
  * At the top, a search bar that opens in place over the pane (with filter chips for its scope); under it the
- * view's name and count, filter chips for the smart views, then the pinned notes and the rest under date
- * headings, as a list or a gallery. A swipe pins or trashes a note (with Undo), a long press starts picking
+ * view's name and count (and, in a folder, chips for the folders inside it), then the pinned notes and the rest
+ * under date headings, as a list or a gallery. The smart views themselves are the drawer's and the rail's. A swipe pins or trashes a note (with Undo), a long press starts picking
  * notes for a bulk action, and in the trash every note counts down to its deletion.
  *
  * [onMenu] shows the menu button that opens the drawer. [showFab] shows the new-note button, a small menu of a
@@ -329,7 +327,7 @@ fun NotesPane(
                         inset = inset,
                     )
                 }
-                val chips: (@Composable () -> Unit)? = viewChips(view, folders, onViewChange)
+                val chips: (@Composable () -> Unit)? = subfolderChips(view, folders, onViewChange)
                 val rowFor: @Composable (NoteSummary, Int, Int, Modifier) -> Unit = { note, index, count, mod ->
                     val time = noteTime(note, settings.sort == NoteSort.Created, now, zone, strings)
                     val click = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) }
@@ -384,13 +382,15 @@ fun NotesPane(
                     }
                 }
                 val empty = list != null && current.isEmpty()
-                val emptyContent: @Composable () -> Unit = {
-                    EmptyList(view, strings, onNewNote = if (showFab || view == NoteView.All) ({ onNewNote(false) }) else null)
-                }
+                // Every layout already shows a new-note button (the floating one, the rail's or the drawer's), so
+                // an empty list only says what goes here.
+                val emptyContent: @Composable () -> Unit = { EmptyList(view, strings) }
+                // Cards stay at least 156dp wide at the default font size, wider as the font grows: two columns on
+                // a phone from 360dp up, one on the smallest or with large text.
+                val cardWidth = 156.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                 if (gallery) {
-                    // Cards stay at least 156dp wide: two columns on a phone from 360dp up, one on the smallest.
                     LazyVerticalStaggeredGrid(
-                        columns = StaggeredGridCells.Adaptive(156.dp),
+                        columns = StaggeredGridCells.Adaptive(cardWidth),
                         state = state.gridState,
                         contentPadding = PaddingValues(start = Gutter, end = Gutter, bottom = bottom),
                         verticalItemSpacing = 12.dp,
@@ -398,7 +398,6 @@ fun NotesPane(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         fullLine("header") { header(0.dp) }
-                        // The chips scroll to the pane's edges, past the grid's own padding.
                         if (chips != null) fullLine("chips") { Box(Modifier.bleed(Gutter)) { chips() } }
                         if (empty) fullLine("empty") { emptyContent() }
                         sections.forEach { section ->
@@ -616,7 +615,10 @@ fun viewTitle(view: NoteView, folders: Map<FolderId, Folder>, strings: SheafStri
     is NoteView.Tagged -> strings.tag(view.tag)
 }
 
-/** The view's name and count, and a folder's menu in a folder. */
+/**
+ * The view's name, with its count on a quiet line under it, and a folder's menu in a folder. It scrolls away with
+ * the list while the search bar stays, so the first notes come up high on a phone.
+ */
 @Composable
 private fun PaneHeader(
     title: String,
@@ -627,20 +629,20 @@ private fun PaneHeader(
 ) {
     val strings = SheafTheme.strings
     Row(
-        Modifier.fillMaxWidth().padding(start = inset, end = if (folder != null) inset - 12.dp else inset, top = 12.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = inset, end = if (folder != null) inset - 12.dp else inset, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
             if (count != null) {
-                Text(strings.noteCount(count), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(strings.noteCount(count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (folder != null) FolderMenuButton(folder, onFolderAction)
@@ -648,85 +650,39 @@ private fun PaneHeader(
 }
 
 /**
- * Filter chips under the title: Pinned, To-dos and (with folders) Not in a folder, each a smart view. The title
- * already names All notes, so it has no chip; tapping the chosen chip again goes back to it. In a folder, its own
- * folders. Tags live in the drawer.
+ * In a folder, chips for the folders inside it, wrapping onto more lines rather than running off the edge. The
+ * smart views and tags are the drawer's (or the rail's), so other lists have no chips.
  */
 @Composable
-private fun viewChips(view: NoteView, folders: List<Folder>, onViewChange: (NoteView) -> Unit): (@Composable () -> Unit)? {
-    val strings = SheafTheme.strings
-    if (view is NoteView.InFolder) {
-        val children = folders.filter { it.parent == view.id }
-        if (children.isEmpty()) return null
-        return {
-            ChipRow {
-                items(children, key = { it.id.value }) { child ->
-                    FilterChip(
-                        selected = false,
-                        onClick = { onViewChange(NoteView.InFolder(child.id)) },
-                        label = { Text(child.name, maxLines = 1) },
-                        leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
-                    )
-                }
-            }
-        }
-    }
-    if (view != NoteView.All && view != NoteView.Pinned && view != NoteView.Todos && view != NoteView.Unfiled) return null
-    val options = buildList {
-        add(NoteView.Pinned to strings.pinnedSection)
-        add(NoteView.Todos to strings.todos)
-        if (folders.isNotEmpty()) add(NoteView.Unfiled to strings.notInFolder)
-    }
+private fun subfolderChips(view: NoteView, folders: List<Folder>, onViewChange: (NoteView) -> Unit): (@Composable () -> Unit)? {
+    if (view !is NoteView.InFolder) return null
+    val children = folders.filter { it.parent == view.id }
+    if (children.isEmpty()) return null
     return {
-        ChipRow {
-            items(options, key = { it.second }) { (chip, label) ->
-                val on = chip == view
+        ChipFlow {
+            children.forEach { child ->
                 FilterChip(
-                    selected = on,
-                    onClick = { onViewChange(if (on) NoteView.All else chip) },
-                    label = { Text(label, maxLines = 1) },
-                    leadingIcon = if (on) {
-                        { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-                    } else {
-                        null
-                    },
+                    selected = false,
+                    onClick = { onViewChange(NoteView.InFolder(child.id)) },
+                    label = { Text(child.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                    modifier = Modifier.widthIn(max = 240.dp),
                 )
             }
         }
     }
 }
 
-/** A row of chips that scrolls when it overflows, its cut edge fading so it reads as more to come. */
+/** Chips that wrap onto another line when they don't fit, so none is ever cut at the pane's edge. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChipRow(content: LazyListScope.() -> Unit) {
-    val state = rememberLazyListState()
-    LazyRow(
-        state = state,
-        contentPadding = PaddingValues(horizontal = Gutter, vertical = 4.dp),
+private fun ChipFlow(content: @Composable FlowRowScope.() -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().fadingEdges(start = state.canScrollBackward, end = state.canScrollForward),
         content = content,
     )
 }
-
-/** Fades the content out over [width] at its start and end edges, where it can scroll on. */
-private fun Modifier.fadingEdges(start: Boolean, end: Boolean, width: Dp = 32.dp): Modifier =
-    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
-        drawContent()
-        val w = width.toPx()
-        val rtl = layoutDirection == LayoutDirection.Rtl
-        if (if (rtl) end else start) {
-            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = w), size = Size(w, size.height), blendMode = BlendMode.DstIn)
-        }
-        if (if (rtl) start else end) {
-            drawRect(
-                Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - w, endX = size.width),
-                topLeft = Offset(size.width - w, 0f),
-                size = Size(w, size.height),
-                blendMode = BlendMode.DstIn,
-            )
-        }
-    }
 
 /** Lets the content reach [amount] past both sides of where it is put, out to the pane's edges. */
 private fun Modifier.bleed(amount: Dp): Modifier = layout { measurable, constraints ->
@@ -767,32 +723,17 @@ private fun TrashBanner(days: Int, strings: SheafStrings, onEmpty: () -> Unit) {
     }
 }
 
-/** What an empty view says; All notes offers a new note. */
+/** What an empty view says. The new-note button beside or over the list is the one way to start. */
 @Composable
-private fun EmptyList(view: NoteView, strings: SheafStrings, onNewNote: (() -> Unit)?) {
+private fun EmptyList(view: NoteView, strings: SheafStrings) {
     when (view) {
-        NoteView.All -> EmptyState(
-            Icons.AutoMirrored.Outlined.Notes,
-            strings.emptyAllTitle,
-            strings.emptyAllBody,
-            action = onNewNote?.let { create -> { NewNoteAction(create) } },
-        )
+        NoteView.All -> EmptyState(Icons.AutoMirrored.Outlined.Notes, strings.emptyAllTitle, strings.emptyAllBody)
         NoteView.Pinned -> EmptyState(Icons.Outlined.PushPin, strings.noNotesHere, strings.emptyPinned)
         NoteView.Todos -> EmptyState(Icons.Outlined.Checklist, strings.noTodosLeft, null)
         NoteView.Trash -> EmptyState(Icons.Outlined.Delete, strings.trashEmpty, null)
         is NoteView.InFolder -> EmptyState(Icons.Outlined.Folder, strings.noNotesHere, strings.folderEmpty)
         is NoteView.Tagged -> EmptyState(Icons.Outlined.Tag, strings.noNotesWithTag, null)
         NoteView.Unfiled -> EmptyState(Icons.AutoMirrored.Outlined.Notes, strings.noNotesHere, null)
-    }
-}
-
-/** A tonal "New note" button, for empty places. */
-@Composable
-fun NewNoteAction(onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
-        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-        Text(SheafTheme.strings.newNote)
     }
 }
 
@@ -953,12 +894,15 @@ private fun TrashRow(
         },
         trailingContent = if (!selecting) {
             {
+                // Each button names its note, so a screen reader moving through the list knows which one it acts on.
+                // Delete forever asks first (unless confirmations are off in settings); Restore offers Undo.
+                val title = note.title.ifBlank { strings.untitled }
                 Row {
                     IconButton(onClick = onRestore) {
-                        Icon(Icons.Outlined.Restore, contentDescription = strings.restore, tint = colors.primary)
+                        Icon(Icons.Outlined.Restore, contentDescription = strings.restoreNamed(title), tint = colors.primary)
                     }
                     IconButton(onClick = onDeleteForever) {
-                        Icon(Icons.Outlined.DeleteForever, contentDescription = strings.deleteForever, tint = colors.error)
+                        Icon(Icons.Outlined.DeleteForever, contentDescription = strings.deleteForeverNamed(title), tint = colors.error)
                     }
                 }
             }
@@ -988,57 +932,102 @@ private fun SelectionBar(
 ) {
     val strings = SheafTheme.strings
     var more by remember { mutableStateOf(false) }
-    TopAppBar(
-        title = { Text(strings.selectedCount(count), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = { IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, contentDescription = strings.clearSelection) } },
-        actions = {
-            // Two actions and the overflow, so the count keeps its room beside the list on a large screen.
-            if (trash) {
-                IconButton(onClick = onRestore) { Icon(Icons.Outlined.Restore, contentDescription = strings.restore) }
-                IconButton(onClick = onDeleteForever) { Icon(Icons.Outlined.DeleteForever, contentDescription = strings.deleteForever) }
-            } else {
-                IconButton(onClick = { onPin(!allPinned) }) {
-                    Icon(if (allPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, contentDescription = if (allPinned) strings.unpin else strings.pin)
+    val measurer = rememberTextMeasurer()
+    val titleStyle = MaterialTheme.typography.titleLarge
+    val label = strings.selectedCount(count)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // The count always shows whole. When it and three buttons don't fit (a small phone, a large font), the
+        // first action (pin, or restore in the trash) moves into the overflow; the count shrinks a little as a
+        // last resort rather than being cut.
+        val titleWidth = with(LocalDensity.current) { measurer.measure(label, titleStyle, maxLines = 1).size.width.toDp() }
+        val compact = maxWidth < titleWidth + SelectionBarChrome
+        TopAppBar(
+            title = {
+                Text(
+                    label,
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = titleStyle.fontSize),
+                )
+            },
+            navigationIcon = { IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, contentDescription = strings.clearSelection) } },
+            actions = {
+                // Two actions and the overflow, so the count keeps its room beside the list on a large screen.
+                if (trash) {
+                    if (!compact) IconButton(onClick = onRestore) { Icon(Icons.Outlined.Restore, contentDescription = strings.restore) }
+                    IconButton(onClick = onDeleteForever) { Icon(Icons.Outlined.DeleteForever, contentDescription = strings.deleteForever) }
+                } else {
+                    if (!compact) {
+                        IconButton(onClick = { onPin(!allPinned) }) {
+                            Icon(if (allPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, contentDescription = if (allPinned) strings.unpin else strings.pin)
+                        }
+                    }
+                    IconButton(onClick = onTrash) { Icon(Icons.Outlined.Delete, contentDescription = strings.moveToTrash) }
                 }
-                IconButton(onClick = onTrash) { Icon(Icons.Outlined.Delete, contentDescription = strings.moveToTrash) }
-            }
-            Box {
-                IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions) }
-                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                    if (!trash) {
+                Box {
+                    IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions) }
+                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                        if (compact && trash) {
+                            DropdownMenuItem(
+                                text = { Text(strings.restore) },
+                                leadingIcon = { Icon(Icons.Outlined.Restore, contentDescription = null) },
+                                onClick = {
+                                    more = false
+                                    onRestore()
+                                },
+                            )
+                        }
+                        if (compact && !trash) {
+                            DropdownMenuItem(
+                                text = { Text(if (allPinned) strings.unpin else strings.pin) },
+                                leadingIcon = { Icon(if (allPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, contentDescription = null) },
+                                onClick = {
+                                    more = false
+                                    onPin(!allPinned)
+                                },
+                            )
+                        }
+                        if (!trash) {
+                            DropdownMenuItem(
+                                text = { Text(strings.moveToFolder) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
+                                onClick = {
+                                    more = false
+                                    onMove()
+                                },
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text(strings.moveToFolder) },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
+                            text = { Text(strings.selectAll) },
+                            leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null) },
                             onClick = {
                                 more = false
-                                onMove()
+                                onSelectAll()
                             },
                         )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(strings.selectAll) },
-                        leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null) },
-                        onClick = {
-                            more = false
-                            onSelectAll()
-                        },
-                    )
-                    if (!trash) {
-                        DropdownMenuItem(
-                            text = { Text(strings.duplicateNotes) },
-                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                            onClick = {
-                                more = false
-                                onDuplicate()
-                            },
-                        )
+                        if (!trash) {
+                            DropdownMenuItem(
+                                text = { Text(strings.duplicateNotes) },
+                                leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                                onClick = {
+                                    more = false
+                                    onDuplicate()
+                                },
+                            )
+                        }
                     }
                 }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-    )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        )
+    }
 }
+
+/**
+ * What a selection bar spends besides its title: the close button and its inset (52dp), the title's own start
+ * inset (16dp), three 48dp buttons and the end inset (4dp), and a little slack.
+ */
+private val SelectionBarChrome = 52.dp + 16.dp + 48.dp * 3 + 4.dp + 8.dp
 
 /**
  * The one new-note button: it opens a small menu of a note or a checklist, the note nearest the thumb. The
@@ -1117,7 +1106,7 @@ private fun PaneSearchBar(
                 onSearch = { focusManager.clearFocus() },
                 expanded = state.searching,
                 onExpandedChange = { if (it) state.searching = true else close() },
-                placeholder = { Text(strings.searchYourNotes, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text(if (trash) strings.searchDeleted else strings.searchNotes, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = {
                     when {
                         state.searching -> IconButton(onClick = close) {
@@ -1140,6 +1129,11 @@ private fun PaneSearchBar(
         },
         expanded = state.searching,
         onExpandedChange = { if (it) state.searching = true else close() },
+        // Closed, the bar is a step above the cards; open, results sit on the pane's own ground as cards, the
+        // same in light and dark.
+        colors = SearchBarDefaults.colors(
+            containerColor = if (state.searching) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
         modifier = Modifier.fillMaxWidth().padding(horizontal = margin).padding(bottom = if (state.searching) 0.dp else 8.dp),
     ) {
         SearchResults(notes, view, viewNotes, viewTitle, hasFolders, state, now, zone, onOpen)
@@ -1151,6 +1145,36 @@ private enum class SearchScope { All, Pinned, Todos, Unfiled, ThisView }
 
 /** How many results a search asks for: a page when it shows them all, more when a scope narrows them after. */
 internal fun searchLimit(narrowed: Boolean): Int = if (narrowed) 500 else 50
+
+/**
+ * The notes of [list] whose title or text holds [query] (in any case), as search hits with each match marked: how
+ * the trash is searched, since the library's index leaves deleted notes out. A match deep in the text starts the
+ * snippet a few words before it.
+ */
+internal fun searchList(list: List<NoteSummary>, query: String): List<SearchHit> {
+    val q = query.trim()
+    if (q.isEmpty()) return emptyList()
+    return list.mapNotNull { note ->
+        val text = rowPreview(note.preview, emptyList())
+        val inTitle = matchRanges(note.title, q)
+        val first = text.indexOf(q, ignoreCase = true)
+        if (inTitle.isEmpty() && first < 0) return@mapNotNull null
+        val cut = if (first > SNIPPET_LEAD) text.lastIndexOf(' ', first - SNIPPET_LEAD).coerceAtLeast(0) else 0
+        val snippet = if (cut > 0) "…" + text.substring(cut + 1) else text
+        SearchHit(note.id, note.title, inTitle, snippet, matchRanges(snippet, q), note.updatedAt)
+    }
+}
+
+/** How many characters of text a trash snippet keeps before its first match. */
+private const val SNIPPET_LEAD = 24
+
+private fun matchRanges(text: String, query: String): List<IntRange> = buildList {
+    var at = text.indexOf(query, ignoreCase = true)
+    while (at >= 0) {
+        add(at until at + query.length)
+        at = text.indexOf(query, at + query.length, ignoreCase = true)
+    }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1173,7 +1197,12 @@ private fun SearchResults(
     }
     var scopeChoice by remember { mutableStateOf(SearchScope.All) }
     val narrowed = scopeChoice != SearchScope.All
-    val hits by remember(settled, narrowed) { notes.search(settled, limit = searchLimit(narrowed)) }.collectAsState(initial = emptyList())
+    val trash = view == NoteView.Trash
+    val limit = searchLimit(narrowed)
+    // The library's index leaves the trash out, so in the trash the search looks through its own list.
+    val hits by remember(settled, narrowed, trash) { if (trash) flowOf(emptyList()) else notes.search(settled, limit = limit) }
+        .collectAsState(initial = emptyList())
+    val trashHits = remember(settled, viewNotes, trash) { if (trash) searchList(viewNotes, settled) else emptyList() }
     val scopeView = when (scopeChoice) {
         SearchScope.Pinned -> NoteView.Pinned
         SearchScope.Todos -> NoteView.Todos
@@ -1181,35 +1210,46 @@ private fun SearchResults(
         SearchScope.All, SearchScope.ThisView -> null
     }
     val inScope by remember(scopeView) { scopeView?.let { notes.view(it) } ?: flowOf(emptyList()) }.collectAsState(initial = emptyList())
-    val scoped = remember(hits, scopeChoice, inScope, viewNotes) {
+    val scoped = remember(hits, trashHits, scopeChoice, inScope, viewNotes) {
         val allowed: Set<NoteId>? = when (scopeChoice) {
             SearchScope.All -> null
             SearchScope.ThisView -> viewNotes.mapTo(HashSet()) { it.id }
             else -> inScope.mapTo(HashSet()) { it.id }
         }
-        if (allowed == null) hits else hits.filter { it.id in allowed }
+        when {
+            trash -> trashHits
+            allowed == null -> hits
+            else -> hits.filter { it.id in allowed }
+        }
     }
+    // The index stopped at its limit, so there may be more than it gave back.
+    val capped = !trash && hits.size >= limit
     val ownView = view is NoteView.InFolder || view is NoteView.Tagged
     Column(Modifier.fillMaxSize()) {
-        ChipRow {
-            val options = buildList {
-                add(SearchScope.All to strings.filterAll)
-                add(SearchScope.Pinned to strings.pinnedSection)
-                add(SearchScope.Todos to strings.todos)
-                if (hasFolders) add(SearchScope.Unfiled to strings.notInFolder)
-                if (ownView) add(SearchScope.ThisView to strings.scopeIn(viewTitle))
-            }
-            items(options, key = { it.first.name }) { (value, label) ->
-                FilterChip(
-                    selected = scopeChoice == value,
-                    onClick = { scopeChoice = value },
-                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = if (scopeChoice == value) {
-                        { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-                    } else {
-                        null
-                    },
-                )
+        // Filter chips scope the search; none chosen looks everywhere, and tapping the chosen one again lets go.
+        // They wrap rather than run off the edge. The trash has only itself to look in.
+        if (!trash) {
+            ChipFlow {
+                val options = buildList {
+                    add(SearchScope.Pinned to strings.pinnedSection)
+                    add(SearchScope.Todos to strings.todos)
+                    if (hasFolders) add(SearchScope.Unfiled to strings.notInFolder)
+                    if (ownView) add(SearchScope.ThisView to strings.scopeIn(viewTitle))
+                }
+                options.forEach { (value, label) ->
+                    val on = scopeChoice == value
+                    FilterChip(
+                        selected = on,
+                        onClick = { scopeChoice = if (on) SearchScope.All else value },
+                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = if (on) {
+                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.widthIn(max = 240.dp),
+                    )
+                }
             }
         }
         when {
@@ -1221,7 +1261,10 @@ private fun SearchResults(
             )
             scoped.isEmpty() -> EmptyState(Icons.Outlined.SearchOff, strings.results(0, settled.trim()), strings.noResultsHint)
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item(key = "count") { SectionHeader(strings.results(scoped.size, settled.trim())) }
+                item(key = "count") {
+                    val query = settled.trim()
+                    SectionHeader(if (capped) strings.resultsAtLeast(scoped.size, query) else strings.results(scoped.size, query))
+                }
                 itemsIndexed(scoped, key = { _, hit -> hit.id.value }) { index, hit ->
                     HitRow(
                         hit,
