@@ -19,9 +19,12 @@ README has the full picture.
 - Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
 - Build and test everything: `./gradlew build`. CI runs the same command. The Rust core alone:
   `cargo test --workspace`. After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh`.
-- Design: a grouped list layout (large titles, rounded card groups, hairline dividers, one gold accent). Colours, type,
-  shapes and the shared pieces in `Grouped.kt` come from `:core:designsystem` and `:feature:notes`; don't hard-code them
-  in features. Never copy another app's icons, fonts, names or artwork; use Lucide icons and the system font.
+- Design: Android-native **Material 3** (Expressive where the APIs exist). Dynamic colour on Android 12+, Sheaf's
+  own seed scheme elsewhere (desktop, older Android); components and tokens come from `MaterialTheme`, set up by
+  `SheafTheme` in `:core:designsystem` with a small `SheafExtras` for roles Material lacks. Adaptive layouts by
+  window width: list then editor on phones, list | editor on medium, drawer | list | editor on expanded and desktop.
+  Icons are Material icons (`material-icons-extended`, Apache-2.0); the font is the system font. Sheaf matches the
+  feature depth of a mature notes app, but never copy another app's look, icons, fonts, names or artwork.
 - Markdown: `crates/sheaf-core/src/markdown.rs` is the one converter both ways; change it with a test in
   `tests/markdown.rs` that keeps the round trip (blocks in, same blocks and same Markdown out).
 - Words: every string a person sees comes from `SheafTheme.strings` (`SheafStrings.kt`), in both `EnglishStrings` and

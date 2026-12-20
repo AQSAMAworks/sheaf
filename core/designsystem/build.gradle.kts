@@ -30,6 +30,8 @@ kotlin {
             api(libs.compose.ui)
             api(libs.compose.material3)
             api(libs.lucide.icons)
+            api(libs.compose.material.icons.extended)
+            implementation(libs.materialkolor)
             implementation(libs.compose.ui.tooling.preview)
         }
         commonTest.dependencies {
