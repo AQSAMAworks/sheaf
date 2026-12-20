@@ -89,8 +89,9 @@ interface NoteStore : AutoCloseable {
     fun restoreNote(id: NoteId)
 
     /**
-     * Deletes for good the notes with nothing in them (no title, no text, no divider or picture) that are outside
-     * the trash, not pinned and made before [createdBeforeMillis], except those in [keep]. Returns their ids.
+     * Deletes for good the notes with nothing in them (no title, no text, no divider or picture; a pin alone is not
+     * content) that are outside the trash and made before [createdBeforeMillis], except those in [keep] and any
+     * that can't be read. Returns their ids.
      */
     fun removeEmptyNotes(createdBeforeMillis: Long, keep: Set<NoteId> = emptySet()): List<NoteId>
 

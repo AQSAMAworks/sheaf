@@ -118,6 +118,8 @@ class NoteRepository(
      * go), otherwise loaded from the store. Close or release the handle when its screen goes away.
      */
     suspend fun open(id: NoteId): NoteSession {
+        // Noted before anything waits, so a sweep that starts while this note is still opening leaves it alone.
+        askedToOpen.update { it + id }
         // Once the note is held, the handle must reach the caller or be let go again, even if the caller left.
         // Work under the registry lock stays off the main thread, so a main thread blocked on [closeAll] (quitting
         // the desktop app) never waits for itself.
@@ -147,7 +149,11 @@ class NoteRepository(
         write { store.restoreNote(id) }
     }
 
-    suspend fun deleteForever(id: NoteId) = write { store.deleteNote(id) }
+    /** Deletes a note for good; an editor that has it open stops taking edits ([NoteSession.gone]). */
+    suspend fun deleteForever(id: NoteId) {
+        write { store.deleteNote(id) }
+        markGone()
+    }
 
     /** Pins or unpins a note; an open note changes in its editor too, so every screen shows the same pin. */
     suspend fun setPinned(id: NoteId, pinned: Boolean) {
@@ -165,7 +171,7 @@ class NoteRepository(
      */
     private suspend fun editIfOpen(id: NoteId, change: NoteDocument.() -> Unit): Boolean {
         // Under the registry, so the note can't close between the look and the edit.
-        val note = registry.withLock { live[id]?.takeUnless { it.closed }?.also { it.edit(change) } } ?: return false
+        val note = registry.withLock { live[id]?.takeUnless { it.closed || it.gone.value }?.also { it.edit(change) } } ?: return false
         note.flush()
         return true
     }
@@ -187,6 +193,7 @@ class NoteRepository(
     suspend fun emptyTrash() {
         withContext(io) { store.purgeTrash(Long.MAX_VALUE) }
         changed()
+        markGone()
     }
 
     /**
@@ -197,7 +204,10 @@ class NoteRepository(
         if (days <= 0) return 0
         val cutoff = now() - days.days.inWholeMilliseconds
         val purged = withContext(io) { store.purgeTrash(cutoff) }
-        if (purged > 0) changed()
+        if (purged > 0) {
+            changed()
+            markGone()
+        }
         return purged
     }
 
@@ -211,6 +221,12 @@ class NoteRepository(
         withContext(io) { store.putAttachment(bytes, mimeType) }
 
     suspend fun attachmentPath(hash: String): String? = withContext(io) { store.attachmentPath(hash) }
+
+    /** Tells every open note that is no longer in the store that it is gone, so its editor stops taking edits. */
+    private suspend fun markGone() {
+        val open = registry.withLock { live.values.toList() }
+        open.forEach { it.goneIfDeleted() }
+    }
 
     private suspend fun write(block: () -> Unit) {
         withContext(io) { block() }
@@ -270,8 +286,13 @@ class NoteRepository(
         var closed = false
             private set
 
-        /** The note was deleted while open (delete forever, emptying the trash); there is nothing left to save to. */
-        private var gone = false
+        private val _gone = MutableStateFlow(false)
+
+        /**
+         * The note was deleted while open (delete forever, emptying the trash); there is nothing left to save to, and
+         * an editor showing it must stop taking edits, which would be lost. Set under [saving].
+         */
+        val gone: StateFlow<Boolean> = _gone.asStateFlow()
 
         /** Handles holding the note. Changed only under [registry]. */
         var holders = 0
@@ -328,12 +349,12 @@ class NoteRepository(
         suspend fun flush() {
             val saved = withContext(io) {
                 saving.withLock {
-                    if (closed || gone) return@withLock false
+                    if (closed || _gone.value) return@withLock false
                     try {
                         store.saveNote(id, document)
                     } catch (e: EngineException) {
                         if (store.note(id) != null) throw e
-                        gone = true
+                        _gone.value = true
                         false
                     }
                 }
@@ -345,7 +366,7 @@ class NoteRepository(
         suspend fun trash() {
             flush()
             val trashed = withContext(io) {
-                saving.withLock { !gone && store.note(id) != null && run { store.trashNote(id); true } }
+                saving.withLock { !_gone.value && store.note(id) != null && run { store.trashNote(id); true } }
             }
             if (trashed) changed()
         }
@@ -362,12 +383,19 @@ class NoteRepository(
                 saving.withLock {
                     closed = true
                     document.close()
-                    val delete = discard && empty && !gone && id in createdHere
+                    val delete = discard && empty && !_gone.value && id in createdHere
                     if (delete) store.deleteNote(id)
                     delete
                 }
             }
             if (deleted) changed()
+        }
+
+        /** Marks the note [gone] if the store no longer has it. */
+        suspend fun goneIfDeleted() {
+            withContext(io) {
+                saving.withLock { if (!closed && !_gone.value && store.note(id) == null) _gone.value = true }
+            }
         }
 
         private fun read() = NoteContent(
@@ -392,6 +420,12 @@ class NoteRepository(
         private var held = true
 
         val content: StateFlow<NoteContent> get() = note.content
+
+        /**
+         * True once the note was deleted for good while open (from the list, or by emptying the trash). Edits made
+         * after that would be lost, so an editor refuses them and says the note is gone.
+         */
+        val gone: StateFlow<Boolean> get() = note.gone
 
         /** Applies [change] to the note and schedules a save. Returns what [change] returns. */
         fun <R> edit(change: NoteDocument.() -> R): R = note.edit(change)
@@ -473,6 +507,13 @@ class NoteRepository(
     /** Notes on their way to the trash from an editor that let them go, for [restore] to wait for. */
     private val trashing = MutableStateFlow<Map<NoteId, Job>>(emptyMap())
 
+    /**
+     * Notes a screen asked to open while this repository ran, noted before the open waits for anything: the
+     * empty-note sweep leaves them alone, so a note reopened as the app comes back (after the system ended the
+     * process) is never swept from under its editor, even when the sweep and the open race.
+     */
+    private val askedToOpen = MutableStateFlow<Set<NoteId>>(emptySet())
+
     /** Notes [createNote] made while this repository ran: the only ones an empty close may delete. */
     private val createdHere = HashSet<NoteId>()
 
@@ -527,12 +568,15 @@ class NoteRepository(
 
     /**
      * Deletes notes left with nothing in them (see [NoteStore.removeEmptyNotes]) that were made more than a minute
-     * ago and aren't open: the ones an editor never got to discard because the app was stopped first. A note with
-     * any title, text, divider or picture, a pinned one and one in the trash always stay. Returns how many went.
+     * ago and that no screen has asked to open this run: the ones an editor never got to discard because the app
+     * was stopped first. A note with any title, text, divider or picture and one in the trash always stay; a pin
+     * alone doesn't keep a note. Returns how many went.
      */
     suspend fun removeEmptyNotes(): Int {
         val removed = withContext(io) {
-            registry.withLock { store.removeEmptyNotes(now() - EmptyNoteAge.inWholeMilliseconds, keep = live.keys.toSet()) }
+            registry.withLock {
+                store.removeEmptyNotes(now() - EmptyNoteAge.inWholeMilliseconds, keep = live.keys + askedToOpen.value)
+            }
         }
         if (removed.isNotEmpty()) changed()
         return removed.size
@@ -542,6 +586,9 @@ class NoteRepository(
      * The housekeeping for app start: deletes notes kept in the trash longer than [trashDays] (none for 0, and
      * none for null: the settings couldn't be read, so how long to keep them isn't known), notes left empty, then
      * pictures no note uses. Failures are left to the scope's handler, so housekeeping never stops the app.
+     *
+     * Run it once the first screen has been shown, so a note the app reopens as it comes back has already asked
+     * to open and the sweep leaves it alone.
      */
     suspend fun startupMaintenance(trashDays: Int?) {
         if (trashDays != null) purgeTrash(trashDays)

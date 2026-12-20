@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.desktop
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -13,6 +20,7 @@ import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Window
@@ -20,6 +28,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberDialogState
 import app.sheaf.app.AppCommand
 import app.sheaf.app.SheafApp
 import app.sheaf.app.appStrings
@@ -47,6 +56,10 @@ import java.awt.Dimension
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
+import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.file.StandardOpenOption
 import java.util.Properties
 import javax.swing.JFileChooser
 
@@ -56,6 +69,10 @@ private class Opened(val notes: NoteRepository, val settings: SettingsRepository
 @OptIn(ExperimentalCoroutinesApi::class)
 fun main() {
     val data = dataDirectory()
+    // One copy of the app at a time: a second one would hold its own copy of an open note, and its housekeeping
+    // (empty notes, unused pictures) could remove what the first one has open. It says so and goes.
+    val alone = holdInstanceLock(data)
+    if (alone == false) return alreadyOpen()
     // A failure in background work (a save, a query) is reported, without any note text, and the app goes on.
     val failures = CoroutineExceptionHandler { _, e -> System.err.println("Sheaf: background work failed: ${e.describe()}") }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
@@ -69,9 +86,11 @@ fun main() {
                 val settings = SettingsRepository(store = store, scope = scope, io = Dispatchers.IO)
                 Opened(NoteRepository(store = store, scope = scope, io = Dispatchers.IO), settings).also { open ->
                     // Once per start: the trash past its retention (only when the settings could be read), empty
-                    // notes left behind, then pictures no note uses.
+                    // notes left behind, then pictures no note uses. The desktop app never reopens a note as it
+                    // starts, so nothing is open yet. Skipped when the file system can't say whether another copy
+                    // of the app is running: housekeeping can wait for a start that knows.
                     val trashDays = settings.settings.value.trashDays.takeIf { settings.loaded }
-                    scope.launch { open.notes.startupMaintenance(trashDays) }
+                    if (alone == true) scope.launch { open.notes.startupMaintenance(trashDays) }
                 }
             },
         )
@@ -266,6 +285,56 @@ private fun save(state: WindowState, file: File) {
 }
 
 /** Where each desktop keeps an app's own data. */
+/** The lock this copy of the app holds on its data directory for as long as it runs; kept so it is never let go. */
+@Volatile private var instanceLock: FileLock? = null
+
+/**
+ * Takes the lock that says this copy of the app is the one using [data]: true when it got it, false when another
+ * copy holds it, null when the file system can't lock files (then nobody can tell). The system lets go of it when
+ * the process ends, however it ends.
+ */
+private fun holdInstanceLock(data: File): Boolean? = try {
+    data.mkdirs()
+    val channel = FileChannel.open(data.resolve("sheaf.lock").toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+    val lock = channel.tryLock()
+    if (lock == null) {
+        channel.close()
+        false
+    } else {
+        instanceLock = lock
+        true
+    }
+} catch (e: IOException) {
+    null
+}
+
+/** Says another copy of the app is open, in the system's language, and ends when closed. */
+private fun alreadyOpen() = application {
+    DialogWindow(
+        onCloseRequest = ::exitApplication,
+        title = "Sheaf",
+        state = rememberDialogState(size = DpSize(440.dp, 240.dp)),
+        resizable = false,
+    ) {
+        SheafTheme {
+            val strings = SheafTheme.strings
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(strings.alreadyOpenTitle, style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        strings.alreadyOpenBody,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = ::exitApplication) { Text(strings.close) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 private fun dataDirectory(): File {
     val home = File(System.getProperty("user.home"))
     val os = System.getProperty("os.name").lowercase()

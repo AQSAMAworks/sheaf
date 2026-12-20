@@ -465,7 +465,7 @@ fn trashing_a_note_twice_keeps_when_it_first_went() {
 
 #[test]
 fn only_notes_with_nothing_in_them_are_removed_as_empty() {
-    let (_dir, store) = store();
+    let (dir, store) = store();
     let hash = store
         .put_attachment(b"pic".to_vec(), "image/png".into())
         .unwrap();
@@ -477,7 +477,10 @@ fn only_notes_with_nothing_in_them_are_removed_as_empty() {
     doc.insert_block(None, 0, BlockKind::Todo { checked: false }, String::new())
         .unwrap();
     store.save_note(empty_todo.clone(), doc).unwrap();
-    // Everything below has something in it, is pinned, trashed or open, and stays.
+    // A pin alone is not content: a note made with + in the pinned view and never written in goes too.
+    let pinned = store.create_note().unwrap();
+    store.set_pinned(pinned.clone(), true).unwrap();
+    // Everything below has something in it, is trashed, open or unreadable, and stays.
     let titled = note(&store, "A title", &[]);
     let text = note(&store, "", &["a line"]);
     let divider = store.create_note().unwrap();
@@ -495,8 +498,17 @@ fn only_notes_with_nothing_in_them_are_removed_as_empty() {
     )
     .unwrap();
     store.save_note(picture.clone(), doc).unwrap();
-    let pinned = store.create_note().unwrap();
-    store.set_pinned(pinned.clone(), true).unwrap();
+    // Text only in a block nested under an empty one.
+    let nested = store.create_note().unwrap();
+    let doc = store.load_note(nested.clone(), 2).unwrap();
+    let outer = doc
+        .insert_block(None, 0, BlockKind::Paragraph, String::new())
+        .unwrap();
+    doc.insert_block(Some(outer), 0, BlockKind::Paragraph, "inside".into())
+        .unwrap();
+    store.save_note(nested.clone(), doc).unwrap();
+    // Its columns say empty, but its saved history can't be read: it may hold more than they show.
+    let damaged = store.create_note().unwrap();
     let trashed = store.create_note().unwrap();
     store.trash_note(trashed.clone()).unwrap();
     let open = store.create_note().unwrap();
@@ -507,19 +519,36 @@ fn only_notes_with_nothing_in_them_are_removed_as_empty() {
         .as_millis() as i64;
     tick();
     let recent = store.create_note().unwrap();
+    let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
+    db.execute(
+        "UPDATE notes SET snapshot = x'00ff00ff13371337' WHERE id = ?1",
+        [&damaged],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE updates SET data = x'deadbeef' WHERE note = (SELECT rowid FROM notes WHERE id = ?1)",
+        [&damaged],
+    )
+    .unwrap();
+    drop(db);
 
     let mut removed = store
         .remove_empty_notes(cutoff, vec![open.clone()])
         .unwrap();
     removed.sort();
-    let mut expected = vec![untouched.clone(), blank_line.clone(), empty_todo.clone()];
+    let mut expected = vec![
+        untouched.clone(),
+        blank_line.clone(),
+        empty_todo.clone(),
+        pinned.clone(),
+    ];
     expected.sort();
     assert_eq!(removed, expected);
     for id in &expected {
         assert!(store.note(id.clone()).unwrap().is_none());
     }
     for id in [
-        titled, text, divider, picture, pinned, trashed, open, recent,
+        titled, text, divider, picture, nested, damaged, trashed, open, recent,
     ] {
         assert!(store.note(id).unwrap().is_some());
     }

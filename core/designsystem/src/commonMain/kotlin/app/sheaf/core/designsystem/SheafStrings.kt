@@ -301,6 +301,10 @@ interface SheafStrings {
     fun restoreNamed(title: String): String
     /** A trashed note's own Delete forever button, read aloud with its title. */
     fun deleteForeverNamed(title: String): String
+    // Round 4: editor and data
+    /** The desktop app started a second time, while the first still has the notes open. */
+    val alreadyOpenTitle: String
+    val alreadyOpenBody: String
 }
 
 /** A heading in a date-grouped list. Months are 1 to 12. */
@@ -663,6 +667,9 @@ object EnglishStrings : SheafStrings {
     override fun resultsAtLeast(count: Int, query: String) = "$count+ results for “$query”"
     override fun restoreNamed(title: String) = "Restore “$title”"
     override fun deleteForeverNamed(title: String) = "Delete “$title” forever"
+    // Round 4: editor and data
+    override val alreadyOpenTitle = "Sheaf is already open"
+    override val alreadyOpenBody = "Sheaf is already running in another window. Switch to that window to keep writing: only one can hold your notes at a time."
 }
 
 object ArabicStrings : SheafStrings {
@@ -800,8 +807,8 @@ object ArabicStrings : SheafStrings {
 
     override val done = "تم"
     override val format = "تنسيق"
-    override val styleTitle = "عنوان"
-    override val styleHeading = "عنوان رئيسي"
+    override val styleTitle = "عنوان كبير"
+    override val styleHeading = "عنوان"
     override val styleSubheading = "عنوان فرعي"
     override val styleBody = "نص"
     override val styleMonospaced = "أحادي المسافة"
@@ -955,8 +962,8 @@ object ArabicStrings : SheafStrings {
     override val languageSetting = "اللغة"
     override val languageSystem = "لغة النظام"
     override val newNotesStartWith = "تبدأ الملاحظة الجديدة بـ"
-    override val startWithTitle = "عنوان"
-    override val startWithHeading = "عنوان رئيسي"
+    override val startWithTitle = "عنوان الملاحظة"
+    override val startWithHeading = "عنوان"
     override val startWithBody = "نص"
     override val defaultView = "طريقة العرض"
     override val checkedToBottom = "نقل العناصر المنجزة إلى الأسفل"
@@ -1032,6 +1039,9 @@ object ArabicStrings : SheafStrings {
     }
     override fun restoreNamed(title: String) = "استعادة «$title»"
     override fun deleteForeverNamed(title: String) = "حذف «$title» نهائيًا"
+    // Round 4: editor and data
+    override val alreadyOpenTitle = "Sheaf مفتوح بالفعل"
+    override val alreadyOpenBody = "يعمل Sheaf في نافذة أخرى. انتقل إلى تلك النافذة لمتابعة الكتابة، فلا يمكن إلا لنافذة واحدة أن تحفظ ملاحظاتك في الوقت نفسه."
 }
 
 /** The CLDR plural categories of Arabic. */

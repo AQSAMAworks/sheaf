@@ -401,6 +401,33 @@ class NoteRepositoryTest {
     }
 
     @Test
+    fun aSessionKnowsWhenItsNoteIsDeletedForGood() = runTest {
+        val notes = repository()
+        val id = notes.createNote()
+        val session = notes.open(id)
+        session.edit { setTitle("Open beside the list") }
+        notes.trash(id)
+        assertFalse(session.gone.value, "in the trash, still there")
+        notes.deleteForever(id)
+        assertTrue(session.gone.value)
+
+        var clock = System.currentTimeMillis()
+        val later = repository(now = { clock })
+        val old = later.createNote()
+        val open = later.open(old)
+        open.edit { setTitle("Kept too long") }
+        later.trash(old)
+        val outside = later.open(later.createNote())
+        clock += 40.days.inWholeMilliseconds
+        later.purgeTrash(30)
+        assertTrue(open.gone.value, "purged by the trash's retention")
+        assertFalse(outside.gone.value)
+        session.close()
+        open.close()
+        outside.close()
+    }
+
+    @Test
     fun closeAllSavesEveryOpenNote() = runTest {
         val notes = repository()
         val kept = notes.createNote()
@@ -466,33 +493,48 @@ class NoteRepositoryTest {
     @Test
     fun startupRemovesOnlyEmptyNotesLeftBehind() = runTest {
         var clock = System.currentTimeMillis()
-        val notes = repository(now = { clock })
+        val earlier = repository(now = { clock })
         // A note made with + whose editor added its first line, then the app was stopped before it could discard it.
-        val leftover = notes.createNote()
-        notes.open(leftover).run {
+        val leftover = earlier.createNote()
+        earlier.open(leftover).run {
             edit { insertBlock(null, 0, BlockKind.Paragraph) }
             close()
         }
-        val untouched = notes.createNote()
-        val titled = notes.createNote()
-        notes.open(titled).run {
+        val untouched = earlier.createNote()
+        // Made with + in the pinned view and never written in: a pin alone is not content.
+        val pinned = earlier.createNote()
+        earlier.setPinned(pinned, true)
+        val titled = earlier.createNote()
+        earlier.open(titled).run {
             edit { setTitle("Kept") }
             close()
         }
-        val divider = notes.createNote()
-        notes.open(divider).run {
+        val divider = earlier.createNote()
+        earlier.open(divider).run {
             edit { insertBlock(null, 0, BlockKind.Divider) }
             close()
         }
-        val open = notes.createNote()
-        val session = notes.open(open)
+        // Text only in a line nested under an empty one.
+        val nested = earlier.createNote()
+        earlier.open(nested).run {
+            val outer = edit { insertBlock(null, 0, BlockKind.Paragraph) }
+            edit { insertBlock(outer, 0, BlockKind.Paragraph, "inside") }
+            close()
+        }
+        val restored = earlier.createNote()
+        val reopened = earlier.createNote()
 
+        // The next start: the system ended the process with [restored] open, and the app reopens it; [reopened]
+        // was opened and left again before the sweep ran.
+        val notes = repository(now = { clock })
+        val session = notes.open(restored)
+        notes.open(reopened).close()
         assertEquals(0, notes.removeEmptyNotes(), "a note made in the last minute may be about to be written in")
         clock += 2 * 60_000
         notes.startupMaintenance(trashDays = 30)
         val left = notes.notes.first().map { it.id }.toSet()
-        assertEquals(setOf(titled, divider, open), left)
-        assertFalse(leftover in left || untouched in left)
+        assertEquals(setOf(titled, divider, nested, restored, reopened), left)
+        assertFalse(leftover in left || untouched in left || pinned in left)
         session.close()
     }
 

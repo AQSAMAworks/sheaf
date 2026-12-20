@@ -1311,7 +1311,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_put_attachment() and 0xFFFF) != 27670) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_empty_notes() and 0xFFFF) != 34589) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_empty_notes() and 0xFFFF) != 16791) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_unused_attachments() and 0xFFFF) != 3231) {
@@ -2856,8 +2856,10 @@ public interface NoteStoreInterface {
     
     /**
      * Deletes for good the notes left with nothing in them, such as one made with + just before the app was
-     * stopped: no title, no text in any block, no divider or picture, outside the trash, not pinned, and made
-     * before `created_before_ms`. Notes in `keep` (open in an editor) stay. Returns the ids deleted.
+     * stopped: no title, no text in any block, no divider or picture, outside the trash, and made before
+     * `created_before_ms`. A pin alone is not content: a note made with + in the pinned view and never written
+     * in goes too. Notes in `keep` (open in an editor) stay, and so does a note that can't be read. Returns the
+     * ids deleted.
      */
     fun `removeEmptyNotes`(`createdBeforeMs`: kotlin.Long, `keep`: List<kotlin.String>): List<kotlin.String>
     
@@ -3421,8 +3423,10 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
     
     /**
      * Deletes for good the notes left with nothing in them, such as one made with + just before the app was
-     * stopped: no title, no text in any block, no divider or picture, outside the trash, not pinned, and made
-     * before `created_before_ms`. Notes in `keep` (open in an editor) stay. Returns the ids deleted.
+     * stopped: no title, no text in any block, no divider or picture, outside the trash, and made before
+     * `created_before_ms`. A pin alone is not content: a note made with + in the pinned view and never written
+     * in goes too. Notes in `keep` (open in an editor) stay, and so does a note that can't be read. Returns the
+     * ids deleted.
      */
     @Throws(SheafException::class)override fun `removeEmptyNotes`(`createdBeforeMs`: kotlin.Long, `keep`: List<kotlin.String>): List<kotlin.String> {
             return FfiConverterSequenceString.lift(

@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import app.sheaf.app.AppCommand
@@ -47,6 +48,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -99,6 +101,13 @@ class MainActivity : ComponentActivity() {
                 commands = commands.receiveAsFlow(),
                 version = version,
             )
+            // Housekeeping waits for the first screen to be laid out (two frames, wherever in a frame this starts): by
+            // then a note the app reopens after the system ended the process has asked to open, and the empty-note
+            // sweep leaves it alone.
+            LaunchedEffect(ready) {
+                repeat(2) { withFrameNanos { } }
+                ready.maintainOnce()
+            }
         }
     }
 
@@ -266,7 +275,20 @@ class MainActivity : ComponentActivity() {
 
 /** One note store for the whole process, so pending saves outlive any one screen, and its settings beside it. */
 private object Notes {
-    class Open(val notes: NoteRepository, val settings: SettingsRepository, val scope: CoroutineScope)
+    class Open(val notes: NoteRepository, val settings: SettingsRepository, val scope: CoroutineScope) {
+        private val maintained = AtomicBoolean(false)
+
+        /**
+         * Once per process: the trash past its retention (only when the settings could be read, so a trash kept
+         * forever is never purged on a guess), empty notes left behind, unused pictures. Called once the first
+         * screen is up, so the note it reopens is already open and kept.
+         */
+        fun maintainOnce() {
+            if (!maintained.compareAndSet(false, true)) return
+            val trashDays = settings.settings.value.trashDays.takeIf { settings.loaded }
+            scope.launch { notes.startupMaintenance(trashDays) }
+        }
+    }
 
     @Volatile private var instance: Open? = null
 
@@ -282,12 +304,7 @@ private object Notes {
                 val failures = CoroutineExceptionHandler { _, e -> Log.e("Sheaf", "Background work failed: ${e.describe()}") }
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
                 val settings = SettingsRepository(store, scope, Dispatchers.IO)
-                Open(NoteRepository(store, scope, Dispatchers.IO), settings, scope).also { open ->
-                    // Once per process: the trash past its retention (only when the settings could be read, so a
-                    // trash kept forever is never purged on a guess), empty notes left behind, unused pictures.
-                    val trashDays = settings.settings.value.trashDays.takeIf { settings.loaded }
-                    scope.launch { open.notes.startupMaintenance(trashDays) }
-                }
+                Open(NoteRepository(store, scope, Dispatchers.IO), settings, scope)
             }.also { instance = it }
         }
     }

@@ -630,8 +630,10 @@ impl NoteStore {
     }
 
     /// Deletes for good the notes left with nothing in them, such as one made with + just before the app was
-    /// stopped: no title, no text in any block, no divider or picture, outside the trash, not pinned, and made
-    /// before `created_before_ms`. Notes in `keep` (open in an editor) stay. Returns the ids deleted.
+    /// stopped: no title, no text in any block, no divider or picture, outside the trash, and made before
+    /// `created_before_ms`. A pin alone is not content: a note made with + in the pinned view and never written
+    /// in goes too. Notes in `keep` (open in an editor) stay, and so does a note that can't be read. Returns the
+    /// ids deleted.
     pub fn remove_empty_notes(
         &self,
         created_before_ms: i64,
@@ -643,7 +645,7 @@ impl NoteStore {
         let candidates: Vec<(i64, String)> = tx
             .prepare(
                 "SELECT n.rowid, n.id FROM notes n
-                 WHERE n.trashed_at IS NULL AND n.pinned = 0 AND n.created_at < ?1
+                 WHERE n.trashed_at IS NULL AND n.created_at < ?1
                    AND trim(n.title, ' ' || char(9) || char(10) || char(13)) = ''
                    AND trim(n.body, ' ' || char(9) || char(10) || char(13)) = ''
                    AND NOT EXISTS (SELECT 1 FROM note_attachments a WHERE a.note = n.rowid)",
@@ -660,7 +662,6 @@ impl NoteStore {
                 continue;
             };
             let empty = note.title().trim().is_empty()
-                && !note.pinned()
                 && note.blocks().iter().all(|b| {
                     !matches!(b.kind, BlockKind::Divider | BlockKind::Image { .. })
                         && b.spans.iter().all(|s| s.text.trim().is_empty())
