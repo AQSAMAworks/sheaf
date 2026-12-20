@@ -266,6 +266,12 @@ interface SheafStrings {
     val menuView: String
     val quit: String
     val folderOptions: String
+
+    // Round 2: editor and data
+    /** Under a note's title, in full words: "Edited 5 minutes ago". The library keeps the shorter [edited]. */
+    fun editedAgo(elapsed: Elapsed): String
+    /** Where an editor stood when its note was deleted meanwhile (emptied from the trash, say). */
+    val noteGone: String
 }
 
 /** A heading in a date-grouped list. Months are 1 to 12. */
@@ -595,6 +601,22 @@ object EnglishStrings : SheafStrings {
     override val menuView = "View"
     override val quit = "Quit"
     override val folderOptions = "Folder options"
+
+    // Round 2: editor and data
+    override fun editedAgo(elapsed: Elapsed): String {
+        fun counted(n: Long, unit: String) = if (n == 1L) "1 $unit" else "$n ${unit}s"
+        return when (elapsed) {
+            Elapsed.JustNow -> "Edited just now"
+            Elapsed.Yesterday -> "Edited yesterday"
+            is Elapsed.Minutes -> "Edited ${counted(elapsed.count, "minute")} ago"
+            is Elapsed.Hours -> "Edited ${counted(elapsed.count, "hour")} ago"
+            is Elapsed.Days -> "Edited ${counted(elapsed.count, "day")} ago"
+            is Elapsed.Weeks -> "Edited ${counted(elapsed.count, "week")} ago"
+            is Elapsed.Months -> "Edited ${counted(elapsed.count, "month")} ago"
+            is Elapsed.Years -> "Edited ${counted(elapsed.count, "year")} ago"
+        }
+    }
+    override val noteGone = "This note is no longer here."
 }
 
 object ArabicStrings : SheafStrings {
@@ -924,6 +946,19 @@ object ArabicStrings : SheafStrings {
     override val menuView = "عرض"
     override val quit = "إنهاء"
     override val folderOptions = "خيارات المجلد"
+
+    // Round 2: editor and data
+    override fun editedAgo(elapsed: Elapsed) = "عُدّلت " + when (elapsed) {
+        Elapsed.JustNow -> "الآن"
+        Elapsed.Yesterday -> "أمس"
+        is Elapsed.Minutes -> "قبل " + counted(elapsed.count, "دقيقة", "دقيقتين", "دقائق", "دقيقة")
+        is Elapsed.Hours -> "قبل " + counted(elapsed.count, "ساعة", "ساعتين", "ساعات", "ساعة")
+        is Elapsed.Days -> "قبل " + counted(elapsed.count, "يوم", "يومين", "أيام", "يومًا")
+        is Elapsed.Weeks -> "قبل " + counted(elapsed.count, "أسبوع", "أسبوعين", "أسابيع", "أسبوعًا")
+        is Elapsed.Months -> "قبل " + counted(elapsed.count, "شهر", "شهرين", "أشهر", "شهرًا")
+        is Elapsed.Years -> "قبل " + counted(elapsed.count, "سنة", "سنتين", "سنوات", "سنة")
+    }
+    override val noteGone = "لم تعد هذه الملاحظة موجودة."
 }
 
 /** The CLDR plural categories of Arabic. */

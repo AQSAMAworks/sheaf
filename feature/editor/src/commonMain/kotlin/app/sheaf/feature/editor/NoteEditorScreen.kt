@@ -110,20 +110,23 @@ import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
 /**
- * A note open for editing. Opens the note on entry and saves and closes it when it leaves; a new note left empty
- * is deleted.
+ * A note open for editing. Opens the note on entry and saves and closes it when its entry goes (the note stays
+ * open across rotation and pane changes, see [EditorHolder]); a note made this run and left empty is deleted.
+ *
+ * On a phone the toolbar is a thin bar docked at the bottom edge, above the keyboard while typing; on a large
+ * screen or the desktop it floats over the bottom of the page, which keeps room for it under the last line.
  *
  * @param onBack null when the editor is the detail pane beside the list (no back arrow).
  * @param isNew the note was just made: [AppSettings.newNoteStartsWith] decides where the caret starts.
  * @param folderPicker shows a folder chooser for "Move to folder" and the folder chip.
  * @param onShare shares the note's title and Markdown.
- * @param onNew starts another note (the button beside the floating toolbar on a phone).
+ * @param onNew starts another note: the button beside the floating toolbar on a large screen ([wide] only).
  * @param onDuplicated opens the copy "Duplicate" made.
+ * @param onTrashed the note went to the trash from here (after [onBack]): the app can offer Undo.
  * @param pickImage asks the platform for a picture: its bytes and MIME type, or null when cancelled.
  * @param wide a large screen or the desktop: the toolbar floats and stays, and the text column is capped.
  */
@@ -140,21 +143,14 @@ fun NoteEditorScreen(
     onShare: ((title: String, text: String) -> Unit)? = null,
     onNew: (() -> Unit)? = null,
     onDuplicated: (NoteId) -> Unit = {},
+    onTrashed: (NoteId) -> Unit = {},
     pickImage: (suspend () -> Pair<ByteArray, String>?)? = null,
     wide: Boolean = false,
 ) {
-    var controller by remember(id) { mutableStateOf<EditorController?>(null) }
-    var trashedHere by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id) {
-        val editor = EditorController(notes.open(id), newNote = if (isNew) settings.newNoteStartsWith else null)
-        controller = editor
-        try {
-            awaitCancellation()
-        } finally {
-            controller = null
-            editor.release()
-        }
-    }
+    val holder = rememberEditorHolder(notes, id, newNote = if (isNew) settings.newNoteStartsWith else null)
+    val controller by holder.controller.collectAsState()
+    val trashedHere by holder.trashed.collectAsState()
+    val missing by holder.missing.collectAsState()
     val summary by remember(notes, id) { notes.summary(id) }.collectAsState(initial = null)
 
     val strings = SheafTheme.strings
@@ -203,10 +199,14 @@ fun NoteEditorScreen(
         findOpen = false
         query = ""
     }
+    // Back closes what is open over the note before it leaves the note.
+    if (panelOpen || findOpen) {
+        EditorBackHandler(enabled = true) { if (panelOpen) panelOpen = false else closeFind() }
+    }
 
     fun shortcut(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
-        val e = editor ?: return false
+        val e = editor?.takeIf { !trashedHere } ?: return false
         if (event.key == Key.Escape) {
             return when {
                 findOpen -> closeFind().let { true }
@@ -249,11 +249,15 @@ fun NoteEditorScreen(
                     },
                     actions = {
                         if (editor != null && content != null && !trashedHere) {
-                            IconButton(onClick = { editor.undo() }, enabled = editor.canUndo(content), modifier = Modifier.keepsTextFocus()) {
-                                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.undo)
-                            }
-                            IconButton(onClick = { editor.redo() }, enabled = content.canRedo, modifier = Modifier.keepsTextFocus()) {
-                                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.redo)
+                            // Undo and redo appear once there is history, so a note just opened has a calm bar.
+                            val canUndo = editor.canUndo(content)
+                            if (canUndo || content.canRedo) {
+                                IconButton(onClick = { editor.undo() }, enabled = canUndo, modifier = Modifier.keepsTextFocus()) {
+                                    Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.undo)
+                                }
+                                IconButton(onClick = { editor.redo() }, enabled = content.canRedo, modifier = Modifier.keepsTextFocus()) {
+                                    Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.redo)
+                                }
                             }
                             IconToggleButton(checked = content.pinned, onCheckedChange = editor::setPinned) {
                                 Icon(
@@ -285,9 +289,9 @@ fun NoteEditorScreen(
                                     scope.launch { editor.flush() }
                                 },
                                 onTrash = {
-                                    editor.trash()
-                                    trashedHere = true
+                                    holder.trash()
                                     onBack?.invoke()
+                                    onTrashed(id)
                                 },
                             )
                         }
@@ -320,14 +324,13 @@ fun NoteEditorScreen(
         val bottomInsets = WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)
         Box(Modifier.fillMaxSize().padding(padding).windowInsetsPadding(bottomInsets)) {
             when {
-                trashedHere -> Text(
-                    strings.movedToTrash,
+                trashedHere || missing -> Text(
+                    if (trashedHere) strings.movedToTrash else strings.noteGone,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp),
                 )
                 editor != null && content != null -> {
-                    val floating = wide || !typing
                     Column(Modifier.fillMaxSize()) {
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                             val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
@@ -337,7 +340,8 @@ fun NoteEditorScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 settings = settings,
                                 listState = listState,
-                                contentPadding = PaddingValues(start = side, end = side, bottom = if (floating) 112.dp else 24.dp),
+                                // The floating toolbar (large screens) covers the page's foot: keep the last line clear of it.
+                                contentPadding = PaddingValues(start = side, end = side, bottom = if (wide) FloatingToolbarRoom else 24.dp),
                                 header = {
                                     NoteMeta(
                                         summary = summary,
@@ -352,9 +356,10 @@ fun NoteEditorScreen(
                                 onOpenImage = { viewing = it },
                             )
                         }
-                        if (!floating) {
-                            KeyboardToolbar(
+                        if (!wide) {
+                            DockedEditorToolbar(
                                 editor = editor,
+                                typing = typing,
                                 panelOpen = panelOpen,
                                 onPanel = { panelOpen = it },
                                 onInsertImage = insertImage,
@@ -362,14 +367,14 @@ fun NoteEditorScreen(
                             )
                         }
                     }
-                    if (floating) {
+                    if (wide) {
                         FloatingEditorToolbar(
                             editor = editor,
                             typing = typing,
                             panelOpen = panelOpen,
                             onPanel = { panelOpen = it },
                             onInsertImage = insertImage,
-                            onNew = onNew.takeIf { !wide },
+                            onNew = onNew,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
                         )
                     }
@@ -414,6 +419,9 @@ fun NoteEditorScreen(
         }
     }
 }
+
+/** Room under the last line for the floating toolbar on a large screen, so it never covers what is written. */
+private val FloatingToolbarRoom = 112.dp
 
 /** The name of [folder], from the folder list (a short list, unlike the notes). */
 @Composable
@@ -539,10 +547,9 @@ private fun NoteMeta(
             summary?.let {
                 val now = remember(it.updatedAt) { Clock.System.now().toEpochMilliseconds() }
                 Text(
-                    strings.edited(Elapsed.between(it.updatedAt, now)),
+                    strings.editedAgo(Elapsed.between(it.updatedAt, now)),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
             }

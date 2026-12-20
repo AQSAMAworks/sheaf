@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -17,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import app.sheaf.app.AppCommand
 import app.sheaf.app.SheafApp
@@ -27,11 +29,13 @@ import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
 import app.sheaf.core.engine.noteEngine
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -58,10 +62,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // After rotation or process death the intent is the old one; it was already handled.
         if (savedInstanceState == null) take(intent)
-        val notes = Notes.repository(applicationContext)
-        val settings = Notes.settings(applicationContext)
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
         setContent {
+            // The store opens (and migrates its schema, on the first start of a new version) off the main thread;
+            // until then the window's own background shows, which matches the app's surface.
+            val open by produceState(Notes.ready()) { value = Notes.open(applicationContext) }
+            val ready = open ?: return@setContent
+            val notes = ready.notes
+            val settings = ready.settings
             // The system bars follow the app's own theme setting, not only the system's.
             val current by settings.settings.collectAsState()
             val dark = current.isDark(isSystemInDarkTheme())
@@ -84,6 +92,12 @@ class MainActivity : ComponentActivity() {
                 version = version,
             )
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Going to the background saves what is open at once, in case the system ends the process.
+        Notes.ready()?.notes?.flushAll()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -166,19 +180,38 @@ class MainActivity : ComponentActivity() {
 
 /** One note store for the whole process, so pending saves outlive any one screen, and its settings beside it. */
 private object Notes {
-    private class Open(val notes: NoteRepository, val settings: SettingsRepository)
+    class Open(val notes: NoteRepository, val settings: SettingsRepository)
 
     @Volatile private var instance: Open? = null
 
-    private fun open(context: Context): Open = instance ?: synchronized(this) {
-        instance ?: run {
-            val store = noteEngine().openStore(File(context.filesDir, "notes").path)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            Open(NoteRepository(store, scope, Dispatchers.IO), SettingsRepository(store, scope, Dispatchers.IO))
-        }.also { instance = it }
+    /** The store when it is open already (a second activity, or after rotation), else null. */
+    fun ready(): Open? = instance
+
+    /** Opens the store on [Dispatchers.IO] the first time; at once after that. */
+    suspend fun open(context: Context): Open = instance ?: withContext(Dispatchers.IO) {
+        synchronized(this@Notes) {
+            instance ?: run {
+                val store = noteEngine().openStore(File(context.filesDir, "notes").path)
+                // A failure in background work (a save, a query) is logged, without any note text, and the app goes on.
+                val failures = CoroutineExceptionHandler { _, e -> Log.e("Sheaf", "Background work failed: ${e.describe()}") }
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
+                val settings = SettingsRepository(store, scope, Dispatchers.IO)
+                Open(NoteRepository(store, scope, Dispatchers.IO), settings).also { open ->
+                    // Once per process: the trash past its retention, then pictures no note uses.
+                    scope.launch { open.notes.startupMaintenance(settings.settings.value.trashDays) }
+                }
+            }.also { instance = it }
+        }
     }
 
-    fun repository(context: Context): NoteRepository = open(context).notes
-
-    fun settings(context: Context): SettingsRepository = open(context).settings
+    /** The failure's kind and where it happened, leaving out messages, which can quote what a note says. */
+    private fun Throwable.describe(): String = buildString {
+        var e: Throwable? = this@describe
+        while (e != null) {
+            if (isNotEmpty()) append(" caused by ")
+            append(e::class.java.name)
+            e.stackTrace.take(6).forEach { append("\n  at ").append(it) }
+            e = e.cause?.takeIf { it !== e }
+        }
+    }
 }

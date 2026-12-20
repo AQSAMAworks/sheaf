@@ -244,6 +244,51 @@ class EditorControllerTest {
         assertEquals(listOf("parent", "child"), editor.blocks.map { it.text })
     }
 
+    /** Types [text] at the caret, one letter at a time, reporting the caret back as the field does. */
+    private fun EditorController.typeAtCaret(text: String) {
+        for (c in text) {
+            val at = selection.value!!
+            val block = blocks.first { it.id == at.block }
+            val next = block.text.substring(0, at.start) + c + block.text.substring(at.start)
+            onTextChange(block.id, next, at.start + 1)
+            onSelection(block.id, at.start + 1, at.start + 1)
+        }
+    }
+
+    @Test
+    fun boldWithOnlyACaretStylesWhatIsTypedNext() = runTest {
+        val editor = editor()
+        editor.type(0, "plain ")
+        val id = editor.blocks.single().id
+        editor.onSelection(id, 6, 6)
+        editor.toggleStyle(TextStyle.Bold)
+        assertEquals(setOf(TextStyle.Bold), editor.typingStyles(editor.content.value, editor.selection.value!!))
+        assertEquals("plain ", editor.blocks.single().text, "nothing changes until something is typed")
+
+        editor.typeAtCaret("bold")
+        assertEquals(listOf("plain " to emptySet(), "bold" to setOf(TextStyle.Bold)), editor.blocks.single().spans.map { it.text to it.styles })
+
+        // Turning it off at the end of bold text: what comes next is plain again.
+        editor.toggleStyle(TextStyle.Bold)
+        assertEquals(emptySet(), editor.typingStyles(editor.content.value, editor.selection.value!!))
+        editor.typeAtCaret(" again")
+        assertEquals(" again", editor.blocks.single().spans.last().text)
+        assertEquals(emptySet(), editor.blocks.single().spans.last().styles)
+
+        // Moving the caret drops what was chosen and not used.
+        editor.toggleStyle(TextStyle.Italic)
+        editor.onSelection(id, 0, 0)
+        assertNull(editor.pending.value)
+        editor.typeAtCaret("x")
+        assertTrue(editor.blocks.single().spans.first().styles.isEmpty())
+
+        // Back at the end, another style applies the same way.
+        editor.onSelection(id, editor.blocks.single().text.length, editor.blocks.single().text.length)
+        editor.toggleStyle(TextStyle.Underline)
+        editor.typeAtCaret("u")
+        assertEquals(setOf(TextStyle.Underline), editor.blocks.single().spans.last().styles)
+    }
+
     @Test
     fun toggleStyleAddsThenRemoves() = runTest {
         val editor = editor()

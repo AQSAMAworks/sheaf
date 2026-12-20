@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,7 +31,7 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatItalic
 import androidx.compose.material.icons.rounded.FormatListNumbered
@@ -59,15 +60,26 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sheaf.core.data.NoteRepository
@@ -75,16 +87,28 @@ import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.TextStyle as InlineStyle
 
-/** What the toolbar knows about the caret: the focused block's kind and the styles the whole selection shares. */
-private class Caretstate(val kind: BlockKind?, val hasRange: Boolean, val styles: Set<InlineStyle>)
+/**
+ * What the toolbar knows about the caret: the focused block's kind, whether text is selected, and the styles that
+ * show as on: those the whole selection shares, or with only a caret, those the next letter typed will get.
+ */
+private class Caretstate(val kind: BlockKind?, val hasRange: Boolean, val styles: Set<InlineStyle>) {
+    /** B, I, U, S and highlight work on a selection, and with only a caret for what is typed next. */
+    val canStyle: Boolean get() = kind?.hasText == true
+}
 
 @Composable
 private fun caretState(editor: EditorController): Caretstate {
     val selection by editor.selection.collectAsState()
     val content by editor.content.collectAsState()
+    val pending by editor.pending.collectAsState()
     val sel = selection
     val block = content.blocks.firstOrNull { it.id == sel?.block }
-    return Caretstate(block?.kind, sel?.collapsed == false, selectionStyles(content, sel))
+    val styles = when {
+        sel == null -> emptySet()
+        sel.collapsed -> block?.let { typingStyles(it, sel.start, pending) }.orEmpty()
+        else -> selectionStyles(content, sel)
+    }
+    return Caretstate(block?.kind, sel?.collapsed == false, styles)
 }
 
 /** The styles every run under [selection] shares, so B, I, U and S show as on. */
@@ -104,14 +128,17 @@ internal fun selectionStyles(content: NoteRepository.NoteContent, selection: Sel
 }
 
 /**
- * Docked above the keyboard while typing on a phone. The row holds Aa, checklist, bulleted and numbered lists,
- * a picture and a key that hides the keyboard; with text selected, bold, italic, underline and strikethrough take
- * the lists' place. Aa swaps the row for the format panel in place. Nothing here opens a popup, so the text keeps
- * focus and the keyboard stays.
+ * The phone's toolbar: a thin bar docked at the bottom edge, above the keyboard while typing and above the
+ * navigation bar otherwise, so it never floats over the text. While typing it holds Aa, checklist, bulleted and
+ * numbered lists, a picture and a key that hides the keyboard (with text selected, bold, italic, underline and
+ * strikethrough take the lists' place); otherwise Aa, a checklist and a picture, which continue the note. Aa
+ * swaps the row for the format panel in place. Nothing here opens a popup, so the text keeps focus and the
+ * keyboard stays.
  */
 @Composable
-internal fun KeyboardToolbar(
+internal fun DockedEditorToolbar(
     editor: EditorController,
+    typing: Boolean,
     panelOpen: Boolean,
     onPanel: (Boolean) -> Unit,
     onInsertImage: (() -> Unit)?,
@@ -129,16 +156,35 @@ internal fun KeyboardToolbar(
                 FormatPanel(editor, onClose = { onPanel(false) }, onInsertImage = onInsertImage)
             } else {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+                    Modifier.fillMaxWidth().heightIn(min = DockedBarHeight).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    QuickActions(editor, onFormat = { onPanel(true) }, onInsertImage = onInsertImage)
-                    Spacer(Modifier.weight(1f))
-                    ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
+                    if (typing) {
+                        QuickActions(editor, onFormat = { onPanel(true) }, onInsertImage = onInsertImage)
+                        Spacer(Modifier.weight(1f))
+                        ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
+                    } else {
+                        ContinueActions(editor, onPanel, onInsertImage)
+                    }
                 }
             }
         }
     }
+}
+
+/** The docked bar's height: one row of 48 dp buttons with a little air. */
+internal val DockedBarHeight = 52.dp
+
+/** With no caret in the text: Aa (at the end of the note), a checklist item at the end, a picture. */
+@Composable
+private fun ContinueActions(editor: EditorController, onPanel: (Boolean) -> Unit, onInsertImage: (() -> Unit)?) {
+    val strings = SheafTheme.strings
+    ToolButton(Icons.Rounded.TextFields, strings.format) {
+        editor.focusEnd()
+        onPanel(true)
+    }
+    ToolButton(Icons.Rounded.Checklist, strings.checklist) { editor.addChecklistAtEnd() }
+    if (onInsertImage != null) ToolButton(Icons.Rounded.AddPhotoAlternate, strings.insertImage, onClick = onInsertImage)
 }
 
 /** Aa, then the lists and a picture, or the inline styles while text is selected. */
@@ -174,7 +220,7 @@ private fun InlineStyleButtons(editor: EditorController, caret: Caretstate) {
         Triple(Icons.Rounded.FormatUnderlined, strings.underline, InlineStyle.Underline),
         Triple(Icons.Rounded.FormatStrikethrough, strings.strikethrough, InlineStyle.Strikethrough),
     ).forEach { (icon, label, style) ->
-        ToolToggle(icon, label, checked = style in caret.styles, enabled = caret.hasRange) { editor.toggleStyle(style) }
+        ToolToggle(icon, label, checked = style in caret.styles, enabled = caret.canStyle) { editor.toggleStyle(style) }
     }
 }
 
@@ -190,19 +236,11 @@ internal fun FormatPanel(editor: EditorController, onClose: () -> Unit, onInsert
     val caret = caretState(editor)
     val kind = caret.kind
     val haptics = LocalHapticFeedback.current
+    // Four rows and no title bar, so with the keyboard up the line being formatted stays in view.
     Column(
-        modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 8.dp).semantics { paneTitle = strings.format },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                strings.format,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
-            )
-            ToolButton(Icons.Rounded.Close, strings.close, onClick = onClose)
-        }
         val styles = listOf(
             Triple(strings.styleTitle, BlockKind.Heading(1) as BlockKind, type.heading1),
             Triple(strings.styleHeading, BlockKind.Heading(2), type.heading2),
@@ -211,39 +249,45 @@ internal fun FormatPanel(editor: EditorController, onClose: () -> Unit, onInsert
             Triple(strings.styleMonospaced, BlockKind.Code(), type.code),
             Triple(strings.quote, BlockKind.Quote, type.body),
         )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(end = 8.dp)
-                .horizontalScroll(rememberScrollState())
-                .semantics { contentDescription = strings.paragraphStyles },
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        ) {
-            styles.forEachIndexed { i, (label, choice, style) ->
-                val on = when (choice) {
-                    is BlockKind.Code -> kind is BlockKind.Code
-                    else -> kind == choice
-                }
-                ToggleButton(
-                    checked = on,
-                    onCheckedChange = {
-                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        editor.applyKind(choice)
-                    },
-                    enabled = kind?.hasText == true,
-                    shapes = connectedShapes(i, styles.size),
-                    colors = ToggleButtonDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    ),
-                ) {
-                    Text(
-                        label,
-                        style = style.copy(fontSize = minOf(style.fontSize.value, 18f).sp, lineHeight = 22.sp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        // The paragraph styles scroll sideways when they don't fit, with the cut edge faded to show there is more;
+        // the panel's close button ends the row.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val scroll = rememberScrollState()
+            Row(
+                Modifier
+                    .weight(1f)
+                    .fadedEdges(scroll)
+                    .horizontalScroll(scroll)
+                    .semantics { contentDescription = strings.paragraphStyles },
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            ) {
+                styles.forEachIndexed { i, (label, choice, style) ->
+                    val on = when (choice) {
+                        is BlockKind.Code -> kind is BlockKind.Code
+                        else -> kind == choice
+                    }
+                    ToggleButton(
+                        checked = on,
+                        onCheckedChange = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            editor.applyKind(choice)
+                        },
+                        enabled = kind?.hasText == true,
+                        shapes = connectedShapes(i, styles.size),
+                        colors = ToggleButtonDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
+                    ) {
+                        Text(
+                            label,
+                            style = style.copy(fontSize = minOf(style.fontSize.value, 18f).sp, lineHeight = 22.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
+            ToolButton(Icons.Rounded.Close, strings.close, onClick = onClose)
         }
         Row(
             Modifier.fillMaxWidth().padding(end = 8.dp).semantics { contentDescription = strings.textStyles },
@@ -257,7 +301,7 @@ internal fun FormatPanel(editor: EditorController, onClose: () -> Unit, onInsert
                 Triple(Icons.Rounded.BorderColor, strings.highlight, InlineStyle.Highlight),
             )
             inline.forEachIndexed { i, (icon, label, style) ->
-                GroupIcon(icon, label, checked = style in caret.styles, enabled = caret.hasRange, index = i, count = inline.size) {
+                GroupIcon(icon, label, checked = style in caret.styles, enabled = caret.canStyle, index = i, count = inline.size) {
                     editor.toggleStyle(style)
                 }
             }
@@ -374,8 +418,8 @@ internal fun ToolToggle(icon: ImageVector, label: String, checked: Boolean, enab
 }
 
 /**
- * The floating toolbar: always there on a large screen and on the desktop, and on a phone while not typing (with
- * the new-note button). The format panel opens above it as a floating card.
+ * The floating toolbar of a large screen and the desktop, always there, with the new-note button when the app
+ * gives one. The page keeps room under its last line for it. The format panel opens above it as a floating card.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -404,12 +448,7 @@ internal fun FloatingEditorToolbar(
             if (typing) {
                 QuickActions(editor, onFormat = { onPanel(!panelOpen) }, onInsertImage = onInsertImage)
             } else {
-                ToolButton(Icons.Rounded.TextFields, strings.format) {
-                    editor.focusEnd()
-                    onPanel(true)
-                }
-                ToolButton(Icons.Rounded.Checklist, strings.checklist) { editor.addChecklistAtEnd() }
-                if (onInsertImage != null) ToolButton(Icons.Rounded.AddPhotoAlternate, strings.insertImage, onClick = onInsertImage)
+                ContinueActions(editor, onPanel, onInsertImage)
             }
         }
         if (onNew != null) {
@@ -417,7 +456,7 @@ internal fun FloatingEditorToolbar(
                 expanded = true,
                 floatingActionButton = {
                     FloatingToolbarDefaults.StandardFloatingActionButton(onClick = onNew) {
-                        Icon(Icons.Rounded.EditNote, contentDescription = strings.newNote)
+                        Icon(Icons.Rounded.Add, contentDescription = strings.newNote)
                     }
                 },
                 content = actions,
@@ -433,3 +472,26 @@ internal fun FloatingEditorToolbar(
  * button acts on) in the text. Keyboards reach the same commands through shortcuts.
  */
 internal fun Modifier.keepsTextFocus(): Modifier = focusProperties { canFocus = false }
+
+/** Fades the edges of a sideways-scrolling row where more is hidden, on the reading side it continues to. */
+private fun Modifier.fadedEdges(state: ScrollState, width: Dp = 28.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val w = width.toPx()
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        // The scroll value counts from the reading start: the left in English, the right in Arabic.
+        val moreBefore = state.value > 0
+        val moreAfter = state.value < state.maxValue
+        if (if (rtl) moreAfter else moreBefore) {
+            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = w), size = Size(w, size.height), blendMode = BlendMode.DstIn)
+        }
+        if (if (rtl) moreBefore else moreAfter) {
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
+                topLeft = Offset(size.width - w, 0f),
+                size = Size(w, size.height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }

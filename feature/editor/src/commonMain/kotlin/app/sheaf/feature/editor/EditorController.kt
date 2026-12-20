@@ -44,6 +44,14 @@ class EditorController(
     /** The block being typed in and its selection, or null when no block has focus. The format bar acts on it. */
     val selection: StateFlow<Selection?> = _selection.asStateFlow()
 
+    private val _pending = MutableStateFlow<PendingStyles?>(null)
+
+    /**
+     * Inline styles turned on or off with only a caret (B with nothing selected), for the text typed next at that
+     * caret. Cleared once the caret moves elsewhere.
+     */
+    val pending: StateFlow<PendingStyles?> = _pending.asStateFlow()
+
     /** The block that last had the caret, kept while a picker or menu holds focus, so inserts land there. */
     private var lastFocused: BlockId? = null
 
@@ -158,11 +166,13 @@ class EditorController(
     fun onSelection(id: BlockId, start: Int, end: Int) {
         _selection.value = Selection(id, minOf(start, end), maxOf(start, end))
         lastFocused = id
+        if (start != end || _pending.value?.at != Caret(id, start)) _pending.value = null
     }
 
     /** The field of [id] lost focus. Another block may already have taken it. */
     fun onBlur(id: BlockId) {
         if (_selection.value?.block == id) _selection.value = null
+        if (_pending.value?.at?.block == id) _pending.value = null
     }
 
     /** The format bar's kind buttons: [kind] for the focused block, or back to a paragraph when it already is one. */
@@ -190,10 +200,31 @@ class EditorController(
         _focus.value = Caret(id, _selection.value?.end ?: block.text.length)
     }
 
-    /** The format bar's style buttons act on the selected text of the focused block. */
+    /**
+     * The format bar's style buttons (and Ctrl+B, I, U, E) act on the selected text of the focused block; with only
+     * a caret they turn [style] on or off for the text typed next there.
+     */
     fun toggleStyle(style: TextStyle) {
         val selected = _selection.value ?: return
-        toggleStyle(selected.block, selected.start, selected.end, style)
+        if (!selected.collapsed) {
+            toggleStyle(selected.block, selected.start, selected.end, style)
+            return
+        }
+        val block = block(selected.block) ?: return
+        if (!block.kind.hasText) return
+        val at = Caret(block.id, selected.start)
+        val now = _pending.value?.takeIf { it.at == at } ?: PendingStyles(at)
+        _pending.value = if (style in typingStyles(block, at.offset, now)) {
+            now.copy(on = now.on - style, off = now.off + style)
+        } else {
+            now.copy(on = now.on + style, off = now.off - style)
+        }
+    }
+
+    /** The styles text typed at the caret of [selection] would get, for the format bar to show as on. */
+    fun typingStyles(content: NoteRepository.NoteContent, selection: Selection): Set<TextStyle> {
+        val block = content.blocks.firstOrNull { it.id == selection.block } ?: return emptySet()
+        return typingStyles(block, selection.start, _pending.value)
     }
 
     /** The UI moved the caret where [focus] asked; stop asking. */
@@ -218,11 +249,17 @@ class EditorController(
         }
         // A paste is an undo step of its own; typing groups by time in the engine.
         val pasted = change.inserted.length > PASTE_LENGTH
+        val pending = _pending.value?.takeIf { it.at == Caret(id, change.start) && change.inserted.isNotEmpty() }
+        val end = change.start + change.inserted.length
         if (pasted) session.newUndoStep()
-        edit {
+        editText(id) {
             if (change.removed > 0) deleteText(id, change.start, change.removed)
             if (change.inserted.isNotEmpty()) insertText(id, change.start, change.inserted)
+            // Styles chosen with only a caret go on what was just typed, in the same edit (one undo, one sync).
+            pending?.on?.forEach { addStyle(id, change.start, end, it) }
+            pending?.off?.forEach { removeStyle(id, change.start, end, it) }
         }
+        if (pending != null) _pending.value = pending.copy(at = Caret(id, end))
         if (pasted) session.newUndoStep()
         if (change.inserted.isNotEmpty()) applyShortcut(id, change.start + change.inserted.length)
         return true
@@ -431,6 +468,13 @@ class EditorController(
         return result
     }
 
+    /** [edit] for typing in [id]: only that block's text and styles change, so only it is read back. */
+    private fun <R> editText(id: BlockId, change: NoteDocument.() -> R): R {
+        val result = session.editText(id, change)
+        _undoFloor.value = false
+        return result
+    }
+
     /** [change] as an undo step of its own: Enter, a paste, a style or a kind. */
     private fun <R> step(change: NoteDocument.() -> R): R {
         session.newUndoStep()
@@ -469,6 +513,33 @@ class EditorController(
 /** Kinds that the next line continues (and that an empty line ends). */
 private val BlockKind.continues: Boolean
     get() = this == BlockKind.Bullet || this == BlockKind.Numbered || this is BlockKind.Todo || this == BlockKind.Quote
+
+/** Inline styles that typing right after styled text continues (the engine's expand-after styles). */
+private val CONTINUING = setOf(TextStyle.Bold, TextStyle.Italic, TextStyle.Underline, TextStyle.Strikethrough, TextStyle.Highlight)
+
+/**
+ * The styles text typed at [offset] in [block] gets: those of the letter before it that continue, changed by
+ * [pending] when it was set at that caret.
+ */
+internal fun typingStyles(block: Block, offset: Int, pending: PendingStyles?): Set<TextStyle> {
+    var inherited: Set<TextStyle> = emptySet()
+    if (offset > 0) {
+        var at = 0
+        for (span in block.spans) {
+            val end = at + span.text.length
+            if (offset in (at + 1)..end) {
+                inherited = span.styles intersect CONTINUING
+                break
+            }
+            at = end
+        }
+    }
+    val here = pending?.takeIf { it.at == Caret(block.id, offset) } ?: return inherited
+    return inherited - here.off + here.on
+}
+
+/** Styles to turn [on] and [off] for the text typed next at [at]. */
+data class PendingStyles(val at: Caret, val on: Set<TextStyle> = emptySet(), val off: Set<TextStyle> = emptySet())
 
 private fun Block.hasStyle(start: Int, end: Int, style: TextStyle): Boolean {
     var at = 0

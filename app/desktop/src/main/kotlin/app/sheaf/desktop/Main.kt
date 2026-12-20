@@ -24,11 +24,14 @@ import app.sheaf.core.data.SettingsRepository
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.LibraryLayout
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withContext
 import java.awt.Dimension
@@ -41,9 +44,16 @@ import javax.swing.JFileChooser
 fun main() {
     val data = dataDirectory()
     val store = noteEngine().openStore(data.resolve("notes").path)
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // A failure in background work (a save, a query) is reported, without any note text, and the app goes on.
+    val failures = CoroutineExceptionHandler { _, e -> System.err.println("Sheaf: background work failed: ${e.describe()}") }
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
     val notes = NoteRepository(store = store, scope = scope, io = Dispatchers.IO)
     val settings = SettingsRepository(store = store, scope = scope, io = Dispatchers.IO)
+    // Once per start: the trash past its retention, then pictures no note uses.
+    scope.launch { notes.startupMaintenance(settings.settings.value.trashDays) }
+    // Whatever ends the app (Cmd+Q on a Mac, a signal), open notes are saved first; quitting from the window
+    // does it before exiting, and doing it twice is harmless.
+    Runtime.getRuntime().addShutdownHook(Thread { runBlocking { withTimeoutOrNull(3_000) { notes.closeAll() } } })
     val commands = Channel<AppCommand>(Channel.BUFFERED)
     val windowFile = data.resolve("window.properties")
 
@@ -52,6 +62,7 @@ fun main() {
         Window(
             onCloseRequest = {
                 save(state, windowFile)
+                runBlocking { notes.closeAll() }
                 exitApplication()
             },
             title = "Sheaf",
@@ -64,6 +75,7 @@ fun main() {
                 scope.launch { settings.update { it.copy(defaultView = layout) } }
             }, onQuit = {
                 save(state, windowFile)
+                runBlocking { notes.closeAll() }
                 exitApplication()
             })
             SheafApp(
@@ -82,6 +94,17 @@ fun main() {
 }
 
 private const val VERSION = "0.1.0"
+
+/** A failure's kind and where it happened, leaving out messages, which can quote what a note says. */
+private fun Throwable.describe(): String = buildString {
+    var e: Throwable? = this@describe
+    while (e != null) {
+        if (isNotEmpty()) append(" caused by ")
+        append(e::class.java.name)
+        e.stackTrace.take(6).forEach { append("\n  at ").append(it) }
+        e = e.cause?.takeIf { it !== e }
+    }
+}
 
 private val mac = "mac" in System.getProperty("os.name").lowercase()
 

@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.editor
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.engine.EngineException
+import app.sheaf.core.model.NewNoteStyle
+import app.sheaf.core.model.NoteId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * One note's editor, kept as long as its screen's entry: across rotation, a theme or language change and a
+ * move between panes the note stays open and on screen, and it is let go (saved, closed, discarded when a new
+ * note was left empty) only when the entry goes.
+ *
+ * Opening and letting go both run on the main thread, so a holder cleared while its note is still opening lets
+ * the note go as soon as it arrives.
+ */
+internal class EditorHolder(notes: NoteRepository, id: NoteId, newNote: NewNoteStyle?) : ViewModel() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var cleared = false
+
+    private val _controller = MutableStateFlow<EditorController?>(null)
+
+    /** The editor, once the note is open. */
+    val controller: StateFlow<EditorController?> = _controller.asStateFlow()
+
+    private val _missing = MutableStateFlow(false)
+
+    /** The note could not be opened: it was deleted meanwhile. */
+    val missing: StateFlow<Boolean> = _missing.asStateFlow()
+
+    private val _trashed = MutableStateFlow(false)
+
+    /** The note was moved to the trash from this editor, which has let it go. */
+    val trashed: StateFlow<Boolean> = _trashed.asStateFlow()
+
+    init {
+        scope.launch {
+            val session = try {
+                notes.open(id)
+            } catch (e: EngineException) {
+                _missing.value = true
+                return@launch
+            }
+            if (cleared) session.release(discardIfEmpty = true) else _controller.value = EditorController(session, newNote)
+        }
+    }
+
+    /** Saves, closes and moves the note to the trash. */
+    fun trash() {
+        _controller.value?.trash()
+        _trashed.value = true
+    }
+
+    /** Lets go of the note. Safe to call more than once. */
+    fun close() {
+        if (cleared) return
+        cleared = true
+        scope.cancel()
+        _controller.value?.release()
+    }
+
+    override fun onCleared() = close()
+}
+
+/**
+ * The [EditorHolder] for [id]: from the screen's ViewModel store when it has one (the app gives each detail entry
+ * its own), so it outlives rotation; otherwise kept in the composition and let go when it leaves.
+ */
+@Composable
+internal fun rememberEditorHolder(notes: NoteRepository, id: NoteId, newNote: NewNoteStyle?): EditorHolder {
+    val owner = LocalViewModelStoreOwner.current
+    if (owner != null) {
+        return viewModel(viewModelStoreOwner = owner, key = "note-editor:${id.value}") { EditorHolder(notes, id, newNote) }
+    }
+    val holder = remember(notes, id) { EditorHolder(notes, id, newNote) }
+    DisposableEffect(holder) { onDispose { holder.close() } }
+    return holder
+}

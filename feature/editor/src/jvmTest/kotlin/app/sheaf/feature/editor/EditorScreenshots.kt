@@ -79,7 +79,7 @@ class EditorScreenshots {
                     "## Packing\n\n- [ ] Phone charger\n- [ ] Light jacket\n- [x] Tickets\n- [ ] Coffee **beans**\n\n" +
                     "## Route\n\n1. Leave at seven\n2. Stop halfway for lunch\n\n" +
                     "> Take photos at sunset.\n\n" +
-                    "نلتقي عند المحطة.\n\n" +
+                    "- نلتقي عند المحطة.\n\n" +
                     "> [!NOTE]\n> The hotel only takes cash.\n\n" +
                     "```\nwifi: guest-2026\n```\n"
             },
@@ -126,11 +126,12 @@ class EditorScreenshots {
         widthDp: Int = 390,
         heightDp: Int = 844,
         density: Float = 3f,
+        fontScale: Float = 1f,
         act: ComposeUiTest.() -> Unit = {},
         content: @Composable () -> Unit,
     ) = runDesktopComposeUiTest(width = (widthDp * density).toInt(), height = (heightDp * density).toInt()) {
         setContent {
-            CompositionLocalProvider(LocalDensity provides Density(density)) {
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                 SheafTheme(darkTheme = dark, strings = strings) {
                     // The scheme the app theme builds from Sheaf's seed when dynamic colour is off.
                     val scheme = dynamicColorScheme(seedColor = Color(0xFF3B6B5A), isDark = dark, isAmoled = false)
@@ -226,6 +227,19 @@ class EditorScreenshots {
                 },
             ) {
                 NoteEditorScreen(seeded.notes, seeded.note, onBack = null, wide = true, pickImage = { null }, folderPicker = { _, _, _ -> })
+            }
+        }
+        // A note just made: no history yet, so no undo or redo in the bar, and the docked toolbar at the foot.
+        for (strings in listOf(EnglishStrings, ArabicStrings)) {
+            val lang = if (strings.rightToLeft) "ar" else "en"
+            val fresh = seed(strings)
+            val id = runBlocking { fresh.notes.createNote() }
+            shoot("editor-$lang-new", dark = false, strings = strings) {
+                NoteEditorScreen(fresh.notes, id, onBack = {}, onShare = { _, _ -> }, isNew = true, pickImage = { null })
+            }
+            // A small phone with large text: the meta row wraps, the picture stays short, nothing is clipped.
+            shoot("editor-$lang-small-font130", dark = false, strings = strings, widthDp = 320, heightDp = 690, fontScale = 1.3f) {
+                NoteEditorScreen(fresh.notes, fresh.note, onBack = {}, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, pickImage = { null })
             }
         }
         val seeded = seed(EnglishStrings)

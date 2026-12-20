@@ -8,6 +8,7 @@ import app.sheaf.core.model.Folder
 import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteView
+import app.sheaf.core.model.TextStyle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -20,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -33,11 +35,14 @@ class NoteRepositoryTest {
     private fun TestScope.repository(store: NoteStore = this@NoteRepositoryTest.store, now: () -> Long = System::currentTimeMillis) =
         NoteRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler), saveDelay = 400.milliseconds, now = now)
 
-    /** Counts folder queries, to see how often the repository asks the store. */
+    /** Counts folder queries and attachment clean-ups, to see how often the repository asks the store. */
     private class CountingStore(private val inner: NoteStore) : NoteStore by inner {
         var folderQueries = 0
+        var cleanUps = 0
 
         override fun listFolders(): List<Folder> = inner.listFolders().also { folderQueries++ }
+
+        override fun removeUnusedAttachments(): Int = inner.removeUnusedAttachments().also { cleanUps++ }
     }
 
     @Test
@@ -114,7 +119,7 @@ class NoteRepositoryTest {
         val kept = notes.open(notes.createNote())
         kept.edit { setTitle("Keep me") }
         kept.release(discardIfEmpty = true)
-        advanceTimeBy(1_000.milliseconds) // releases run in the background scope, which advanceUntilIdle skips
+        advanceTimeBy(2_000.milliseconds) // releases run in the background scope, which advanceUntilIdle skips
 
         assertEquals(listOf("Keep me"), notes.notes.first().map { it.title })
     }
@@ -154,6 +159,19 @@ class NoteRepositoryTest {
         val trashed = notes.trash.first().single()
         assertEquals(id, trashed.id)
         assertEquals("Old idea", trashed.title)
+    }
+
+    @Test
+    fun undoRightAfterTrashingFromTheEditorRestores() = runTest {
+        val notes = repository()
+        val id = notes.createNote()
+        val session = notes.open(id)
+        session.edit { setTitle("Oops") }
+        session.release(discardIfEmpty = true, thenTrash = true)
+        notes.restore(id) // the snackbar's Undo, before the trash has run
+        advanceTimeBy(5_000.milliseconds)
+        assertTrue(notes.trash.first().isEmpty())
+        assertEquals("Oops", notes.summary(id).first()?.title)
     }
 
     @Test
@@ -293,5 +311,160 @@ class NoteRepositoryTest {
         runCurrent()
         assertEquals(listOf(listOf("Inbox"), listOf("Inbox", "Work")), seenByA.map { list -> list.map { it.name } })
         assertEquals(seenByA, seenByB)
+    }
+
+    @Test
+    fun anEmptyNewNoteReleasedAndReopenedAtOnceIsKept() = runTest {
+        val notes = repository()
+        val id = notes.createNote()
+        val first = notes.open(id)
+        first.release(discardIfEmpty = true)
+        // The screen comes back (rotation, a layout change) just after the old one let go.
+        advanceTimeBy(300.milliseconds)
+        val again = notes.open(id)
+        advanceTimeBy(5_000.milliseconds)
+        assertEquals(id, notes.summary(id).first()?.id, "still there")
+        again.edit { setTitle("Written after all") }
+        again.release(discardIfEmpty = true)
+        advanceTimeBy(5_000.milliseconds)
+        assertEquals("Written after all", notes.summary(id).first()?.title)
+    }
+
+    @Test
+    fun aReleasedNoteReopensWithItsLastEdit() = runTest {
+        val notes = repository()
+        val id = notes.createNote()
+        val first = notes.open(id)
+        first.edit { setTitle("Draft") }
+        first.edit { insertBlock(null, 0, BlockKind.Paragraph, "typed just before turning the phone") }
+        first.release(discardIfEmpty = true)
+        runCurrent()
+        val again = notes.open(id)
+        assertEquals("Draft", again.content.value.title)
+        assertEquals("typed just before turning the phone", again.content.value.blocks.single().text)
+        again.release(discardIfEmpty = true)
+
+        // And once it has really closed, the store has the edit.
+        advanceTimeBy(5_000.milliseconds)
+        val later = notes.open(id)
+        assertEquals("typed just before turning the phone", later.content.value.blocks.single().text)
+        later.close()
+    }
+
+    @Test
+    fun twoHandlesShareOneDocument() = runTest {
+        val notes = repository()
+        val id = notes.createNote()
+        val a = notes.open(id)
+        val b = notes.open(id)
+        a.edit { setTitle("Shared") }
+        assertEquals("Shared", b.content.value.title)
+        a.release(discardIfEmpty = true)
+        advanceTimeBy(5_000.milliseconds)
+        b.edit { setTitle("Still open") }
+        assertEquals("Still open", a.content.value.title)
+        b.close()
+        assertEquals("Still open", notes.summary(id).first()?.title)
+    }
+
+    @Test
+    fun anEmptiedNoteFromAnEarlierRunIsKept() = runTest {
+        val id = repository().createNote()
+        val nextRun = repository()
+        val session = nextRun.open(id)
+        session.edit { setTitle("x") }
+        session.edit { setTitle("") }
+        session.release(discardIfEmpty = true)
+        advanceTimeBy(5_000.milliseconds)
+        assertEquals(id, nextRun.summary(id).first()?.id)
+    }
+
+    @Test
+    fun deletingAnOpenNoteLeavesItsSessionQuiet() = runTest {
+        val notes = repository()
+        val id = notes.createNote()
+        val session = notes.open(id)
+        session.edit { setTitle("About to go") }
+        notes.trash(id)
+        notes.deleteForever(id)
+        session.edit { setTitle("Typed after the delete") }
+        advanceTimeBy(1_000.milliseconds) // the pending save finds no note, and doesn't fail
+        session.flush()
+        session.release(discardIfEmpty = true, thenTrash = true)
+        advanceTimeBy(5_000.milliseconds)
+        assertEquals(null, notes.summary(id).first(), "not brought back")
+
+        val other = notes.open(notes.createNote())
+        other.edit { setTitle("x") }
+        notes.emptyTrash()
+        other.close()
+    }
+
+    @Test
+    fun closeAllSavesEveryOpenNote() = runTest {
+        val notes = repository()
+        val kept = notes.createNote()
+        val empty = notes.createNote()
+        val session = notes.open(kept)
+        notes.open(empty)
+        session.edit { setTitle("Unsaved at quit") }
+        notes.closeAll()
+        assertEquals("Unsaved at quit", notes.summary(kept).first()?.title)
+        assertEquals(null, notes.summary(empty).first(), "a new note left empty goes, as leaving it would")
+        assertFailsWith<IllegalStateException> { session.edit { setTitle("too late") } }
+        notes.closeAll()
+        session.release()
+        advanceTimeBy(5_000.milliseconds)
+    }
+
+    @Test
+    fun flushAllSavesWithoutWaiting() = runTest {
+        val notes = repository()
+        val id = notes.createNote()
+        val session = notes.open(id)
+        session.edit { setTitle("Backgrounded") }
+        notes.flushAll().join()
+        assertEquals("Backgrounded", notes.summary(id).first()?.title)
+        session.close()
+    }
+
+    @Test
+    fun unusedPicturesAreLeftAloneWhileANoteIsOpen() = runTest {
+        val counting = CountingStore(store)
+        val notes = repository(store = counting)
+        val session = notes.open(notes.createNote())
+        val picture = notes.putAttachment(byteArrayOf(1, 2, 3), "image/png")
+        session.edit { insertBlock(null, 0, BlockKind.Image(picture)) }
+        assertEquals(0, notes.removeUnusedAttachments())
+        assertEquals(0, counting.cleanUps, "the store is not asked while a note is open")
+        session.close()
+
+        var clock = System.currentTimeMillis()
+        val later = repository(store = counting, now = { clock })
+        val old = later.createNote()
+        later.trash(old)
+        clock += 40.days.inWholeMilliseconds
+        later.startupMaintenance(trashDays = 30)
+        assertEquals(1, counting.cleanUps)
+        assertEquals(null, later.summary(old).first(), "the trash was purged first")
+        assertTrue(notes.attachmentPath(picture) != null, "a picture a note uses stays")
+    }
+
+    @Test
+    fun typingReadsBackOnlyItsBlockAndMatchesAFullRead() = runTest {
+        val notes = repository()
+        val id = notes.importMarkdown("# Plan\n\n- [ ] one\n- [ ] two\n\nend")
+        val session = notes.open(id)
+        val block = session.content.value.blocks[1].id
+        session.editText(block) {
+            insertText(block, 3, " more")
+            addStyle(block, 0, 3, TextStyle.Bold)
+        }
+        session.editText(block) { deleteText(block, 0, 1) }
+        val fast = session.content.value
+        assertEquals("wo more", fast.blocks[1].text)
+        session.edit { } // a full read
+        assertEquals(fast, session.content.value)
+        session.close()
     }
 }

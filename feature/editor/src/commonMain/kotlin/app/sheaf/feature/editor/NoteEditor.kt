@@ -8,10 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -234,6 +235,12 @@ fun NoteEditor(
     }
 }
 
+/**
+ * Find marks every match softly and the current one strongly (tertiary with its own text colour), so the eye goes
+ * to the current match first.
+ */
+private const val FindMarkAlpha = .55f
+
 /** The paper's rule colour, from the theme: a quiet outline. */
 @Composable
 internal fun paperColor(): Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f)
@@ -259,7 +266,7 @@ private fun TitleField(
         runCatching { requester.requestFocus() }
         controller.titleFocusConsumed()
     }
-    val markColor = colors.tertiaryContainer
+    val markColor = colors.tertiaryContainer.copy(alpha = FindMarkAlpha)
     val currentColor = colors.tertiary
     val onCurrent = colors.onTertiary
     BasicTextField(
@@ -330,71 +337,80 @@ private fun BlockRow(
 ) {
     // A nested block starts where its parent's text does after a checkbox or a chevron.
     val indent = (block.depth * 36).dp
-    when (val kind = block.kind) {
-        BlockKind.Divider -> DividerRow(block, controller, modifier.padding(start = indent))
-        is BlockKind.Image -> ImageRow(block, kind, attachmentPath, onOpenImage, modifier.padding(start = indent))
-        else -> {
-            val style = type.styleFor(kind)
-            val field = @Composable { m: Modifier ->
-                BlockField(block, kind, controller, caret, requester, placeholder, style, marks, current, lines, m)
-            }
-            val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
-            when (kind) {
-                is BlockKind.Todo -> Row(
-                    modifier.fillMaxWidth().padding(start = indent).heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    TodoBox(block, kind, controller, settings.checkedToBottom)
-                    field(Modifier.weight(1f).padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
+    // A line's checkbox, bullet, number, chevron or quote bar sits on its own reading start: the right of an Arabic
+    // line in an English note, the left of an English line in an Arabic one.
+    val lineDirection = when (directionOf(block.text)) {
+        TextDirection.Rtl -> LayoutDirection.Rtl
+        TextDirection.Ltr -> LayoutDirection.Ltr
+        else -> LocalLayoutDirection.current
+    }
+    CompositionLocalProvider(LocalLayoutDirection provides lineDirection) {
+        when (val kind = block.kind) {
+            BlockKind.Divider -> DividerRow(block, controller, modifier.padding(start = indent))
+            is BlockKind.Image -> ImageRow(block, kind, attachmentPath, onOpenImage, modifier.padding(start = indent))
+            else -> {
+                val style = type.styleFor(kind)
+                val field = @Composable { m: Modifier ->
+                    BlockField(block, kind, controller, caret, requester, placeholder, style, marks, current, lines, m)
                 }
-                BlockKind.Toggle -> Row(
-                    modifier.fillMaxWidth().padding(start = indent).heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    ToggleChevron(collapsed, onToggle)
-                    field(Modifier.weight(1f).padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
-                }
-                BlockKind.Callout -> Row(
-                    modifier
-                        .fillMaxWidth()
-                        .padding(start = indent, top = 6.dp, bottom = 6.dp)
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(Modifier.height(firstLine), contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Rounded.Lightbulb,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(20.dp),
-                        )
+                val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
+                when (kind) {
+                    is BlockKind.Todo -> Row(
+                        modifier.fillMaxWidth().padding(start = indent).heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        TodoBox(block, kind, controller, settings.checkedToBottom)
+                        field(Modifier.weight(1f).padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
                     }
-                    field(Modifier.weight(1f))
-                }
-                is BlockKind.Code -> Box(
-                    modifier
-                        .fillMaxWidth()
-                        .padding(start = indent, top = 6.dp, bottom = 6.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) { field(Modifier.fillMaxWidth()) }
-                BlockKind.Quote -> Box(
-                    modifier
-                        .fillMaxWidth()
-                        .padding(start = indent, top = 4.dp, bottom = 4.dp)
-                        .quoteBar(MaterialTheme.colorScheme.primary)
-                        .padding(start = 16.dp),
-                ) { field(Modifier.fillMaxWidth()) }
-                else -> Row(
-                    modifier.fillMaxWidth().padding(start = indent, top = type.spaceAbove(kind), bottom = 4.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    ListMarker(kind, number, block.depth, style, firstLine)
-                    field(Modifier.weight(1f))
+                    BlockKind.Toggle -> Row(
+                        modifier.fillMaxWidth().padding(start = indent).heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        ToggleChevron(collapsed, onToggle)
+                        field(Modifier.weight(1f).padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
+                    }
+                    BlockKind.Callout -> Row(
+                        modifier
+                            .fillMaxWidth()
+                            .padding(start = indent, top = 6.dp, bottom = 6.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(Modifier.height(firstLine), contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Lightbulb,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        field(Modifier.weight(1f))
+                    }
+                    is BlockKind.Code -> Box(
+                        modifier
+                            .fillMaxWidth()
+                            .padding(start = indent, top = 6.dp, bottom = 6.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) { field(Modifier.fillMaxWidth()) }
+                    BlockKind.Quote -> Box(
+                        modifier
+                            .fillMaxWidth()
+                            .padding(start = indent, top = 4.dp, bottom = 4.dp)
+                            .quoteBar(MaterialTheme.colorScheme.primary)
+                            .padding(start = 16.dp),
+                    ) { field(Modifier.fillMaxWidth()) }
+                    else -> Row(
+                        modifier.fillMaxWidth().padding(start = indent, top = type.spaceAbove(kind), bottom = 4.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        ListMarker(kind, number, block.depth, style, firstLine)
+                        field(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -498,7 +514,9 @@ private fun ImageRow(
     // Null while looking; an empty path when this device doesn't have the file (it hasn't synced yet).
     val path by produceState<String?>(initialValue = null, kind.attachment) { value = attachmentPath(kind.attachment).orEmpty() }
     val shape = MaterialTheme.shapes.medium
-    Box(
+    // The picture's own width / height, once loaded, so a wide one isn't padded out to the box.
+    var aspect by remember(kind.attachment) { mutableStateOf<Float?>(null) }
+    BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
@@ -508,16 +526,25 @@ private fun ImageRow(
             .semantics { contentDescription = strings.picture },
         contentAlignment = Alignment.Center,
     ) {
+        // A picture shows at most 320 dp tall on a phone (400 on a large screen), cropped to fill its width, so it
+        // never takes the whole first screen; a tap opens it whole.
+        val cap = if (maxWidth < 600.dp) 320.dp else 400.dp
+        val natural = aspect?.let { maxWidth / it } ?: (maxWidth * .6f)
+        val height = natural.coerceIn(96.dp, minOf(cap, maxWidth * .75f))
         val file = path
         when {
             !file.isNullOrEmpty() -> AsyncImage(
                 model = file,
                 contentDescription = null,
-                contentScale = ContentScale.FillWidth,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 520.dp),
+                contentScale = ContentScale.Crop,
+                onSuccess = { state ->
+                    val size = state.painter.intrinsicSize
+                    if (size.width > 0f && size.height > 0f) aspect = size.width / size.height
+                },
+                modifier = Modifier.fillMaxWidth().height(height),
             )
             file != null -> Column(
-                Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(16.dp),
+                Modifier.fillMaxWidth().height(height).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -529,7 +556,7 @@ private fun ImageRow(
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
-            else -> Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            else -> Box(Modifier.fillMaxWidth().height(height))
         }
     }
 }
@@ -566,7 +593,7 @@ private fun BlockField(
         code = colors.surfaceContainerHighest,
         highlight = colors.tertiaryContainer.copy(alpha = .7f),
         link = colors.primary,
-        mark = colors.tertiaryContainer,
+        mark = colors.tertiaryContainer.copy(alpha = FindMarkAlpha),
         current = colors.tertiary,
         onCurrent = colors.onTertiary,
     )
@@ -627,8 +654,9 @@ private fun BlockField(
                         if (event.isShiftPressed) controller.outdent(block.id) else controller.indent(block.id)
                         true
                     }
-                    shortcut && inlineStyle != null && !selection.collapsed -> {
-                        controller.toggleStyle(block.id, selection.min, selection.max, inlineStyle)
+                    shortcut && inlineStyle != null -> {
+                        // With only a caret, the style goes on what is typed next.
+                        if (selection.collapsed) controller.toggleStyle(inlineStyle) else controller.toggleStyle(block.id, selection.min, selection.max, inlineStyle)
                         true
                     }
                     else -> false

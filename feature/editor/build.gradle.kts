@@ -31,6 +31,9 @@ kotlin {
             implementation(libs.coil.compose)
             implementation(libs.kotlinx.datetime)
         }
+        androidMain.dependencies {
+            implementation(libs.androidx.activity.compose)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
