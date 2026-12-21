@@ -42,9 +42,31 @@ sealed interface BlockKind {
     /** A sketch, its [strokes] in drawing order. Strokes are added and erased one at a time through the note. */
     data class Drawing(val strokes: List<Stroke> = emptyList()) : BlockKind
 
-    /** Whether the block shows editable text. */
-    val hasText: Boolean get() = this != Divider && this !is Image && this !is Drawing
+    /**
+     * A grid of plain-text cells, its first row the header. [columns] are the columns' ids and every row has a cell
+     * for each. `Table()`, with neither, makes a new blank table (or brings back the one the block held before it
+     * was turned into another kind). Cells, rows and columns change one at a time through the note.
+     */
+    data class Table(val columns: List<String> = emptyList(), val rows: List<TableRow> = emptyList()) : BlockKind {
+        /** Whether no cell has a word in it. */
+        val isBlank: Boolean get() = rows.all { row -> row.cells.all { it.isBlank() } }
+
+        /** The text of [row] in [column] (their ids), or null when the table has no such cell. */
+        fun cell(row: String, column: String): String? = rows.find { it.id == row }?.cells?.getOrNull(columns.indexOf(column))
+
+        companion object {
+            /** The engine's limits: past them it refuses another row or column. */
+            const val MAX_ROWS = 200
+            const val MAX_COLUMNS = 20
+        }
+    }
+
+    /** Whether the block shows editable text of its own. A table's is in its cells. */
+    val hasText: Boolean get() = this != Divider && this !is Image && this !is Drawing && this !is Table
 }
+
+/** One row of a [BlockKind.Table]: its [id], stable across devices, and the text of each cell in column order. */
+data class TableRow(val id: String, val cells: List<String>)
 
 /** An inline style on a run of text. */
 sealed interface TextStyle {

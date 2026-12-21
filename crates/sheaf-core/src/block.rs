@@ -1,6 +1,7 @@
 use loro::{LoroList, LoroMap, LoroValue};
 
 use crate::drawing::{self, Stroke};
+use crate::table::{self, TableRow};
 use crate::{SheafError, Style};
 
 /// What a block is. Its text lives beside it; these are the kind's own properties.
@@ -31,6 +32,12 @@ pub enum BlockKind {
     /// devices merge; see `drawing`.
     Drawing {
         strokes: Vec<Stroke>,
+    },
+    /// A grid of plain-text cells, the first row its header; see `table`. `columns` are the columns' ids, in order.
+    /// Given with neither columns nor rows, the block keeps the table it held before, or gets a new blank one.
+    Table {
+        columns: Vec<String>,
+        rows: Vec<TableRow>,
     },
 }
 
@@ -76,6 +83,7 @@ impl BlockKind {
             BlockKind::Divider => "divider",
             BlockKind::Image { .. } => "image",
             BlockKind::Drawing { .. } => "drawing",
+            BlockKind::Table { .. } => table::TAG,
         }
     }
 
@@ -93,6 +101,7 @@ impl BlockKind {
                 }
                 Ok(())
             }
+            BlockKind::Table { columns, rows } => table::validate(columns, rows),
             _ => Ok(()),
         }
     }
@@ -100,6 +109,12 @@ impl BlockKind {
     /// Writes the kind into a block's meta map, clearing properties the new kind does not use.
     pub(crate) fn write(&self, meta: &LoroMap) -> Result<(), SheafError> {
         self.validate()?;
+        self.put(meta)
+    }
+
+    /// [`BlockKind::write`] for a kind read from a note, which is copied as it is: merged edits may have grown a
+    /// table past the size one edit allows.
+    pub(crate) fn put(&self, meta: &LoroMap) -> Result<(), SheafError> {
         meta.insert(KIND, self.tag())?;
         let keep: &[&str] = match self {
             BlockKind::Heading { level } => {
@@ -120,6 +135,10 @@ impl BlockKind {
             }
             BlockKind::Drawing { strokes } => {
                 write_strokes(meta, strokes)?;
+                &[]
+            }
+            BlockKind::Table { columns, rows } => {
+                table::write(meta, columns, rows)?;
                 &[]
             }
             _ => &[],
@@ -167,6 +186,10 @@ impl BlockKind {
                     .map(|list| drawing::read_list(&list))
                     .unwrap_or_default(),
             },
+            table::TAG => {
+                let (columns, rows) = table::read(meta);
+                BlockKind::Table { columns, rows }
+            }
             _ => BlockKind::Paragraph,
         }
     }

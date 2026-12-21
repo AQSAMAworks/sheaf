@@ -16,6 +16,7 @@ mod markdown;
 mod search;
 mod store;
 mod style;
+mod table;
 mod tags;
 
 pub use block::{Block, BlockKind, Span};
@@ -31,5 +32,6 @@ pub use store::{
     Tag,
 };
 pub use style::Style;
+pub use table::{MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, TableRow};
 
 uniffi::setup_scaffolding!();

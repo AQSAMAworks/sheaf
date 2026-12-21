@@ -57,6 +57,38 @@ class NoteEngineTest {
     }
 
     @Test
+    fun tablesCrossTheBoundaryIntact() = engine.newNote().use { doc ->
+        val id = doc.insertBlock(null, 0, BlockKind.Table())
+        fun table() = doc.block(id).kind as BlockKind.Table
+        val new = table()
+        assertEquals(3 to 2, new.rows.size to new.columns.size)
+        assertTrue(new.isBlank)
+        assertFalse(new.hasText)
+
+        val (row, column) = new.rows[1].id to new.columns[1]
+        doc.setTableCell(id, row, column, "120 🙂")
+        doc.moveTableRow(id, row, 0)
+        doc.moveTableColumn(id, column, 0)
+        val added = doc.insertTableColumn(id, 1)
+        assertEquals(listOf("120 🙂", "", ""), table().rows[0].cells)
+        assertEquals("120 🙂", table().cell(row, column))
+        assertNull(table().cell(row, "gone"))
+        doc.deleteTableColumn(id, added)
+        doc.deleteTableRow(id, new.rows[0].id)
+        assertEquals(2 to 2, table().rows.size to table().columns.size)
+        assertTrue(doc.undo())
+        assertEquals(3, table().rows.size)
+
+        // The limits the app shows are the engine's.
+        while (table().rows.size < BlockKind.Table.MAX_ROWS) doc.insertTableRow(id, 0)
+        assertFailsWith<EngineException> { doc.insertTableRow(id, 0) }
+        while (table().columns.size < BlockKind.Table.MAX_COLUMNS) doc.insertTableColumn(id, 0)
+        assertFailsWith<EngineException> { doc.insertTableColumn(id, 0) }
+        assertFailsWith<EngineException> { doc.setTableCell(id, "gone", column, "x") }
+        Unit
+    }
+
+    @Test
     fun badInputThrowsAndLeavesTheNoteAlone() = engine.newNote().use { doc ->
         val id = doc.insertBlock(null, 0, BlockKind.Paragraph, "🙂")
         val before = doc.version()

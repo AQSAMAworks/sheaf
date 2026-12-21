@@ -80,6 +80,31 @@ interface NoteDocument : AutoCloseable {
     /** Erases every stroke of drawing [id], in one undoable change. */
     fun clearDrawing(id: BlockId)
 
+    /**
+     * Makes the cell of table [id] at [row] and [column] (their ids) hold [text], with the smallest edit. Typing in a
+     * cell undoes like typing in a block.
+     */
+    fun setTableCell(id: BlockId, row: String, column: String, text: String)
+
+    /**
+     * Adds a blank row to table [id] at [index] and returns its id. This and the other changes to a table's rows and
+     * columns are each one undo step. A table keeps 1 to [BlockKind.Table.MAX_ROWS] rows and
+     * [BlockKind.Table.MAX_COLUMNS] columns; an edit past that fails.
+     */
+    fun insertTableRow(id: BlockId, index: Int): String
+
+    fun deleteTableRow(id: BlockId, row: String)
+
+    /** Moves [row] with its cells so it ends up at [index]. */
+    fun moveTableRow(id: BlockId, row: String, index: Int)
+
+    fun insertTableColumn(id: BlockId, index: Int): String
+
+    fun deleteTableColumn(id: BlockId, column: String)
+
+    /** Moves [column] with its cells so it ends up at [index]. */
+    fun moveTableColumn(id: BlockId, column: String, index: Int)
+
     fun insertText(id: BlockId, offset: Int, text: String)
 
     fun deleteText(id: BlockId, offset: Int, length: Int)

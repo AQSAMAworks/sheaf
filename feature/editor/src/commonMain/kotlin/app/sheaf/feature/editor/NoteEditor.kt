@@ -17,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -174,6 +175,8 @@ fun NoteEditor(
     val type = rememberEditorType(settings.textSize.scale)
     val content by controller.content.collectAsState()
     val focus by controller.focus.collectAsState()
+    val cellFocus by controller.tables.focus.collectAsState()
+    val caretCell by controller.tables.cell.collectAsState()
     val titleFocus by controller.titleFocus.collectAsState()
     val requesters = remember(controller) { HashMap<BlockId, FocusRequester>() }
     var collapsed by remember(controller) { mutableStateOf(emptySet<BlockId>()) }
@@ -188,11 +191,11 @@ fun NoteEditor(
     val linkedFrom = noteLinks?.backlinks?.collectAsState(emptyList())?.value.orEmpty()
 
     // Bring the block that should get the caret on screen; its row then takes focus.
-    LaunchedEffect(focus) {
-        val caret = focus ?: return@LaunchedEffect
-        val hiding = togglesHiding(content.blocks, caret.block, collapsed)
+    LaunchedEffect(focus, cellFocus) {
+        val target = focus?.block ?: cellFocus?.cell?.table ?: return@LaunchedEffect
+        val hiding = togglesHiding(content.blocks, target, collapsed)
         if (hiding.isNotEmpty()) collapsed = collapsed - hiding
-        val index = visibleBlocks(content.blocks, collapsed - hiding).indexOfFirst { it.id == caret.block }
+        val index = visibleBlocks(content.blocks, collapsed - hiding).indexOfFirst { it.id == target }
         if (index < 0) return@LaunchedEffect
         val item = index + headerItems
         if (listState.layoutInfo.visibleItemsInfo.none { it.index == item }) listState.scrollToItem(item)
@@ -308,7 +311,10 @@ fun NoteEditor(
                 readOnly = readOnly,
                 sides = sides,
                 // New blocks fade in and moved ones glide to their place, on the theme's expressive springs.
-                modifier = Modifier.animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec()),
+                modifier = Modifier
+                    // The handles of the table with the caret reach over the blocks around it.
+                    .zIndex(if (caretCell?.table == block.id) 1f else 0f)
+                    .animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec()),
             ) {
                 BlockRow(
                     block = block,
@@ -353,6 +359,7 @@ fun NoteEditor(
         val label = when (dragged.kind) {
             is BlockKind.Image -> strings.picture
             is BlockKind.Drawing -> strings.drawing
+            is BlockKind.Table -> strings.table
             BlockKind.Divider -> strings.divider
             else -> dragged.text.lineSequence().firstOrNull().orEmpty().take(60).ifBlank { strings.dragToMove }
         }
@@ -563,7 +570,7 @@ private fun isNestedIn(blocks: List<Block>, id: BlockId, ancestor: BlockId): Boo
  * its own text colour, a pairing Material keeps well above 4.5:1), so a page of matches stays calm and the eye
  * goes to the current one first.
  */
-private const val FindMarkAlpha = .16f
+internal const val FindMarkAlpha = .16f
 
 /** The paper's rule colour, from the theme: a quiet outline. */
 @Composable
@@ -664,6 +671,10 @@ private fun BlockRow(
 ) {
     // A nested block starts where its parent's text does after a checkbox or a chevron.
     val indent = (block.depth * 36).dp
+    if (block.kind is BlockKind.Table) {
+        TableBlock(block, block.kind as BlockKind.Table, controller, type, marks, current, readOnly, modifier.padding(start = indent))
+        return
+    }
     // A line's checkbox, bullet, number, chevron or quote bar sits on its own reading start: the right of an Arabic
     // line in an English note, the left of an English line in an Arabic one.
     val lineDirection = when (directionOf(block.text)) {
