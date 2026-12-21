@@ -97,6 +97,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -615,7 +616,7 @@ fun NoteEditorScreen(
         NoteInfoSheet(
             content = open.content.collectAsState().value,
             summary = summary,
-            folderName = folderOf(notes, open.content.collectAsState().value.folder)?.name,
+            folder = folderOf(notes, open.content.collectAsState().value.folder),
             onDismiss = { info = false },
         )
     }
@@ -783,7 +784,7 @@ private fun NoteMeta(
         ) {
             val slot = Modifier.heightIn(min = MetaSlot)
             // The folder wears its own icon and colour here too, as in the list the note came from.
-            val tint = FolderColor.of(folder?.color)?.let { MaterialTheme.colorScheme.folderTones(it).accent } ?: MaterialTheme.colorScheme.onSurfaceVariant
+            val tint = folderAccent(folder)
             if (!canMove && folder != null) {
                 Row(slot, verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -819,6 +820,11 @@ private fun NoteMeta(
         }
     }
 }
+
+/** The colour of [folder]'s icon: its own, or the plain variant ink. */
+@Composable
+internal fun folderAccent(folder: Folder?): Color =
+    FolderColor.of(folder?.color)?.let { MaterialTheme.colorScheme.folderTones(it).accent } ?: MaterialTheme.colorScheme.onSurfaceVariant
 
 /** The height of each item under the title: the folder chip's touch target, so wrapped lines are spaced alike. */
 private val MetaSlot = 48.dp

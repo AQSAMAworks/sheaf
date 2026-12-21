@@ -150,7 +150,10 @@ interface SheafStrings {
     val lastEdited: String
     val words: String
     val characters: String
-    val blocks: String
+    val readingTime: String
+
+    /** A short reading time: "3 min", or "Under 1 min" for 0. */
+    fun minutesShort(minutes: Int): String
     val noTags: String
     val hideKeyboard: String
     val insertImage: String
@@ -668,7 +671,8 @@ object EnglishStrings : SheafStrings {
     override val lastEdited = "Edited"
     override val words = "Words"
     override val characters = "Characters"
-    override val blocks = "Blocks"
+    override val readingTime = "Reading time"
+    override fun minutesShort(minutes: Int) = if (minutes == 0) "< 1 min" else "$minutes min"
     override val noTags = "No tags"
     override val hideKeyboard = "Hide keyboard"
     override val insertImage = "Insert picture"
@@ -1134,7 +1138,8 @@ object ArabicStrings : SheafStrings {
     override val lastEdited = "آخر تعديل"
     override val words = "الكلمات"
     override val characters = "الأحرف"
-    override val blocks = "الكتل"
+    override val readingTime = "مدة القراءة"
+    override fun minutesShort(minutes: Int) = if (minutes == 0) "< 1 د" else "$minutes د"
     override val noTags = "بلا وسوم"
     override val hideKeyboard = "إخفاء لوحة المفاتيح"
     override val insertImage = "إدراج صورة"
