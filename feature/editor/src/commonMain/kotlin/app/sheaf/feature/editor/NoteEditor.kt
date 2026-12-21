@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -71,7 +72,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -762,7 +762,7 @@ private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorContro
         }
         ticked = kind.checked
     }
-    // The box lines up with the text margin; its 48 dp touch target reaches into the page margin.
+    // The box itself starts at the text margin; its 48 dp touch target reaches into the page margin.
     Box(Modifier.width(36.dp).height(48.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }) {
         Checkbox(
             checked = kind.checked,
@@ -776,7 +776,7 @@ private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorContro
                 }
             },
             // The same 48 dp box whether it can be ticked or not, so a read-only list lines up like an editable one.
-            modifier = Modifier.offset(x = (-13).dp).minimumInteractiveComponentSize().semantics { contentDescription = label },
+            modifier = Modifier.offset(x = (-8).dp).requiredSize(48.dp).semantics { contentDescription = label },
         )
     }
 }
