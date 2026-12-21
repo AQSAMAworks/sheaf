@@ -93,6 +93,47 @@ class ContrastTest {
     }
 
     @Test
+    fun pinnedCardsAndDropTargetsKeepTheirTextReadable() {
+        for (seed in AccentSeed.entries) {
+            for ((label, scheme) in schemes(seed)) {
+                val extras = scheme.sheafExtras()
+                assertReadable("$label title on a pinned card", scheme.onSurface, extras.pinnedContainer)
+                assertReadable("$label time on a pinned card", scheme.onSurfaceVariant, extras.pinnedContainer)
+                assertReadable("$label tag on a pinned card", extras.tagText, extras.pinnedContainer)
+                assertTrue(extras.pinnedContainer != extras.listContainer, "$label pinned cards match the others")
+                assertReadable("$label drop target label", extras.onDropTarget, extras.dropTarget)
+            }
+        }
+    }
+
+    @Test
+    fun folderColoursShowOnEveryGround() {
+        for (seed in AccentSeed.entries) {
+            for ((label, scheme) in schemes(seed)) {
+                val extras = scheme.sheafExtras()
+                for (color in FolderColor.entries) {
+                    val tones = scheme.folderTones(color)
+                    val name = "$label ${color.key}"
+                    // An icon is a graphic: 3:1 against what it sits on (drawer, rail, card, picked card).
+                    assertReadable("$name icon on the surface", tones.accent, scheme.surface, min = 3.0)
+                    assertReadable("$name icon in the drawer", tones.accent, scheme.surfaceContainerLow, min = 3.0)
+                    assertReadable("$name icon on a card", tones.accent, extras.listContainer, min = 3.0)
+                    assertReadable("$name chip text", tones.onContainer, tones.container)
+                }
+            }
+        }
+    }
+
+    private fun schemes(seed: AccentSeed): List<Pair<String, ColorScheme>> {
+        val color = Color(seed.argb)
+        return listOf(
+            "${seed.name} light" to sheafColorScheme(color, dark = false),
+            "${seed.name} dark" to sheafColorScheme(color, dark = true),
+            "${seed.name} black" to sheafColorScheme(color, dark = true).pureBlack(),
+        )
+    }
+
+    @Test
     fun theDefaultSeedIsVerdigris() {
         assertEquals(Color(AccentSeed.Verdigris.argb), SheafSeed)
     }

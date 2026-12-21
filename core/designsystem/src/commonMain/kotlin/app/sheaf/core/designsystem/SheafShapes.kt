@@ -8,15 +8,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Material 3's corner scale as Sheaf uses it: chips 8, cards and thumbnails 12, list groups 16, sheets and
- * dialogs 28; the search bar is fully round.
+ * Material 3 Expressive's corner scale as Sheaf uses it: chips 8, thumbnails 12, cards 20 (the expressive step up
+ * from 16, so a card reads softer than the list groups), sheets and dialogs 28, and the increased steps for hero
+ * cards and illustrations; the search bar is fully round.
  */
 val SheafMaterialShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
     extraLarge = RoundedCornerShape(28.dp),
+    largeIncreased = RoundedCornerShape(24.dp),
+    extraLargeIncreased = RoundedCornerShape(32.dp),
+    extraExtraLarge = RoundedCornerShape(48.dp),
 )
 
 /** The older shape names, kept on the Material scale while screens move to `MaterialTheme.shapes`. */

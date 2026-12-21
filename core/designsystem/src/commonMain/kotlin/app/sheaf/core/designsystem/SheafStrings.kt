@@ -391,6 +391,50 @@ interface SheafStrings {
     val openLink: String
     val copyLink: String
     val linkCopied: String
+    // Wave 5: library
+    /** The screen and menu item for ordering, nesting, colouring and deleting folders. */
+    val manageFolders: String
+    val manageFoldersHint: String
+    /** A folder's colour and icon, and the sheet that picks them. */
+    val folderLook: String
+    val folderColor: String
+    val folderIcon: String
+    /** No colour or icon: the plain folder. */
+    val plainFolder: String
+    /** A folder colour's name, read aloud on its swatch; keys are FolderColor's. */
+    fun folderColorName(key: String): String
+    /** A folder icon's name, read aloud on its button. */
+    fun folderIconName(key: String): String
+    val moveUp: String
+    val moveDown: String
+    val moveInto: String
+    /** The heading of the sheet that picks where a folder goes. */
+    fun moveFolderInto(name: String): String
+    /** The top of the folder tree, as a place to move a folder to. */
+    val topLevel: String
+    /** A folder's drag handle, read aloud. */
+    val reorderFolder: String
+    /** Notes dropped on Pinned: "Note pinned", "3 notes pinned". */
+    fun pinnedCount(count: Int): String
+    /** The smart view of notes with a picture or a drawing, and what it says while empty. */
+    val picturesView: String
+    val emptyPictures: String
+    /** The three notes edited last, over the list on a phone, and the way to hide them for now. */
+    val jumpBackIn: String
+    val hideJumpBackIn: String
+    /** Today's date over All notes: "Monday, December 21". Weekdays 1 (Monday) to 7, months 1 to 12. */
+    fun todayHeader(weekday: Int, day: Int, month: Int): String
+    val recentSearches: String
+    val clearRecentSearches: String
+    fun removeRecentSearch(query: String): String
+    /** Tags, folders and notes that match what is typed, while searching. */
+    val suggestions: String
+    /** Search filters, as chips. */
+    val hasTodos: String
+    val hasPictures: String
+    val inFolderFilter: String
+    /** Over the list while files or text from another app are dragged over it. */
+    val dropToAddNotes: String
 }
 
 /**
@@ -833,6 +877,65 @@ object EnglishStrings : SheafStrings {
     override val openLink = "Open link"
     override val copyLink = "Copy link"
     override val linkCopied = "Link copied"
+    // Wave 5: library
+    override val manageFolders = "Manage folders"
+    override val manageFoldersHint = "Drag a folder to reorder it, or onto another folder to put it inside."
+    override val folderLook = "Colour and icon"
+    override val folderColor = "Colour"
+    override val folderIcon = "Icon"
+    override val plainFolder = "Plain"
+    override fun folderColorName(key: String) = when (key) {
+        "rose" -> "Rose"
+        "tangerine" -> "Tangerine"
+        "amber" -> "Amber"
+        "lime" -> "Lime"
+        "green" -> "Green"
+        "teal" -> "Teal"
+        "sky" -> "Sky"
+        "indigo" -> "Indigo"
+        "violet" -> "Violet"
+        "berry" -> "Berry"
+        else -> plainFolder
+    }
+    override fun folderIconName(key: String) = when (key) {
+        "work" -> "Work"
+        "home" -> "Home"
+        "school" -> "School"
+        "travel" -> "Travel"
+        "restaurant" -> "Food"
+        "shopping" -> "Shopping"
+        "favorite" -> "Favourites"
+        "star" -> "Star"
+        "lightbulb" -> "Ideas"
+        "book" -> "Reading"
+        "music" -> "Music"
+        "fitness" -> "Fitness"
+        "savings" -> "Money"
+        "code" -> "Code"
+        "palette" -> "Art"
+        "pets" -> "Pets"
+        else -> folder
+    }
+    override val moveUp = "Move up"
+    override val moveDown = "Move down"
+    override val moveInto = "Move into…"
+    override fun moveFolderInto(name: String) = "Move “$name” into"
+    override val topLevel = "Top level"
+    override val reorderFolder = "Drag to reorder"
+    override fun pinnedCount(count: Int) = if (count == 1) "Note pinned" else "$count notes pinned"
+    override val picturesView = "Pictures & drawings"
+    override val emptyPictures = "Notes with a picture or a drawing show up here."
+    override val jumpBackIn = "Jump back in"
+    override val hideJumpBackIn = "Hide for now"
+    override fun todayHeader(weekday: Int, day: Int, month: Int) = "${WEEKDAYS[weekday - 1]}, ${MONTHS[month - 1]} $day"
+    override val recentSearches = "Recent searches"
+    override val clearRecentSearches = "Clear recent searches"
+    override fun removeRecentSearch(query: String) = "Remove “$query”"
+    override val suggestions = "Suggestions"
+    override val hasTodos = "Has to-dos"
+    override val hasPictures = "Has pictures"
+    override val inFolderFilter = "In folder"
+    override val dropToAddNotes = "Drop to add as notes"
 }
 
 object ArabicStrings : SheafStrings {
@@ -1278,6 +1381,72 @@ object ArabicStrings : SheafStrings {
     override val openLink = "فتح الرابط"
     override val copyLink = "نسخ الرابط"
     override val linkCopied = "نُسخ الرابط"
+    // Wave 5: library
+    override val manageFolders = "إدارة المجلدات"
+    override val manageFoldersHint = "اسحب مجلدًا لتغيير ترتيبه، أو أفلته على مجلد آخر ليصبح داخله."
+    override val folderLook = "اللون والأيقونة"
+    override val folderColor = "اللون"
+    override val folderIcon = "الأيقونة"
+    override val plainFolder = "عادي"
+    override fun folderColorName(key: String) = when (key) {
+        "rose" -> "وردي"
+        "tangerine" -> "برتقالي"
+        "amber" -> "كهرماني"
+        "lime" -> "ليموني"
+        "green" -> "أخضر"
+        "teal" -> "فيروزي"
+        "sky" -> "سماوي"
+        "indigo" -> "نيلي"
+        "violet" -> "بنفسجي"
+        "berry" -> "توتي"
+        else -> plainFolder
+    }
+    override fun folderIconName(key: String) = when (key) {
+        "work" -> "عمل"
+        "home" -> "منزل"
+        "school" -> "دراسة"
+        "travel" -> "سفر"
+        "restaurant" -> "طعام"
+        "shopping" -> "تسوق"
+        "favorite" -> "مفضلة"
+        "star" -> "نجمة"
+        "lightbulb" -> "أفكار"
+        "book" -> "قراءة"
+        "music" -> "موسيقى"
+        "fitness" -> "رياضة"
+        "savings" -> "مال"
+        "code" -> "برمجة"
+        "palette" -> "فن"
+        "pets" -> "حيوانات أليفة"
+        else -> folder
+    }
+    override val moveUp = "نقل للأعلى"
+    override val moveDown = "نقل للأسفل"
+    override val moveInto = "نقل إلى داخل…"
+    override fun moveFolderInto(name: String) = "نقل «$name» إلى"
+    override val topLevel = "المستوى الأعلى"
+    override val reorderFolder = "اسحب لإعادة الترتيب"
+    override fun pinnedCount(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> "لم تُثبَّت أي ملاحظة"
+        ArabicPlural.One -> "ثُبّتت الملاحظة"
+        ArabicPlural.Two -> "ثُبّتت ملاحظتان"
+        ArabicPlural.Few -> "ثُبّتت $count ملاحظات"
+        ArabicPlural.Many -> "ثُبّتت $count ملاحظة"
+        ArabicPlural.Other -> "ثُبّتت $count ملاحظة"
+    }
+    override val picturesView = "الصور والرسومات"
+    override val emptyPictures = "تظهر هنا الملاحظات التي فيها صورة أو رسم."
+    override val jumpBackIn = "تابع من حيث توقفت"
+    override val hideJumpBackIn = "إخفاء الآن"
+    override fun todayHeader(weekday: Int, day: Int, month: Int) = "${WEEKDAYS[weekday - 1]}، $day ${MONTHS[month - 1]}"
+    override val recentSearches = "عمليات البحث الأخيرة"
+    override val clearRecentSearches = "مسح عمليات البحث الأخيرة"
+    override fun removeRecentSearch(query: String) = "إزالة «$query»"
+    override val suggestions = "اقتراحات"
+    override val hasTodos = "فيها مهام"
+    override val hasPictures = "فيها صور"
+    override val inFolderFilter = "في مجلد"
+    override val dropToAddNotes = "أفلت لإضافتها كملاحظات"
 }
 
 /** The CLDR plural categories of Arabic. */

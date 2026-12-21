@@ -4,6 +4,7 @@ package app.sheaf.core.designsystem
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
@@ -57,6 +58,14 @@ data class SheafExtras(
      * (secondary container) card, else the deeper tertiary-container ink, else the plain variant ink.
      */
     val tagText: Color = Color.Unspecified,
+    /**
+     * Pinned notes' cards: the list card washed with a little primary, so what is pinned reads apart from the
+     * recent notes at a glance while keeping every card's text readable (checked in `ContrastTest`).
+     */
+    val pinnedContainer: Color = Color.Unspecified,
+    /** A drop target a dragged note is over: the folder or view lights up in the primary container. */
+    val dropTarget: Color = Color.Unspecified,
+    val onDropTarget: Color = Color.Unspecified,
 )
 
 fun ColorScheme.sheafExtras(): SheafExtras {
@@ -73,6 +82,9 @@ fun ColorScheme.sheafExtras(): SheafExtras {
         listContainer = card,
         searchBar = if (dark) surfaceBright else surfaceContainerHighest,
         tagText = tag,
+        pinnedContainer = primary.copy(alpha = if (dark) 0.10f else 0.07f).compositeOver(card),
+        dropTarget = primaryContainer,
+        onDropTarget = onPrimaryContainer,
     )
 }
 
