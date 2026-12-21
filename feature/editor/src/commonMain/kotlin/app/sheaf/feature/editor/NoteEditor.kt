@@ -2,12 +2,36 @@
 package app.sheaf.feature.editor
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.layout.PinnableContainer
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.text.style.TextOverflow
+import app.sheaf.core.model.DrawingCanvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -185,9 +209,54 @@ fun NoteEditor(
 
     val gridColor = paper.takeIf { settings.paper == PaperStyle.Grid }
     val gridStep = with(LocalDensity.current) { type.body.lineHeight.toDp() }
+    val drag = remember(controller) { BlockDrag() }
+    val haptics = LocalHapticFeedback.current
+    // While a block is dragged near the top or the bottom, the note scrolls to bring more of it into reach.
+    LaunchedEffect(drag.id) {
+        if (drag.id == null) return@LaunchedEffect
+        while (true) {
+            withFrameNanos { }
+            val viewport = listState.layoutInfo.viewportSize.height.toFloat()
+            val edge = viewport * DragScrollEdge
+            val speed = when {
+                drag.pointerY < edge -> -(edge - drag.pointerY) / edge
+                drag.pointerY > viewport - edge -> (drag.pointerY - (viewport - edge)) / edge
+                else -> 0f
+            }
+            if (speed != 0f) drag.scrolled += listState.scrollBy(speed.coerceIn(-1f, 1f) * DragScrollStep)
+            val target = dropTarget(listState, shown, drag)
+            if (target != drag.target) {
+                drag.target = target
+                if (target != null) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+            }
+        }
+    }
+    val dropLine = MaterialTheme.colorScheme.primary
+    val density = LocalDensity.current
+    Box(modifier) {
     LazyColumn(
         state = listState,
-        modifier = modifier.then(if (gridColor != null) Modifier.paperGrid(listState, gridColor, gridStep) else Modifier),
+        modifier = Modifier
+            .matchParentSize()
+            .then(if (gridColor != null) Modifier.paperGrid(listState, gridColor, gridStep) else Modifier)
+            .drawWithContent {
+                drawContent()
+                val target = drag.target ?: return@drawWithContent
+                if (drag.id == null) return@drawWithContent
+                // The drop line, where the block will land, starting at the depth it will take.
+                val x = with(density) { (contentPadding.calculateLeftPadding(layoutDirection) + (target.depth * 36).dp).toPx() }
+                val end = size.width - with(density) { contentPadding.calculateRightPadding(layoutDirection).toPx() }
+                val stroke = with(density) { 3.dp.toPx() }
+                val rtl = layoutDirection == LayoutDirection.Rtl
+                val (from, to) = if (rtl) (size.width - end) to (size.width - x) else x to end
+                drawRoundRect(
+                    dropLine,
+                    topLeft = Offset(from, target.y - stroke / 2),
+                    size = Size(to - from, stroke),
+                    cornerRadius = CornerRadius(stroke / 2),
+                )
+                drawCircle(dropLine, radius = stroke * 1.6f, center = Offset(if (rtl) to else from, target.y))
+            },
         contentPadding = contentPadding,
     ) {
         item(key = "title", contentType = "title") {
@@ -204,25 +273,37 @@ fun NoteEditor(
         }
         if (header != null) item(key = "header", contentType = "header") { header() }
         items(shown, key = { it.id.value }, contentType = { it.kind::class }) { block ->
-            BlockRow(
+            val motion = MaterialTheme.motionScheme
+            DraggableBlock(
                 block = block,
-                number = numbers[block.id] ?: 1,
+                blocks = content.blocks,
+                drag = drag,
+                listState = listState,
                 controller = controller,
-                settings = settings,
-                type = type,
-                caret = focus,
-                requester = requesters.getOrPut(block.id) { FocusRequester() },
-                placeholder = if (onlyEmptyBlock && !readOnly) strings.startWriting else null,
-                marks = marksByBlock[block.id].orEmpty(),
-                current = current?.takeIf { it.block == block.id },
-                lines = lines,
-                collapsed = block.id in collapsed,
-                onToggle = { collapsed = if (block.id in collapsed) collapsed - block.id else collapsed + block.id },
-                attachmentPath = attachmentPath,
-                onOpenImage = onOpenImage,
                 readOnly = readOnly,
-                modifier = Modifier.animateItem(),
-            )
+                // New blocks fade in and moved ones glide to their place, on the theme's expressive springs.
+                modifier = Modifier.animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec()),
+            ) {
+                BlockRow(
+                    block = block,
+                    number = numbers[block.id] ?: 1,
+                    controller = controller,
+                    settings = settings,
+                    type = type,
+                    caret = focus,
+                    requester = requesters.getOrPut(block.id) { FocusRequester() },
+                    placeholder = if (onlyEmptyBlock && !readOnly) strings.startWriting else null,
+                    marks = marksByBlock[block.id].orEmpty(),
+                    current = current?.takeIf { it.block == block.id },
+                    lines = lines,
+                    collapsed = block.id in collapsed,
+                    onToggle = { collapsed = if (block.id in collapsed) collapsed - block.id else collapsed + block.id },
+                    attachmentPath = attachmentPath,
+                    onOpenImage = onOpenImage,
+                    readOnly = readOnly,
+                    modifier = Modifier,
+                )
+            }
         }
         item(key = "end", contentType = "end") {
             // Tapping the empty space under the note continues it.
@@ -238,6 +319,199 @@ fun NoteEditor(
             )
         }
     }
+    // What is being dragged, lifted beside the pointer: the block's first words, or what it is.
+    val dragged = drag.id?.let { id -> content.blocks.firstOrNull { it.id == id } }
+    if (dragged != null) {
+        val label = when (dragged.kind) {
+            is BlockKind.Image -> strings.picture
+            is BlockKind.Drawing -> strings.drawing
+            BlockKind.Divider -> strings.divider
+            else -> dragged.text.lineSequence().firstOrNull().orEmpty().take(60).ifBlank { strings.dragToMove }
+        }
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .padding(start = contentPadding.calculateStartPadding(LocalLayoutDirection.current))
+                .widthIn(max = 320.dp)
+                .graphicsLayer { translationY = drag.pointerY - 24.dp.toPx() },
+        ) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.DragIndicator, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
+    }
+    }
+}
+
+/** How close to the top or the bottom, as a share of the note's height, a dragged block starts it scrolling. */
+private const val DragScrollEdge = .12f
+
+/** The most the note scrolls in one frame while a block is dragged to its edge, in pixels. */
+private const val DragScrollStep = 28f
+
+/**
+ * A block being dragged by its handle: which one, where the pointer is (in the note's viewport, from its top) and
+ * where it would land. [scrolled] counts what the drag's own scrolling moved the note, so the pointer's place stays
+ * right while the block under it scrolls.
+ */
+internal class BlockDrag {
+    var id by mutableStateOf<BlockId?>(null)
+    var pointerY by mutableFloatStateOf(0f)
+    var target by mutableStateOf<DropTarget?>(null)
+    var scrolled = 0f
+
+    /** Where the dragged row was in the viewport when the drag began. */
+    var startOffset = 0f
+    var startScrolled = 0f
+
+    fun reset() {
+        id = null
+        target = null
+    }
+}
+
+/** Where a dragged block lands: just before [before] (at the end of the note when null), drawn at [y] and [depth]. */
+internal data class DropTarget(val before: BlockId?, val y: Float, val depth: Int)
+
+/** The gap nearest the pointer, among the blocks on screen. */
+private fun dropTarget(state: LazyListState, shown: List<Block>, drag: BlockDrag): DropTarget? {
+    val items = state.layoutInfo.visibleItemsInfo
+    val byId = shown.associateBy { it.id.value }
+    var lastBottom = 0f
+    var lastIndex = -1
+    for (item in items) {
+        val block = byId[item.key as? String ?: continue] ?: continue
+        if (drag.pointerY < item.offset + item.size / 2f) return DropTarget(block.id, item.offset.toFloat(), block.depth)
+        lastBottom = (item.offset + item.size).toFloat()
+        lastIndex = shown.indexOf(block)
+    }
+    if (lastIndex < 0) return null
+    val next = shown.getOrNull(lastIndex + 1)
+    return if (next == null) DropTarget(null, lastBottom, 0) else DropTarget(next.id, lastBottom, next.depth)
+}
+
+/**
+ * A block row with its handle: a grip on the row's start side, shown while the pointer is over the row, while the
+ * caret is in it, or while it is dragged. Drag the grip to move the block (with what is nested in it) elsewhere in the
+ * note; by touch, a long press on the grip's place works even when it isn't shown. Screen readers get Move up and
+ * Move down instead, and a keyboard Alt+Shift+Up and Down.
+ */
+@Composable
+private fun DraggableBlock(
+    block: Block,
+    blocks: List<Block>,
+    drag: BlockDrag,
+    listState: LazyListState,
+    controller: EditorController,
+    readOnly: Boolean,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    val strings = SheafTheme.strings
+    val haptics = LocalHapticFeedback.current
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val caretHere = controller.selection.collectAsState().value?.block == block.id
+    val dragging = drag.id == block.id
+    // A block inside the one being dragged goes with it.
+    val carried = drag.id != null && !dragging && isNestedIn(blocks, block.id, drag.id!!)
+    val visible = !readOnly && (hovered || caretHere || dragging)
+    val handleAlpha by animateFloatAsState(if (visible) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
+    val pinnable = LocalPinnableContainer.current
+    Box(
+        modifier
+            .hoverable(hover)
+            .graphicsLayer { alpha = if (dragging || carried) .4f else 1f }
+            .semantics {
+                if (!readOnly) {
+                    customActions = listOf(
+                        CustomAccessibilityAction(strings.moveUp) { controller.moveUp(block.id) },
+                        CustomAccessibilityAction(strings.moveDown) { controller.moveDown(block.id) },
+                    )
+                }
+            },
+    ) {
+        content()
+        if (!readOnly) {
+            val indent = (block.depth * 36).dp
+            Box(
+                Modifier
+                    .offset(x = indent - HandleWidth)
+                    .size(width = HandleWidth, height = 48.dp)
+                    .graphicsLayer { alpha = handleAlpha }
+                    .pointerInput(block.id, visible) {
+                        var handle: PinnableContainer.PinnedHandle? = null
+                        val start = { at: Offset ->
+                            handle = pinnable?.pin()
+                            val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == block.id.value }
+                            drag.startOffset = (item?.offset ?: 0).toFloat()
+                            drag.scrolled = 0f
+                            drag.startScrolled = 0f
+                            drag.pointerY = drag.startOffset + at.y
+                            drag.id = block.id
+                            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                        }
+                        val end = {
+                            val target = drag.target
+                            val id = drag.id
+                            drag.reset()
+                            handle?.release()
+                            handle = null
+                            if (id != null && target != null && controller.moveBlockBefore(id, target.before)) {
+                                haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                            }
+                        }
+                        val cancel = {
+                            drag.reset()
+                            handle?.release()
+                            handle = null
+                        }
+                        val move = { change: PointerInputChange ->
+                            change.consume()
+                            // The row scrolls with the note, so its own place now is where it began less what the
+                            // drag has scrolled.
+                            drag.pointerY = drag.startOffset - drag.scrolled + change.position.y
+                        }
+                        if (visible) {
+                            detectDragGestures(onDragStart = start, onDragEnd = end, onDragCancel = cancel) { change, _ -> move(change) }
+                        } else {
+                            detectDragGesturesAfterLongPress(onDragStart = start, onDragEnd = end, onDragCancel = cancel) { change, _ -> move(change) }
+                        }
+                    }
+                    .semantics { contentDescription = strings.dragToMove },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.DragIndicator,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The grip's width, in the margin before a block. */
+private val HandleWidth = 24.dp
+
+private fun isNestedIn(blocks: List<Block>, id: BlockId, ancestor: BlockId): Boolean {
+    val parents = blocks.associate { it.id to it.parent }
+    var at = parents[id]
+    while (at != null) {
+        if (at == ancestor) return true
+        at = parents[at]
+    }
+    return false
 }
 
 /**
@@ -357,6 +631,7 @@ private fun BlockRow(
         when (val kind = block.kind) {
             BlockKind.Divider -> DividerRow(block, controller, readOnly, modifier.padding(start = indent))
             is BlockKind.Image -> ImageRow(block, kind, attachmentPath, onOpenImage, modifier.padding(start = indent))
+            is BlockKind.Drawing -> DrawingRow(block, kind, controller, readOnly, modifier.padding(start = indent))
             else -> {
                 val style = type.styleFor(kind)
                 val field = @Composable { m: Modifier ->
@@ -431,8 +706,19 @@ private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorContro
     val haptics = LocalHapticFeedback.current
     val strings = SheafTheme.strings
     val label = block.text.ifBlank { strings.checklist }
+    // Ticking gives the box a small springy bounce, on the theme's expressive motion; unticking just settles.
+    val bounce = remember { Animatable(1f) }
+    var ticked by remember { mutableStateOf(kind.checked) }
+    val spring = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    LaunchedEffect(kind.checked) {
+        if (kind.checked && !ticked) {
+            bounce.animateTo(1.18f, spring)
+            bounce.animateTo(1f, spring)
+        }
+        ticked = kind.checked
+    }
     // The box lines up with the text margin; its 48 dp touch target reaches into the page margin.
-    Box(Modifier.width(36.dp).height(48.dp)) {
+    Box(Modifier.width(36.dp).height(48.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }) {
         Checkbox(
             checked = kind.checked,
             // Read only: the box shows its state in full colour but doesn't respond.
@@ -513,6 +799,45 @@ private fun DividerRow(block: Block, controller: EditorController, readOnly: Boo
                     controller.delete(block.id)
                 },
             )
+        }
+    }
+}
+
+/**
+ * A drawing in the note, at the note's width on its own paper; a tap opens it on the canvas. Ink takes the tone that
+ * reads on this paper, so black ink shows light in a dark theme. A note only being read shows it without the tap.
+ */
+@Composable
+private fun DrawingRow(block: Block, kind: BlockKind.Drawing, controller: EditorController, readOnly: Boolean, modifier: Modifier) {
+    val strings = SheafTheme.strings
+    val paper = MaterialTheme.colorScheme.surfaceContainerLowest
+    val cache = remember(block.id) { HashMap<app.sheaf.core.model.Stroke, List<InkPiece>>() }
+    val height = DrawingCanvas.height(kind.strokes)
+    val shape = MaterialTheme.shapes.large
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .clip(shape)
+            .background(paper)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .clickable(enabled = !readOnly, role = Role.Button, onClickLabel = strings.editDrawing) { controller.openDrawing(block.id) }
+            .semantics { contentDescription = strings.drawingDescription(kind.strokes.size) },
+    ) {
+        val shown = maxWidth * (height.toFloat() / DrawingCanvas.WIDTH)
+        Canvas(Modifier.fillMaxWidth().height(shown)) {
+            drawInk(kind.strokes, size.width / DrawingCanvas.WIDTH, paper, cache)
+        }
+        if (kind.strokes.isEmpty()) {
+            Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Draw, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    strings.drawing,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
         }
     }
 }
@@ -668,6 +993,11 @@ private fun BlockField(
                     }
                     event.key == Key.Tab -> {
                         if (event.isShiftPressed) controller.outdent(block.id) else controller.indent(block.id)
+                        true
+                    }
+                    event.isAltPressed && event.isShiftPressed && (event.key == Key.DirectionUp || event.key == Key.DirectionDown) -> {
+                        val moved = if (event.key == Key.DirectionUp) controller.moveUp(block.id) else controller.moveDown(block.id)
+                        if (moved) controller.requestFocus(block.id, selection.start)
                         true
                     }
                     shortcut && inlineStyle != null -> {

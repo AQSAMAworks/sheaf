@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -271,8 +273,10 @@ fun NoteEditorScreen(
         return true
     }
 
+    Box(modifier) {
     Scaffold(
-        modifier = modifier
+        modifier = Modifier
+            .matchParentSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .onPreviewKeyEvent(::shortcut),
         topBar = {
@@ -448,6 +452,29 @@ fun NoteEditorScreen(
                 }
             }
         }
+    }
+
+    // The drawing canvas opens over the note (the whole screen on a phone, the note's pane on a large screen), growing
+    // out of it on the theme's expressive spring.
+    val drawingId = editor?.drawing?.collectAsState()?.value?.takeIf { !readOnly }
+    var lastDrawing by remember(id) { mutableStateOf(drawingId) }
+    if (drawingId != null) lastDrawing = drawingId
+    LaunchedEffect(drawingId) { if (drawingId != null) hideKeyboard() }
+    val motion = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = drawingId != null,
+        enter = fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = .92f),
+        exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec(), targetScale = .96f),
+        modifier = Modifier.matchParentSize(),
+    ) {
+        val shown = lastDrawing
+        if (editor != null && shown != null) {
+            DrawingCanvasScreen(editor, shown, onClose = { editor.closeDrawing() })
+        }
+    }
+    if (drawingId != null && editor != null) {
+        EditorBackHandler(enabled = true) { editor.closeDrawing() }
+    }
     }
 
     val open = controller

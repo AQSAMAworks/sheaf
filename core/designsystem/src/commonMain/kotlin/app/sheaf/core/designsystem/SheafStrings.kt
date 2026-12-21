@@ -333,6 +333,58 @@ interface SheafStrings {
     val hidePinned: String
     /** The new-note split button's menu of the other ways to start a note. */
     val moreWaysToStart: String
+    // Wave 5: drawing and export
+    /** A drawing in a note. */
+    val drawing: String
+    /** A drawing read aloud, with how many strokes it holds. */
+    fun drawingDescription(strokes: Int): String
+    /** The toolbar's and the format panel's way to add a drawing. */
+    val insertDrawing: String
+    /** What a tap on a drawing does, read aloud. */
+    val editDrawing: String
+    /** The surface drawn on, read aloud. */
+    val drawingCanvas: String
+    val pen: String
+    val marker: String
+    /** The tool that erases whole strokes. */
+    val eraser: String
+    /** Ink colours: black on white paper (white on dark), the paper's own colour, then the colours. */
+    val colorInk: String
+    val colorPaper: String
+    val colorRed: String
+    val colorOrange: String
+    val colorYellow: String
+    val colorGreen: String
+    val colorBlue: String
+    val colorPurple: String
+    /** Stroke widths. */
+    val strokeFine: String
+    val strokeMedium: String
+    val strokeBold: String
+    val clearDrawing: String
+    val clearDrawingQuestion: String
+    /** Closes the drawing canvas; every stroke is already saved. */
+    val doneDrawing: String
+    /** The note menu's way to a PDF or a picture of the note. */
+    val exportNote: String
+    val exportPdf: String
+    val exportImage: String
+    /** One line under each export format, saying what it makes. */
+    val exportPdfDetail: String
+    val exportImageDetail: String
+    val exportShare: String
+    val exportSaveTo: String
+    val exportPreparing: String
+    val exportSaved: String
+    val exportNoteFailed: String
+    /** At the foot of each printed page. */
+    fun pageNumber(page: Int, total: Int): String
+    /** At the foot of a picture of a note too long for one picture. */
+    val imageContinues: String
+    /** A block's handle, read aloud, and what it does. */
+    val dragToMove: String
+    val moveUp: String
+    val moveDown: String
 }
 
 /**
@@ -727,6 +779,48 @@ object EnglishStrings : SheafStrings {
     override val showPinned = "Show pinned notes"
     override val hidePinned = "Hide pinned notes"
     override val moreWaysToStart = "More ways to start"
+    // Wave 5: drawing and export
+    override val drawing = "Drawing"
+    override fun drawingDescription(strokes: Int) = when (strokes) {
+        0 -> "Empty drawing"
+        1 -> "Drawing, 1 stroke"
+        else -> "Drawing, $strokes strokes"
+    }
+    override val insertDrawing = "Add a drawing"
+    override val editDrawing = "Edit drawing"
+    override val drawingCanvas = "Drawing canvas"
+    override val pen = "Pen"
+    override val marker = "Marker"
+    override val eraser = "Eraser"
+    override val colorInk = "Ink"
+    override val colorPaper = "Paper"
+    override val colorRed = "Red"
+    override val colorOrange = "Orange"
+    override val colorYellow = "Yellow"
+    override val colorGreen = "Green"
+    override val colorBlue = "Blue"
+    override val colorPurple = "Purple"
+    override val strokeFine = "Fine"
+    override val strokeMedium = "Medium"
+    override val strokeBold = "Bold"
+    override val clearDrawing = "Clear drawing"
+    override val clearDrawingQuestion = "Clear the whole drawing? You can undo this."
+    override val doneDrawing = "Done"
+    override val exportNote = "Export"
+    override val exportPdf = "PDF"
+    override val exportImage = "Image"
+    override val exportPdfDetail = "Pages to print or send, with text that can be selected"
+    override val exportImageDetail = "One picture of the whole note, for chats and social posts"
+    override val exportShare = "Share"
+    override val exportSaveTo = "Save to…"
+    override val exportPreparing = "Preparing…"
+    override val exportSaved = "Saved"
+    override val exportNoteFailed = "Couldn’t export this note"
+    override fun pageNumber(page: Int, total: Int) = "Page $page of $total"
+    override val imageContinues = "The note continues: export it as a PDF to see all of it"
+    override val dragToMove = "Drag to move"
+    override val moveUp = "Move up"
+    override val moveDown = "Move down"
 }
 
 object ArabicStrings : SheafStrings {
@@ -1121,6 +1215,51 @@ object ArabicStrings : SheafStrings {
     override val showPinned = "إظهار الملاحظات المثبّتة"
     override val hidePinned = "إخفاء الملاحظات المثبّتة"
     override val moreWaysToStart = "طرق أخرى للبدء"
+    // Wave 5: drawing and export
+    override val drawing = "رسم"
+    override fun drawingDescription(strokes: Int) = when (arabicPlural(strokes.toLong())) {
+        ArabicPlural.Zero -> "رسم فارغ"
+        ArabicPlural.One -> "رسم، خط واحد"
+        ArabicPlural.Two -> "رسم، خطّان"
+        ArabicPlural.Few -> "رسم، $strokes خطوط"
+        ArabicPlural.Many -> "رسم، $strokes خطًا"
+        ArabicPlural.Other -> "رسم، $strokes خط"
+    }
+    override val insertDrawing = "إضافة رسم"
+    override val editDrawing = "تعديل الرسم"
+    override val drawingCanvas = "لوحة الرسم"
+    override val pen = "قلم"
+    override val marker = "قلم تحديد"
+    override val eraser = "ممحاة"
+    override val colorInk = "حبر"
+    override val colorPaper = "لون الورق"
+    override val colorRed = "أحمر"
+    override val colorOrange = "برتقالي"
+    override val colorYellow = "أصفر"
+    override val colorGreen = "أخضر"
+    override val colorBlue = "أزرق"
+    override val colorPurple = "بنفسجي"
+    override val strokeFine = "رفيع"
+    override val strokeMedium = "متوسط"
+    override val strokeBold = "عريض"
+    override val clearDrawing = "مسح الرسم"
+    override val clearDrawingQuestion = "أتمسح الرسم كله؟ يمكنك التراجع عن ذلك."
+    override val doneDrawing = "تم"
+    override val exportNote = "تصدير"
+    override val exportPdf = "PDF"
+    override val exportImage = "صورة"
+    override val exportPdfDetail = "صفحات للطباعة أو الإرسال، ونصها قابل للتحديد"
+    override val exportImageDetail = "صورة واحدة للملاحظة كلها، للمحادثات والمنشورات"
+    override val exportShare = "مشاركة"
+    override val exportSaveTo = "حفظ في…"
+    override val exportPreparing = "جارٍ التحضير…"
+    override val exportSaved = "حُفظ"
+    override val exportNoteFailed = "تعذّر تصدير هذه الملاحظة"
+    override fun pageNumber(page: Int, total: Int) = "صفحة $page من $total"
+    override val imageContinues = "للملاحظة بقية: صدّرها PDF لترى كل ما فيها"
+    override val dragToMove = "اسحب للنقل"
+    override val moveUp = "نقل لأعلى"
+    override val moveDown = "نقل لأسفل"
 }
 
 /** The CLDR plural categories of Arabic. */

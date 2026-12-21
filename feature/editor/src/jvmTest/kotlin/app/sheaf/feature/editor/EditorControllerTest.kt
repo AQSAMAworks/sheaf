@@ -6,7 +6,10 @@ import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
+import app.sheaf.core.model.InkColor
+import app.sheaf.core.model.InkTool
 import app.sheaf.core.model.NewNoteStyle
+import app.sheaf.core.model.Stroke
 import app.sheaf.core.model.TextStyle
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -549,6 +552,95 @@ class EditorControllerTest {
 
         assertTrue(editor.undo())
         assertEquals(listOf(BlockKind.Paragraph, BlockKind.Image("abc"), BlockKind.Paragraph), editor.blocks.map { it.kind })
+    }
+
+    private fun stroke(vararg xy: Int) = Stroke("", InkTool.Pen, InkColor.Blue, 8, xy, null)
+
+    @Test
+    fun aDrawingTakesStrokesOneUndoStepEachAndAnUntouchedOneGoesAwayOnClose() = runTest {
+        val editor = editor()
+        editor.type(0, "sketch")
+        val first = editor.blocks.single().id
+        editor.onSelection(first, 6, 6)
+        editor.insertDrawing()
+        val drawing = editor.drawing.value!!
+        assertEquals(listOf(BlockKind.Paragraph, BlockKind.Drawing(), BlockKind.Paragraph), editor.blocks.map { it.kind })
+        editor.closeDrawing()
+        assertNull(editor.drawing.value)
+        assertEquals(listOf(BlockKind.Paragraph), editor.blocks.map { it.kind }, "an empty new drawing is taken back out")
+
+        editor.onSelection(first, 6, 6)
+        editor.insertDrawing()
+        val id = editor.drawing.value!!
+        assertFalse(id == drawing, "a new drawing each time")
+        val a = editor.addStroke(id, stroke(10, 10, 200, 300))!!
+        val b = editor.addStroke(id, stroke(400, 400, 500, 520, 600, 610))!!
+        assertEquals(listOf(a, b), (editor.blocks[1].kind as BlockKind.Drawing).strokes.map { it.id })
+        editor.eraseStrokes(id, listOf(a))
+        assertEquals(listOf(b), (editor.blocks[1].kind as BlockKind.Drawing).strokes.map { it.id })
+        assertTrue(editor.undo())
+        assertEquals(2, (editor.blocks[1].kind as BlockKind.Drawing).strokes.size, "the erase undoes on its own")
+        editor.eraseStrokes(id, listOf(a, b))
+        editor.closeDrawing()
+        assertTrue(editor.blocks.any { it.id == id }, "a drawing once drawn on stays, even with every stroke erased")
+
+        editor.readOnly = true
+        editor.openDrawing(id)
+        assertNull(editor.drawing.value, "a note only being read can't be drawn on")
+        assertNull(editor.addStroke(id, stroke(1, 1, 2, 2)))
+    }
+
+    @Test
+    fun draggingABlockMovesItWithItsChildrenInOneStep() = runTest {
+        val editor = editor()
+        editor.insertMarkdown("one\n\n- two\n  - two child\n\nthree")
+        val names = { editor.blocks.map { it.text } }
+        assertEquals(listOf("", "one", "two", "two child", "three"), names())
+        val two = editor.blocks[2].id
+        val one = editor.blocks[1].id
+        assertTrue(editor.moveBlockBefore(two, one))
+        assertEquals(listOf("", "two", "two child", "one", "three"), names())
+        assertEquals(two, editor.blocks[2].parent, "the child came along")
+        assertFalse(editor.moveBlockBefore(two, editor.blocks[2].id), "a block can't go inside itself")
+        assertFalse(editor.moveBlockBefore(two, one), "dropping where it already is does nothing")
+        assertTrue(editor.moveBlockBefore(two, null))
+        assertEquals(listOf("", "one", "three", "two", "two child"), names())
+        assertTrue(editor.undo())
+        assertEquals(listOf("", "two", "two child", "one", "three"), names(), "a move is one undo step")
+
+        val child = editor.blocks[2].id
+        assertTrue(editor.moveUp(child), "the first child moves out of its parent, above it")
+        assertEquals(listOf("", "two child", "two", "one", "three"), names())
+        assertNull(editor.blocks[1].parent)
+        assertTrue(editor.moveDown(child))
+        assertEquals(listOf("", "two", "two child", "one", "three"), names())
+        assertTrue(editor.moveDown(child))
+        assertEquals(listOf("", "two", "one", "two child", "three"), names())
+        val last = editor.blocks.last().id
+        assertFalse(editor.moveDown(last), "the last block has nowhere further down to go")
+    }
+
+    @Test
+    fun droppedTextLandsAfterTheCaretAsBlocksInOneStep() = runTest {
+        val editor = editor()
+        editor.setTitle("Plan")
+        editor.type(0, "top")
+        editor.addBlockAfter(editor.blocks[0].id)
+        editor.type(1, "bottom")
+        val top = editor.blocks[0].id
+        editor.onSelection(top, 3, 3)
+        editor.insertMarkdown("# Dropped\n\n- [ ] item")
+        assertEquals(listOf("top", "Dropped", "item", "bottom"), editor.blocks.map { it.text })
+        assertEquals(BlockKind.Heading(1), editor.blocks[1].kind)
+        assertEquals(BlockKind.Todo(false), editor.blocks[2].kind)
+        assertEquals(Caret(editor.blocks[2].id, 4), editor.focus.value)
+        assertTrue(editor.undo())
+        assertEquals(listOf("top", "bottom"), editor.blocks.map { it.text })
+
+        val untitled = editor()
+        untitled.insertMarkdown("# Trip\n\nPack light")
+        assertEquals("Trip", untitled.content.value.title, "a Markdown file dropped into an untitled note names it")
+        assertEquals(listOf("", "Pack light"), untitled.blocks.map { it.text })
     }
 
     @Test

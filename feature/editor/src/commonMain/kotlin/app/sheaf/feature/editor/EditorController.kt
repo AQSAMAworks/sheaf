@@ -9,6 +9,7 @@ import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NewNoteStyle
+import app.sheaf.core.model.Stroke
 import app.sheaf.core.model.TextStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +73,14 @@ class EditorController(
 
     /** The block that last had the caret, kept while a picker or menu holds focus, so inserts land there. */
     private var lastFocused: BlockId? = null
+
+    private val _drawing = MutableStateFlow<BlockId?>(null)
+
+    /** The drawing open on the canvas, or null. Set by [insertDrawing] and [openDrawing]. */
+    val drawing: StateFlow<BlockId?> = _drawing.asStateFlow()
+
+    /** A drawing just added, closed again before anything was drawn: it goes rather than stay empty. */
+    private var freshDrawing: BlockId? = null
 
     private val _undoFloor = MutableStateFlow(false)
 
@@ -430,13 +439,143 @@ class EditorController(
      * place of it when that line is empty, so the empty line stays below for writing on. Without a caret it goes
      * at the end. The caret moves to the text line after the picture, which is made when there is none.
      */
-    fun insertImage(attachment: String) = insertAfterCaret(BlockKind.Image(attachment))
+    fun insertImage(attachment: String) {
+        insertAfterCaret(BlockKind.Image(attachment))
+    }
 
     /** A divider where [insertImage] would put a picture. */
-    fun insertDivider() = insertAfterCaret(BlockKind.Divider)
+    fun insertDivider() {
+        insertAfterCaret(BlockKind.Divider)
+    }
 
-    private fun insertAfterCaret(kind: BlockKind) {
-        if (readOnly) return
+    /** An empty drawing where [insertImage] would put a picture, opened on the canvas. */
+    fun insertDrawing() {
+        val id = insertAfterCaret(BlockKind.Drawing()) ?: return
+        freshDrawing = id
+        _drawing.value = id
+    }
+
+    /** Opens drawing [id] on the canvas. A note only being read can't be drawn on. */
+    fun openDrawing(id: BlockId) {
+        if (readOnly || block(id)?.kind !is BlockKind.Drawing) return
+        freshDrawing = null
+        _drawing.value = id
+    }
+
+    /** Closes the canvas. A drawing just added and left empty is taken back out, as if it had never been added. */
+    fun closeDrawing() {
+        val id = _drawing.value ?: return
+        _drawing.value = null
+        val fresh = freshDrawing == id
+        freshDrawing = null
+        val kind = block(id)?.kind as? BlockKind.Drawing ?: return
+        if (fresh && kind.strokes.isEmpty() && !readOnly) undo()
+    }
+
+    /** Adds [stroke] to drawing [id]: one change and one undo step. Returns the stroke's id, or null when refused. */
+    fun addStroke(id: BlockId, stroke: Stroke): String? {
+        if (readOnly || block(id)?.kind !is BlockKind.Drawing) return null
+        // Once drawn on, the drawing stays even if every stroke is erased again: closing never undoes ink.
+        if (freshDrawing == id) freshDrawing = null
+        return editText(id) { addStroke(id, stroke) }
+    }
+
+    /** Erases the [strokes] of drawing [id], all in one change. */
+    fun eraseStrokes(id: BlockId, strokes: Collection<String>) {
+        if (readOnly || strokes.isEmpty() || block(id)?.kind !is BlockKind.Drawing) return
+        editText(id) { eraseStrokes(id, strokes) }
+    }
+
+    /** Erases the whole drawing [id] in one undoable change. */
+    fun clearDrawing(id: BlockId) {
+        if (readOnly || block(id)?.kind !is BlockKind.Drawing) return
+        editText(id) { clearDrawing(id) }
+    }
+
+    /**
+     * Moves [id], with everything nested in it, to just before [before] as its sibling, or to the end of the note
+     * when [before] is null: what dropping a dragged block does. One change and one undo step. A block can't go
+     * inside itself, so a drop onto its own children does nothing. Returns whether it moved.
+     */
+    fun moveBlockBefore(id: BlockId, before: BlockId?): Boolean {
+        if (readOnly || id == before) return false
+        val blocks = content.value.blocks
+        val block = blocks.find { it.id == id } ?: return false
+        val (parent, index) = if (before == null) {
+            null to blocks.count { it.parent == null && it.id != id }
+        } else {
+            val anchor = blocks.find { it.id == before } ?: return false
+            if (isInside(blocks, anchor.id, id)) return false
+            anchor.parent to blocks.filter { it.parent == anchor.parent && it.id != id }.indexOfFirst { it.id == anchor.id }
+        }
+        val now = blocks.filter { it.parent == block.parent }.indexOfFirst { it.id == id }
+        if (parent == block.parent && index == now) return false
+        step { moveBlock(id, parent, index) }
+        return true
+    }
+
+    /** Moves [id] above the block before it at its level, or out of its parent to just above it. */
+    fun moveUp(id: BlockId): Boolean {
+        if (readOnly) return false
+        val blocks = content.value.blocks
+        val block = blocks.find { it.id == id } ?: return false
+        val at = blocks.filter { it.parent == block.parent }.indexOfFirst { it.id == id }
+        val parent = blocks.find { it.id == block.parent }
+        when {
+            at > 0 -> step { moveBlock(id, block.parent, at - 1) }
+            parent != null -> {
+                val index = blocks.filter { it.parent == parent.parent }.indexOfFirst { it.id == parent.id }
+                step { moveBlock(id, parent.parent, index) }
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /** Moves [id] below the block after it at its level, or out of its parent to just below it. */
+    fun moveDown(id: BlockId): Boolean {
+        if (readOnly) return false
+        val blocks = content.value.blocks
+        val block = blocks.find { it.id == id } ?: return false
+        val siblings = blocks.filter { it.parent == block.parent }
+        val at = siblings.indexOfFirst { it.id == id }
+        val parent = blocks.find { it.id == block.parent }
+        when {
+            at < siblings.lastIndex -> step { moveBlock(id, block.parent, at + 1) }
+            parent != null -> {
+                val index = blocks.filter { it.parent == parent.parent }.indexOfFirst { it.id == parent.id }
+                step { moveBlock(id, parent.parent, index + 1) }
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /**
+     * Text or Markdown dropped into the note: its blocks go after the block with the caret (or that last had it), or
+     * at the end, in one change and one undo step. The caret goes to the end of what came in. As with an import, a
+     * leading `# Title` names a note that has no title yet.
+     */
+    fun insertMarkdown(markdown: String) {
+        if (readOnly || markdown.isBlank()) return
+        val anchor = (_selection.value?.block ?: lastFocused)?.let { block(it) }
+        val last = step {
+            val before = blocks().count { it.parent == null }
+            appendMarkdown(markdown)
+            val added = blocks().filter { it.parent == null }.drop(before)
+            if (anchor != null && added.isNotEmpty()) {
+                val parent = anchor.parent
+                var index = blocks().filter { it.parent == parent }.indexOfFirst { it.id == anchor.id } + 1
+                for (b in added) moveBlock(b.id, parent, index++)
+            }
+            added.lastOrNull()?.id
+        }
+        val end = last?.let { block(it) }
+        if (end != null && end.kind.hasText) _focus.value = Caret(end.id, end.text.length)
+    }
+
+    private fun insertAfterCaret(kind: BlockKind): BlockId? {
+        if (readOnly) return null
         val blocks = content.value.blocks
         val anchor = (_selection.value?.block ?: lastFocused)?.let { block(it) } ?: blocks.lastOrNull()
         val parent = anchor?.parent
@@ -444,17 +583,19 @@ class EditorController(
         val at = anchor?.let { a -> siblings.indexOfFirst { it.id == a.id } } ?: -1
         val emptyLine = anchor != null && anchor.kind == BlockKind.Paragraph && anchor.text.isEmpty() &&
             blocks.none { it.parent == anchor.id }
+        var inserted: BlockId? = null
         val caret = step {
             if (emptyLine) {
-                insertBlock(parent, at, kind)
+                inserted = insertBlock(parent, at, kind)
                 anchor.id
             } else {
-                insertBlock(parent, at + 1, kind)
+                inserted = insertBlock(parent, at + 1, kind)
                 val next = siblings.getOrNull(at + 1)
                 if (next != null && next.kind.hasText && next.text.isEmpty()) next.id else insertBlock(parent, at + 2, BlockKind.Paragraph)
             }
         }
         _focus.value = Caret(caret, 0)
+        return inserted
     }
 
     private fun onLineBreaks(block: Block, change: TextEdit) {
@@ -524,6 +665,17 @@ class EditorController(
     }
 
     private fun caretFor(id: BlockId) = block(id)?.text?.length ?: 0
+
+    /** Whether [id] is [ancestor] or nested somewhere inside it. */
+    private fun isInside(blocks: List<Block>, id: BlockId, ancestor: BlockId): Boolean {
+        val parents = blocks.associate { it.id to it.parent }
+        var at: BlockId? = id
+        while (at != null) {
+            if (at == ancestor) return true
+            at = parents[at]
+        }
+        return false
+    }
 
     private fun block(id: BlockId): Block? = content.value.blocks.find { it.id == id }
 

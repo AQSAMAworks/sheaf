@@ -51,6 +51,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FormatBold
@@ -212,6 +213,7 @@ private fun ContinueActions(editor: EditorController, onPanel: (Boolean) -> Unit
     }
     ToolButton(Icons.Rounded.Checklist, strings.checklist) { editor.addChecklistAtEnd() }
     if (onInsertImage != null) ToolButton(Icons.Rounded.AddPhotoAlternate, strings.insertImage, onClick = onInsertImage)
+    ToolButton(Icons.Rounded.Draw, strings.insertDrawing) { editor.insertDrawing() }
 }
 
 /** Aa, then the lists and a picture, or the inline styles while text is selected. */
@@ -235,6 +237,7 @@ private fun RowScope.QuickActions(editor: EditorController, onFormat: () -> Unit
             editor.toggleKind(BlockKind.Numbered)
         }
         if (onInsertImage != null) ToolButton(Icons.Rounded.AddPhotoAlternate, strings.insertImage, onClick = onInsertImage)
+        ToolButton(Icons.Rounded.Draw, strings.insertDrawing) { editor.insertDrawing() }
     }
 }
 
@@ -372,11 +375,12 @@ internal fun FormatPanel(
             }
             Spacer(Modifier.width(12.dp))
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                val count = if (onInsertImage != null) 2 else 1
+                val count = if (onInsertImage != null) 3 else 2
                 GroupIcon(Icons.Rounded.HorizontalRule, strings.divider, null, true, 0, count) { editor.insertDivider() }
                 if (onInsertImage != null) {
                     GroupIcon(Icons.Rounded.AddPhotoAlternate, strings.insertImage, null, true, 1, count, onClick = onInsertImage)
                 }
+                GroupIcon(Icons.Rounded.Draw, strings.insertDrawing, null, true, count - 1, count) { editor.insertDrawing() }
             }
         }
     }
