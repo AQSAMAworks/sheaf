@@ -2,10 +2,6 @@
 package app.sheaf.feature.editor
 
 import kotlinx.coroutines.delay
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.window.PopupProperties
-import androidx.compose.ui.window.Popup
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
@@ -188,6 +184,8 @@ fun NoteEditor(
     val marksByBlock = remember(find) { find.matches.groupBy { it.block } }
     val paper = paperColor().takeIf { settings.paper != PaperStyle.Plain }
     val lines = paper.takeIf { settings.paper == PaperStyle.Lines }
+    val noteLinks = LocalNoteLinks.current
+    val linkedFrom = noteLinks?.backlinks?.collectAsState(emptyList())?.value.orEmpty()
 
     // Bring the block that should get the caret on screen; its row then takes focus.
     LaunchedEffect(focus) {
@@ -340,13 +338,14 @@ fun NoteEditor(
                 Modifier
                     .padding(sides)
                     .fillMaxWidth()
-                    .height(200.dp)
+                    .height(if (linkedFrom.isEmpty()) 200.dp else 72.dp)
                     .then(if (ruled != null) Modifier.ruled(ruled, gridStep) else Modifier)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !readOnly) {
                         controller.focusEnd()
                     },
             )
         }
+        if (noteLinks != null) linkedFrom(linkedFrom, strings, sides, onOpen = noteLinks.open)
     }
     // What is being dragged, lifted beside the pointer: the block's first words, or what it is.
     val dragged = drag.id?.let { id -> content.blocks.firstOrNull { it.id == id } }
@@ -1018,27 +1017,8 @@ private fun BlockField(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var focused by remember { mutableStateOf(false) }
 
-    // The "/" menu, when it is open in this block.
-    val strings = SheafTheme.strings
-    val pickPicture = LocalPickPicture.current
-    val menu = controller.slash.collectAsState().value?.takeIf { it.block == block.id && !readOnly }
-    val choices = remember(menu?.query, strings, pickPicture != null) {
-        if (menu == null) emptyList() else slashChoices(menu.query, strings, pictures = pickPicture != null)
-    }
-    var highlighted by remember(menu?.query) { mutableIntStateOf(0) }
-    val choose: (SlashChoice) -> Unit = { choice ->
-        if (choice == SlashChoice.Picture) {
-            controller.clearSlash()
-            pickPicture?.invoke()
-        } else {
-            choice.kind?.let(controller::applySlash)
-        }
-    }
-    // Enter from a soft keyboard reaches the note as text; the controller hands it over as a count.
-    LaunchedEffect(menu?.enter) {
-        if (menu == null || menu.enter == 0) return@LaunchedEffect
-        choices.getOrNull(highlighted)?.let(choose) ?: controller.dismissSlash()
-    }
+    // The "/" menu, the notes to link to or a sum's result, when one is open in this block.
+    val menu = rememberCaretMenu(controller, block.id, readOnly)
 
     // The link the caret is in, offered in a small bar; kept a moment after the field lets go of focus, so a click on
     // the bar itself still lands.
@@ -1055,7 +1035,7 @@ private fun BlockField(
     BasicTextField(
         value = value,
         onValueChange = { new ->
-            val accepted = controller.onTextChange(block.id, new.text, new.selection.end, slashMatches = choices.isNotEmpty())
+            val accepted = controller.onTextChange(block.id, new.text, new.selection.end, slashMatches = menu != null && menu.count > 0)
             if (accepted) {
                 selection = new.selection
                 composition = new.composition
@@ -1063,6 +1043,7 @@ private fun BlockField(
             }
         },
         modifier = modifier
+            .opensLinks(links) { layout }
             .focusRequester(requester)
             .onFocusChanged { state ->
                 focused = state.isFocused
@@ -1074,32 +1055,8 @@ private fun BlockField(
             }
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                // The "/" menu takes the arrows, Enter and Escape while it is open.
-                if (menu != null) {
-                    when (event.key) {
-                        Key.DirectionDown -> {
-                            if (choices.isNotEmpty()) highlighted = (highlighted + 1) % choices.size
-                            return@onPreviewKeyEvent true
-                        }
-                        Key.DirectionUp -> {
-                            if (choices.isNotEmpty()) highlighted = (highlighted - 1 + choices.size) % choices.size
-                            return@onPreviewKeyEvent true
-                        }
-                        Key.Enter, Key.NumPadEnter -> {
-                            val choice = choices.getOrNull(highlighted)
-                            if (choice != null) {
-                                choose(choice)
-                                return@onPreviewKeyEvent true
-                            }
-                            // Nothing listed: the menu closes and Enter breaks the line as usual.
-                            controller.dismissSlash()
-                        }
-                        Key.Escape -> {
-                            controller.dismissSlash()
-                            return@onPreviewKeyEvent true
-                        }
-                    }
-                }
+                // A menu at the caret takes the arrows, Enter and Escape while it is open.
+                if (menu != null && menu.onKey(event)) return@onPreviewKeyEvent true
                 val shortcut = event.isCtrlPressed || event.isMetaPressed
                 val inlineStyle = when (event.key) {
                     Key.B -> InlineStyle.Bold
@@ -1148,28 +1105,12 @@ private fun BlockField(
                     Text(placeholder, style = textStyle.copy(color = colors.onSurfaceVariant.copy(alpha = .7f)))
                 }
                 inner()
-                val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
-                val floor = LocalPageFloor.current
                 val laidOut = layout
-                if (menu != null && laidOut != null) {
-                    val at = laidOut.getCursorRect(menu.start.coerceIn(0, laidOut.layoutInput.text.length))
-                    Popup(
-                        popupPositionProvider = BelowLine(IntRect(at.left.toInt(), at.top.toInt(), at.right.toInt(), at.bottom.toInt()), gap, floor = floor()),
-                        onDismissRequest = { controller.dismissSlash() },
-                        properties = PopupProperties(focusable = false),
-                    ) {
-                        SlashMenu(choices, highlighted, strings, onChoose = choose)
-                    }
-                }
                 val link = shownLink
-                if (link != null && laidOut != null && menu == null) {
-                    val at = laidOut.getCursorRect(link.start.coerceIn(0, laidOut.layoutInput.text.length))
-                    Popup(
-                        popupPositionProvider = BelowLine(IntRect(at.left.toInt(), at.top.toInt(), at.right.toInt(), at.bottom.toInt()), gap, preferAbove = true, floor = floor()),
-                        properties = PopupProperties(focusable = false),
-                    ) {
-                        LinkBar(link)
-                    }
+                if (menu != null && laidOut != null) {
+                    menu.Show(laidOut)
+                } else if (link != null && laidOut != null) {
+                    AtCaret(laidOut, link.start, preferAbove = true) { LinkBar(link) }
                 }
             }
         },

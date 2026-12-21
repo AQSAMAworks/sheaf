@@ -122,6 +122,9 @@ internal fun AnnotatedString.withLinks(links: List<FoundLink>, color: androidx.c
  */
 @Composable
 internal fun LinkBar(link: FoundLink) {
+    val note = linkedNote(link.target)
+    val notes = LocalNoteLinks.current
+    if (note != null && notes != null) return NoteLinkBar(note, notes)
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current

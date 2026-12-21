@@ -439,6 +439,23 @@ interface SheafStrings {
     /** When the store refuses a folder's move or its colour and icon. */
     val folderMoveFailed: String
     val folderLookFailed: String
+    // Links between notes and sums
+    /** In the "/" menu, and over the notes to choose from after "[[". */
+    val linkToNote: String
+    val noNotesToLink: String
+    /** In the menu after "[[", when no note has that title: makes the note and links to it. */
+    fun createNoteTitled(title: String): String
+    /** Opens the note a link leads to. */
+    val openNote: String
+    /** Under the title of a linked note that is in the trash. */
+    val linkedNoteTrashed: String
+    val linkedNoteGone: String
+    /** Over the notes that link to this one, at its end. */
+    val linkedFrom: String
+    /** Reads out the result offered after a sum's "=". */
+    fun insertResult(result: String): String
+    val workOutSums: String
+    val workOutSumsHint: String
 }
 
 /**
@@ -942,6 +959,17 @@ object EnglishStrings : SheafStrings {
     override fun folderMoved(name: String) = "Moved “$name”"
     override val folderMoveFailed = "Couldn’t move the folder"
     override val folderLookFailed = "Couldn’t change the folder’s colour and icon"
+    // Links between notes and sums
+    override val linkToNote = "Link to a note"
+    override val noNotesToLink = "No other notes yet. Type a title to make one."
+    override fun createNoteTitled(title: String) = "Create “$title”"
+    override val openNote = "Open"
+    override val linkedNoteTrashed = "In the trash"
+    override val linkedNoteGone = "The linked note is no longer here"
+    override val linkedFrom = "Linked from"
+    override fun insertResult(result: String) = "Insert the result, $result"
+    override val workOutSums = "Work out sums as you type"
+    override val workOutSumsHint = "Type = after a sum to see its result"
 }
 
 object ArabicStrings : SheafStrings {
@@ -1455,6 +1483,17 @@ object ArabicStrings : SheafStrings {
     override fun folderMoved(name: String) = "نُقل «$name»"
     override val folderMoveFailed = "تعذّر نقل المجلد"
     override val folderLookFailed = "تعذّر تغيير لون المجلد وأيقونته"
+    // Links between notes and sums
+    override val linkToNote = "رابط إلى ملاحظة"
+    override val noNotesToLink = "لا توجد ملاحظات أخرى بعد. اكتب عنوانًا لإنشاء واحدة."
+    override fun createNoteTitled(title: String) = "إنشاء «$title»"
+    override val openNote = "فتح"
+    override val linkedNoteTrashed = "في المحذوفات"
+    override val linkedNoteGone = "لم تعد الملاحظة المرتبطة موجودة"
+    override val linkedFrom = "ملاحظات تشير إلى هذه"
+    override fun insertResult(result: String) = "إدراج الناتج $result"
+    override val workOutSums = "حساب العمليات أثناء الكتابة"
+    override val workOutSumsHint = "اكتب = بعد العملية الحسابية ليظهر ناتجها"
 }
 
 /** The CLDR plural categories of Arabic. */

@@ -391,6 +391,11 @@ private fun Shell(
             route = route.copy(detail = null)
         }
 
+        // From the open note: to the note whose link led to it, or else back to the list.
+        fun leaveDetail() {
+            route.back()?.let { route = it }
+        }
+
         fun openFolders() {
             scope.launch { drawer.open() }
         }
@@ -507,7 +512,7 @@ private fun Shell(
                 }
                 EscapeStep.CloseSearch -> pane.closeSearch()
                 EscapeStep.ClearSelection -> pane.clearSelection()
-                EscapeStep.CloseDetail -> closeDetail()
+                EscapeStep.CloseDetail -> leaveDetail()
                 EscapeStep.None -> return false
             }
             return true
@@ -545,7 +550,9 @@ private fun Shell(
                         NoteEditorScreen(
                             notes = notes,
                             id = NoteId(entry.id),
-                            onBack = if (stacked) ::closeDetail else null,
+                            onBack = if (stacked || entry.trail.isNotEmpty()) ::leaveDetail else null,
+                            fromNote = entry.trail.isNotEmpty(),
+                            onOpenNote = { route = route.follow(it) },
                             settings = settings,
                             isNew = entry.id in fresh,
                             folderPicker = { current, onPick, onDismiss -> FolderPickerSheet(notes, current, onPick, onDismiss) },
