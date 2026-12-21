@@ -16,7 +16,21 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.sheaf.core.designsystem.SheafTheme
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -75,9 +89,14 @@ class MainActivity : ComponentActivity() {
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
         setContent {
             // The store opens (and migrates its schema, on the first start of a new version) off the main thread;
-            // until then the window's own background shows, which matches the app's surface.
+            // until then the window's own background shows, which matches the app's surface, with a loading
+            // indicator once the wait is long enough to notice.
             val open by produceState(Notes.ready()) { value = Notes.open(applicationContext) }
-            val ready = open ?: return@setContent
+            val ready = open
+            if (ready == null) {
+                SheafTheme { Opening() }
+                return@setContent
+            }
             val notes = ready.notes
             val settings = ready.settings
             // The system bars follow the app's own theme setting, not only the system's.
@@ -272,6 +291,29 @@ class MainActivity : ComponentActivity() {
         const val ACTION_SEARCH = "app.sheaf.action.SEARCH"
     }
 }
+
+/**
+ * A loading indicator in the middle of the window's own background, shown only once the notes have taken longer
+ * than a moment to open, so a quick start never flashes one.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Opening() {
+    var waiting by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(LOADING_DELAY_MS)
+        waiting = true
+    }
+    val description = SheafTheme.strings.openingNotes
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        AnimatedVisibility(waiting, enter = fadeIn()) {
+            LoadingIndicator(Modifier.semantics { contentDescription = description })
+        }
+    }
+}
+
+/** How long the notes may take to open before the loading indicator shows. */
+private const val LOADING_DELAY_MS = 300L
 
 /** One note store for the whole process, so pending saves outlive any one screen, and its settings beside it. */
 private object Notes {

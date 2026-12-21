@@ -1,6 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.desktop
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.sheaf.app.isDark
+import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.ThemeMode
+import kotlinx.coroutines.delay
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -72,7 +93,10 @@ fun main() {
     // One copy of the app at a time: a second one would hold its own copy of an open note, and its housekeeping
     // (empty notes, unused pictures) could remove what the first one has open. It says so and goes.
     val alone = holdInstanceLock(data)
-    if (alone == false) return alreadyOpen()
+    // The language and theme last chosen, read without the store (which the other copy holds open).
+    val appearanceFile = data.resolve("appearance.properties")
+    val appearance = readAppearance(appearanceFile)
+    if (alone == false) return alreadyOpen(appearance)
     // A failure in background work (a save, a query) is reported, without any note text, and the app goes on.
     val failures = CoroutineExceptionHandler { _, e -> System.err.println("Sheaf: background work failed: ${e.describe()}") }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
@@ -118,14 +142,19 @@ fun main() {
             window.minimumSize = Dimension(360, 480)
             val ready = open
             if (ready == null) {
-                // A quiet ground in the system's light or dark while the notes open; no spinner for a moment's wait.
-                SheafTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {} }
+                // The app's last look while the notes open: a quiet ground, and a loading indicator only if it takes
+                // more than a moment.
+                SheafTheme(darkTheme = appearance.isDark(isSystemInDarkTheme()), strings = appearance.strings()) { Opening() }
                 return@Window
             }
             val notes = ready.notes
             val settings = ready.settings
             val current by settings.settings.collectAsState()
             val strings = appStrings(current.language, Locale.current.toLanguageTag())
+            // Kept beside the lock whenever it changes, for the next start and for a second copy of the app.
+            LaunchedEffect(current.language, current.theme) {
+                if (settings.loaded) withContext(Dispatchers.IO) { writeAppearance(appearanceFile, Appearance(current.language, current.theme)) }
+            }
             Menus(strings, current.defaultView, onCommand = { commands.trySend(it) }, onLayout = { layout ->
                 scope.launch { settings.update { it.copy(defaultView = layout) } }
             }, onQuit = ::quit)
@@ -284,7 +313,6 @@ private fun save(state: WindowState, file: File) {
     }
 }
 
-/** Where each desktop keeps an app's own data. */
 /** The lock this copy of the app holds on its data directory for as long as it runs; kept so it is never let go. */
 @Volatile private var instanceLock: FileLock? = null
 
@@ -308,15 +336,15 @@ private fun holdInstanceLock(data: File): Boolean? = try {
     null
 }
 
-/** Says another copy of the app is open, in the system's language, and ends when closed. */
-private fun alreadyOpen() = application {
+/** Says another copy of the app is open, in the language and theme chosen in the app, and ends when closed. */
+private fun alreadyOpen(appearance: Appearance) = application {
     DialogWindow(
         onCloseRequest = ::exitApplication,
         title = "Sheaf",
         state = rememberDialogState(size = DpSize(440.dp, 240.dp)),
         resizable = false,
     ) {
-        SheafTheme {
+        SheafTheme(darkTheme = appearance.isDark(isSystemInDarkTheme()), strings = appearance.strings()) {
             val strings = SheafTheme.strings
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -335,6 +363,65 @@ private fun alreadyOpen() = application {
     }
 }
 
+/**
+ * The language and theme chosen in the app, kept in a small file beside the lock: a second copy of the app can't
+ * open the store the first one holds, and the first start's window shows before the store opens.
+ */
+private class Appearance(val language: AppLanguage = AppLanguage.System, val theme: ThemeMode = ThemeMode.System) {
+    @androidx.compose.runtime.Composable
+    fun strings(): SheafStrings = appStrings(language, Locale.current.toLanguageTag())
+
+    fun isDark(systemDark: Boolean): Boolean = AppSettings(theme = theme).isDark(systemDark)
+}
+
+/** The saved [Appearance], or the system's own when there is none yet or it can't be read. */
+private fun readAppearance(file: File): Appearance {
+    val saved = runCatching { Properties().apply { file.inputStream().use(::load) } }.getOrNull() ?: return Appearance()
+    val language = AppLanguage.entries.firstOrNull { it.name == saved.getProperty("language") } ?: AppLanguage.System
+    val theme = ThemeMode.entries.firstOrNull { it.name == saved.getProperty("theme") } ?: ThemeMode.System
+    return Appearance(language, theme)
+}
+
+/** Saves [appearance], whole or not at all: written beside the file, then moved over it. */
+private fun writeAppearance(file: File, appearance: Appearance) {
+    val properties = Properties()
+    properties["language"] = appearance.language.name
+    properties["theme"] = appearance.theme.name
+    runCatching {
+        file.parentFile?.mkdirs()
+        val temp = File(file.parentFile, "${file.name}.tmp")
+        temp.outputStream().use { properties.store(it, null) }
+        try {
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: AtomicMoveNotSupportedException) {
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
+
+/** The window's ground while the notes open; a loading indicator shows only once the wait is long enough to notice. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@androidx.compose.runtime.Composable
+private fun Opening() {
+    var waiting by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(LOADING_DELAY_MS)
+        waiting = true
+    }
+    val description = SheafTheme.strings.openingNotes
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Box(contentAlignment = Alignment.Center) {
+            AnimatedVisibility(waiting, enter = fadeIn()) {
+                LoadingIndicator(Modifier.semantics { contentDescription = description })
+            }
+        }
+    }
+}
+
+/** How long the notes may take to open before a loading indicator shows, so a quick start never flashes one. */
+private const val LOADING_DELAY_MS = 300L
+
+/** Where each desktop keeps an app's own data. */
 private fun dataDirectory(): File {
     val home = File(System.getProperty("user.home"))
     val os = System.getProperty("os.name").lowercase()

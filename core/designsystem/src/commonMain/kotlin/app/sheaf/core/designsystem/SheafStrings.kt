@@ -307,6 +307,9 @@ interface SheafStrings {
     val railNotes: String
     /** The rail's way to the drawer that holds the folders and the tags. */
     val railFoldersAndTags: String
+    // Round 5: editor and platform
+    /** Read aloud for the loading indicator shown while the notes open. */
+    val openingNotes: String
 }
 
 /** A heading in a date-grouped list. Months are 1 to 12. */
@@ -673,6 +676,8 @@ object EnglishStrings : SheafStrings {
     // Round 4: library and shell
     override val railNotes = "Notes"
     override val railFoldersAndTags = "Folders & tags"
+    // Round 5: editor and platform
+    override val openingNotes = "Opening your notes"
 }
 
 object ArabicStrings : SheafStrings {
@@ -1048,6 +1053,8 @@ object ArabicStrings : SheafStrings {
     // Round 4: library and shell
     override val railNotes = "الملاحظات"
     override val railFoldersAndTags = "المجلدات والوسوم"
+    // Round 5: editor and platform
+    override val openingNotes = "جارٍ فتح ملاحظاتك"
 }
 
 /** The CLDR plural categories of Arabic. */
