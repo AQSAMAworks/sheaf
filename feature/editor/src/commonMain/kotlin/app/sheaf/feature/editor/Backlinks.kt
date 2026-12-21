@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.NoteId
 
@@ -39,7 +40,7 @@ internal fun LazyListScope.linkedFrom(notes: List<Backlink>, strings: SheafStrin
         val type = MaterialTheme.typography
         Surface(
             onClick = { onOpen(from.id) },
-            color = colors.surfaceContainerLow,
+            color = SheafTheme.extras.paperCard,
             shape = MaterialTheme.shapes.large,
             modifier = Modifier.padding(sides).padding(bottom = 8.dp).fillMaxWidth(),
         ) {

@@ -1141,7 +1141,8 @@ private fun Modifier.ruled(color: Color, step: Dp): Modifier = drawBehind {
     val gap = step.toPx()
     var y = gap - stroke
     while (y < size.height) {
-        drawRect(color, topLeft = Offset(0f, y), size = Size(size.width, stroke))
+        // Past both margins, as the rules under the text run.
+        drawRect(color, topLeft = Offset(-size.width, y), size = Size(size.width * 3, stroke))
         y += gap
     }
 }

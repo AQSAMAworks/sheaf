@@ -49,6 +49,10 @@ data class SheafExtras(
     val ground: Color = Color.Unspecified,
     /** A note's own page: white in light, and a step up from the [ground] in dark, so it lies on it like paper. */
     val paper: Color = Color.Unspecified,
+    /** A card lying on the [paper], part of the page. */
+    val paperCard: Color = Color.Unspecified,
+    /** What floats over the [paper] or is docked against it: the editor's toolbars and the menus at the caret. */
+    val paperFloat: Color = Color.Unspecified,
     /** Rows and cards in a list, standing out from the [ground]: white in light, a raised container in dark. */
     val listContainer: Color = Color.Unspecified,
     /** The closed search bar and the selection bar over a list: the cards' white in light, a step past them in dark. */
@@ -77,6 +81,9 @@ fun ColorScheme.sheafExtras(): SheafExtras {
         ground = if (dark) surface else surfaceContainer,
         // On a true black ground the page stays black too.
         paper = if (!dark) surfaceContainerLowest else if (surface == Color.Black) surface else surfaceContainerLow,
+        // The page takes the low container in dark, so what lies on it goes two steps up to be seen.
+        paperCard = if (dark) surfaceContainerHigh else surfaceContainerLow,
+        paperFloat = if (dark) surfaceContainerHigh else surfaceContainer,
         listContainer = card,
         searchBar = if (dark) surfaceContainerHighest else surfaceContainerLowest,
         tagText = tag,

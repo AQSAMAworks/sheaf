@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -178,10 +179,9 @@ internal val CaretMenuMaxHeight = 288.dp
 @Composable
 internal fun CaretMenuSurface(heading: String, width: Dp, content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = SheafTheme.extras.paperFloat,
         shape = MaterialTheme.shapes.large,
         shadowElevation = 6.dp,
-        tonalElevation = 2.dp,
         modifier = Modifier.width(width),
     ) {
         Column(Modifier.padding(vertical = 8.dp)) {
@@ -222,7 +222,7 @@ internal fun CaretMenuRow(icon: ImageVector, label: String, on: Boolean, support
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .padding(horizontal = 8.dp)
-            .background(if (on) colors.secondaryContainer else colors.surfaceContainer, MaterialTheme.shapes.medium)
+            .background(if (on) colors.secondaryContainer else Color.Transparent, MaterialTheme.shapes.medium)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { selected = on }
             .padding(horizontal = 12.dp),

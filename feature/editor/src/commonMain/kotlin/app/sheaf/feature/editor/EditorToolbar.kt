@@ -175,7 +175,7 @@ internal fun DockedEditorToolbar(
     panelMaxHeight: Dp = Dp.Infinity,
 ) {
     val strings = SheafTheme.strings
-    Surface(modifier.fillMaxWidth().keepsTextFocus(), color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(modifier.fillMaxWidth().keepsTextFocus(), color = SheafTheme.extras.paperFloat) {
         AnimatedContent(
             targetState = panelOpen,
             transitionSpec = { (fadeIn() + expandVertically()) togetherWith (fadeOut() + shrinkVertically()) },
@@ -667,7 +667,7 @@ internal fun FloatingEditorToolbar(
         AnimatedVisibility(visible = panelOpen, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Surface(
                 shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = SheafTheme.extras.paperFloat,
                 shadowElevation = 6.dp,
                 modifier = Modifier.widthIn(max = 520.dp).padding(horizontal = 16.dp),
             ) {
@@ -698,6 +698,7 @@ internal fun FloatingEditorToolbar(
                 .onSizeChanged { scrollBehavior.state.offsetLimit = -(it.height + margin) }
                 .graphicsLayer { translationY = -scrollBehavior.state.offset }
         }
+        val colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = SheafTheme.extras.paperFloat)
         Box(slide) {
             if (onNew != null) {
                 HorizontalFloatingToolbar(
@@ -707,10 +708,11 @@ internal fun FloatingEditorToolbar(
                             Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = strings.newNote)
                         }
                     },
+                    colors = colors,
                     content = actions,
                 )
             } else {
-                HorizontalFloatingToolbar(expanded = true, content = actions)
+                HorizontalFloatingToolbar(expanded = true, colors = colors, content = actions)
             }
         }
     }
