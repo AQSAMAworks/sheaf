@@ -4,6 +4,7 @@ package app.sheaf.core.engine
 
 import app.sheaf.core.engine.ffi.NoteDoc
 import app.sheaf.core.engine.ffi.SheafException
+import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
@@ -117,6 +118,12 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun search(query: String, limit: Int): List<SearchHit> =
         ffi { store.search(query, limit.coerceAtLeast(1).u()).map { it.toModel() } }
+
+    override fun backlinks(id: NoteId): List<Backlink> =
+        ffi { store.backlinks(id.value).map { Backlink(NoteId(it.id), it.title, it.snippet, it.link.toRange()) } }
+
+    override fun linkTargets(query: String, exclude: NoteId, limit: Int): List<NoteSummary> =
+        ffi { store.linkTargets(query, exclude.value, limit.u()).map { it.toModel() } }
 
     override fun trashNote(id: NoteId) = ffi { store.trashNote(id.value) }
 

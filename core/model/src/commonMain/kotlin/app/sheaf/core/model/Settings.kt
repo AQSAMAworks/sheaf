@@ -16,6 +16,8 @@ data class AppSettings(
     val showPreviews: Boolean = true,
     /** Move ticked to-dos to the bottom of their list. */
     val checkedToBottom: Boolean = true,
+    /** Offer the result of a sum such as `12*3=` as it is typed in a note. */
+    val workOutSums: Boolean = true,
     /** What the first line of a new note is. */
     val newNoteStartsWith: NewNoteStyle = NewNoteStyle.Title,
     val textSize: TextSize = TextSize.Default,

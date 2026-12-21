@@ -4,6 +4,7 @@ package app.sheaf.core.data
 import app.sheaf.core.engine.EngineException
 import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.engine.NoteStore
+import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.BlockId
@@ -104,6 +105,12 @@ class NoteRepository(
     /** Results for [query], kept fresh as notes change. Empty for a blank query. */
     fun search(query: String, limit: Int = 50): Flow<List<SearchHit>> =
         if (query.isBlank()) live { emptyList() } else live { store.search(query, limit) }
+
+    /** The live notes that link to [id], each with the sentence around its link, kept fresh as notes change. */
+    fun backlinks(id: NoteId): Flow<List<Backlink>> = live { store.backlinks(id) }
+
+    /** Notes to offer as links in [from] while [query] is typed, closest titles first; the most recent when it is empty. */
+    fun linkTargets(query: String, from: NoteId, limit: Int): Flow<List<NoteSummary>> = live { store.linkTargets(query, from, limit) }
 
     suspend fun createNote(): NoteId =
         withContext(io) { store.createNote() }.also { id -> registry.withLock { createdHere += id }; changed() }

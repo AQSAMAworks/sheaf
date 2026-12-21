@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.engine
 
+import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryCounts
@@ -91,6 +92,15 @@ interface NoteStore : AutoCloseable {
      * and alef, yaa and taa marbuta spellings don't matter.
      */
     fun search(query: String, limit: Int = 50): List<SearchHit>
+
+    /** The notes outside the trash that link to [id], most recently changed first; its links to itself don't count. */
+    fun backlinks(id: NoteId): List<Backlink>
+
+    /**
+     * Notes to link to while [query] is typed: titles holding every word of it, the closest first, or the most
+     * recently changed for an empty query. Trashed and untitled notes and [exclude] are left out.
+     */
+    fun linkTargets(query: String, exclude: NoteId, limit: Int): List<NoteSummary>
 
     /** Moves a note to the trash. One already there keeps the time it went, so its retention doesn't restart. */
     fun trashNote(id: NoteId)
