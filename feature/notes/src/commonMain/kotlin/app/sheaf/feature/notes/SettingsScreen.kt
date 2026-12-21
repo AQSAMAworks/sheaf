@@ -54,7 +54,6 @@ import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -100,6 +99,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.sheafColorScheme
@@ -518,7 +518,7 @@ private fun <T> MenuRow(index: Int, count: Int, icon: ImageVector, title: String
             supporting = { Text(options.firstOrNull { it.first == current }?.second.orEmpty()) },
             onClick = { open = true },
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        SheafMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { (value, label) ->
                 DropdownMenuItem(
                     text = { Text(label) },

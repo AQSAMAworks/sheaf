@@ -63,7 +63,6 @@ import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -129,6 +128,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Block
@@ -845,7 +845,7 @@ private fun DividerRow(block: Block, controller: EditorController, readOnly: Boo
         ) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        SheafMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
                 text = { Text(SheafTheme.strings.delete) },
                 leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },

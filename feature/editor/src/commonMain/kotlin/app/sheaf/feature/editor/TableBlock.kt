@@ -34,7 +34,6 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -115,6 +114,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Block
@@ -191,7 +191,7 @@ internal fun TableBlock(
                     .fillMaxWidth()
                     .clip(shape)
                     // Its own paper, so lined or squared paper doesn't run through the cells.
-                    .background(colors.surface)
+                    .background(SheafTheme.extras.paper)
                     .border(1.dp, colors.outlineVariant, shape)
                     .horizontalScroll(scroll)
                     .semantics {
@@ -536,7 +536,7 @@ internal fun TableMenu(tables: TableController, table: BlockKind.Table, cell: Ta
     val place = table.place(cell)
     val actions = if (ofColumn) columnActions(tables, cell, place, strings) else rowActions(tables, cell, place, strings)
     // Not focusable, so the caret stays in the cell and the keyboard stays up.
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, offset = offset, properties = PopupProperties(focusable = false)) {
+    SheafMenu(expanded = expanded, onDismissRequest = onDismiss, offset = offset, properties = PopupProperties(focusable = false)) {
         val item = @Composable { action: TableAction ->
             DropdownMenuItem(
                 text = { Text(action.label) },

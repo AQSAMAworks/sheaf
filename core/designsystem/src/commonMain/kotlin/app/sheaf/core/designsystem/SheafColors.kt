@@ -53,6 +53,8 @@ data class SheafExtras(
     val paperCard: Color = Color.Unspecified,
     /** What floats over the [paper] or is docked against it: the editor's toolbars and the menus at the caret. */
     val paperFloat: Color = Color.Unspecified,
+    /** A menu over anything: in dark a step past the cards and toolbars it opens over. */
+    val menu: Color = Color.Unspecified,
     /** Rows and cards in a list, standing out from the [ground]: white in light, a raised container in dark. */
     val listContainer: Color = Color.Unspecified,
     /** The closed search bar and the selection bar over a list: the cards' white in light, a step past them in dark. */
@@ -84,6 +86,7 @@ fun ColorScheme.sheafExtras(): SheafExtras {
         // The page takes the low container in dark, so what lies on it goes two steps up to be seen.
         paperCard = if (dark) surfaceContainerHigh else surfaceContainerLow,
         paperFloat = if (dark) surfaceContainerHigh else surfaceContainer,
+        menu = if (dark) surfaceContainerHighest else surfaceContainer,
         listContainer = card,
         searchBar = if (dark) surfaceContainerHighest else surfaceContainerLowest,
         tagText = tag,

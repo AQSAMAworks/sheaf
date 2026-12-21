@@ -134,6 +134,9 @@ internal abstract class Piece(val x: Float, val height: Float) {
     /** Where it may be split between pages, in its own pixels: line bottoms for text, nothing for a picture. */
     open val cuts: List<Float> get() = emptyList()
 
+    /** How much of its top is drawn again on each page it goes on to: a table's header row. */
+    open val repeats: Float get() = 0f
+
     /** Whether it reads right to left, so its indent [x] counts from the right. */
     open val rtl: Boolean get() = false
 
@@ -355,6 +358,16 @@ private fun paginate(
         }
         // Too tall for what is left: split it between lines, or start it on a new page.
         var from = 0f
+        // Goes over to the next page, under the piece's repeated top where there is room for more of it below.
+        fun carryOn() {
+            newPage()
+            top = 0f
+            val next = piece.cuts.firstOrNull { it > from } ?: piece.height
+            if (piece.repeats > 0f && from >= piece.repeats && next - from <= room - piece.repeats) {
+                page += Placed(piece, 0f, piece.repeats, 0f)
+                top = piece.repeats
+            }
+        }
         while (from < piece.height) {
             val left = room - top
             if (piece.height - from <= left) {
@@ -367,8 +380,7 @@ private fun paginate(
                 cut != null -> {
                     page += Placed(piece, from, cut, top)
                     from = cut
-                    newPage()
-                    top = 0f
+                    carryOn()
                 }
                 page.isNotEmpty() -> {
                     newPage()
@@ -378,8 +390,7 @@ private fun paginate(
                     // Not one line fits on an empty page (a very tall line): cut it where the page ends.
                     page += Placed(piece, from, from + left, 0f)
                     from += left
-                    newPage()
-                    top = 0f
+                    carryOn()
                 }
             }
         }

@@ -68,7 +68,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -104,6 +103,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
@@ -349,7 +349,7 @@ private fun NewNoteSplitButton(onNewNote: (checklist: Boolean) -> Unit, onTempla
                 }
             },
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        SheafMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text(strings.newChecklist) },
                 leadingIcon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
@@ -597,7 +597,7 @@ internal fun FolderMenuButton(folder: Folder, folders: List<Folder>, onAction: (
         IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = strings.folderOptions }) {
             Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(20.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        SheafMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text(strings.rename) },
                 leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },

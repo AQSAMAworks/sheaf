@@ -188,7 +188,7 @@ class NoteExportTest {
     }
 
     @Test
-    fun aTableLongerThanAPageSplitsBetweenItsRows() {
+    fun aTableLongerThanAPageSplitsBetweenItsRowsUnderItsHeader() {
         for (strings in listOf(EnglishStrings, ArabicStrings)) {
             val lang = if (strings.rightToLeft) "ar" else "en"
             val markdown = buildString {
@@ -210,7 +210,7 @@ class NoteExportTest {
             val spec = PageSpec(Paper.A4.width, Paper.A4.height, 54f, 1.5f)
             val room = (spec.height - 2 * spec.margin) * spec.unit
             val layout = layoutNote(
-                PrintNote("Trip costs", blocks, null, strings.rightToLeft, emptyMap()),
+                PrintNote(if (strings.rightToLeft) "مصاريف الرحلة" else "Trip costs", blocks, null, strings.rightToLeft, emptyMap()),
                 spec,
                 TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr),
                 strings::pageNumber,
@@ -218,8 +218,11 @@ class NoteExportTest {
             )
             assertTrue(layout.pageCount >= 2, "sixty rows run onto more pages, was ${layout.pageCount}")
             val table = layout.pages.last().last().piece
-            val parts = layout.pages.flatten().filter { it.piece === table }
+            val all = layout.pages.flatten().filter { it.piece === table }
+            val (headers, parts) = all.withIndex().partition { (i, part) -> i > 0 && part.from == 0f }.let { (a, b) -> a.map { it.value } to b.map { it.value } }
             assertEquals(layout.pageCount, parts.size, "a part on every page")
+            assertEquals(layout.pageCount - 1, headers.size, "the header again on every page after the first")
+            assertTrue(headers.all { it.y == 0f && it.to == table.repeats }, "at the top of the page")
             assertEquals(0f, parts.first().from)
             assertEquals(table.height, parts.last().to)
             for ((a, b) in parts.zipWithNext()) {

@@ -75,6 +75,9 @@ private class TablePiece(
         (0 until longest.lineCount - 1).map { tops[i] + pad + longest.getLineBottom(it) } + foot
     }
 
+    // The header names the columns again on every page, unless it is so tall that it would crowd the rows out.
+    override val repeats: Float = tops[1].takeIf { rows.size > 1 && it <= pageRoom / 4 } ?: 0f
+
     override fun DrawScope.draw() {
         val corner = CornerRadius(6 * u)
         val line = .75f * u

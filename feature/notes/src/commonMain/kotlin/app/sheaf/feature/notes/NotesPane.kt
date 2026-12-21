@@ -68,7 +68,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -128,6 +127,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.DateGroup
+import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.AppSettings
@@ -1209,7 +1209,7 @@ private fun TrashRow(
                         IconButton(onClick = { more = true }) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions, tint = colors.onSurfaceVariant)
                         }
-                        DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                        SheafMenu(expanded = more, onDismissRequest = { more = false }) {
                             DropdownMenuItem(
                                 text = { Text(strings.deleteForever, color = colors.error) },
                                 leadingIcon = { Icon(Icons.Outlined.DeleteForever, contentDescription = null, tint = colors.error) },
@@ -1287,7 +1287,7 @@ private fun SelectionBar(
                 }
                 Box {
                     IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions) }
-                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    SheafMenu(expanded = more, onDismissRequest = { more = false }) {
                         if (compact && trash) {
                             DropdownMenuItem(
                                 text = { Text(strings.restore) },
@@ -1748,7 +1748,7 @@ private fun ViewOptionsButton(settings: AppSettings, onChange: ((AppSettings) ->
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = strings.viewOptions) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        SheafMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(
                 strings.sortBy,
                 style = MaterialTheme.typography.labelLarge,
@@ -1828,7 +1828,7 @@ private fun FolderFilterChip(folders: List<Folder>, chosen: FolderId?, onChoose:
             trailingIcon = { Icon(if (folder != null) Icons.Rounded.Close else Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
             modifier = Modifier.widthIn(max = 240.dp),
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        SheafMenu(expanded = open, onDismissRequest = { open = false }) {
             folderTree(folders).forEach { (option, depth) ->
                 DropdownMenuItem(
                     text = { Text(option.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },

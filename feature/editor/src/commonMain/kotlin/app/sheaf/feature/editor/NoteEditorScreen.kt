@@ -61,7 +61,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -130,6 +129,7 @@ import app.sheaf.core.data.NoteTemplate
 import app.sheaf.core.data.createFromTemplate
 import app.sheaf.core.designsystem.Elapsed
 import app.sheaf.core.designsystem.FolderColor
+import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.folderIcon
 import app.sheaf.core.designsystem.folderTones
@@ -754,7 +754,7 @@ private fun OverflowMenu(
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        SheafMenu(expanded = open, onDismissRequest = { open = false }) {
             @Composable
             fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, action: () -> Unit) = DropdownMenuItem(
                 text = { Text(label) },
