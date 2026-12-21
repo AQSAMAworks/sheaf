@@ -11,6 +11,7 @@ mod block;
 mod doc;
 mod drawing;
 mod error;
+mod links;
 mod markdown;
 mod search;
 mod store;
@@ -23,6 +24,7 @@ pub use drawing::{
     CANVAS_WIDTH, InkColor, InkTool, MAX_HEIGHT, MIN_HEIGHT, Stroke, drawing_height,
 };
 pub use error::SheafError;
+pub use links::Backlink;
 pub use search::Highlight;
 pub use store::{
     COMPACT_AFTER, Folder, LibraryCounts, NoteSort, NoteStore, NoteSummary, NoteView, SearchHit,

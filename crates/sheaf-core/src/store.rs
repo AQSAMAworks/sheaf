@@ -6,8 +6,8 @@
 //! index of folded text (see [`crate::search`]), so search finds substrings in Arabic and English alike.
 //!
 //! Pins and folders live in the note itself (so they sync like its text); the database copies them into columns,
-//! with the note's hashtags, to-do counts, word count and first picture, so the library can list, filter, sort
-//! and count without opening notes.
+//! with the note's hashtags, links to other notes, to-do counts, word count and first picture, so the library can
+//! list, filter, sort and count without opening notes.
 //!
 //! A small key/value table holds this device's settings. They don't sync.
 //!
@@ -24,6 +24,7 @@ use loro::VersionVector;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::drawing;
+use crate::links;
 use crate::search::{self, Highlight};
 use crate::{BlockKind, NoteDoc, SheafError};
 
@@ -39,7 +40,7 @@ const MAX_FOLDER_NAME_CHARS: usize = 100;
 const MAX_FOLDER_LOOK_CHARS: usize = 32;
 
 /// What every list query selects, in the order [`summary`] reads it.
-const SUMMARY: &str = "SELECT n.id, n.title, n.body, n.created_at, n.updated_at, n.trashed_at, n.pinned,
+pub(crate) const SUMMARY: &str = "SELECT n.id, n.title, n.body, n.created_at, n.updated_at, n.trashed_at, n.pinned,
      (SELECT f.id FROM folders f WHERE f.id = n.folder), n.open_todos, n.done_todos,
      (SELECT group_concat(label, char(31)) FROM (SELECT label FROM note_tags t WHERE t.note = n.rowid
       ORDER BY label COLLATE NOCASE)),
@@ -696,7 +697,7 @@ impl NoteStore {
                  (SELECT rowid FROM notes WHERE trashed_at IS NOT NULL AND trashed_at < ?1)",
             [older_than_ms],
         )?;
-        // Updates, tags and attachment uses go with each note (ON DELETE CASCADE).
+        // Updates, tags, links and attachment uses go with each note (ON DELETE CASCADE).
         let purged = tx.execute(
             "DELETE FROM notes WHERE trashed_at IS NOT NULL AND trashed_at < ?1",
             [older_than_ms],
@@ -840,7 +841,7 @@ impl NoteStore {
 }
 
 impl NoteStore {
-    fn db(&self) -> Result<MutexGuard<'_, Connection>, SheafError> {
+    pub(crate) fn db(&self) -> Result<MutexGuard<'_, Connection>, SheafError> {
         self.db.lock().map_err(|_| SheafError::Storage {
             reason: "the store is unusable after an earlier crash".into(),
         })
@@ -977,6 +978,9 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
     if version < 4 {
         migrate_folder_order_and_looks(db)?;
     }
+    if version < 5 {
+        links::migrate(db)?;
+    }
     Ok(())
 }
 
@@ -1072,7 +1076,10 @@ fn folder_look(name: Option<String>) -> Result<Option<String>, SheafError> {
 /// A stored note for a migration to index, or `None` when its saved history can't be read: one damaged note
 /// keeps its columns' defaults (no tags, no words, no picture) rather than stopping the store from opening.
 /// The note itself is left as it is. Only its id is reported, never what it says. A failing database still fails.
-fn load_for_migration(tx: &Transaction, rowid: i64) -> Result<Option<NoteDoc>, SheafError> {
+pub(crate) fn load_for_migration(
+    tx: &Transaction,
+    rowid: i64,
+) -> Result<Option<NoteDoc>, SheafError> {
     match load(tx, rowid, 0) {
         Ok(note) => Ok(Some(note)),
         Err(SheafError::Engine { .. }) => {
@@ -1208,6 +1215,7 @@ fn save(
     }
     index_organization(tx, rowid, current)?;
     index_details(tx, rowid, current)?;
+    links::index(tx, rowid, current)?;
     if pending + 1 >= COMPACT_AFTER {
         compact(tx, rowid)?;
     }
@@ -1268,7 +1276,7 @@ fn compact(tx: &Transaction, rowid: i64) -> Result<(), SheafError> {
     Ok(())
 }
 
-fn summary(r: &rusqlite::Row) -> rusqlite::Result<NoteSummary> {
+pub(crate) fn summary(r: &rusqlite::Row) -> rusqlite::Result<NoteSummary> {
     let body: String = r.get(2)?;
     // Lines stay apart, so a list can show its items as items; the space inside a line is squeezed.
     let flat: String = body
@@ -1336,7 +1344,7 @@ fn folder_name(name: &str) -> Result<String, SheafError> {
     Ok(name)
 }
 
-fn escape_like(term: &str) -> String {
+pub(crate) fn escape_like(term: &str) -> String {
     term.replace('\\', "\\\\")
         .replace('%', "\\%")
         .replace('_', "\\_")

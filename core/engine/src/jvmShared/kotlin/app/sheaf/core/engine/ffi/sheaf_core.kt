@@ -801,6 +801,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_version(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_backlinks(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_link_targets(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_all_settings(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_attachment_path(
@@ -980,6 +984,10 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sheaf_core_fn_constructor_notestore_open(`directory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sheaf_core_fn_method_notestore_backlinks(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_link_targets(`ptr`: Long,`query`: RustBuffer.ByValue,`exclude`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_all_settings(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_attachment_path(`ptr`: Long,`hash`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1269,6 +1277,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_version() and 0xFFFF) != 12134) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_backlinks() and 0xFFFF) != 34641) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_link_targets() and 0xFFFF) != 2243) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_all_settings() and 0xFFFF) != 40345) {
@@ -2900,6 +2914,19 @@ public object FfiConverterTypeNoteDoc: FfiConverter<NoteDoc, Long> {
 public interface NoteStoreInterface {
     
     /**
+     * The notes outside the trash that link to note `id`, most recently changed first. Its links to itself don't
+     * count.
+     */
+    fun `backlinks`(`id`: kotlin.String): List<Backlink>
+    
+    /**
+     * Notes to link to while `query` is typed: those outside the trash whose title holds every word of it, the
+     * closest titles first, matched the way search matches. An empty query gives the most recently changed.
+     * Notes without a title, and `exclude` (the note being written), are left out.
+     */
+    fun `linkTargets`(`query`: kotlin.String, `exclude`: kotlin.String, `limit`: kotlin.UInt): List<NoteSummary>
+    
+    /**
      * Every setting stored on this device.
      */
     fun `allSettings`(): Map<kotlin.String, kotlin.String>
@@ -3182,6 +3209,47 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
             }
         }
     }
+
+    
+    /**
+     * The notes outside the trash that link to note `id`, most recently changed first. Its links to itself don't
+     * count.
+     */
+    @Throws(SheafException::class)override fun `backlinks`(`id`: kotlin.String): List<Backlink> {
+            return FfiConverterSequenceTypeBacklink.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_backlinks(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Notes to link to while `query` is typed: those outside the trash whose title holds every word of it, the
+     * closest titles first, matched the way search matches. An empty query gives the most recently changed.
+     * Notes without a title, and `exclude` (the note being written), are left out.
+     */
+    @Throws(SheafException::class)override fun `linkTargets`(`query`: kotlin.String, `exclude`: kotlin.String, `limit`: kotlin.UInt): List<NoteSummary> {
+            return FfiConverterSequenceTypeNoteSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_link_targets(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterString.lower(`exclude`),
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
 
     
     /**
@@ -3861,6 +3929,60 @@ public object FfiConverterTypeNoteStore: FfiConverter<NoteStore, Long> {
 
     override fun write(value: NoteStore, buf: ByteBuffer) {
         buf.putLong(lower(value))
+    }
+}
+
+
+
+/**
+ * A note that links to another, with the sentence around its first link there.
+ */
+data class Backlink (
+    var `id`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `snippet`: kotlin.String
+    , 
+    /**
+     * The link's own text inside `snippet`.
+     */
+    var `link`: Highlight
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBacklink: FfiConverterRustBuffer<Backlink> {
+    override fun read(buf: ByteBuffer): Backlink {
+        return Backlink(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeHighlight.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Backlink) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`snippet`) +
+            FfiConverterTypeHighlight.allocationSize(value.`link`)
+    )
+
+    override fun write(value: Backlink, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`snippet`, buf)
+            FfiConverterTypeHighlight.write(value.`link`, buf)
     }
 }
 
@@ -5559,6 +5681,34 @@ public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterByteArray.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeBacklink: FfiConverterRustBuffer<List<Backlink>> {
+    override fun read(buf: ByteBuffer): List<Backlink> {
+        val len = buf.getInt()
+        return List<Backlink>(len) {
+            FfiConverterTypeBacklink.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Backlink>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeBacklink.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Backlink>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeBacklink.write(it, buf)
         }
     }
 }

@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Contrast
@@ -253,6 +254,10 @@ private fun LazyListScope.notesGroup(settings: AppSettings, onChange: ((AppSetti
             { i, n ->
                 val s = SheafTheme.strings
                 SwitchRow(i, n, Icons.Outlined.Checklist, s.checkedToBottom, null, settings.checkedToBottom) { v -> onChange { it.copy(checkedToBottom = v) } }
+            },
+            { i, n ->
+                val s = SheafTheme.strings
+                SwitchRow(i, n, Icons.Outlined.Calculate, s.workOutSums, s.workOutSumsHint, settings.workOutSums) { v -> onChange { it.copy(workOutSums = v) } }
             },
         ),
     )

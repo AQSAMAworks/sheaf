@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -25,24 +18,17 @@ import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.HorizontalRule
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.ShortText
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.model.BlockKind
@@ -66,10 +52,11 @@ internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val
     Divider(Icons.Rounded.HorizontalRule, BlockKind.Divider, listOf("divider", "line", "rule", "hr", "---")),
     Picture(Icons.Rounded.AddPhotoAlternate, null, listOf("picture", "image", "photo", "img")),
     Drawing(Icons.Rounded.Draw, BlockKind.Drawing(), listOf("drawing", "draw", "sketch", "pen")),
+    NoteLink(Icons.Rounded.Link, null, listOf("link", "mention", "note link", "[[")),
     ;
 
-    /** It adds something new (a rule, a picture, a drawing) rather than turning the line into another kind. */
-    val inserts: Boolean get() = this == Divider || this == Picture || this == Drawing
+    /** It adds something new (a rule, a picture, a drawing, a link) rather than turning the line into another kind. */
+    val inserts: Boolean get() = this == Divider || this == Picture || this == Drawing || this == NoteLink
 
     fun label(strings: SheafStrings): String = when (this) {
         Text -> strings.styleBody
@@ -86,6 +73,7 @@ internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val
         Divider -> strings.divider
         Picture -> strings.picture
         Drawing -> strings.drawing
+        NoteLink -> strings.linkToNote
     }
 }
 
@@ -94,11 +82,12 @@ internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val
  * it, then a later word of the name or a longer phrase, then names or words that contain it. So "/he"
  * puts Heading before Title, which answers to "heading 1" too. The kinds a line can turn into and what can be
  * inserted stay in two runs, the run with the best match first, so the menu's "Insert" heading is shown once.
- * Picture is offered only when the screen can pick one ([pictures]).
+ * Picture is offered only when the screen can pick one ([pictures]), a link to a note only when it can find them
+ * ([links]).
  */
-internal fun slashChoices(query: String, strings: SheafStrings, pictures: Boolean): List<SlashChoice> {
+internal fun slashChoices(query: String, strings: SheafStrings, pictures: Boolean, links: Boolean = true): List<SlashChoice> {
     val q = query.trim().lowercase()
-    val offered = SlashChoice.entries.filter { pictures || it != SlashChoice.Picture }
+    val offered = SlashChoice.entries.filter { (pictures || it != SlashChoice.Picture) && (links || it != SlashChoice.NoteLink) }
     if (q.isEmpty()) return offered
     fun rank(choice: SlashChoice): Int? {
         val label = choice.label(strings).lowercase()
@@ -123,68 +112,20 @@ internal fun SlashMenu(
     strings: SheafStrings,
     onChoose: (SlashChoice) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
     val list = rememberLazyListState()
     LaunchedEffect(highlighted) { if (highlighted in choices.indices) list.animateScrollToItem(highlighted.coerceAtLeast(0)) }
-    Surface(
-        color = colors.surfaceContainer,
-        shape = MaterialTheme.shapes.large,
-        shadowElevation = 6.dp,
-        tonalElevation = 2.dp,
-        modifier = Modifier.width(248.dp),
-    ) {
-        Column(Modifier.padding(vertical = 8.dp)) {
-            Text(
-                if (choices.firstOrNull()?.inserts == true) strings.insertBlocks else strings.blockMenu,
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-            if (choices.isEmpty()) {
-                Text(
-                    strings.noBlocksMatch,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-            } else {
-                // The kinds the line can turn into and what it can add come in two runs, each under its own heading.
-                LazyColumn(state = list, modifier = Modifier.heightIn(max = 288.dp)) {
-                    itemsIndexed(choices, key = { _, c -> c.name }) { i, choice ->
-                        val on = i == highlighted
-                        Column {
-                            if (i > 0 && choice.inserts != choices[i - 1].inserts) {
-                                Text(
-                                    if (choice.inserts) strings.insertBlocks else strings.blockMenu,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
-                                )
-                            }
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .padding(horizontal = 8.dp)
-                                    .background(if (on) colors.secondaryContainer else colors.surfaceContainer, MaterialTheme.shapes.medium)
-                                    .clickable(role = Role.Button) { onChoose(choice) }
-                                    .semantics { selected = on }
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                                    Icon(choice.icon, contentDescription = null, tint = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant)
-                                }
-                                Text(
-                                    choice.label(strings),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (on) colors.onSecondaryContainer else colors.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+    CaretMenuSurface(if (choices.firstOrNull()?.inserts == true) strings.insertBlocks else strings.blockMenu, width = 248.dp) {
+        if (choices.isEmpty()) {
+            CaretMenuNote(strings.noBlocksMatch)
+        } else {
+            // The kinds the line can turn into and what it can add come in two runs, each under its own heading.
+            LazyColumn(state = list, modifier = Modifier.heightIn(max = CaretMenuMaxHeight)) {
+                itemsIndexed(choices, key = { _, c -> c.name }) { i, choice ->
+                    Column {
+                        if (i > 0 && choice.inserts != choices[i - 1].inserts) {
+                            CaretMenuHeading(if (choice.inserts) strings.insertBlocks else strings.blockMenu, Modifier.padding(top = 4.dp))
                         }
+                        CaretMenuRow(choice.icon, choice.label(strings), on = i == highlighted) { onChoose(choice) }
                     }
                 }
             }

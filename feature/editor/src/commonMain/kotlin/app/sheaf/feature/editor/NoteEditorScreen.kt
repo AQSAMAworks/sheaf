@@ -94,6 +94,7 @@ import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,6 +126,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.data.NoteTemplate
+import app.sheaf.core.data.createFromTemplate
 import app.sheaf.core.designsystem.Elapsed
 import app.sheaf.core.designsystem.FolderColor
 import app.sheaf.core.designsystem.SheafTheme
@@ -137,6 +140,7 @@ import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
@@ -157,6 +161,8 @@ import kotlin.time.Clock
  * @param onNew starts another note: the button beside the floating toolbar.
  * @param onDuplicated opens the copy "Duplicate" made.
  * @param onTrashed the note went to the trash from here (after [onBack]): the app can offer Undo.
+ * @param onOpenNote opens another note: one this note links to, or one that links to it. Null leaves such links out.
+ * @param fromNote a link in another note led here, so [onBack] goes back to that note.
  * @param pickImage asks the platform for a picture: its bytes and MIME type, or null when cancelled.
  * @param wide a large screen or the desktop: the toolbar floats and stays, and the text column is capped.
  */
@@ -174,6 +180,8 @@ fun NoteEditorScreen(
     onNew: (() -> Unit)? = null,
     onDuplicated: (NoteId) -> Unit = {},
     onTrashed: (NoteId) -> Unit = {},
+    onOpenNote: ((NoteId) -> Unit)? = null,
+    fromNote: Boolean = false,
     pickImage: (suspend () -> Pair<ByteArray, String>?)? = null,
     wide: Boolean = false,
 ) {
@@ -212,7 +220,10 @@ fun NoteEditorScreen(
     // Until the note's state has loaded it may be in the trash, so it shows nothing and takes no edits yet.
     val known = summary != null && !gone
     val readOnly = !known || trashedHere || summary?.trashed == true
-    SideEffect { editor?.readOnly = readOnly }
+    SideEffect {
+        editor?.readOnly = readOnly
+        editor?.workOutSums = settings.workOutSums
+    }
     val content = editor?.content?.collectAsState()?.value
     val typing = editor?.selection?.collectAsState()?.value != null
     val matches = remember(content, query, findOpen) {
@@ -236,6 +247,28 @@ fun NoteEditorScreen(
                 holder.controller.value?.insertImage(hash)
             }
         }
+    }
+    val openNote by rememberUpdatedState(onOpenNote)
+    val goneMessage by rememberUpdatedState(strings.linkedNoteGone)
+    val noteLinks = remember(holder, onOpenNote != null) {
+        if (onOpenNote == null) return@remember null
+        NoteLinks(
+            find = { notes.linkTargets(it, from = id, limit = NOTE_LINK_CHOICES) },
+            summary = notes::summary,
+            folders = notes.folders,
+            backlinks = notes.backlinks(id),
+            create = { title, link ->
+                // Like a picture, in the editor's own scope: the link is written even if the screen is made again.
+                holder.launch {
+                    val made = notes.createFromTemplate(NoteTemplate(title, emptyList()))
+                    holder.controller.value?.content?.value?.folder?.let { notes.moveNote(made, it) }
+                    link(made)
+                }
+            },
+            open = { target ->
+                scope.launch { if (notes.summary(target).first() == null) snackbar.showSnackbar(goneMessage) else openNote?.invoke(target) }
+            },
+        )
     }
     val deleteForever = {
         confirmingDelete = false
@@ -350,7 +383,7 @@ fun NoteEditorScreen(
                     navigationIcon = {
                         if (onBack != null) {
                             IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.backToNotes)
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = if (fromNote) strings.back else strings.backToNotes)
                             }
                         }
                     },
@@ -471,7 +504,7 @@ fun NoteEditorScreen(
                             ) {
                                 val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
                                 val listState = rememberLazyListState()
-                                CompositionLocalProvider(LocalPageFloor provides { pageFloor }) {
+                                CompositionLocalProvider(LocalPageFloor provides { pageFloor }, LocalNoteLinks provides noteLinks) {
                                     NoteEditor(
                                         controller = editor,
                                         modifier = Modifier.fillMaxSize(),

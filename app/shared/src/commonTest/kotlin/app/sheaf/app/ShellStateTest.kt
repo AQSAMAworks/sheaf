@@ -18,7 +18,7 @@ class ShellStateTest {
     @Test
     fun routesSurviveEncoding() {
         for (view in views) {
-            for (detail in listOf(null, DetailKey.Note("n:1"), DetailKey.Settings, DetailKey.Folders)) {
+            for (detail in listOf(null, DetailKey.Note("n:1"), DetailKey.Note("n:2", listOf("n:1")), DetailKey.Settings, DetailKey.Folders)) {
                 val route = ShellRoute(ViewKey.of(view), detail)
                 assertEquals(route, ShellRoute.decode(route.encode()))
                 assertEquals(view, route.view.toView())
@@ -58,6 +58,27 @@ class ShellStateTest {
         val route = ShellRoute().open(NoteId("a")).open(NoteId("b"))
         assertEquals(NoteId("b"), route.openNote)
         assertEquals(ShellRoute(), route.back())
+    }
+
+    @Test
+    fun backReturnsThroughTheNotesWhoseLinksWereFollowed() {
+        val first = ShellRoute(ViewKey.Pinned).open(NoteId("a"))
+        val there = first.follow(NoteId("b")).follow(NoteId("c"))
+        assertEquals(NoteId("c"), there.openNote)
+        // Two links to the same place, or one back to an earlier note, are steps like any other.
+        assertEquals(there, there.follow(NoteId("c")))
+        assertEquals(NoteId("a"), there.follow(NoteId("a")).openNote)
+        assertEquals(first.follow(NoteId("b")), there.back())
+        assertEquals(first, there.back()?.back())
+        assertEquals(ShellRoute(ViewKey.Pinned), there.back()?.back()?.back())
+        // Opening a note from the list starts afresh.
+        assertEquals(ShellRoute(ViewKey.Pinned), there.open(NoteId("d")).back())
+        // Esc follows Back to a note, but with two panes never closes the note beside the list.
+        assertEquals(EscapeStep.CloseDetail, escapeStep(false, false, false, false, there, ShellLayout.Expanded))
+        assertEquals(EscapeStep.None, escapeStep(false, false, false, false, first, ShellLayout.Expanded))
+        // However long the walk, what Back remembers stays short.
+        val long = (1..200).fold(first) { route, i -> route.follow(NoteId("n$i")) }
+        assertEquals(20, (long.detail as DetailKey.Note).trail.size)
     }
 
     @Test

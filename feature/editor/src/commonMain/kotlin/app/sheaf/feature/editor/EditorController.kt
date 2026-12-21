@@ -9,6 +9,7 @@ import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NewNoteStyle
+import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.Stroke
 import app.sheaf.core.model.TextStyle
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,11 +58,22 @@ class EditorController(
 
     private val _slash = MutableStateFlow<SlashQuery?>(null)
 
-    /** The "/" block menu: open while the caret follows a "/" typed at the start of a line or after a space. */
+    /**
+     * The menu at the caret: the "/" block menu, open while the caret follows a "/" typed at the start of a line or
+     * after a space, or the notes to link to, open while it follows a "[[" ([SlashQuery.mark] says which).
+     */
     val slash: StateFlow<SlashQuery?> = _slash.asStateFlow()
 
-    /** A "/" whose menu was closed with Escape: it stays closed until that "/" is gone. */
-    private var slashDismissed: Pair<BlockId, Int>? = null
+    /** A menu that was closed with Escape: it stays closed until its "/" or "[[" is gone. */
+    private var slashDismissed: SlashQuery? = null
+
+    private val _sum = MutableStateFlow<SumResult?>(null)
+
+    /** The result of the sum just typed, offered while the caret is right after its "=". */
+    val sum: StateFlow<SumResult?> = _sum.asStateFlow()
+
+    /** Whether [sum] is offered: the "Work out sums as you type" setting. */
+    var workOutSums: Boolean = true
 
     /**
      * Inline styles turned on or off with only a caret (B with nothing selected), for the text typed next at that
@@ -225,7 +237,9 @@ class EditorController(
         _selection.value = Selection(id, minOf(start, end), maxOf(start, end))
         // The menu follows the caret; it closes once the caret leaves what is typed after the "/".
         val open = _slash.value
-        if (open != null && (open.block != id || start != end || start <= open.start || start > open.start + 1 + open.query.length)) _slash.value = null
+        if (open != null && (open.block != id || start != end || start <= open.start || start > open.end)) _slash.value = null
+        val sum = _sum.value
+        if (sum != null && (sum.block != id || start != end || start != sum.at)) _sum.value = null
         lastFocused = id
         if (start != end || _pending.value?.at != Caret(id, start)) _pending.value = null
     }
@@ -234,6 +248,7 @@ class EditorController(
     fun onBlur(id: BlockId) {
         if (_selection.value?.block == id) _selection.value = null
         if (_slash.value?.block == id) _slash.value = null
+        if (_sum.value?.block == id) _sum.value = null
         if (_pending.value?.at?.block == id) _pending.value = null
     }
 
@@ -300,7 +315,7 @@ class EditorController(
     /**
      * The text field of [id] now holds [text] with the caret at [caret] (UTF-16). Returns false when the change
      * was refused (the block is gone, or the note is [readOnly]), so the field can redraw from [content].
-     * [slashMatches] says whether the open "/" menu lists anything: when it lists nothing, Enter closes it and breaks
+     * [slashMatches] says whether the open menu ([slash]) lists anything: when it lists nothing, Enter closes it and breaks
      * the line as usual rather than being kept for a choice.
      */
     fun onTextChange(id: BlockId, text: String, caret: Int, slashMatches: Boolean = true): Boolean {
@@ -312,7 +327,12 @@ class EditorController(
         val change = diff(old, text, caret)
         if (change.inserted.hasLoneSurrogate()) return false
 
-        // Enter while the "/" menu is open (a soft keyboard sends it as a new line) chooses in the menu instead.
+        // Enter while a menu is open (a soft keyboard sends it as a new line) chooses in the menu instead, and while a
+        // sum's result is offered it takes the result.
+        if (change.inserted == "\n" && change.removed == 0 && _sum.value?.let { it.block == id && it.at == change.start } == true) {
+            applySum()
+            return false
+        }
         val menu = _slash.value
         if (menu != null && menu.block == id && change.inserted == "\n" && change.removed == 0) {
             if (slashMatches) {
@@ -341,10 +361,11 @@ class EditorController(
         if (pasted) session.newUndoStep()
         if (change.inserted.isNotEmpty()) applyShortcut(id, change.start + change.inserted.length)
         followSlash(id, caret)
+        followSum(id, caret)
         return true
     }
 
-    /** Opens, narrows or closes the "/" menu for the text of [id] with the caret at [caret]. */
+    /** Opens, narrows or closes the "/" and "[[" menus for the text of [id] with the caret at [caret]. */
     private fun followSlash(id: BlockId, caret: Int) {
         val block = block(id)
         if (block == null || !block.kind.hasText || block.kind is BlockKind.Code) {
@@ -353,25 +374,93 @@ class EditorController(
         }
         val text = block.text
         val at = caret.coerceIn(0, text.length)
+        slashDismissed?.let { if (it.block == id && !text.startsWith(it.mark, it.start)) slashDismissed = null }
+        fun dismissed(menu: SlashQuery) = slashDismissed?.let { it.block == id && it.start == menu.start && it.mark == menu.mark } == true
+        val open = noteLinkQuery(id, text, at)?.takeUnless(::dismissed) ?: slashQuery(id, text, at)?.takeUnless(::dismissed)
+        val now = _slash.value
+        val same = open != null && now != null && now.block == id && now.start == open.start && now.mark == open.mark
+        _slash.value = if (same) open.copy(enter = now.enter) else open
+    }
+
+    /** The "/" [at] follows, and what was typed after it. */
+    private fun slashQuery(id: BlockId, text: String, at: Int): SlashQuery? {
         var start = at - 1
         while (start >= 0 && text[start] != '/' && !text[start].isWhitespace() && at - start <= SLASH_QUERY_MAX) start--
         val opens = start >= 0 && text[start] == '/' && (start == 0 || text[start - 1].isWhitespace())
-        if (!opens) {
-            _slash.value = null
-            if (slashDismissed?.first == id) slashDismissed = null
-            return
-        }
-        if (slashDismissed == id to start) return
-        val query = text.substring(start + 1, at)
-        val now = _slash.value
-        _slash.value = SlashQuery(id, start, query, enter = if (now?.block == id && now.start == start) now.enter else 0)
+        return if (opens) SlashQuery(id, start, text.substring(start + 1, at)) else null
     }
 
-    /** Escape in the "/" menu: it closes, and the "/" stays as typed. */
+    /** Escape in the menu: it closes, and the "/" or "[[" stays as typed. */
     fun dismissSlash() {
-        val open = _slash.value ?: return
-        slashDismissed = open.block to open.start
+        slashDismissed = _slash.value ?: return
         _slash.value = null
+    }
+
+    /** "Link to a note" in the "/" menu: a "[[" takes the place of the "/" and its query, and opens the notes to link to. */
+    fun startNoteLink() {
+        val open = _slash.value ?: return
+        _slash.value = null
+        if (readOnly || block(open.block) == null) return
+        step {
+            deleteText(open.block, open.start, open.end - open.start)
+            insertText(open.block, open.start, NOTE_LINK_MARK)
+        }
+        val menu = SlashQuery(open.block, open.start, "", mark = NOTE_LINK_MARK)
+        _focus.value = Caret(open.block, menu.end)
+        _slash.value = menu
+    }
+
+    /**
+     * Puts a link to [note], reading [title], in place of the "[[" and query of [open], in one undo step, with a space
+     * after it at the end of the line. [open] may have closed meanwhile (the note was made first), so the "[[" is
+     * looked for where it is now; nothing happens when it has gone.
+     */
+    fun applyNoteLink(open: SlashQuery, note: NoteId, title: String) {
+        if (_slash.value?.let { it.block == open.block && it.start == open.start } == true) _slash.value = null
+        if (readOnly) return
+        val text = block(open.block)?.text ?: return
+        val typed = open.mark + open.query
+        val start = if (text.startsWith(typed, open.start)) open.start else text.indexOf(typed)
+        val label = title.trim().replace(WHITESPACE, " ")
+        if (start < 0 || label.isEmpty()) return
+        val space = if (start + typed.length == text.length) " " else ""
+        step {
+            deleteText(open.block, start, typed.length)
+            insertText(open.block, start, label + space)
+            addStyle(open.block, start, start + label.length, TextStyle.Link(noteLinkUrl(note)))
+        }
+        _focus.value = Caret(open.block, start + label.length + space.length)
+    }
+
+    /** Offers the result of the sum the caret at [caret] in [id] has just closed with "=", if it is one. */
+    private fun followSum(id: BlockId, caret: Int) {
+        _sum.value = null
+        if (!workOutSums || _slash.value != null) return
+        val blocks = content.value.blocks
+        val index = blocks.indexOfFirst { it.id == id }
+        val block = blocks.getOrNull(index) ?: return
+        val text = block.text
+        if (text.getOrNull(caret - 1) != '=' || block.kind is BlockKind.Code || text.getOrNull(caret)?.isLetterOrDigit() == true) return
+        if (block.stylesAt(caret - 1).any { it == TextStyle.Code || it is TextStyle.Link }) return
+        val above = blocks.subList(0, index).filter { it.kind.hasText && it.kind !is BlockKind.Code }.map { it.text }
+        val result = sumBefore(text.substring(0, caret), namedValues(above)) ?: return
+        // As the "=" is spaced: "2 + 3 =" goes on with a space, "2+3=" without one.
+        val space = if (text.getOrNull(caret - 2)?.isWhitespace() == true) " " else ""
+        _sum.value = SumResult(id, caret, result, space + isolatedMinus(result, text))
+    }
+
+    /** Writes the offered result after its "=", in one undo step. */
+    fun applySum() {
+        val sum = _sum.value ?: return
+        _sum.value = null
+        if (readOnly || block(sum.block) == null) return
+        step { insertText(sum.block, sum.at, sum.insert) }
+        _focus.value = Caret(sum.block, sum.at + sum.insert.length)
+    }
+
+    /** Escape while a result is offered: it goes, and the line stays as typed. */
+    fun dismissSum() {
+        _sum.value = null
     }
 
     /**
@@ -384,7 +473,7 @@ class EditorController(
         _slash.value = null
         if (readOnly) return
         val block = block(open.block) ?: return
-        val length = (1 + open.query.length).coerceAtMost(block.text.length - open.start)
+        val length = (open.end - open.start).coerceAtMost(block.text.length - open.start)
         if (kind.hasText) {
             step {
                 deleteText(block.id, open.start, length)
@@ -412,7 +501,7 @@ class EditorController(
         _slash.value = null
         if (readOnly) return
         val block = block(open.block) ?: return
-        val length = (1 + open.query.length).coerceAtMost(block.text.length - open.start)
+        val length = (open.end - open.start).coerceAtMost(block.text.length - open.start)
         step { deleteText(block.id, open.start, length) }
         _focus.value = Caret(block.id, open.start)
     }
@@ -931,10 +1020,14 @@ data class Selection(val block: BlockId, val start: Int, val end: Int) {
 }
 
 /**
- * The open "/" menu: in [block], the "/" at [start] and the [query] typed after it. [enter] counts Enter presses
- * that reached the note as text (a soft keyboard's), for the menu to choose with.
+ * The menu open at the caret: in [block], its [mark] ("/", or "[[" for a link to a note) at [start] and the [query]
+ * typed after it. [enter] counts Enter presses that reached the note as text (a soft keyboard's), for the menu to
+ * choose with.
  */
-data class SlashQuery(val block: BlockId, val start: Int, val query: String, val enter: Int = 0)
+data class SlashQuery(val block: BlockId, val start: Int, val query: String, val enter: Int = 0, val mark: String = "/") {
+    /** Where the query ends, which is as far as the caret can go with the menu open. */
+    val end: Int get() = start + mark.length + query.length
+}
 
 /** How far after a "/" the menu keeps following what is typed. */
 private const val SLASH_QUERY_MAX = 24

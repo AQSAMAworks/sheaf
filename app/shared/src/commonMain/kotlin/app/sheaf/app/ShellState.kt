@@ -69,8 +69,9 @@ sealed interface DetailKey {
     /** Names the entry for its ViewModel scope; one per open note. */
     val key: String
 
+    /** [trail] holds the notes whose links led to this one, the first one first; Back returns through them. */
     @Serializable @SerialName("note")
-    data class Note(val id: String) : DetailKey {
+    data class Note(val id: String, val trail: List<String> = emptyList()) : DetailKey {
         override val key: String get() = "note:$id"
     }
 
@@ -99,6 +100,16 @@ data class ShellRoute(val view: ViewKey = ViewKey.All, val detail: DetailKey? = 
     /** Opens [id], replacing whatever detail was showing. */
     fun open(id: NoteId): ShellRoute = copy(detail = DetailKey.Note(id.value))
 
+    /** Opens [id] from a link in the open note, which Back then returns to. */
+    fun follow(id: NoteId): ShellRoute {
+        val from = detail as? DetailKey.Note ?: return open(id)
+        if (from.id == id.value) return this
+        return copy(detail = DetailKey.Note(id.value, (from.trail + from.id).takeLast(TRAIL_MAX)))
+    }
+
+    /** Whether Back goes to the note whose link led to this one. */
+    val followed: Boolean get() = (detail as? DetailKey.Note)?.trail.orEmpty().isNotEmpty()
+
     /**
      * Shows [view]. With two panes an open note stays open beside the new list; on a phone the list comes back
      * to the front.
@@ -106,14 +117,21 @@ data class ShellRoute(val view: ViewKey = ViewKey.All, val detail: DetailKey? = 
     fun show(view: NoteView, twoPane: Boolean): ShellRoute =
         ShellRoute(ViewKey.of(view), detail = detail.takeIf { twoPane && it is DetailKey.Note })
 
-    /** One step back: close the detail, else return to All notes; null when there is nowhere left to go. */
+    /**
+     * One step back: the note whose link led to this one, else close the detail, else return to All notes; null when
+     * there is nowhere left to go.
+     */
     fun back(): ShellRoute? = when {
+        detail is DetailKey.Note && followed -> copy(detail = DetailKey.Note(detail.trail.last(), detail.trail.dropLast(1)))
         detail != null -> copy(detail = null)
         view != ViewKey.All -> copy(view = ViewKey.All)
         else -> null
     }
 
     companion object {
+        /** How many followed notes Back remembers. */
+        private const val TRAIL_MAX = 20
+
         private val json = Json { ignoreUnknownKeys = true }
 
         /** Reads [encode]'s output; anything unreadable is the start: All notes, nothing open. */
@@ -193,7 +211,8 @@ enum class EscapeStep { CloseDrawer, CloseMenu, LeaveField, CloseSearch, ClearSe
 /**
  * Esc closes the nearest thing: an open drawer or the new-note menu (dialogs and menus close themselves first),
  * then leaves a text field in the note, then closes search, then drops the picked notes. With one pane it then
- * goes back from the note; with two panes it never closes the note beside the list.
+ * goes back from the note; with two panes it goes back only to a note whose link was followed, and never closes the
+ * note beside the list.
  */
 fun escapeStep(
     drawerOpen: Boolean,
@@ -209,7 +228,7 @@ fun escapeStep(
     editingField -> EscapeStep.LeaveField
     searching -> EscapeStep.CloseSearch
     selecting -> EscapeStep.ClearSelection
-    route.detail != null && !layout.twoPane -> EscapeStep.CloseDetail
+    (route.detail != null && !layout.twoPane) || route.followed -> EscapeStep.CloseDetail
     else -> EscapeStep.None
 }
 

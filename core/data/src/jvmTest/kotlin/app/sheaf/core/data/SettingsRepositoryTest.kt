@@ -35,6 +35,7 @@ class SettingsRepositoryTest {
         groupByDate = false,
         showPreviews = false,
         checkedToBottom = false,
+        workOutSums = false,
         newNoteStartsWith = NewNoteStyle.Body,
         textSize = TextSize.ExtraLarge,
         paper = PaperStyle.Grid,

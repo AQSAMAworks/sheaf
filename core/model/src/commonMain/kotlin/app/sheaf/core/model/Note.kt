@@ -104,6 +104,12 @@ sealed interface NoteView {
     data object Trash : NoteView
 }
 
+/**
+ * A note that links to another: its [title] and the sentence around the link, with the link's own text at [link]
+ * (UTF-16, end exclusive) in it.
+ */
+data class Backlink(val id: NoteId, val title: String, val snippet: String, val link: IntRange)
+
 /** One search result. Highlights are UTF-16 ranges (end exclusive) in [title] and [snippet]. */
 data class SearchHit(
     val id: NoteId,
