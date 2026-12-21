@@ -154,7 +154,7 @@ import kotlin.time.Clock
  * @param isNew the note was just made: [AppSettings.newNoteStartsWith] decides where the caret starts.
  * @param folderPicker shows a folder chooser for "Move to folder" and the folder chip.
  * @param onShare shares the note's title and Markdown.
- * @param onNew starts another note: the button beside the floating toolbar on a large screen ([wide] only).
+ * @param onNew starts another note: the button beside the floating toolbar.
  * @param onDuplicated opens the copy "Duplicate" made.
  * @param onTrashed the note went to the trash from here (after [onBack]): the app can offer Undo.
  * @param pickImage asks the platform for a picture: its bytes and MIME type, or null when cancelled.
@@ -448,6 +448,9 @@ fun NoteEditorScreen(
             val fontScale = LocalDensity.current.fontScale
             val compactPanel = compactFormatPanel(maxHeight, fontScale)
             val panelMaxHeight = maxHeight * (1f - NoteShareAbovePanel)
+            // A large screen always floats the toolbar over the page. A phone floats it while the note is only read,
+            // and docks it to the keyboard, full width, once there is typing or formatting to do.
+            val floating = !readOnly && (wide || (!typing && !panelOpen))
             Box(Modifier.fillMaxSize()) {
                 when {
                     trashedHere || missing || gone -> Text(
@@ -464,7 +467,7 @@ fun NoteEditorScreen(
                                     .fillMaxWidth()
                                     .onGloballyPositioned { pageFloor = it.boundsInWindow().bottom.roundToInt() }
                                     // While the panel is open the toolbar stays put, so the panel above it never floats over a gap.
-                                    .then(if (wide && !readOnly && !panelOpen) Modifier.nestedScroll(toolbarScroll) else Modifier),
+                                    .then(if (floating && !panelOpen) Modifier.nestedScroll(toolbarScroll) else Modifier),
                             ) {
                                 val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
                                 val listState = rememberLazyListState()
@@ -474,8 +477,8 @@ fun NoteEditorScreen(
                                         modifier = Modifier.fillMaxSize(),
                                         settings = settings,
                                         listState = listState,
-                                        // The floating toolbar (large screens) covers the page's foot: keep the last line clear of it.
-                                        contentPadding = PaddingValues(start = side, end = side, bottom = if (wide && !readOnly) FloatingToolbarRoom else 24.dp),
+                                        // The floating toolbar covers the page's foot: keep the last line clear of it.
+                                        contentPadding = PaddingValues(start = side, end = side, bottom = if (floating) FloatingToolbarRoom else 24.dp),
                                         header = {
                                             NoteMeta(
                                                 summary = summary,
@@ -495,7 +498,7 @@ fun NoteEditorScreen(
                                     )
                                 }
                             }
-                            if (!wide && !readOnly) {
+                            if (!floating && !readOnly) {
                                 DockedEditorToolbar(
                                     editor = editor,
                                     typing = typing,
@@ -508,7 +511,7 @@ fun NoteEditorScreen(
                                 )
                             }
                         }
-                        if (wide && !readOnly) {
+                        if (floating) {
                             FloatingEditorToolbar(
                                 editor = editor,
                                 typing = typing,

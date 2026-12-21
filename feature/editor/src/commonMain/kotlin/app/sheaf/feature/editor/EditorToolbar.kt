@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.flow.first
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentDecrease
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentIncrease
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
@@ -53,7 +54,6 @@ import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatItalic
 import androidx.compose.material.icons.rounded.FormatListNumbered
@@ -154,8 +154,9 @@ internal fun selectionStyles(content: NoteRepository.NoteContent, selection: Sel
 }
 
 /**
- * The phone's toolbar: a thin bar docked at the bottom edge, above the keyboard while typing and above the
- * navigation bar otherwise, so it never floats over the text. While typing it holds Aa, checklist, bulleted and
+ * The phone's toolbar while there is typing or formatting to do: a thin bar docked at the bottom edge, above the
+ * keyboard, so it never floats over the line being written ([FloatingEditorToolbar] takes its place while the note
+ * is only read). While typing it holds Aa, checklist, bulleted and
  * numbered lists, a picture and a key that hides the keyboard (with text selected, bold, italic, underline and
  * strikethrough take the lists' place); otherwise Aa, a checklist and a picture, which continue the note. Aa
  * swaps the row for the format panel in place. Nothing here opens a popup, so the text keeps focus and the
@@ -632,7 +633,7 @@ internal fun ToolToggle(icon: ImageVector, label: String, checked: Boolean, enab
 }
 
 /**
- * The floating toolbar of a large screen and the desktop, docked at the foot of the editor pane, with the new-note
+ * The floating toolbar of a large screen and the desktop, and of a phone while a note is only read, at the foot of the editor pane, with the new-note
  * button when the app gives one, [bottomMargin] above the pane's foot. The page keeps room under its last line for
  * it. With [scrollBehavior] (whose nested scrolling the note's list must feed) it slides away while the note is
  * scrolled down, to read, and comes back on a scroll up, when the caret moves to another line
@@ -703,7 +704,7 @@ internal fun FloatingEditorToolbar(
                     expanded = true,
                     floatingActionButton = {
                         FloatingToolbarDefaults.StandardFloatingActionButton(onClick = onNew) {
-                            Icon(Icons.Rounded.Add, contentDescription = strings.newNote)
+                            Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = strings.newNote)
                         }
                     },
                     content = actions,
