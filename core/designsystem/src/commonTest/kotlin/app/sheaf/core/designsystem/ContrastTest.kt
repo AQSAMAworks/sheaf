@@ -61,11 +61,12 @@ class ContrastTest {
             val color = Color(seed.argb)
             for ((label, scheme, min) in listOf(
                 Triple("${seed.name} light", sheafColorScheme(color, dark = false), 1.1),
-                Triple("${seed.name} dark", sheafColorScheme(color, dark = true), 1.35),
+                Triple("${seed.name} dark", sheafColorScheme(color, dark = true), 1.25),
                 Triple("${seed.name} black", sheafColorScheme(color, dark = true).pureBlack(), 1.2),
             )) {
                 val card = scheme.sheafExtras().listContainer
-                assertReadable("$label list row on the surface", card, scheme.surface, min = min)
+                val ground = scheme.sheafExtras().ground
+                assertReadable("$label list row on the ground", card, ground, min = min)
                 // A picked row turns secondaryContainer; its check mark is primary and must still read as a control.
                 assertReadable("$label selection mark", scheme.primary, scheme.secondaryContainer, min = 3.0)
                 assertReadable("$label unpicked mark", scheme.onSurfaceVariant, card, min = 3.0)
@@ -76,9 +77,8 @@ class ContrastTest {
                 // Times, previews and folder names under a note are small variant ink: AA on a card and a picked card.
                 assertReadable("$label time on a card", scheme.onSurfaceVariant, card)
                 assertReadable("$label time on a picked card", scheme.onSurfaceVariant, scheme.secondaryContainer)
-                // The search bar sits a step past the cards, so the two never share one tone.
                 val bar = scheme.sheafExtras().searchBar
-                assertTrue(bar != card, "$label search bar matches the cards")
+                assertReadable("$label search bar on the ground", bar, ground, min = min)
                 assertReadable("$label search placeholder", scheme.onSurfaceVariant, bar)
             }
         }
@@ -89,19 +89,18 @@ class ContrastTest {
         // A full tonal step more than the first container, so cards don't wash into the page in light.
         for (seed in AccentSeed.entries) {
             val light = sheafColorScheme(Color(seed.argb), dark = false)
-            assertReadable("${seed.name} light card on the page", light.sheafExtras().listContainer, light.surface, min = 1.15)
+            assertReadable("${seed.name} light card on the page", light.sheafExtras().listContainer, light.sheafExtras().ground, min = 1.15)
         }
     }
 
     @Test
-    fun pinnedCardsAndDropTargetsKeepTheirTextReadable() {
+    fun cardsAndDropTargetsKeepTheirTextReadable() {
         for (seed in AccentSeed.entries) {
             for ((label, scheme) in schemes(seed)) {
                 val extras = scheme.sheafExtras()
-                assertReadable("$label title on a pinned card", scheme.onSurface, extras.pinnedContainer)
-                assertReadable("$label time on a pinned card", scheme.onSurfaceVariant, extras.pinnedContainer)
-                assertReadable("$label tag on a pinned card", extras.tagText, extras.pinnedContainer)
-                assertTrue(extras.pinnedContainer != extras.listContainer, "$label pinned cards match the others")
+                assertReadable("$label title on a card", scheme.onSurface, extras.listContainer)
+                assertReadable("$label time on a card", scheme.onSurfaceVariant, extras.listContainer)
+                assertReadable("$label tag on a card", extras.tagText, extras.listContainer)
                 assertReadable("$label drop target label", extras.onDropTarget, extras.dropTarget)
             }
         }
@@ -117,9 +116,14 @@ class ContrastTest {
                     val name = "$label ${color.key}"
                     // An icon is a graphic: 3:1 against what it sits on (drawer, rail, card, picked card).
                     assertReadable("$name icon on the surface", tones.accent, scheme.surface, min = 3.0)
-                    assertReadable("$name icon in the drawer", tones.accent, scheme.surfaceContainerLow, min = 3.0)
+                    assertReadable("$name icon in the drawer", tones.accent, extras.ground, min = 3.0)
                     assertReadable("$name icon on a card", tones.accent, extras.listContainer, min = 3.0)
                     assertReadable("$name chip text", tones.onContainer, tones.container)
+                    // A pinned card in the folder's colour still reads, its icon included.
+                    val wash = scheme.folderWash(color)
+                    assertReadable("$name title on its wash", scheme.onSurface, wash)
+                    assertReadable("$name time on its wash", scheme.onSurfaceVariant, wash)
+                    assertReadable("$name icon on its wash", tones.accent, wash, min = 3.0)
                 }
             }
         }

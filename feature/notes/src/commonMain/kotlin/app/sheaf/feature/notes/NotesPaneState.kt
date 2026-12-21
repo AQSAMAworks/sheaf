@@ -32,12 +32,8 @@ class NotesPaneState(
     confirmingEmptyTrash: Boolean = false,
     choosingTemplate: Boolean = false,
     pinnedCollapsed: Boolean = false,
-    jumpBackInHidden: Boolean = false,
     swipePreview: Pair<NoteId, Float>? = null,
 ) {
-    /** Jump back in was put away; it stays away for the rest of the session. */
-    var jumpBackInHidden by mutableStateOf(jumpBackInHidden)
-
     /** A row held part-way through its swipe, for the capture harness only. */
     var swipePreview by mutableStateOf(swipePreview)
 
@@ -107,7 +103,6 @@ class NotesPaneState(
                     it.gridState.firstVisibleItemIndex,
                     it.gridState.firstVisibleItemScrollOffset,
                     it.pinnedCollapsed,
-                    it.jumpBackInHidden,
                 )
             },
             restore = {
@@ -121,7 +116,6 @@ class NotesPaneState(
                     gridIndex = it[5] as Int,
                     gridOffset = it[6] as Int,
                     pinnedCollapsed = it[7] as Boolean,
-                    jumpBackInHidden = it[8] as Boolean,
                 )
             },
         )

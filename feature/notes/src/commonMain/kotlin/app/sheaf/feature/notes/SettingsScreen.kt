@@ -66,15 +66,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -133,7 +135,7 @@ fun SettingsScreen(
     val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     Scaffold(
         modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = SheafTheme.extras.ground,
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
         topBar = {
             TopAppBar(
@@ -145,8 +147,8 @@ fun SettingsScreen(
                 },
                 scrollBehavior = scroll,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    containerColor = SheafTheme.extras.ground,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
             )
         },
@@ -408,7 +410,7 @@ private fun <T> ChoiceRow(index: Int, count: Int, icon: ImageVector, title: Stri
         colors = rowColors(),
     ) {
         Column {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(title)
             }
@@ -438,19 +440,34 @@ private fun <T> ChoiceRow(index: Int, count: Int, icon: ImageVector, title: Stri
                     }
                     return@BoxWithConstraints
                 }
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                ) {
                     options.forEachIndexed { i, (value, label) ->
-                        SegmentedButton(
-                            selected = value == current,
-                            onClick = { onPick(value) },
-                            shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
-                            icon = if (roomy) {
-                                { SegmentedButtonDefaults.Icon(value == current) }
-                            } else {
-                                {}
+                        val chosen = value == current
+                        ToggleButton(
+                            checked = chosen,
+                            onCheckedChange = { onPick(value) },
+                            shapes = when (i) {
+                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                             },
-                            label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                        )
+                            colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                            elevation = null,
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            // One of several, not an on and off switch, to a screen reader.
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                                role = Role.RadioButton
+                                selected = chosen
+                            },
+                        ) {
+                            if (roomy && chosen) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
+                            }
+                            Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -458,7 +475,7 @@ private fun <T> ChoiceRow(index: Int, count: Int, icon: ImageVector, title: Stri
     }
 }
 
-/** The room a segmented button keeps around its label: 12dp of padding each side and its border. */
+/** The room a segmented button keeps around its label: 10dp of padding each side, its gap and a little slack. */
 private val SegmentPadding = 26.dp
 
 /** The check mark a chosen segment shows before its label, with its gap. */
@@ -581,7 +598,7 @@ private fun TextSizeRow(index: Int, count: Int, settings: AppSettings, onChange:
     val body = MaterialTheme.typography.bodyLarge
     SegmentedListItem(shapes = segmentShapes(index, count), colors = rowColors()) {
         Column {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Outlined.FormatSize, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(strings.textSize, modifier = Modifier.weight(1f))
                 Text(strings.textSizeNames[at], style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)

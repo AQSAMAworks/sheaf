@@ -99,14 +99,11 @@ internal fun segmentCorners(index: Int, count: Int): RoundedCornerShape {
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
-/**
- * Rows sit on tinted containers against the pane's surface; a pinned note's a touch warmer with the primary hue, so
- * pinned and recent read apart at a glance; the open or picked note takes the secondary tone.
- */
+/** Rows are cards on the pane's tinted ground; the open or picked note takes the secondary tone. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun rowColors(pinned: Boolean = false): ListItemColors = ListItemDefaults.segmentedColors(
-    containerColor = if (pinned) SheafTheme.extras.pinnedContainer else SheafTheme.extras.listContainer,
+internal fun rowColors(): ListItemColors = ListItemDefaults.segmentedColors(
+    containerColor = SheafTheme.extras.listContainer,
     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
 )
 
@@ -130,12 +127,12 @@ internal val SegmentGap: Dp get() = ListItemDefaults.SegmentedGap
 
 /** A list subheader: "Pinned", "Today", "Previous 7 days". */
 @Composable
-internal fun SectionHeader(text: String, modifier: Modifier = Modifier, inset: Dp = Gutter) {
+internal fun SectionHeader(text: String, modifier: Modifier = Modifier, inset: Dp = Gutter, top: Dp = 20.dp, bottom: Dp = 8.dp) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.fillMaxWidth().padding(start = inset, end = inset, top = 20.dp, bottom = 8.dp).semantics { heading() },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.fillMaxWidth().padding(start = inset, end = inset, top = top, bottom = bottom).semantics { heading() },
     )
 }
 
@@ -180,7 +177,7 @@ internal fun NoteRow(
         onLongClick = onLongClick,
         onLongClickLabel = if (onLongClick != null) strings.noteActions else null,
         shapes = segmentShapes(index, count),
-        colors = rowColors(note.pinned),
+        colors = rowColors(),
         modifier = modifier
             .then(if (selecting && selected) Modifier.border(2.dp, colors.primary, PickedShape) else Modifier)
             .semantics {
@@ -450,7 +447,6 @@ internal fun GalleryCard(
         colors = CardDefaults.cardColors(
             containerColor = when {
                 highlighted -> colors.secondaryContainer
-                note.pinned -> SheafTheme.extras.pinnedContainer
                 else -> SheafTheme.extras.listContainer
             },
             contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,

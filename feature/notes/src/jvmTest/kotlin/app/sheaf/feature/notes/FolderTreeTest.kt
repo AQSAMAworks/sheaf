@@ -36,6 +36,16 @@ class FolderTreeTest {
     private val tree = listOf(folder("a"), folder("a1", "a"), folder("a2", "a"), folder("a1x", "a1"), folder("b"), folder("c"))
 
     @Test
+    fun aFoldedFolderHidesItsWholeBranchAndNothingElse() {
+        fun shown(vararg folded: String) = unfolded(folderTree(tree), folded.mapTo(HashSet(), ::FolderId)).map { it.folder.name }
+        assertEquals(listOf("a", "a1", "a1x", "a2", "b", "c"), shown())
+        assertEquals(listOf("a", "b", "c"), shown("a"))
+        assertEquals(listOf("a", "a1", "a2", "b", "c"), shown("a1"))
+        // Folded inside a folded one stays out of sight, and one with nothing inside changes nothing.
+        assertEquals(listOf("a", "b", "c"), shown("a", "a1", "b"))
+    }
+
+    @Test
     fun aDraggedFolderLandsBeforeAfterOrInsideTheRowItIsOver() {
         val b = FolderId("b")
         assertEquals(FolderDrop.Before(FolderId("c")), folderDrop(tree, b, FolderId("c"), 0.1f))

@@ -5,6 +5,7 @@ import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteSort
@@ -89,6 +90,7 @@ internal object SettingsCodec {
             "pureBlack" to pureBlack.toString(),
             // One key; the searches are joined by the unit separator, which no one types into a search.
             "recentSearches" to recentSearches.joinToString(SEARCH_SEPARATOR),
+            "foldedFolders" to foldedFolders.joinToString(" ") { it.value },
         )
     }
 
@@ -120,6 +122,7 @@ internal object SettingsCodec {
                 ?.distinct()
                 ?.take(AppSettings.MAX_RECENT_SEARCHES)
                 ?: defaults.recentSearches,
+            foldedFolders = stored["foldedFolders"]?.split(' ')?.filter { it.isNotEmpty() }?.mapTo(LinkedHashSet(), ::FolderId) ?: defaults.foldedFolders,
         )
     }
 

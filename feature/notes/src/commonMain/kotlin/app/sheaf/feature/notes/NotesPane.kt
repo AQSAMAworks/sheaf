@@ -54,7 +54,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -122,6 +122,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -243,7 +244,8 @@ fun NotesPane(
     val now by rememberNow()
     val zone = remember { TimeZone.currentSystemDefault() }
     val trash = view == NoteView.Trash
-    val gallery = settings.defaultView == LibraryLayout.Gallery && !trash
+    val todos = view == NoteView.Todos
+    val gallery = settings.defaultView == LibraryLayout.Gallery && !trash && !todos
     val current = list.orEmpty()
     val sections = remember(current, view, settings.sort, settings.groupByDate, now / DAY_MS) {
         noteSections(current, view, settings.sort, settings.groupByDate, now, zone)
@@ -255,16 +257,20 @@ fun NotesPane(
     val shownSections = if (carousel) sections.filterNot { it.title == SectionTitle.Pinned } else sections
     val pinnedNotes = if (carousel) sections.first { it.title == SectionTitle.Pinned }.notes else emptyList()
     // In a long library on a phone, up to three notes to pick up again, one tap away above the rest.
-    val jumpBack = remember(current, phone, view, state.jumpBackInHidden, settings.sort) {
-        if (phone && view == NoteView.All && !state.jumpBackInHidden && current.size > JUMP_BACK_MIN) {
+    val jumpBack = remember(current, phone, view, settings.sort) {
+        if (phone && view == NoteView.All && current.size > JUMP_BACK_MIN) {
             jumpBackIn(current, byEdit = settings.sort == NoteSort.Edited)
         } else {
             emptyList()
         }
     }
+    // Notes whose to-dos are ticked from here, on a pinned card or in the To-dos view.
+    val ticks = remember(notes, view) { TodoTicks(notes, scope) }
+    if (todos) remember(ticks, current) { ticks.take(current) }
     val noteDrag = if (trash) null else rememberNoteDrag(notes, state, current)
     val dragging = LocalLibraryDrag.current?.payload != null
-    val empty = list != null && current.isEmpty()
+    // With the last to-do ticked here, its note's card stays, struck through, rather than the empty message.
+    val empty = list != null && current.isEmpty() && !(todos && ticks.shown.isNotEmpty())
     // The shell reads this to keep the space beside an empty list quiet, so the list's own message is the only one.
     LaunchedEffect(empty) { state.listEmpty = empty }
 
@@ -352,7 +358,7 @@ fun NotesPane(
     Box(modifier) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = SheafTheme.extras.ground,
             contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
             topBar = {
                 if (state.selecting) {
@@ -436,7 +442,7 @@ fun NotesPane(
                         }
                     }
                     // The status bar's strip stays put; only the bar itself scrolls away under it.
-                    Box(Modifier.background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.statusBars)) {
+                    Box(Modifier.background(SheafTheme.extras.ground).windowInsetsPadding(WindowInsets.statusBars)) {
                         Box(Modifier.scrollAway(bar)) {
                             PaneSearchBar(
                                 notes = notes,
@@ -484,7 +490,11 @@ fun NotesPane(
                     PaneHeader(
                         title = viewTitle(view, folderMap, strings),
                         // An empty list's own message says it; "0 notes" over it would only repeat it.
-                        count = list?.size?.takeIf { it > 0 },
+                        count = when {
+                            current.isEmpty() -> null
+                            todos -> strings.todosLeft(current.sumOf { it.openTodos }, current.size)
+                            else -> strings.noteCount(current.size)
+                        },
                         folder = (view as? NoteView.InFolder)?.let { folderMap[it.id] },
                         folders = folders,
                         onFolderAction = { folderDialog = it },
@@ -574,13 +584,7 @@ fun NotesPane(
                     {
                         Column {
                             if (jumpBack.isNotEmpty()) {
-                                JumpBackIn(
-                                    recent = jumpBack,
-                                    time = { noteTime(it, byCreated = false, now, zone, strings) },
-                                    onOpen = onOpen,
-                                    onDismiss = { state.jumpBackInHidden = true },
-                                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
-                                )
+                                JumpBackIn(jumpBack, onOpen, if (gallery) Modifier else Modifier.padding(top = 4.dp))
                             }
                             if (carousel) {
                                 PinnedHeader(collapsed = state.pinnedCollapsed, count = pinnedNotes.size, inset = Gutter) {
@@ -590,6 +594,7 @@ fun NotesPane(
                                     PinnedCarousel(
                                         pinned = pinnedNotes,
                                         notes = notes,
+                                        ticks = ticks,
                                         folders = folderMap,
                                         selecting = state.selecting,
                                         selection = state.selection,
@@ -607,7 +612,8 @@ fun NotesPane(
                             state.pinnedCollapsed = !state.pinnedCollapsed
                         }
                     } else {
-                        SectionHeader(sectionTitle(title, strings), inset = inset)
+                        // The gallery's own 12dp between items already sets a heading off from the cards.
+                        if (gallery) SectionHeader(sectionTitle(title, strings), inset = inset, top = 12.dp, bottom = 0.dp) else SectionHeader(sectionTitle(title, strings), inset = inset)
                     }
                 }
                 // Cards stay at least 156dp wide at the default font size, wider as the font grows: two columns on
@@ -650,7 +656,20 @@ fun NotesPane(
                             }
                         }
                         if (empty) item(key = "empty") { emptyContent() }
-                        shownSections.forEach { section ->
+                        if (todos) todoCards(ticks) { note ->
+                            TodoCard(
+                                note = note,
+                                notes = notes,
+                                ticks = ticks,
+                                folder = note.folder?.let(folderMap::get),
+                                selecting = state.selecting,
+                                selected = note.id in state.selection,
+                                active = note.id == openNote && !state.selecting,
+                                onOpen = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) },
+                                onLongClick = { state.toggle(note.id) },
+                                modifier = Modifier.animateItem().padding(horizontal = Gutter).padding(top = 12.dp).then(carry(note)),
+                            )
+                        } else shownSections.forEach { section ->
                             section.title?.let { title ->
                                 item(key = "title:${section.key}", contentType = "section") { sectionHeading(section, title, Gutter) }
                             }
@@ -668,7 +687,7 @@ fun NotesPane(
                         }
                     }
                 }
-                if (state.searching) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+                if (state.searching) Box(Modifier.fillMaxSize().background(SheafTheme.extras.ground))
                 if (importing) DropToImport()
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (fab) FabClearance - 16.dp else 0.dp))
                 clearFocusOnSelect(state, focusManager)
@@ -679,7 +698,7 @@ fun NotesPane(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                    .background(SheafTheme.extras.ground.copy(alpha = 0.88f))
                     .clickable(interactionSource = null, indication = null, onClickLabel = strings.close) { state.closeMenu() },
             )
         }
@@ -832,7 +851,7 @@ private fun PinnedHeader(collapsed: Boolean, count: Int, inset: Dp, onToggle: ()
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(strings.pinnedSection, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(strings.pinnedSection, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (collapsed) {
             Text(strings.noteCount(count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -840,7 +859,7 @@ private fun PinnedHeader(collapsed: Boolean, count: Int, inset: Dp, onToggle: ()
         Icon(
             Icons.Rounded.ExpandMore,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
         )
     }
@@ -908,7 +927,7 @@ fun viewTitle(view: NoteView, folders: Map<FolderId, Folder>, strings: SheafStri
 @Composable
 private fun PaneHeader(
     title: String,
-    count: Int?,
+    count: String?,
     folder: Folder?,
     folders: List<Folder>,
     onFolderAction: (FolderDialog) -> Unit,
@@ -922,19 +941,18 @@ private fun PaneHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            if (today != null) {
-                Text(today, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
             Text(
                 title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
-            if (count != null) {
-                Text(strings.noteCount(count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // One quiet line says the rest: the date over All notes, and how many notes there are.
+            val line = listOfNotNull(today, count).joinToString(PREVIEW_SEPARATOR)
+            if (line.isNotEmpty()) {
+                Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (folder != null) {
@@ -1185,7 +1203,7 @@ private fun TrashRow(
                 var more by remember { mutableStateOf(false) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalIconButton(onClick = onRestore) {
-                        Icon(Icons.Outlined.Restore, contentDescription = strings.restoreNamed(title))
+                        Icon(Icons.Rounded.RestoreFromTrash, contentDescription = strings.restoreNamed(title))
                     }
                     Box {
                         IconButton(onClick = { more = true }) {
@@ -1240,7 +1258,11 @@ private fun SelectionBar(
         // last resort rather than being cut.
         val titleWidth = with(LocalDensity.current) { measurer.measure(label, titleStyle, maxLines = 1).size.width.toDp() }
         val compact = maxWidth < titleWidth + SelectionBarChrome
+        // The bar takes the search bar's place and shape, in the colour of the notes it acts on.
         TopAppBar(
+            modifier = Modifier.padding(start = Gutter, end = Gutter, top = 8.dp, bottom = 8.dp).clip(CircleShape),
+            expandedHeight = 56.dp,
+            windowInsets = WindowInsets(0),
             title = {
                 Text(
                     label,
@@ -1253,7 +1275,7 @@ private fun SelectionBar(
             actions = {
                 // Two actions and the overflow, so the count keeps its room beside the list on a large screen.
                 if (trash) {
-                    if (!compact) IconButton(onClick = onRestore) { Icon(Icons.Outlined.Restore, contentDescription = strings.restore) }
+                    if (!compact) IconButton(onClick = onRestore) { Icon(Icons.Rounded.RestoreFromTrash, contentDescription = strings.restore) }
                     IconButton(onClick = onDeleteForever) { Icon(Icons.Outlined.DeleteForever, contentDescription = strings.deleteForever) }
                 } else {
                     if (!compact) {
@@ -1269,7 +1291,7 @@ private fun SelectionBar(
                         if (compact && trash) {
                             DropdownMenuItem(
                                 text = { Text(strings.restore) },
-                                leadingIcon = { Icon(Icons.Outlined.Restore, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Rounded.RestoreFromTrash, contentDescription = null) },
                                 onClick = {
                                     more = false
                                     onRestore()
@@ -1317,16 +1339,16 @@ private fun SelectionBar(
                     }
                 }
             },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = SheafTheme.extras.searchBar),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         )
     }
 }
 
 /**
- * What a selection bar spends besides its title: the close button and its inset (52dp), the title's own start
+ * What a selection bar spends besides its title: the margins each side (32dp), the close button and its inset (52dp), the title's own start
  * inset (16dp), three 48dp buttons and the end inset (4dp), and a little slack.
  */
-private val SelectionBarChrome = 52.dp + 16.dp + 48.dp * 3 + 4.dp + 8.dp
+private val SelectionBarChrome = Gutter * 2 + 52.dp + 16.dp + 48.dp * 3 + 4.dp + 8.dp
 
 /**
  * The one new-note button: it opens a small menu of a note, a checklist or a template, the note nearest the thumb.
@@ -1509,7 +1531,9 @@ private fun PaneSearchBar(
         // Closed, the bar is a step above the cards; open, results sit on the pane's own ground as cards, the
         // same in light and dark.
         colors = SearchBarDefaults.colors(
-            containerColor = if (state.searching) MaterialTheme.colorScheme.surface else SheafTheme.extras.searchBar,
+            containerColor = if (state.searching) SheafTheme.extras.ground else SheafTheme.extras.searchBar,
+            // The results start with their filters; a rule under the field would only cut the page in two.
+            dividerColor = Color.Transparent,
         ),
         modifier = Modifier.fillMaxWidth().padding(horizontal = margin).padding(bottom = if (state.searching) 0.dp else 8.dp),
         // The pane keeps the status bar's strip itself, so the bar can scroll away under it.

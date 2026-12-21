@@ -113,7 +113,10 @@ fn listing_trash_restore_and_delete() {
     let listed = store.list_notes(false).unwrap();
     assert_eq!(listed.len(), 2);
     assert_eq!(listed[0].id, keep, "most recently changed first");
-    assert_eq!(listed[0].preview, "a long body");
+    assert_eq!(
+        listed[0].preview, "a long\nbody",
+        "lines stay apart, spaces inside them are squeezed"
+    );
 
     store.trash_note(gone.clone()).unwrap();
     assert_eq!(store.list_notes(false).unwrap().len(), 1);

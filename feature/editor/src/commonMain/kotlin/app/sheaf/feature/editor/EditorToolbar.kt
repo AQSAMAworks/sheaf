@@ -666,7 +666,7 @@ internal fun FloatingEditorToolbar(
         AnimatedVisibility(visible = panelOpen, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Surface(
                 shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 6.dp,
                 modifier = Modifier.widthIn(max = 520.dp).padding(horizontal = 16.dp),
             ) {

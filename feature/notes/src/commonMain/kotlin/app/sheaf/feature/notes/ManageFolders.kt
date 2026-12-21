@@ -38,6 +38,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -258,7 +259,7 @@ fun ManageFoldersScreen(
     val place: (FolderId, FolderPlace) -> Unit = { id, at -> writes.place(id, at) }
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = SheafTheme.extras.ground,
         topBar = {
             TopAppBar(
                 // Large text shrinks the title a step or two rather than cutting it.
@@ -278,6 +279,7 @@ fun ManageFoldersScreen(
                         Icon(Icons.Outlined.CreateNewFolder, contentDescription = strings.newFolder)
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = SheafTheme.extras.ground),
             )
         },
     ) { padding ->

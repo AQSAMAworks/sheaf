@@ -6,6 +6,7 @@ import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteSort
@@ -44,6 +45,7 @@ class SettingsRepositoryTest {
         accent = AccentSeed.Plum,
         pureBlack = true,
         recentSearches = listOf("launch plan", "عدس"),
+        foldedFolders = setOf(FolderId("one"), FolderId("two")),
     )
 
     @Test

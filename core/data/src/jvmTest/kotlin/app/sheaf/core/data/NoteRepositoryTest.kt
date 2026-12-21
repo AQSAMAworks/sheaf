@@ -82,6 +82,33 @@ class NoteRepositoryTest {
     }
 
     @Test
+    fun aToDoIsTickedWithoutOpeningItsNoteAndAnOpenEditorShowsIt() = runTest {
+        val notes = repository()
+        val id = notes.importMarkdown("# Groceries\n\n- [ ] eggs\n- [x] milk\n- [ ] \n\nFor the week")
+        val eggs = notes.todos(id).first()
+        assertEquals(listOf("eggs" to false, "milk" to true), notes.todos(id).map { it.text to it.checked }, "empty to-dos are left out")
+
+        notes.tick(id, eggs.block, true)
+        assertEquals(2, notes.notes.first().single().doneTodos)
+
+        val editor = notes.open(id)
+        editor.editText(eggs.block) { insertText(eggs.block, 4, "!") }
+        notes.tick(id, eggs.block, false)
+        assertEquals(BlockKind.Todo(false), editor.content.value.blocks.first { it.id == eggs.block }.kind)
+        assertEquals("eggs!", notes.todos(id).first().text, "an open note answers with its edits")
+        editor.undo()
+        assertEquals("eggs!" to BlockKind.Todo(true), editor.content.value.blocks.first { it.id == eggs.block }.let { it.text to it.kind }, "only the tick is undone")
+
+        // Gone or changed meanwhile: nothing happens.
+        editor.edit { setKind(eggs.block, BlockKind.Paragraph) }
+        notes.tick(id, eggs.block, true)
+        assertEquals(BlockKind.Paragraph, editor.content.value.blocks.first { it.id == eggs.block }.kind)
+        editor.close()
+        notes.deleteForever(id)
+        assertEquals(emptyList(), notes.todos(id))
+    }
+
+    @Test
     fun closingSavesWhatIsLeft() = runTest {
         val notes = repository()
         val id = notes.createNote()

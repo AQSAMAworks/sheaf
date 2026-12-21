@@ -79,12 +79,14 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -122,7 +124,8 @@ import kotlinx.coroutines.launch
  *
  * [current] is the view the list shows; null while settings are open, which marks Settings instead. A folder
  * dragged to a new place offers Undo, and a move the store refuses says so, in [snackbar] (or, without one, a
- * snackbar of the drawer's own), from [actionScope].
+ * snackbar of the drawer's own), from [actionScope]. The folders in [folded] keep the folders inside them out of
+ * sight; their arrow, or notes held over them, unfolds them through [onFold].
  */
 @Composable
 fun LibraryDrawerContent(
@@ -136,6 +139,8 @@ fun LibraryDrawerContent(
     onManageFolders: (() -> Unit)? = null,
     snackbar: SnackbarHostState? = null,
     actionScope: CoroutineScope? = null,
+    folded: Set<FolderId> = emptySet(),
+    onFold: (FolderId, Boolean) -> Unit = { _, _ -> },
 ) {
     val strings = SheafTheme.strings
     val drag = LocalLibraryDrag.current
@@ -157,117 +162,124 @@ fun LibraryDrawerContent(
     // phone on its side, large text) a fixed foot would leave the folders a sliver, so it scrolls with the rest.
     val scroll = rememberScrollState()
     val below = scroll.canScrollForward
-    BoxWithConstraints(modifier.fillMaxHeight()) {
-        // Height counted in lines of text: large text shortens a screen as much as a small one does.
-        val footFixed = maxHeight / LocalDensity.current.fontScale >= 600.dp
-        val foot: @Composable () -> Unit = {
-            Column(Modifier.padding(vertical = 8.dp)) {
-                DrawerItem(Icons.Outlined.Delete, strings.trash, counts.trash, current == NoteView.Trash, drop = DropKey.Trash) { onSelect(NoteView.Trash) }
-                DrawerItem(if (current == null) Icons.Rounded.Settings else Icons.Outlined.Settings, strings.settings, null, current == null) { onSettings() }
+    CompositionLocalProvider(LocalDenseDrawer provides (onNewNote != null)) {
+        BoxWithConstraints(modifier.fillMaxHeight()) {
+            // Height counted in lines of text: large text shortens a screen as much as a small one does.
+            val footFixed = maxHeight / LocalDensity.current.fontScale >= 600.dp
+            val foot: @Composable () -> Unit = {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    DrawerItem(Icons.Outlined.Delete, strings.trash, counts.trash, current == NoteView.Trash, drop = DropKey.Trash) { onSelect(NoteView.Trash) }
+                    DrawerItem(if (current == null) Icons.Rounded.Settings else Icons.Outlined.Settings, strings.settings, null, current == null) { onSettings() }
+                }
             }
-        }
-        Column(Modifier.fillMaxHeight()) {
-            // Items keep Material's own 12dp from the sheet's edges; headings line up with their text at 28dp.
-            Column(Modifier.weight(1f).fadingBottom(below && footFixed).verticalScroll(scroll)) {
-                Text(
-                    strings.appName,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 12.dp).semantics { heading() },
-                )
-                if (onNewNote != null) {
-                    NewNoteSplitButton(onNewNote, onTemplate ?: {}, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
-                }
-
-                DrawerItem(Icons.AutoMirrored.Outlined.Notes, strings.allNotes, counts.all, current == NoteView.All) { onSelect(NoteView.All) }
-                DrawerItem(
-                    if (current == NoteView.Pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
-                    strings.pinnedSection,
-                    counts.pinned,
-                    current == NoteView.Pinned,
-                    drop = DropKey.Pinned,
-                ) { onSelect(NoteView.Pinned) }
-                DrawerItem(Icons.Outlined.Checklist, strings.todos, counts.todos, current == NoteView.Todos) { onSelect(NoteView.Todos) }
-                if (counts.pictures > 0 || current == NoteView.Pictures) {
-                    DrawerItem(
-                        if (current == NoteView.Pictures) Icons.Rounded.Image else Icons.Outlined.Image,
-                        strings.picturesView,
-                        counts.pictures,
-                        current == NoteView.Pictures,
-                    ) { onSelect(NoteView.Pictures) }
-                }
-                if (folders.isNotEmpty()) {
-                    DrawerItem(Icons.Outlined.Inbox, strings.notInFolder, counts.unfiled, current == NoteView.Unfiled, drop = DropKey.Unfiled) {
-                        onSelect(NoteView.Unfiled)
-                    }
-                }
-
-                DrawerSection(strings.folders) {
-                    if (onManageFolders != null && folders.isNotEmpty()) {
-                        IconButton(onClick = onManageFolders) {
-                            Icon(Icons.Outlined.Tune, contentDescription = strings.manageFolders)
-                        }
-                    }
-                    IconButton(onClick = { dialog = FolderDialog.Create(parent = null) }) {
-                        Icon(Icons.Outlined.CreateNewFolder, contentDescription = strings.newFolder)
-                    }
-                }
-                val place: (FolderId, FolderPlace) -> Unit = { id, at -> writes.place(id, at) }
-                tree.forEach { (folder, depth) ->
-                    val selected = current == NoteView.InFolder(folder.id)
-                    // A long press lifts a folder to reorder it, or to drop it inside another; notes dragged from the list
-                    // land in it. Its menu's actions are here for screen readers and keyboards too.
-                    DrawerItem(
-                        icon = folderIcon(folder, selected),
-                        label = folder.name,
-                        count = folder.noteCount,
-                        selected = selected,
-                        indent = (depth * 16).dp,
-                        tint = folderTones(folder)?.accent,
-                        drop = DropKey.Folder(folder.id),
-                        landing = reorder.landsInside(folder.id),
-                        actions = folderAccessibilityActions(folder, folders, strings) { dialog = it },
-                        modifier = Modifier.folderReorderRow(reorder, folder, folders, place, longPress = true, gesture = !dragging),
-                    ) { onSelect(NoteView.InFolder(folder.id)) }
-                }
-                if (tree.isEmpty()) {
+            Column(Modifier.fillMaxHeight()) {
+                // Items keep Material's own 12dp from the sheet's edges; headings line up with their text at 28dp.
+                Column(Modifier.weight(1f).fadingBottom(below && footFixed).verticalScroll(scroll)) {
                     Text(
-                        strings.foldersEmpty,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+                        strings.appName,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 12.dp).semantics { heading() },
                     )
+                    if (onNewNote != null) {
+                        NewNoteSplitButton(onNewNote, onTemplate ?: {}, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
+                    }
+
+                    DrawerItem(Icons.AutoMirrored.Outlined.Notes, strings.allNotes, counts.all, current == NoteView.All) { onSelect(NoteView.All) }
+                    DrawerItem(
+                        if (current == NoteView.Pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                        strings.pinnedSection,
+                        counts.pinned,
+                        current == NoteView.Pinned,
+                        drop = DropKey.Pinned,
+                    ) { onSelect(NoteView.Pinned) }
+                    DrawerItem(Icons.Outlined.Checklist, strings.todos, counts.todos, current == NoteView.Todos) { onSelect(NoteView.Todos) }
+                    if (counts.pictures > 0 || current == NoteView.Pictures) {
+                        DrawerItem(
+                            if (current == NoteView.Pictures) Icons.Rounded.Image else Icons.Outlined.Image,
+                            strings.picturesView,
+                            counts.pictures,
+                            current == NoteView.Pictures,
+                        ) { onSelect(NoteView.Pictures) }
+                    }
+                    if (folders.isNotEmpty()) {
+                        DrawerItem(Icons.Outlined.Inbox, strings.notInFolder, counts.unfiled, current == NoteView.Unfiled, drop = DropKey.Unfiled) {
+                            onSelect(NoteView.Unfiled)
+                        }
+                    }
+
+                    DrawerSection(strings.folders) {
+                        if (onManageFolders != null && folders.isNotEmpty()) {
+                            IconButton(onClick = onManageFolders) {
+                                Icon(Icons.Outlined.Tune, contentDescription = strings.manageFolders)
+                            }
+                        }
+                        IconButton(onClick = { dialog = FolderDialog.Create(parent = null) }) {
+                            Icon(Icons.Outlined.CreateNewFolder, contentDescription = strings.newFolder)
+                        }
+                    }
+                    val place: (FolderId, FolderPlace) -> Unit = { id, at -> writes.place(id, at) }
+                    val parents = remember(folders) { folders.mapNotNullTo(HashSet()) { it.parent } }
+                    unfolded(tree, folded).forEach { (folder, depth) ->
+                        val closed = folder.id in parents && folder.id in folded
+                        // A folded folder stands for the ones inside it, so the list's place always shows.
+                        val within = if (closed) folderAndDescendants(folders, folder.id) else setOf(folder.id)
+                        val selected = current is NoteView.InFolder && current.id in within
+                        // A long press lifts a folder to reorder it, or to drop it inside another; notes dragged from the list
+                        // land in it. Its menu's actions are here for screen readers and keyboards too.
+                        DrawerItem(
+                            icon = folderIcon(folder, selected),
+                            label = folder.name,
+                            count = folder.noteCount,
+                            selected = selected,
+                            indent = (depth * 16).dp,
+                            tint = folderTones(folder)?.accent,
+                            drop = DropKey.Folder(folder.id),
+                            landing = reorder.landsInside(folder.id),
+                            fold = if (folder.id in parents) Fold(closed, if (closed) strings.showInside(folder.name) else strings.hideInside(folder.name)) { onFold(folder.id, !closed) } else null,
+                            actions = folderAccessibilityActions(folder, folders, strings) { dialog = it },
+                            modifier = Modifier.folderReorderRow(reorder, folder, folders, place, longPress = true, gesture = !dragging),
+                        ) { onSelect(NoteView.InFolder(folder.id)) }
+                    }
+                    if (tree.isEmpty()) {
+                        Text(
+                            strings.foldersEmpty,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+                        )
+                    }
+
+                    if (tags.isNotEmpty()) {
+                        val folds = tags.size > TAGS_FOLDED + 1
+                        DrawerSection(strings.tags) {
+                            if (folds) {
+                                TextButton(onClick = { allTags = !allTags }) { Text(if (allTags) strings.showFewer else strings.showAll) }
+                            }
+                        }
+                        (if (folds && !allTags) tags.take(TAGS_FOLDED) else tags).forEach { tag ->
+                            DrawerItem(Icons.Outlined.Tag, tag.label, tag.noteCount, current is NoteView.Tagged && current.tag.equals(tag.label, ignoreCase = true)) {
+                                onSelect(NoteView.Tagged(tag.label))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    if (!footFixed) {
+                        HorizontalDivider(Modifier.padding(horizontal = 28.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        foot()
+                    }
                 }
 
-                if (tags.isNotEmpty()) {
-                    val folds = tags.size > TAGS_FOLDED + 1
-                    DrawerSection(strings.tags) {
-                        if (folds) {
-                            TextButton(onClick = { allTags = !allTags }) { Text(if (allTags) strings.showFewer else strings.showAll) }
-                        }
-                    }
-                    (if (folds && !allTags) tags.take(TAGS_FOLDED) else tags).forEach { tag ->
-                        DrawerItem(Icons.Outlined.Tag, tag.label, tag.noteCount, current is NoteView.Tagged && current.tag.equals(tag.label, ignoreCase = true)) {
-                            onSelect(NoteView.Tagged(tag.label))
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                if (!footFixed) {
-                    HorizontalDivider(Modifier.padding(horizontal = 28.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                if (footFixed) {
+                    HorizontalDivider(
+                        Modifier.padding(horizontal = 28.dp),
+                        color = if (below) MaterialTheme.colorScheme.outlineVariant else Color.Transparent,
+                    )
                     foot()
                 }
             }
-
-            if (footFixed) {
-                HorizontalDivider(
-                    Modifier.padding(horizontal = 28.dp),
-                    color = if (below) MaterialTheme.colorScheme.outlineVariant else Color.Transparent,
-                )
-                foot()
-            }
+            if (snackbar == null) SnackbarHost(ownSnackbar, Modifier.align(Alignment.BottomCenter))
         }
-        if (snackbar == null) SnackbarHost(ownSnackbar, Modifier.align(Alignment.BottomCenter))
     }
 
     FolderDialogs(notes, writes, dialog, onDone = { dialog = null }, onDeleted = { id ->
@@ -392,7 +404,7 @@ fun LibraryRail(
     val strings = SheafTheme.strings
     WideNavigationRail(
         modifier = modifier,
-        colors = WideNavigationRailDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = WideNavigationRailDefaults.colors(containerColor = SheafTheme.extras.ground),
         header = {
             // The rail places its header at its start edge and measures it unbounded, so the column takes the collapsed
             // rail's own width to centre its buttons over the items below.
@@ -471,6 +483,15 @@ private fun RailItem(
     )
 }
 
+/**
+ * The always-open drawer keeps its rows at 48dp rather than 56: it is worked with a pointer beside two other panes,
+ * and a laptop's height should hold the views and a handful of folders without scrolling.
+ */
+private val LocalDenseDrawer = staticCompositionLocalOf { false }
+
+/** A folder's arrow over the folders inside it: whether they are [closed] away, and what a tap does. */
+private class Fold(val closed: Boolean, val label: String, val toggle: () -> Unit)
+
 @Composable
 private fun DrawerItem(
     icon: ImageVector,
@@ -481,6 +502,7 @@ private fun DrawerItem(
     tint: Color? = null,
     drop: DropKey? = null,
     landing: Boolean = false,
+    fold: Fold? = null,
     actions: List<CustomAccessibilityAction> = emptyList(),
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
@@ -501,8 +523,21 @@ private fun DrawerItem(
                 Icon(icon, contentDescription = null, tint = if (over) extras.onDropTarget else tint ?: LocalContentColor.current)
             }
         },
-        // Every count sits in the same end column, an empty one as 0; only Settings has none.
-        badge = count?.let { { Text(it.toString(), style = MaterialTheme.typography.labelLarge) } },
+        // Every count sits in the same end column, an empty one as 0; only Settings has none. A folder's arrow
+        // stands before its count, so the column holds.
+        badge = count?.let {
+            {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (fold != null) {
+                        val turn by animateFloatAsState(if (fold.closed) 0f else 180f, label = "folder arrow")
+                        IconButton(onClick = fold.toggle) {
+                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = fold.label, modifier = Modifier.graphicsLayer { rotationZ = turn })
+                        }
+                    }
+                    Text(it.toString(), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        },
         selected = selected,
         onClick = onClick,
         colors = if (over) {
@@ -519,8 +554,9 @@ private fun DrawerItem(
         },
         modifier = Modifier
             .padding(NavigationDrawerItemDefaults.ItemPadding)
+            .then(if (LocalDenseDrawer.current) Modifier.heightIn(max = 48.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) else Modifier)
             .then(modifier)
-            .then(if (drop != null) Modifier.noteDropTarget(drop) else Modifier)
+            .then(if (drop != null) Modifier.noteDropTarget(drop, onHover = { if (fold?.closed == true) fold.toggle() }) else Modifier)
             .graphicsLayer {
                 scaleX = grow
                 scaleY = grow

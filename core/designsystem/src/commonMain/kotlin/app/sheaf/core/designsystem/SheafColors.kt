@@ -45,24 +45,19 @@ data class SheafExtras(
     val paperLine: Color,
     /** A ticked to-do's text. */
     val checkedText: Color,
-    /**
-     * Rows and cards in a list, on the pane's surface: two container steps up in light, the highest container in
-     * dark (where tones sit closer together), so a card reads as a card against the ground in either, and stays
-     * apart from the search bar's own tone.
-     */
+    /** Behind the library's lists, the drawer and settings: a soft tint in light, the surface in dark. */
+    val ground: Color = Color.Unspecified,
+    /** A note's own page: white in light, and a step up from the [ground] in dark, so it lies on it like paper. */
+    val paper: Color = Color.Unspecified,
+    /** Rows and cards in a list, standing out from the [ground]: white in light, a raised container in dark. */
     val listContainer: Color = Color.Unspecified,
-    /** The closed search bar and the selection bar over a list: a step past the cards in light as in dark. */
+    /** The closed search bar and the selection bar over a list: the cards' white in light, a step past them in dark. */
     val searchBar: Color = Color.Unspecified,
     /**
      * A hashtag under a note: the tertiary hue where it reads at 4.5:1 or more on a list card and on a picked
      * (secondary container) card, else the deeper tertiary-container ink, else the plain variant ink.
      */
     val tagText: Color = Color.Unspecified,
-    /**
-     * Pinned notes' cards: the list card washed with a little primary, so what is pinned reads apart from the
-     * recent notes at a glance while keeping every card's text readable (checked in `ContrastTest`).
-     */
-    val pinnedContainer: Color = Color.Unspecified,
     /** A drop target a dragged note is over: the folder or view lights up in the primary container. */
     val dropTarget: Color = Color.Unspecified,
     val onDropTarget: Color = Color.Unspecified,
@@ -70,7 +65,7 @@ data class SheafExtras(
 
 fun ColorScheme.sheafExtras(): SheafExtras {
     val dark = surface.luminance() < 0.5f
-    val card = if (dark) surfaceContainerHighest else surfaceContainerHigh
+    val card = if (dark) surfaceContainerHigh else surfaceContainerLowest
     val tag = listOf(tertiary, onTertiaryContainer, onSurfaceVariant)
         .firstOrNull { contrastRatio(it, card) >= 4.5 && contrastRatio(it, secondaryContainer) >= 4.5 }
         ?: onSurface
@@ -79,14 +74,19 @@ fun ColorScheme.sheafExtras(): SheafExtras {
         onMark = onTertiaryContainer,
         paperLine = outlineVariant.copy(alpha = 0.4f),
         checkedText = onSurfaceVariant,
+        ground = if (dark) surface else surfaceContainer,
+        // On a true black ground the page stays black too.
+        paper = if (!dark) surfaceContainerLowest else if (surface == Color.Black) surface else surfaceContainerLow,
         listContainer = card,
-        searchBar = if (dark) surfaceBright else surfaceContainerHighest,
+        searchBar = if (dark) surfaceContainerHighest else surfaceContainerLowest,
         tagText = tag,
-        pinnedContainer = primary.copy(alpha = if (dark) 0.10f else 0.07f).compositeOver(card),
         dropTarget = primaryContainer,
         onDropTarget = onPrimaryContainer,
     )
 }
+
+/** A list card washed with a folder's [color], for a pinned note of that folder. */
+fun ColorScheme.folderWash(color: FolderColor): Color = folderTones(color).container.copy(alpha = 0.7f).compositeOver(sheafExtras().listContainer)
 
 /** The WCAG 2.x contrast ratio between two opaque colours, from 1 to 21. */
 fun contrastRatio(a: Color, b: Color): Double {

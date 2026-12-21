@@ -14,6 +14,9 @@ import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteSort
+import app.sheaf.core.model.NoteSummary
+import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.FolderId
 import app.sheaf.feature.notes.DropKey
 import app.sheaf.feature.notes.NoteDragPayload
@@ -31,6 +34,7 @@ import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -40,16 +44,19 @@ import kotlin.test.assertTrue
 /**
  * The capture harness for design work. It renders the real app root (theme, language and layout from settings,
  * the adaptive shell, the library and the editor) over synthetic notes, at phone, small phone, tablet and desktop
- * sizes, in English and Arabic, light and dark, and writes PNGs and `manifest.tsv` to `build/hillclimb/`. Each PNG
+ * sizes, in English and Arabic, light and dark, and writes PNGs and `manifest-*.tsv` to `build/hillclimb/`. Each PNG
  * is the whole scene, so dialogs and menus show. The editor's own captures (`:feature:editor:jvmTest`) are copied
  * in too, so the folder holds every screen; run that task alongside to refresh them.
  *
  * `./gradlew :app:shared:jvmTest --tests '*Screenshots*'` makes the full set; add `-Dsheaf.shots=<text>` to make
  * only the shots whose names contain it (for example `compact-home` or `-ar-`). Nothing here asserts a look; it
  * only has to render, and a shot that doesn't finish in time is skipped and reported rather than hanging.
+ *
+ * The shots are dealt out over [SHARDS] classes, each run in a process of its own, so a full set takes a third of
+ * the time.
  */
 @OptIn(ExperimentalTestApi::class)
-class Screenshots {
+abstract class Screenshots(private val shard: Int) {
     private val out = File("build/hillclimb").apply { mkdirs() }
     private val filter = System.getProperty("sheaf.shots").orEmpty().trim()
 
@@ -124,6 +131,7 @@ class Screenshots {
     private val recents = Shot("search-recent", start = { ShellStart(query = "") }, settings = {
         copy(recentSearches = listOf("launch", "lentil soup", "Lisbon"))
     })
+    private val todos = Shot("todos", start = { ShellStart(ShellRoute(ViewKey.Todos)) })
     private val pictures = Shot("pictures", start = { ShellStart(ShellRoute(ViewKey.Pictures)) })
     private val trashSearch = Shot("trash-search", start = { ShellStart(ShellRoute(ViewKey.Trash), query = if (arabicSeed(it)) "مسودة" else "draft") })
 
@@ -139,7 +147,7 @@ class Screenshots {
         val runs = buildList {
             for (lang in listOf("en", "ar")) {
                 for (dark in listOf(false, true)) {
-                    listOf(home, drawer, search, gallery, select, trash, settingsShot, editor, empty, fabMenu).forEach { add(Run(compact, it, lang, dark, 1f)) }
+                    listOf(home, drawer, search, gallery, select, trash, settingsShot, editor, empty, fabMenu, todos).forEach { add(Run(compact, it, lang, dark, 1f)) }
                 }
                 listOf(noResults, trashConfirm, homeEnd, trashSearch, templates, pinnedFolded).forEach { add(Run(compact, it, lang, false, 1f)) }
                 listOf(dragFolder, manageFolders, swipePin, swipeTrash, suggest, recents, pictures, inFolder).forEach { add(Run(compact, it, lang, false, 1f)) }
@@ -159,10 +167,10 @@ class Screenshots {
                 listOf(home, editor, gallery).forEach { add(Run(compact, it, lang, false, 1.3f)) }
                 listOf(home, homeWithNote, drawer, search, gallery, settingsShot, trashWithNote, select).forEach { add(Run(medium, it, lang, false, 1f)) }
                 listOf(homeWithNote, gallery).forEach { add(Run(medium, it, lang, true, 1f)) }
-                listOf(homeWithNote, search, noResults, gallery, settingsShot, select, trash, trashConfirm, empty).forEach { add(Run(desktop, it, lang, false, 1f)) }
+                listOf(homeWithNote, search, noResults, gallery, settingsShot, select, trash, trashConfirm, empty, todos).forEach { add(Run(desktop, it, lang, false, 1f)) }
                 listOf(homeWithNote, gallery, settingsShot, empty).forEach { add(Run(desktop, it, lang, true, 1f)) }
             }
-        }.filter { filter.isEmpty() || filter in it.fileName }
+        }.filter { filter.isEmpty() || filter in it.fileName }.filterIndexed { i, _ -> i % SHARDS == shard }
 
         val seeded = HashMap<String, Seeded>()
         val blank = HashMap<String, Seeded>()
@@ -174,8 +182,8 @@ class Screenshots {
             }
             shoot(run, data)
         }
-        if (filter.isEmpty() || "editor" in filter) copyEditorShots()
-        File(out, "manifest.tsv").writeText(manifest.toString())
+        if (shard == 0 && (filter.isEmpty() || "editor" in filter)) copyEditorShots()
+        File(out, "manifest-$shard.tsv").writeText(manifest.toString())
         if (skipped.isNotEmpty()) println("Screenshots skipped (timed out): ${skipped.joinToString()}")
         assertTrue(filter.isNotEmpty() || runs.size > skipped.size, "no screenshot finished")
     }
@@ -253,8 +261,25 @@ class Screenshots {
     }
 
     private fun repository(): Pair<NoteStore, NoteRepository> {
-        val store = noteEngine().openStore(Files.createTempDirectory("sheaf-shots").toString())
+        val store = Lived(noteEngine().openStore(Files.createTempDirectory("sheaf-shots").toString()))
         return store to NoteRepository(store, scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
+    }
+
+    /**
+     * The store with its notes' dates spread out by [ages], as a library somebody has used for a while: notes made
+     * all in one minute would show one date heading and the same time on every row.
+     */
+    private class Lived(private val store: NoteStore) : NoteStore by store {
+        val ages = ConcurrentHashMap<NoteId, Long>()
+
+        private fun aged(note: NoteSummary) =
+            ages[note.id]?.let { note.copy(createdAt = note.createdAt - it, updatedAt = note.updatedAt - it) } ?: note
+
+        override fun note(id: NoteId) = store.note(id)?.let(::aged)
+        override fun listNotes(trashed: Boolean) = store.listNotes(trashed).map(::aged)
+        override fun listView(view: NoteView, sort: NoteSort) = store.listView(view, sort).map(::aged)
+        override fun search(query: String, limit: Int) =
+            store.search(query, limit).map { hit -> ages[hit.id]?.let { hit.copy(updatedAt = hit.updatedAt - it) } ?: hit }
     }
 
     private fun emptySeed(): Seeded {
@@ -329,6 +354,9 @@ class Screenshots {
         notes.importMarkdown(t("# Workout\n\nMonday: run. Wednesday: swim. Friday: rest.", "# التمارين\n\nالاثنين: جري. الأربعاء: سباحة. الجمعة: راحة."))
         val clientNote = notes.importMarkdown(t("# Client call\n\nThey want the beta by June. #work", "# مكالمة العميل\n\nيريدون النسخة التجريبية في يونيو. #عمل"))
         notes.moveNote(clientNote, clients)
+        // Newest first, each a little older than the one above it.
+        val gaps = listOf(4L, 95, 170, 1_500, 1_700, 3_050, 4_600, 9_000, 13_000, 31_000)
+        store.listNotes().forEachIndexed { i, note -> (store as Lived).ages[note.id] = TimeUnit.MINUTES.toMillis(gaps.getOrElse(i) { gaps.last() * (i - 8) }) }
         Seeded(store, notes, groceries, trip, draft, plan, work, clientNote)
     }
 
@@ -363,3 +391,11 @@ class Screenshots {
         return surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
     }
 }
+
+private const val SHARDS = 3
+
+class ScreenshotsA : Screenshots(0)
+
+class ScreenshotsB : Screenshots(1)
+
+class ScreenshotsC : Screenshots(2)

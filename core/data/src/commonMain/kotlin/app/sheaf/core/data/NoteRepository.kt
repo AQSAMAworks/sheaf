@@ -16,6 +16,7 @@ import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SearchHit
 import app.sheaf.core.model.Tag
+import app.sheaf.core.model.TodoItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -140,6 +141,44 @@ class NoteRepository(
             throw e
         }
         return session
+    }
+
+    /**
+     * The to-dos written in a note, in reading order, without the empty ones. An open note answers with what its
+     * editor shows, saved or not. Empty when the note is gone.
+     */
+    suspend fun todos(id: NoteId): List<TodoItem> = withContext(io) {
+        val open = registry.withLock { live[id]?.takeUnless { it.closed }?.content?.value?.blocks }
+        val blocks = open ?: try {
+            val document = store.openNote(id)
+            try { document.blocks() } finally { document.close() }
+        } catch (e: EngineException) {
+            if (store.note(id) != null) throw e
+            emptyList()
+        }
+        blocks.mapNotNull { block ->
+            val kind = block.kind as? BlockKind.Todo ?: return@mapNotNull null
+            if (block.text.isBlank()) null else TodoItem(block.id, block.text, kind.checked, block.depth)
+        }
+    }
+
+    /**
+     * Ticks or unticks one to-do from outside its note, and saves at once; an open editor shows it too. Nothing
+     * happens when the to-do has gone or become something else meanwhile.
+     */
+    suspend fun tick(id: NoteId, block: BlockId, done: Boolean) {
+        val session = open(id)
+        try {
+            val now = session.content.value.blocks.firstOrNull { it.id == block }?.kind as? BlockKind.Todo ?: return
+            if (now.checked == done) return
+            // An undo step of its own: undoing it in the editor must not take typing with it.
+            session.newUndoStep()
+            session.edit { setKind(block, BlockKind.Todo(done)) }
+            session.newUndoStep()
+            session.flush()
+        } finally {
+            session.release()
+        }
     }
 
     suspend fun trash(id: NoteId) = write { store.trashNote(id) }

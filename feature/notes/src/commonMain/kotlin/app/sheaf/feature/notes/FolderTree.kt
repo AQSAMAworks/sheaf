@@ -29,6 +29,16 @@ fun folderTree(folders: List<Folder>): List<FolderRow> {
     return out
 }
 
+/** The rows of [tree] on show when the folders in [folded] keep what is inside them out of sight. */
+fun unfolded(tree: List<FolderRow>, folded: Set<FolderId>): List<FolderRow> {
+    var hiddenBelow = Int.MAX_VALUE
+    return tree.filter { row ->
+        if (row.depth > hiddenBelow) return@filter false
+        hiddenBelow = if (row.folder.id in folded) row.depth else Int.MAX_VALUE
+        true
+    }
+}
+
 /** The folder and every folder inside it, which a folder can't be moved into. */
 fun folderAndDescendants(folders: List<Folder>, id: FolderId): Set<FolderId> {
     val children = folders.groupBy { it.parent }

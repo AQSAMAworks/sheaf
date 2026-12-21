@@ -125,10 +125,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.Elapsed
+import app.sheaf.core.designsystem.FolderColor
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.folderIcon
+import app.sheaf.core.designsystem.folderTones
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
@@ -412,7 +416,7 @@ fun NoteEditorScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = SheafTheme.extras.paper,
                         scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),
                     scrollBehavior = scrollBehavior,
@@ -433,7 +437,7 @@ fun NoteEditorScreen(
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = SheafTheme.extras.paper,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         val bottomInsets = WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)
@@ -474,7 +478,7 @@ fun NoteEditorScreen(
                                         header = {
                                             NoteMeta(
                                                 summary = summary,
-                                                folderName = folderName(notes, content.folder),
+                                                folder = folderOf(notes, content.folder),
                                                 canMove = folderPicker != null && !readOnly,
                                                 // A note just made and still empty hasn't been edited yet.
                                                 showEdited = !content.isEmpty(),
@@ -585,7 +589,7 @@ fun NoteEditorScreen(
     }
     if (exporting && open != null && known && exportDelivery != null) {
         val note = open.content.collectAsState().value
-        val folder = folderName(notes, note.folder)
+        val folder = folderOf(notes, note.folder)?.name
         val fonts = LocalFontFamilyResolver.current
         val region = androidx.compose.ui.text.intl.Locale.current.region
         ExportSheet(
@@ -611,7 +615,7 @@ fun NoteEditorScreen(
         NoteInfoSheet(
             content = open.content.collectAsState().value,
             summary = summary,
-            folderName = folderName(notes, open.content.collectAsState().value.folder),
+            folderName = folderOf(notes, open.content.collectAsState().value.folder)?.name,
             onDismiss = { info = false },
         )
     }
@@ -673,12 +677,12 @@ private val FloatingToolbarMargin = 16.dp
  */
 private val FloatingToolbarRoom = 112.dp
 
-/** The name of [folder], from the folder list (a short list, unlike the notes). */
+/** [folder] itself, from the folder list (a short list, unlike the notes). */
 @Composable
-private fun folderName(notes: NoteRepository, folder: FolderId?): String? {
+private fun folderOf(notes: NoteRepository, folder: FolderId?): Folder? {
     if (folder == null) return null
     val folders by notes.folders.collectAsState(initial = emptyList())
-    return folders.firstOrNull { it.id == folder }?.name
+    return folders.firstOrNull { it.id == folder }
 }
 
 /** Puts [text] on the clipboard. */
@@ -749,7 +753,7 @@ private fun OverflowMenu(
 @Composable
 private fun NoteMeta(
     summary: NoteSummary?,
-    folderName: String?,
+    folder: Folder?,
     canMove: Boolean,
     showEdited: Boolean,
     onMove: () -> Unit,
@@ -778,16 +782,18 @@ private fun NoteMeta(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             val slot = Modifier.heightIn(min = MetaSlot)
-            if (!canMove && folderName != null) {
+            // The folder wears its own icon and colour here too, as in the list the note came from.
+            val tint = FolderColor.of(folder?.color)?.let { MaterialTheme.colorScheme.folderTones(it).accent } ?: MaterialTheme.colorScheme.onSurfaceVariant
+            if (!canMove && folder != null) {
                 Row(slot, verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        Icons.Rounded.Folder,
+                        folderIcon(folder.icon),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = tint,
                         modifier = Modifier.size(AssistChipDefaults.IconSize),
                     )
                     Text(
-                        folderName,
+                        folder.name,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -799,8 +805,8 @@ private fun NoteMeta(
                 // The chip's own touch target (48 dp, around a 32 dp chip) is the slot every other item is centred in.
                 AssistChip(
                     onClick = onMove,
-                    label = { Text(folderName ?: strings.noFolder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+                    label = { Text(folder?.name ?: strings.noFolder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(folderIcon(folder?.icon), contentDescription = null, tint = tint, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
                 )
             }
             summary?.tags?.forEach { tag ->

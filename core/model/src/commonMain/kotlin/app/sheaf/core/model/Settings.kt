@@ -35,6 +35,8 @@ data class AppSettings(
     val pureBlack: Boolean = false,
     /** Words searched for lately, newest first, at most [MAX_RECENT_SEARCHES]; kept on this device only. */
     val recentSearches: List<String> = emptyList(),
+    /** Folders whose inner folders are folded away in the drawer. */
+    val foldedFolders: Set<FolderId> = emptySet(),
 ) {
     /** These settings with [query] remembered as the newest search: trimmed, once, the oldest dropped past the limit. */
     fun withRecentSearch(query: String): AppSettings {

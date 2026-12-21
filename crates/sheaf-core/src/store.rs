@@ -1270,10 +1270,13 @@ fn compact(tx: &Transaction, rowid: i64) -> Result<(), SheafError> {
 
 fn summary(r: &rusqlite::Row) -> rusqlite::Result<NoteSummary> {
     let body: String = r.get(2)?;
+    // Lines stay apart, so a list can show its items as items; the space inside a line is squeezed.
     let flat: String = body
-        .split_whitespace()
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|line| !line.is_empty())
         .collect::<Vec<_>>()
-        .join(" ")
+        .join("\n")
         .chars()
         .take(PREVIEW_CHARS)
         .collect();

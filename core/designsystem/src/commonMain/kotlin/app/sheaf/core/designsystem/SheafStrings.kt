@@ -417,9 +417,8 @@ interface SheafStrings {
     /** The smart view of notes with a picture or a drawing, and what it says while empty. */
     val picturesView: String
     val emptyPictures: String
-    /** The three notes edited last, over the list on a phone, and the way to hide them for now. */
+    /** A few notes to pick up again, over the list on a phone. */
     val jumpBackIn: String
-    val hideJumpBackIn: String
     /** Today's date over All notes: "Monday, December 21". Weekdays 1 (Monday) to 7, months 1 to 12. */
     fun todayHeader(weekday: Int, day: Int, month: Int): String
     val recentSearches: String
@@ -433,6 +432,13 @@ interface SheafStrings {
     val inFolderFilter: String
     /** Over the list while files or text from another app are dragged over it. */
     val dropToAddNotes: String
+    /** Under To-dos: "7 left in 3 notes". */
+    fun todosLeft(todos: Int, notes: Int): String
+    /** Shows the rest of a long checklist, or says how many more a card has: "3 more". */
+    fun moreTodos(count: Int): String
+    /** Unfolds or folds the folders inside a folder in the drawer. */
+    fun showInside(folder: String): String
+    fun hideInside(folder: String): String
     // Round 6: library
     /** After a folder is dragged to a new place, with Undo. */
     fun folderMoved(name: String): String
@@ -928,7 +934,6 @@ object EnglishStrings : SheafStrings {
     override val picturesView = "Pictures & drawings"
     override val emptyPictures = "Notes with a picture or a drawing show up here."
     override val jumpBackIn = "Jump back in"
-    override val hideJumpBackIn = "Hide for now"
     override fun todayHeader(weekday: Int, day: Int, month: Int) = "${WEEKDAYS[weekday - 1]}, ${MONTHS[month - 1]} $day"
     override val recentSearches = "Recent searches"
     override val clearRecentSearches = "Clear recent searches"
@@ -938,6 +943,10 @@ object EnglishStrings : SheafStrings {
     override val hasPictures = "Has pictures"
     override val inFolderFilter = "In folder"
     override val dropToAddNotes = "Drop to add as notes"
+    override fun todosLeft(todos: Int, notes: Int) = "$todos left in ${noteCount(notes)}"
+    override fun moreTodos(count: Int) = "$count more"
+    override fun showInside(folder: String) = "Show folders in “$folder”"
+    override fun hideInside(folder: String) = "Hide folders in “$folder”"
     // Round 6: library
     override fun folderMoved(name: String) = "Moved “$name”"
     override val folderMoveFailed = "Couldn’t move the folder"
@@ -1441,7 +1450,6 @@ object ArabicStrings : SheafStrings {
     override val picturesView = "الصور والرسومات"
     override val emptyPictures = "تظهر هنا الملاحظات التي فيها صورة أو رسم."
     override val jumpBackIn = "تابع من حيث توقفت"
-    override val hideJumpBackIn = "إخفاء الآن"
     override fun todayHeader(weekday: Int, day: Int, month: Int) = "${WEEKDAYS[weekday - 1]}، $day ${MONTHS[month - 1]}"
     override val recentSearches = "عمليات البحث الأخيرة"
     override val clearRecentSearches = "مسح عمليات البحث الأخيرة"
@@ -1451,6 +1459,25 @@ object ArabicStrings : SheafStrings {
     override val hasPictures = "فيها صور"
     override val inFolderFilter = "في مجلد"
     override val dropToAddNotes = "أفلت لإضافتها كملاحظات"
+    override fun todosLeft(todos: Int, notes: Int): String {
+        val left = when (arabicPlural(todos.toLong())) {
+            ArabicPlural.Zero -> return noTodosLeft
+            ArabicPlural.One -> "بقيت مهمة واحدة"
+            ArabicPlural.Two -> "بقيت مهمتان"
+            ArabicPlural.Few -> "بقيت $todos مهام"
+            ArabicPlural.Many, ArabicPlural.Other -> "بقيت $todos مهمة"
+        }
+        // After "in", a dual takes its other form.
+        return "$left في " + if (notes == 2) "ملاحظتين" else noteCount(notes)
+    }
+    override fun moreTodos(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero, ArabicPlural.One -> "مهمة أخرى"
+        ArabicPlural.Two -> "مهمتان أخريان"
+        ArabicPlural.Few -> "$count مهام أخرى"
+        ArabicPlural.Many, ArabicPlural.Other -> "$count مهمة أخرى"
+    }
+    override fun showInside(folder: String) = "إظهار المجلدات داخل «$folder»"
+    override fun hideInside(folder: String) = "إخفاء المجلدات داخل «$folder»"
     // Round 6: library
     override fun folderMoved(name: String) = "نُقل «$name»"
     override val folderMoveFailed = "تعذّر نقل المجلد"

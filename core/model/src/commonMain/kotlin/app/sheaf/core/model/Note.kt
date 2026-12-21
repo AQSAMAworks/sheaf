@@ -74,6 +74,9 @@ data class Folder(
     val icon: String? = null,
 )
 
+/** One to-do written in a note, for ticking it without opening the note. [depth] is how far it is nested. */
+data class TodoItem(val block: BlockId, val text: String, val checked: Boolean, val depth: Int = 0)
+
 /** A hashtag in use, as most often written, and how many notes outside the trash carry it. */
 data class Tag(val label: String, val noteCount: Int)
 

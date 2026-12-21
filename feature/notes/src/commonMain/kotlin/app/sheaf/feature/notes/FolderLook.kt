@@ -20,25 +20,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Flight
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Pets
-import androidx.compose.material.icons.rounded.Restaurant
-import androidx.compose.material.icons.rounded.Savings
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.ShoppingCart
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,39 +45,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.FolderColor
+import app.sheaf.core.designsystem.FolderIcons
 import app.sheaf.core.designsystem.FolderTones
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.folderIcon
 import app.sheaf.core.designsystem.folderTones
 import app.sheaf.core.model.Folder
 
-/**
- * The icons a folder can wear, by the key the store keeps: a curated set of Material Rounded icons for the kinds
- * of things people file. The plain folder is the default and has no key.
- */
-internal val FolderIcons: List<Pair<String, ImageVector>> = listOf(
-    "work" to Icons.Rounded.Work,
-    "home" to Icons.Rounded.Home,
-    "school" to Icons.Rounded.School,
-    "travel" to Icons.Rounded.Flight,
-    "restaurant" to Icons.Rounded.Restaurant,
-    "shopping" to Icons.Rounded.ShoppingCart,
-    "favorite" to Icons.Rounded.Favorite,
-    "star" to Icons.Rounded.Star,
-    "lightbulb" to Icons.Rounded.Lightbulb,
-    "book" to Icons.AutoMirrored.Rounded.MenuBook,
-    "music" to Icons.Rounded.MusicNote,
-    "fitness" to Icons.Rounded.FitnessCenter,
-    "savings" to Icons.Rounded.Savings,
-    "code" to Icons.Rounded.Code,
-    "palette" to Icons.Rounded.Palette,
-    "pets" to Icons.Rounded.Pets,
-)
-
-private val iconsByKey = FolderIcons.toMap()
-
 /** A folder's icon: its own, else the plain folder (filled when it is the list on show). */
-internal fun folderIcon(folder: Folder?, selected: Boolean = false): ImageVector =
-    folder?.icon?.let(iconsByKey::get) ?: if (selected) Icons.Rounded.Folder else Icons.Outlined.Folder
+internal fun folderIcon(folder: Folder?, selected: Boolean = false): ImageVector = folderIcon(folder?.icon, selected)
 
 /** A folder's colour in the current scheme, or null for the plain folder. */
 @Composable

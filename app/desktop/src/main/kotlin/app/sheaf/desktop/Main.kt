@@ -437,7 +437,7 @@ private fun Opening() {
         waiting = true
     }
     val description = SheafTheme.strings.openingNotes
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    Surface(Modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
         Box(contentAlignment = Alignment.Center) {
             AnimatedVisibility(waiting, enter = fadeIn()) {
                 LoadingIndicator(Modifier.semantics { contentDescription = description })

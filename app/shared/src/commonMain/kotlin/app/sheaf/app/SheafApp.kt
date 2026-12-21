@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draganddrop.DragAndDropEvent
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBars
@@ -55,7 +57,6 @@ import androidx.compose.material3.PermanentDrawerSheet
 import androidx.compose.material3.PermanentNavigationDrawer
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
@@ -72,6 +73,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -237,7 +239,7 @@ internal fun SheafRoot(
         strings = strings,
     ) {
         // The root surface gives every screen the theme's ground and its content colour, so nothing falls back to black.
-        Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
             Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts)
         }
     }
@@ -606,6 +608,8 @@ private fun Shell(
                 // drawer covers the list, so it shows its own.
                 snackbar = if (permanent) snackbar else null,
                 actionScope = scope,
+                folded = settings.foldedFolders,
+                onFold = { id, fold -> change { it.copy(foldedFolders = if (fold) it.foldedFolders + id else it.foldedFolders - id) } },
             )
         }
 
@@ -720,7 +724,7 @@ private fun Shell(
                     drawerContent = {
                         PermanentDrawerSheet(
                             Modifier.width(PermanentDrawerWidth),
-                            drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            drawerContainerColor = SheafTheme.extras.ground,
                             windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
                         ) { drawerContent(true) }
                     },
@@ -785,8 +789,14 @@ private fun Panes(
 ) {
     Row(Modifier.fillMaxSize()) {
         list(Modifier.width(listWidth).fillMaxHeight())
-        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Box(Modifier.weight(1f).fillMaxHeight()) {
+        // A note is a sheet of paper lying on the library's ground; on true black, where the two match, an outline
+        // draws its edge. Settings and folders lie on the ground itself.
+        val page = MaterialTheme.shapes.extraLarge
+        val edge = SheafTheme.extras.paper == SheafTheme.extras.ground
+        Box(
+            Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp, bottom = 8.dp, end = 8.dp).clip(page)
+                .then(if (edge && detailEntry is DetailKey.Note) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, page) else Modifier),
+        ) {
             AnimatedContent(
                 targetState = detailEntry,
                 contentKey = { it?.key },
