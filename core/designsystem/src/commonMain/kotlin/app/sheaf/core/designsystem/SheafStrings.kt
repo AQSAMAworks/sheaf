@@ -405,8 +405,6 @@ interface SheafStrings {
     fun folderColorName(key: String): String
     /** A folder icon's name, read aloud on its button. */
     fun folderIconName(key: String): String
-    val moveUp: String
-    val moveDown: String
     val moveInto: String
     /** The heading of the sheet that picks where a folder goes. */
     fun moveFolderInto(name: String): String
@@ -916,8 +914,6 @@ object EnglishStrings : SheafStrings {
         "pets" -> "Pets"
         else -> folder
     }
-    override val moveUp = "Move up"
-    override val moveDown = "Move down"
     override val moveInto = "Move into…"
     override fun moveFolderInto(name: String) = "Move “$name” into"
     override val topLevel = "Top level"
@@ -1420,8 +1416,6 @@ object ArabicStrings : SheafStrings {
         "pets" -> "حيوانات أليفة"
         else -> folder
     }
-    override val moveUp = "نقل للأعلى"
-    override val moveDown = "نقل للأسفل"
     override val moveInto = "نقل إلى داخل…"
     override fun moveFolderInto(name: String) = "نقل «$name» إلى"
     override val topLevel = "المستوى الأعلى"
