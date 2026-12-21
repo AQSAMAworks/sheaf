@@ -391,6 +391,13 @@ private fun Shell(
             route = route.copy(detail = null)
         }
 
+        // A link in the open note. The field it was in goes with that note, so the shell takes the focus back: Esc and
+        // the shortcuts need something focused to reach it.
+        fun follow(id: NoteId) {
+            route = route.follow(id)
+            runCatching { rootFocus.requestFocus() }
+        }
+
         // From the open note: to the note whose link led to it, or else back to the list.
         fun leaveDetail() {
             route.back()?.let { route = it }
@@ -552,7 +559,7 @@ private fun Shell(
                             id = NoteId(entry.id),
                             onBack = if (stacked || entry.trail.isNotEmpty()) ::leaveDetail else null,
                             fromNote = entry.trail.isNotEmpty(),
-                            onOpenNote = { route = route.follow(it) },
+                            onOpenNote = ::follow,
                             settings = settings,
                             isNew = entry.id in fresh,
                             folderPicker = { current, onPick, onDismiss -> FolderPickerSheet(notes, current, onPick, onDismiss) },

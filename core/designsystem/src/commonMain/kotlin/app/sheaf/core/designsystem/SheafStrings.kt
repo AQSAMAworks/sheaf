@@ -1493,7 +1493,7 @@ object ArabicStrings : SheafStrings {
     override val linkedFrom = "ملاحظات تشير إلى هذه"
     override fun insertResult(result: String) = "إدراج الناتج $result"
     override val workOutSums = "حساب العمليات أثناء الكتابة"
-    override val workOutSumsHint = "اكتب = بعد العملية الحسابية ليظهر ناتجها"
+    override val workOutSumsHint = "اكتب = بعد العملية ليظهر ناتجها"
 }
 
 /** The CLDR plural categories of Arabic. */

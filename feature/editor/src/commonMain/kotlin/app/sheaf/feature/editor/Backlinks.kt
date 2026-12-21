@@ -31,7 +31,7 @@ internal fun LazyListScope.linkedFrom(notes: List<Backlink>, strings: SheafStrin
             strings.linkedFrom,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(sides).padding(bottom = 8.dp).semantics { heading() },
+            modifier = Modifier.padding(sides).padding(top = 12.dp, bottom = 8.dp).semantics { heading() },
         )
     }
     items(notes, key = { "linkedFrom:${it.id.value}" }, contentType = { "backlink" }) { from ->
