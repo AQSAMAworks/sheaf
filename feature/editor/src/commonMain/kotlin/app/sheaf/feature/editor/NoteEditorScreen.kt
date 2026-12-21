@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -277,7 +282,42 @@ fun NoteEditorScreen(
         return true
     }
 
-    Box(modifier) {
+    // Pictures, text and Markdown files dropped from outside the app go in after the caret, as one undo step each.
+    val dropReader = rememberDropReader()
+    var dropHover by remember { mutableStateOf(false) }
+    val dropTarget = remember(editor, readOnly) {
+        object : DragAndDropTarget {
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                dropHover = false
+                val target = editor ?: return false
+                val read = dropReader.take(event) ?: return false
+                scope.launch {
+                    val dropped = read()
+                    for ((bytes, type) in dropped.pictures) target.insertImage(notes.putAttachment(bytes, type))
+                    for (text in dropped.texts) target.insertMarkdown(text)
+                }
+                return true
+            }
+
+            override fun onEntered(event: DragAndDropEvent) {
+                dropHover = true
+            }
+
+            override fun onExited(event: DragAndDropEvent) {
+                dropHover = false
+            }
+
+            override fun onEnded(event: DragAndDropEvent) {
+                dropHover = false
+            }
+        }
+    }
+    Box(
+        modifier.dragAndDropTarget(
+            shouldStartDragAndDrop = { event -> editor != null && !readOnly && dropReader.accepts(event) },
+            target = dropTarget,
+        ),
+    ) {
     Scaffold(
         // The Scaffold sizes the box, as it sized the screen before; the canvas matches it.
         modifier = Modifier
@@ -486,6 +526,31 @@ fun NoteEditorScreen(
     }
     if (drawingId != null && editor != null) {
         EditorBackHandler(enabled = true) { editor.closeDrawing() }
+    }
+    // While something from outside is held over the note: a frame around it and a word on what a drop does.
+    AnimatedVisibility(
+        visible = dropHover,
+        enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.fastSpatialSpec(), initialScale = .98f),
+        exit = fadeOut(motion.fastEffectsSpec()),
+        modifier = Modifier.matchParentSize(),
+    ) {
+        val colors = MaterialTheme.colorScheme
+        Box(
+            Modifier
+                .padding(8.dp)
+                .border(3.dp, colors.primary, MaterialTheme.shapes.extraLarge)
+                .background(colors.primary.copy(alpha = .06f), MaterialTheme.shapes.extraLarge),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Surface(
+                color = colors.primary,
+                contentColor = colors.onPrimary,
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.padding(top = 24.dp),
+            ) {
+                Text(strings.dropToAdd, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+            }
+        }
     }
     }
 

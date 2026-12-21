@@ -385,6 +385,12 @@ interface SheafStrings {
     val dragToMove: String
     val moveUp: String
     val moveDown: String
+    val dropToAdd: String
+    val blockMenu: String
+    val noBlocksMatch: String
+    val openLink: String
+    val copyLink: String
+    val linkCopied: String
 }
 
 /**
@@ -821,6 +827,12 @@ object EnglishStrings : SheafStrings {
     override val dragToMove = "Drag to move"
     override val moveUp = "Move up"
     override val moveDown = "Move down"
+    override val dropToAdd = "Drop to add to the note"
+    override val blockMenu = "Turn into"
+    override val noBlocksMatch = "No block by that name"
+    override val openLink = "Open link"
+    override val copyLink = "Copy link"
+    override val linkCopied = "Link copied"
 }
 
 object ArabicStrings : SheafStrings {
@@ -1260,6 +1272,12 @@ object ArabicStrings : SheafStrings {
     override val dragToMove = "اسحب للنقل"
     override val moveUp = "نقل لأعلى"
     override val moveDown = "نقل لأسفل"
+    override val dropToAdd = "أفلِت لإضافته إلى الملاحظة"
+    override val blockMenu = "تحويل إلى"
+    override val noBlocksMatch = "لا كتلة بهذا الاسم"
+    override val openLink = "فتح الرابط"
+    override val copyLink = "نسخ الرابط"
+    override val linkCopied = "نُسخ الرابط"
 }
 
 /** The CLDR plural categories of Arabic. */
