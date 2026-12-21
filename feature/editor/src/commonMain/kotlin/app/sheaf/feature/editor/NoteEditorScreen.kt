@@ -56,6 +56,9 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.FloatingToolbarExitDirection
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -104,6 +107,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.Elapsed
@@ -137,7 +141,7 @@ import kotlin.time.Clock
  * @param pickImage asks the platform for a picture: its bytes and MIME type, or null when cancelled.
  * @param wide a large screen or the desktop: the toolbar floats and stays, and the text column is capped.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NoteEditorScreen(
     notes: NoteRepository,
@@ -169,6 +173,8 @@ fun NoteEditorScreen(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    // The floating toolbar of a large screen slides down out of the way while the note is scrolled down.
+    val toolbarScroll = FloatingToolbarDefaults.exitAlwaysScrollBehavior(exitDirection = FloatingToolbarExitDirection.Bottom)
 
     var findOpen by remember(id) { mutableStateOf(false) }
     var query by remember(id) { mutableStateOf("") }
@@ -360,11 +366,13 @@ fun NoteEditorScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         val bottomInsets = WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            // Measured before the keyboard takes its share, so the panel doesn't change shape as the keyboard moves.
-            // Large text makes every line of the note taller, so it counts as less room.
-            val compactPanel = maxHeight / LocalDensity.current.fontScale < CompactPanelBelow
-            Box(Modifier.fillMaxSize().windowInsetsPadding(bottomInsets)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).windowInsetsPadding(bottomInsets)) {
+            // What is left between the top bar and the keyboard: the panel's shape and height follow it, so the note
+            // always keeps a fair share of what can be seen.
+            val fontScale = LocalDensity.current.fontScale
+            val compactPanel = compactFormatPanel(maxHeight, fontScale)
+            val panelMaxHeight = maxHeight * (1f - NoteShareAbovePanel)
+            Box(Modifier.fillMaxSize()) {
                 when {
                     trashedHere || missing || gone -> Text(
                         if (trashedHere) strings.movedToTrash else strings.noteGone,
@@ -374,7 +382,13 @@ fun NoteEditorScreen(
                     )
                     editor != null && content != null && known -> {
                         Column(Modifier.fillMaxSize()) {
-                            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                            BoxWithConstraints(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    // While the panel is open the toolbar stays put, so the panel above it never floats over a gap.
+                                    .then(if (wide && !readOnly && !panelOpen) Modifier.nestedScroll(toolbarScroll) else Modifier),
+                            ) {
                                 val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
                                 val listState = rememberLazyListState()
                                 NoteEditor(
@@ -410,6 +424,7 @@ fun NoteEditorScreen(
                                     onInsertImage = insertImage,
                                     onHideKeyboard = hideKeyboard,
                                     compactPanel = compactPanel,
+                                    panelMaxHeight = panelMaxHeight,
                                 )
                             }
                         }
@@ -422,7 +437,11 @@ fun NoteEditorScreen(
                                 onInsertImage = insertImage,
                                 onNew = onNew,
                                 compactPanel = compactPanel,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                                // Above the docked toolbar, whose 64 dp and its 16 dp margin it leaves clear.
+                                panelMaxHeight = panelMaxHeight - FloatingToolbarRoom,
+                                scrollBehavior = toolbarScroll,
+                                bottomMargin = FloatingToolbarMargin,
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarMargin),
                             )
                         }
                     }
@@ -481,12 +500,31 @@ fun NoteEditorScreen(
 }
 
 /**
- * Below this much height under the top bar (in text-scaled dp), the format panel takes its compact shape (four rows
- * instead of five), so the lines being formatted stay in view on a small phone or with large text.
+ * Whether the format panel takes its compact shape (four rows instead of five), given [visible], the height between
+ * the top bar and the keyboard (or the window's foot): when the roomy panel would leave the note less than
+ * [NoteShareAbovePanel] of it, or when large text ([fontScale]) makes every line of the note taller so the same
+ * height holds fewer of them. A phone with its keyboard up always gets the compact panel; a tablet or a desktop
+ * window, the roomy one.
  */
-private val CompactPanelBelow = 700.dp
+internal fun compactFormatPanel(visible: Dp, fontScale: Float): Boolean =
+    RoomyPanelHeight > visible * (1f - NoteShareAbovePanel) || visible / fontScale < CompactPanelBelow
 
-/** Room under the last line for the floating toolbar on a large screen, so it never covers what is written. */
+/** The least share of the visible height the note keeps while the format panel is open. */
+internal const val NoteShareAbovePanel = .45f
+
+/** The roomy format panel's height: five 48 dp rows, the gaps between them and the panel's own padding. */
+private val RoomyPanelHeight = 272.dp
+
+/** Below this much visible height in text-scaled dp (large text on a small phone), the panel is compact anyway. */
+private val CompactPanelBelow = 560.dp
+
+/** The floating toolbar's gap from the foot of the editor pane. */
+private val FloatingToolbarMargin = 16.dp
+
+/**
+ * Room under the last line for the floating toolbar on a large screen (its 64 dp, its margin and 16 dp of air above
+ * it, and a little more for its shadow), so it never covers what is written.
+ */
 private val FloatingToolbarRoom = 112.dp
 
 /** The name of [folder], from the folder list (a short list, unlike the notes). */

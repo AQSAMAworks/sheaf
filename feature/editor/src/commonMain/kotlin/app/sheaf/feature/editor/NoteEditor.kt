@@ -241,10 +241,11 @@ fun NoteEditor(
 }
 
 /**
- * Find marks every match softly and the current one strongly (tertiary with its own text colour), so the eye goes
- * to the current match first.
+ * Find marks every match with a faint wash of the current match's colour and the current one solidly (tertiary with
+ * its own text colour, a pairing Material keeps well above 4.5:1), so a page of matches stays calm and the eye
+ * goes to the current one first.
  */
-private const val FindMarkAlpha = .55f
+private const val FindMarkAlpha = .16f
 
 /** The paper's rule colour, from the theme: a quiet outline. */
 @Composable
@@ -272,7 +273,7 @@ private fun TitleField(
         runCatching { requester.requestFocus() }
         controller.titleFocusConsumed()
     }
-    val markColor = colors.tertiaryContainer.copy(alpha = FindMarkAlpha)
+    val markColor = colors.tertiary.copy(alpha = FindMarkAlpha)
     val currentColor = colors.tertiary
     val onCurrent = colors.onTertiary
     BasicTextField(
@@ -608,7 +609,7 @@ private fun BlockField(
         code = colors.surfaceContainerHighest,
         highlight = colors.tertiaryContainer.copy(alpha = .7f),
         link = colors.primary,
-        mark = colors.tertiaryContainer.copy(alpha = FindMarkAlpha),
+        mark = colors.tertiary.copy(alpha = FindMarkAlpha),
         current = colors.tertiary,
         onCurrent = colors.onTertiary,
     )

@@ -76,7 +76,10 @@ internal class EditorHolder(notes: NoteRepository, id: NoteId, newNote: NewNoteS
                 _missing.value = true
                 return@launch
             }
-            if (cleared) session.release(discardIfEmpty = true) else _controller.value = EditorController(session, newNote)
+            // Only read until the note's state says it is outside the trash; the screen then makes it editable, so an
+            // empty note opened from the trash is never written to.
+            val readOnly = _summary.value?.trashed != false
+            if (cleared) session.release(discardIfEmpty = true) else _controller.value = EditorController(session, newNote, readOnly)
         }
     }
 

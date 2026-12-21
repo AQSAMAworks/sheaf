@@ -25,7 +25,9 @@ import kotlinx.coroutines.flow.asStateFlow
 class EditorController(
     private val session: NoteRepository.NoteSession,
     /** How a note opened right after it was made starts, or null for a note that already existed. */
-    newNote: NewNoteStyle? = null,
+    private val newNote: NewNoteStyle? = null,
+    /** Opened only to be read (a note in the trash, or one whose state hasn't loaded yet): see [readOnly]. */
+    readOnly: Boolean = false,
 ) {
     val content: StateFlow<NoteRepository.NoteContent> get() = session.content
 
@@ -55,10 +57,15 @@ class EditorController(
     /**
      * The note is only read, as one in the trash is: every edit, undo, pin and move is refused, so nothing a key, a
      * tap or a shortcut does can change it. Set by the screen from the note's state, and always true once the note
-     * is [gone], whatever the screen set.
+     * is [gone], whatever the screen set. An empty note gets its first line only once it may be edited, so opening
+     * an empty note in the trash never writes to it.
      */
-    var readOnly: Boolean = false
+    var readOnly: Boolean = readOnly
         get() = field || session.gone.value
+        set(value) {
+            field = value
+            if (!value) ensureFirstLine()
+        }
 
     /** The note was deleted for good while open: there is nothing left to save to, so every edit is refused. */
     val gone: StateFlow<Boolean> get() = session.gone
@@ -75,14 +82,18 @@ class EditorController(
     val undoFloor: StateFlow<Boolean> = _undoFloor.asStateFlow()
 
     init {
-        if (session.content.value.blocks.isEmpty()) {
-            val kind = if (newNote == NewNoteStyle.Heading) BlockKind.Heading(2) else BlockKind.Paragraph
-            val id = edit { insertBlock(null, 0, kind) }
-            // The first line is a step of its own, so undoing what is typed next never takes it away.
-            session.newUndoStep()
-            _undoFloor.value = true
-            if (newNote == NewNoteStyle.Title) _titleFocus.value = true else _focus.value = Caret(id, 0)
-        }
+        ensureFirstLine()
+    }
+
+    /** A note always shows one block to type in: an empty note that may be edited gets an empty first line. */
+    private fun ensureFirstLine() {
+        if (readOnly || session.content.value.blocks.isNotEmpty()) return
+        val kind = if (newNote == NewNoteStyle.Heading) BlockKind.Heading(2) else BlockKind.Paragraph
+        val id = edit { insertBlock(null, 0, kind) }
+        // The first line is a step of its own, so undoing what is typed next never takes it away.
+        session.newUndoStep()
+        _undoFloor.value = true
+        if (newNote == NewNoteStyle.Title) _titleFocus.value = true else _focus.value = Caret(id, 0)
     }
 
     /** Whether the undo button has something to do. */

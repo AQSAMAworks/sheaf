@@ -21,6 +21,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.test.requestFocus
@@ -237,6 +239,23 @@ class EditorScreenshots {
             ) {
                 NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
             }
+            // The same, with the caret in body text: the strip scrolls so Body shows whole, clear of the fades.
+            shoot(
+                "editor-$lang-format-small-body",
+                dark = false,
+                strings = strings,
+                widthDp = 320,
+                heightDp = 690,
+                fontScale = 1.3f,
+                act = {
+                    onAllNodesWithText(if (strings.rightToLeft) "الجمعة" else "Friday", substring = true).onFirst().requestFocus()
+                    settle()
+                    onNodeWithContentDescription(strings.format).performClick()
+                    onAllNodes(isRoot()).onFirst().performMouseInput { moveTo(Offset(1f, 1f)) }
+                },
+            ) {
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+            }
             shoot(
                 "editor-$lang-wide",
                 dark = false,
@@ -250,6 +269,19 @@ class EditorScreenshots {
             ) {
                 NoteEditorScreen(seeded.notes, seeded.note, onBack = null, wide = true, onShare = { _, _ -> }, pickImage = { null }, folderPicker = { _, _, _ -> })
             }
+        }
+        // A large screen scrolled down to read: the floating toolbar has slid away.
+        val wide = seed(EnglishStrings)
+        shoot(
+            "editor-en-wide-scrolled",
+            dark = false,
+            strings = EnglishStrings,
+            widthDp = 1280,
+            heightDp = 800,
+            density = 2f,
+            act = { onNode(hasScrollToIndexAction()).performTouchInput { swipeUp(startY = bottom - 300f, endY = top + 300f) } },
+        ) {
+            NoteEditorScreen(wide.notes, wide.note, onBack = null, wide = true, onShare = { _, _ -> }, pickImage = { null }, onNew = {})
         }
         // A note just made: no history yet, so no undo or redo in the bar, and the docked toolbar at the foot.
         for (strings in listOf(EnglishStrings, ArabicStrings)) {

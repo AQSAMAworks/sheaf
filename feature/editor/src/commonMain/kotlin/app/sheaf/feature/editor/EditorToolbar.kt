@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,14 +17,32 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.flow.first
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentDecrease
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentIncrease
@@ -55,6 +74,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.FloatingToolbarScrollBehavior
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +83,7 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
@@ -149,6 +170,7 @@ internal fun DockedEditorToolbar(
     onHideKeyboard: () -> Unit,
     modifier: Modifier = Modifier,
     compactPanel: Boolean = false,
+    panelMaxHeight: Dp = Dp.Infinity,
 ) {
     val strings = SheafTheme.strings
     Surface(modifier.fillMaxWidth().keepsTextFocus(), color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -158,7 +180,7 @@ internal fun DockedEditorToolbar(
             label = "format panel",
         ) { open ->
             if (open) {
-                FormatPanel(editor, onClose = { onPanel(false) }, onInsertImage = onInsertImage, compact = compactPanel)
+                FormatPanel(editor, onClose = { onPanel(false) }, onInsertImage = onInsertImage, compact = compactPanel, maxHeight = panelMaxHeight)
             } else {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = DockedBarHeight).padding(horizontal = 4.dp),
@@ -238,9 +260,9 @@ private fun InlineStyleButtons(editor: EditorController, caret: Caretstate) {
  * The format panel: paragraph styles (each label set in its own style), then inline styles, lists and nesting, and
  * blocks to insert. It replaces the toolbar row where it stands. Every control is 48 dp tall and has its name for
  * screen readers. With room, the paragraph styles are two connected rows, every label whole down to a 320 dp phone
- * (a label too long for its button shrinks a little rather than being cut). [compact] (a short window, or large
- * text) puts them in one row that scrolls sideways instead, so the panel is four rows and the note keeps more of
- * the screen.
+ * (a label too long for its button shrinks a little rather than being cut). [compact] (little room above the
+ * keyboard, or large text; see [compactFormatPanel]) puts them in one row that scrolls sideways instead, so the
+ * panel is four rows and the note keeps more of the screen.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -250,6 +272,7 @@ internal fun FormatPanel(
     onInsertImage: (() -> Unit)?,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    maxHeight: Dp = Dp.Infinity,
 ) {
     val strings = SheafTheme.strings
     val type = rememberEditorType(1f)
@@ -265,27 +288,36 @@ internal fun FormatPanel(
         ParagraphStyle(strings.styleMonospaced, BlockKind.Code(), type.code),
         ParagraphStyle(strings.quote, BlockKind.Quote, type.body),
     )
-    // Short rows and no title bar, so with the keyboard up the line being formatted stays in view.
+    // Short rows and no title bar, so with the keyboard up the line being formatted stays in view. Never taller than
+    // [maxHeight]: where even that is too much (a phone on its side with the keyboard up) the panel scrolls, so the
+    // note keeps its share of the screen.
     Column(
-        modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 8.dp).semantics { paneTitle = strings.format },
+        modifier
+            .fillMaxWidth()
+            .heightIn(max = maxHeight)
+            .verticalScroll(rememberScrollState())
+            .padding(end = 4.dp, top = 4.dp, bottom = 8.dp)
+            .semantics { paneTitle = strings.format },
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (compact) {
-            // Every paragraph style in one sideways row, with the panel's close button.
+            // Every paragraph style in one sideways row that runs to the panel's edge; the close button keeps a slot
+            // of its own beside it, so it never squeezes a style.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ParagraphStyleStrip(editor, kind, headings + texts, Modifier.weight(1f))
+                VerticalDivider(Modifier.height(24.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 ToolButton(Icons.Rounded.Close, strings.close, onClick = onClose)
             }
         } else {
             // Headings on the first row, with the panel's close button; text styles on the second.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = PanelStart), verticalAlignment = Alignment.CenterVertically) {
                 ParagraphStyles(editor, kind, headings, Modifier.weight(1f))
                 ToolButton(Icons.Rounded.Close, strings.close, onClick = onClose)
             }
-            ParagraphStyles(editor, kind, texts, Modifier.fillMaxWidth().padding(end = 8.dp))
+            ParagraphStyles(editor, kind, texts, Modifier.fillMaxWidth().padding(start = PanelStart, end = 8.dp))
         }
         Row(
-            Modifier.fillMaxWidth().padding(end = 8.dp).semantics { contentDescription = strings.textStyles },
+            Modifier.fillMaxWidth().padding(start = PanelStart, end = 8.dp).semantics { contentDescription = strings.textStyles },
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
         ) {
             val inline = listOf(
@@ -302,7 +334,7 @@ internal fun FormatPanel(
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(end = 8.dp).semantics { contentDescription = strings.listsAndIndents },
+            Modifier.fillMaxWidth().padding(start = PanelStart, end = 8.dp).semantics { contentDescription = strings.listsAndIndents },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(Modifier.weight(3f), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
@@ -327,7 +359,7 @@ internal fun FormatPanel(
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(end = 8.dp).semantics { contentDescription = strings.insertBlocks },
+            Modifier.fillMaxWidth().padding(start = PanelStart, end = 8.dp).semantics { contentDescription = strings.insertBlocks },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
@@ -377,8 +409,9 @@ private fun StyleLabel(choice: ParagraphStyle, size: TextUnit, autoSize: TextAut
 }
 
 /**
- * The compact panel's paragraph styles: one row of separate buttons, each as wide as its label, that scrolls sideways
- * (the cut-off button at the edge shows there is more). The style the caret's line has is scrolled into view.
+ * The compact panel's paragraph styles: one row of separate buttons, each as wide as its label, that scrolls sideways.
+ * An end with more styles past it fades out, so the row reads as one that goes on; the style the caret's line has is
+ * scrolled wholly into view, clear of the fade.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -387,16 +420,31 @@ private fun ParagraphStyleStrip(editor: EditorController, kind: BlockKind?, choi
     val haptics = LocalHapticFeedback.current
     val state = rememberLazyListState()
     val selected = choices.indexOfFirst { it.isOn(kind) }
+    val fade = with(LocalDensity.current) { StripFade.toPx() }
     LaunchedEffect(selected) {
         if (selected < 0) return@LaunchedEffect
-        val info = state.layoutInfo
-        val item = info.visibleItemsInfo.firstOrNull { it.index == selected }
-        val whole = item != null && item.offset >= info.viewportStartOffset && item.offset + item.size <= info.viewportEndOffset
-        if (!whole) state.animateScrollToItem(selected)
+        // Wait for the row's first layout, then bring the style in: first anywhere on screen, then clear of the fades.
+        var info = snapshotFlow { state.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
+        if (info.visibleItemsInfo.none { it.index == selected }) {
+            state.scrollToItem(selected)
+            info = state.layoutInfo
+        }
+        val item = info.visibleItemsInfo.firstOrNull { it.index == selected } ?: return@LaunchedEffect
+        val start = info.viewportStartOffset + fade
+        val end = info.viewportEndOffset - fade
+        val delta = when {
+            item.offset < start -> item.offset - start
+            item.offset + item.size > end -> item.offset + item.size - end
+            else -> 0f
+        }
+        if (delta != 0f) state.animateScrollBy(delta)
     }
     LazyRow(
         state = state,
-        modifier = modifier.semantics { contentDescription = strings.paragraphStyles },
+        modifier = modifier
+            .fadingEdges(state, StripFade)
+            .semantics { contentDescription = strings.paragraphStyles },
+        contentPadding = PaddingValues(start = PanelStart, end = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -419,6 +467,36 @@ private fun ParagraphStyleStrip(editor: EditorController, kind: BlockKind?, choi
         }
     }
 }
+
+/** The width over which the style strip fades out at an end that has more past it. */
+private val StripFade = 40.dp
+
+/** Where the panel's rows start, from the panel's leading edge. */
+private val PanelStart = 12.dp
+
+/**
+ * Fades the content out over [width] at each end [state] can still scroll toward (the leading end is the right in
+ * Arabic), so a row cut by the edge shows that it goes on rather than looking clipped.
+ */
+private fun Modifier.fadingEdges(state: LazyListState, width: Dp): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val px = width.toPx().coerceAtMost(size.width / 2)
+            val rtl = layoutDirection == LayoutDirection.Rtl
+            fun fadeAt(left: Boolean) {
+                val from = if (left) 0f else size.width - px
+                val colors = if (left) listOf(Color.Transparent, Color.Black) else listOf(Color.Black, Color.Transparent)
+                drawRect(
+                    Brush.horizontalGradient(colors, startX = from, endX = from + px),
+                    topLeft = Offset(from, 0f),
+                    size = Size(px, size.height),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+            if (state.canScrollBackward) fadeAt(left = !rtl)
+            if (state.canScrollForward) fadeAt(left = rtl)
+        }
 
 /**
  * A connected row of paragraph styles. Each button's width follows its label's length, so a long label ("Subheading")
@@ -550,8 +628,11 @@ internal fun ToolToggle(icon: ImageVector, label: String, checked: Boolean, enab
 }
 
 /**
- * The floating toolbar of a large screen and the desktop, always there, with the new-note button when the app
- * gives one. The page keeps room under its last line for it. The format panel opens above it as a floating card.
+ * The floating toolbar of a large screen and the desktop, docked at the foot of the editor pane, with the new-note
+ * button when the app gives one, [bottomMargin] above the pane's foot. The page keeps room under its last line for
+ * it. With [scrollBehavior] (whose nested scrolling the note's list must feed) it slides away while the note is
+ * scrolled down, to read, and comes back on a scroll up, when the caret moves to another line
+ * or the panel opens. The format panel opens above it as a floating card.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -564,8 +645,19 @@ internal fun FloatingEditorToolbar(
     onNew: (() -> Unit)?,
     modifier: Modifier = Modifier,
     compactPanel: Boolean = false,
+    panelMaxHeight: Dp = Dp.Infinity,
+    scrollBehavior: FloatingToolbarScrollBehavior? = null,
+    bottomMargin: Dp = 0.dp,
 ) {
     val strings = SheafTheme.strings
+    // Back in view whenever the caret moves to another line or the panel opens or closes, however far it slid away.
+    val caretBlock = editor.selection.collectAsState().value?.block
+    if (scrollBehavior != null) {
+        LaunchedEffect(typing, caretBlock, panelOpen) {
+            val state = scrollBehavior.state
+            if (state.offset != 0f) animate(state.offset, 0f) { value, _ -> state.offset = value }
+        }
+    }
     Column(modifier.keepsTextFocus(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AnimatedVisibility(visible = panelOpen, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Surface(
@@ -580,6 +672,7 @@ internal fun FloatingEditorToolbar(
                     onInsertImage = onInsertImage,
                     modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                     compact = compactPanel,
+                    maxHeight = panelMaxHeight,
                 )
             }
         }
@@ -590,18 +683,30 @@ internal fun FloatingEditorToolbar(
                 ContinueActions(editor, onPanel, onInsertImage)
             }
         }
-        if (onNew != null) {
-            HorizontalFloatingToolbar(
-                expanded = true,
-                floatingActionButton = {
-                    FloatingToolbarDefaults.StandardFloatingActionButton(onClick = onNew) {
-                        Icon(Icons.Rounded.Add, contentDescription = strings.newNote)
-                    }
-                },
-                content = actions,
-            )
+        // The slide is done here rather than by the toolbar itself, so it goes all the way past the pane's foot,
+        // margin and shadow included, and leaves no sliver showing.
+        val margin = with(LocalDensity.current) { (bottomMargin + 8.dp).toPx() }
+        val slide = if (scrollBehavior == null) {
+            Modifier
         } else {
-            HorizontalFloatingToolbar(expanded = true, content = actions)
+            Modifier
+                .onSizeChanged { scrollBehavior.state.offsetLimit = -(it.height + margin) }
+                .graphicsLayer { translationY = -scrollBehavior.state.offset }
+        }
+        Box(slide) {
+            if (onNew != null) {
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    floatingActionButton = {
+                        FloatingToolbarDefaults.StandardFloatingActionButton(onClick = onNew) {
+                            Icon(Icons.Rounded.Add, contentDescription = strings.newNote)
+                        }
+                    },
+                    content = actions,
+                )
+            } else {
+                HorizontalFloatingToolbar(expanded = true, content = actions)
+            }
         }
     }
 }

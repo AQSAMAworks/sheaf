@@ -86,6 +86,36 @@ class EditorControllerTest {
     }
 
     @Test
+    fun anEmptyNoteOpenedOnlyToBeReadIsNotWrittenTo() = runTest {
+        val notes = NoteRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler))
+        val id = notes.createNote()
+        notes.trash(id)
+        val session = notes.open(id)
+        val before = session.content.value
+        val editor = EditorController(session, readOnly = true)
+        assertTrue(editor.blocks.isEmpty(), "no first line is made in a note in the trash")
+        assertEquals(before, editor.content.value)
+        assertFalse(editor.canUndo())
+        assertNull(editor.focus.value)
+
+        // Restored while open: now it gets the line to type in.
+        editor.readOnly = false
+        val block = editor.blocks.single()
+        assertEquals(Caret(block.id, 0), editor.focus.value)
+        assertFalse(editor.canUndo(), "the first line is the undo floor")
+
+        // A note deleted for good is never given a line, whatever the screen sets.
+        val other = notes.createNote()
+        val gone = notes.open(other)
+        notes.trash(other)
+        notes.deleteForever(other)
+        val ghost = EditorController(gone)
+        assertTrue(ghost.blocks.isEmpty())
+        ghost.readOnly = false
+        assertTrue(ghost.blocks.isEmpty())
+    }
+
+    @Test
     fun aNoteDeletedForGoodWhileOpenRefusesEdits() = runTest {
         val notes = NoteRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler))
         val id = notes.createNote()

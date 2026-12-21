@@ -27,6 +27,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,7 +60,10 @@ internal fun NoteInfoSheet(
 ) {
     val strings = SheafTheme.strings
     val stats = noteStats(content.title, content.blocks)
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // Open at once to its full height (a short list never needs a half-open stop that hides its last rows), and
+    // the rows scroll when large text makes them taller than the window.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Text(
             strings.noteInfo,
             style = MaterialTheme.typography.titleLarge,
@@ -77,7 +81,7 @@ internal fun NoteInfoSheet(
             add(strings.folder to (folderName ?: strings.noFolder))
             add(strings.tags to (summary?.tags?.takeIf { it.isNotEmpty() }?.joinToString("  ") { strings.tag(it) } ?: strings.noTags))
         }
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             rows.forEach { (label, value) ->
                 ListItem(
                     overlineContent = { Text(label) },
