@@ -15,7 +15,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.unit.isSpecified
 import app.sheaf.core.model.BlockKind
 
 /** Below this many points a printed column's text and padding shrink with it, down to half. */

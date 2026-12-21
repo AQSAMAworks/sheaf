@@ -405,7 +405,9 @@ internal fun FormatPanel(
             Modifier.fillMaxWidth().padding(start = PanelStart, end = 8.dp).semantics { contentDescription = strings.insertBlocks },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+            // Each group as wide as its buttons need, so all of them are the same size.
+            val count = if (onInsertImage != null) 4 else 3
+            Row(Modifier.weight(2f), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                 GroupIcon(Icons.Rounded.Lightbulb, strings.callout, kind == BlockKind.Callout, kind != null, 0, 2) {
                     editor.toggleKind(BlockKind.Callout)
                 }
@@ -414,8 +416,7 @@ internal fun FormatPanel(
                 }
             }
             Spacer(Modifier.width(12.dp))
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                val count = if (onInsertImage != null) 4 else 3
+            Row(Modifier.weight(count.toFloat()), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                 GroupIcon(Icons.Rounded.HorizontalRule, strings.divider, null, true, 0, count) { editor.insertDivider() }
                 GroupIcon(Icons.Rounded.TableChart, strings.insertTable, null, true, 1, count) { editor.insertTable() }
                 if (onInsertImage != null) {
@@ -612,6 +613,8 @@ private fun RowScope.GroupIcon(
                 shapes = connectedShapes(index, count),
                 colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
                 elevation = null,
+                // Little padding, so the icon keeps its size in the narrow buttons of a small phone.
+                contentPadding = PaddingValues(4.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = ControlHeight)

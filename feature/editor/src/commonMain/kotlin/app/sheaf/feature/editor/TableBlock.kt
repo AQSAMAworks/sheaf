@@ -118,8 +118,8 @@ import androidx.compose.ui.window.PopupProperties
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Block
-import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.Span
 import kotlin.math.roundToInt
 
 /** The narrowest a column gets, and wider for larger text: enough for a couple of words. Past that the table scrolls. */
@@ -204,15 +204,15 @@ internal fun TableBlock(
                         val cell = TableCell(block.id, table.rows[r].id, table.columns[c])
                         CellBox(
                             tables = tables,
-                            table = table,
                             cell = cell,
-                            row = r,
-                            column = c,
+                            text = table.rows[r].cells[c],
+                            header = table.rows[0].cells[c],
+                            place = CellPlace(r, c, table.rows.size, table.columns.size),
                             type = type,
                             // The cell losing the caret stays a field until the next has it, so the keyboard stays up.
                             editing = cell == caretIn || cell == wanted?.cell,
                             wanted = wanted?.takeIf { it.cell == cell },
-                            marks = marks.filter { it.cell == cell },
+                            marks = if (marks.isEmpty()) marks else marks.filter { it.cell == cell },
                             current = current?.takeIf { it.cell == cell },
                             readOnly = readOnly,
                         )
@@ -321,14 +321,23 @@ private fun DrawScope.drawGrid(grid: TableGrid, look: TableLook, row: Int, colum
     drawPath(Path().apply { addRoundRect(ring) }, look.ring, style = Stroke(width))
 }
 
-/** One cell: a text field while [editing], plain text otherwise. */
+/** Where a cell is in a table of [rows] rows and [columns] columns. */
+private data class CellPlace(val row: Int, val column: Int, val rows: Int, val columns: Int)
+
+private fun BlockKind.Table.place(cell: TableCell) =
+    CellPlace(rows.indexOfFirst { it.id == cell.row }, columns.indexOf(cell.column), rows.size, columns.size)
+
+/**
+ * One cell: a text field while [editing], plain text otherwise. It takes only what it shows, not the table, so typing
+ * in one cell of a long table doesn't redraw the others.
+ */
 @Composable
 private fun CellBox(
     tables: TableController,
-    table: BlockKind.Table,
     cell: TableCell,
-    row: Int,
-    column: Int,
+    text: String,
+    header: String,
+    place: CellPlace,
     type: EditorType,
     editing: Boolean,
     wanted: CellCaret?,
@@ -338,7 +347,7 @@ private fun CellBox(
 ) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
-    val text = table.rows[row].cells[column]
+    val (row, column) = place
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // A little smaller than the note's text, as a table holds more in less room. Every cell of a column lines up on
     // the table's start side, whatever language it is in.
@@ -350,15 +359,14 @@ private fun CellBox(
         textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
         textDirection = directionOf(text) ?: if (rtl) TextDirection.Rtl else TextDirection.Ltr,
     )
-    val header = table.rows[0].cells[column].ifBlank { strings.tableColumn(column + 1) }
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(editing, current) { if (editing || current != null) view.bringIntoView() }
     val semantics: SemanticsPropertyReceiver.() -> Unit = {
-        contentDescription = if (row == 0) strings.tableHeader(text) else strings.tableCell(header, row + 1, text)
+        contentDescription = if (row == 0) strings.tableHeader(text) else strings.tableCell(header.ifBlank { strings.tableColumn(column + 1) }, row + 1, text)
         collectionItemInfo = CollectionItemInfo(row, 1, column, 1)
         if (row == 0) heading()
         if (!readOnly) {
-            val actions = rowActions(tables, table, cell, row, strings) + columnActions(tables, table, cell, column, strings) + deleteTable(tables, cell, strings)
+            val actions = rowActions(tables, cell, place, strings) + columnActions(tables, cell, place, strings) + deleteTable(tables, cell, strings)
             customActions = actions.map { CustomAccessibilityAction(it.label) { it.run(); true } }
         }
     }
@@ -375,7 +383,7 @@ private fun CellBox(
         current = colors.tertiary,
         onCurrent = colors.onTertiary,
     )
-    val annotated = remember(text, marks, current, inline) { listOf(app.sheaf.core.model.Span(text)).annotated(inline, marks, current) }
+    val annotated = remember(text, marks, current, inline) { listOf(Span(text)).annotated(inline, marks, current) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Box(
         if (readOnly) {
@@ -497,25 +505,25 @@ private fun CellField(
 /** One entry of a row's or column's menu, also a screen reader's action on its cells. */
 internal class TableAction(val label: String, val icon: ImageVector, val run: () -> Unit)
 
-/** What can be done to the row of [cell], the row at [row]. What can't be done now is left out. */
-private fun rowActions(tables: TableController, table: BlockKind.Table, cell: TableCell, row: Int, strings: SheafStrings): List<TableAction> = buildList {
-    if (tables.canAddRow(table)) {
+/** What can be done to the row of [cell], which is at [place]. What can't be done now is left out. */
+private fun rowActions(tables: TableController, cell: TableCell, place: CellPlace, strings: SheafStrings): List<TableAction> = buildList {
+    if (place.rows < BlockKind.Table.MAX_ROWS) {
         add(TableAction(strings.insertRowAbove, Icons.Rounded.Add) { tables.insertRow(cell, below = false) })
         add(TableAction(strings.insertRowBelow, Icons.Rounded.Add) { tables.insertRow(cell, below = true) })
     }
-    if (row > 0) add(TableAction(strings.moveRowUp, Icons.Rounded.ArrowUpward) { tables.moveRow(cell, -1) })
-    if (row < table.rows.lastIndex) add(TableAction(strings.moveRowDown, Icons.Rounded.ArrowDownward) { tables.moveRow(cell, 1) })
-    if (table.rows.size > 1) add(TableAction(strings.deleteRow, Icons.Rounded.Delete) { tables.deleteRow(cell) })
+    if (place.row > 0) add(TableAction(strings.moveRowUp, Icons.Rounded.ArrowUpward) { tables.moveRow(cell, -1) })
+    if (place.row < place.rows - 1) add(TableAction(strings.moveRowDown, Icons.Rounded.ArrowDownward) { tables.moveRow(cell, 1) })
+    if (place.rows > 1) add(TableAction(strings.deleteRow, Icons.Rounded.Delete) { tables.deleteRow(cell) })
 }
 
-private fun columnActions(tables: TableController, table: BlockKind.Table, cell: TableCell, column: Int, strings: SheafStrings): List<TableAction> = buildList {
-    if (tables.canAddColumn(table)) {
+private fun columnActions(tables: TableController, cell: TableCell, place: CellPlace, strings: SheafStrings): List<TableAction> = buildList {
+    if (place.columns < BlockKind.Table.MAX_COLUMNS) {
         add(TableAction(strings.insertColumnBefore, Icons.Rounded.Add) { tables.insertColumn(cell, after = false) })
         add(TableAction(strings.insertColumnAfter, Icons.Rounded.Add) { tables.insertColumn(cell, after = true) })
     }
-    if (column > 0) add(TableAction(strings.moveColumnBack, Icons.AutoMirrored.Rounded.ArrowBack) { tables.moveColumn(cell, -1) })
-    if (column < table.columns.lastIndex) add(TableAction(strings.moveColumnForward, Icons.AutoMirrored.Rounded.ArrowForward) { tables.moveColumn(cell, 1) })
-    if (table.columns.size > 1) add(TableAction(strings.deleteColumn, Icons.Rounded.Delete) { tables.deleteColumn(cell) })
+    if (place.column > 0) add(TableAction(strings.moveColumnBack, Icons.AutoMirrored.Rounded.ArrowBack) { tables.moveColumn(cell, -1) })
+    if (place.column < place.columns - 1) add(TableAction(strings.moveColumnForward, Icons.AutoMirrored.Rounded.ArrowForward) { tables.moveColumn(cell, 1) })
+    if (place.columns > 1) add(TableAction(strings.deleteColumn, Icons.Rounded.Delete) { tables.deleteColumn(cell) })
 }
 
 private fun deleteTable(tables: TableController, cell: TableCell, strings: SheafStrings) =
@@ -525,11 +533,8 @@ private fun deleteTable(tables: TableController, cell: TableCell, strings: Sheaf
 @Composable
 internal fun TableMenu(tables: TableController, table: BlockKind.Table, cell: TableCell, ofColumn: Boolean, expanded: Boolean, offset: DpOffset = DpOffset.Zero, onDismiss: () -> Unit) {
     val strings = SheafTheme.strings
-    val actions = if (ofColumn) {
-        columnActions(tables, table, cell, table.columns.indexOf(cell.column), strings)
-    } else {
-        rowActions(tables, table, cell, table.rows.indexOfFirst { it.id == cell.row }, strings)
-    }
+    val place = table.place(cell)
+    val actions = if (ofColumn) columnActions(tables, cell, place, strings) else rowActions(tables, cell, place, strings)
     // Not focusable, so the caret stays in the cell and the keyboard stays up.
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, offset = offset, properties = PopupProperties(focusable = false)) {
         val item = @Composable { action: TableAction ->
