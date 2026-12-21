@@ -2,6 +2,17 @@
 package app.sheaf.feature.notes
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.outlined.DriveFolderUpload
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Settings
@@ -94,6 +105,7 @@ import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteView
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -114,8 +126,13 @@ fun LibraryDrawerContent(
     modifier: Modifier = Modifier,
     onNewNote: ((checklist: Boolean) -> Unit)? = null,
     onTemplate: ((NoteTemplateKind) -> Unit)? = null,
+    onManageFolders: (() -> Unit)? = null,
 ) {
     val strings = SheafTheme.strings
+    val drag = LocalLibraryDrag.current
+    val dragging = drag?.payload != null
+    val reorder = remember { FolderReorderState() }
+    val scope = rememberCoroutineScope()
     val counts by notes.counts.collectAsState(initial = LibraryCounts())
     val folders by notes.folders.collectAsState(initial = emptyList())
     val tags by notes.tags.collectAsState(initial = emptyList())
@@ -146,30 +163,49 @@ fun LibraryDrawerContent(
                 strings.pinnedSection,
                 counts.pinned,
                 current == NoteView.Pinned,
+                drop = DropKey.Pinned,
             ) { onSelect(NoteView.Pinned) }
             DrawerItem(Icons.Outlined.Checklist, strings.todos, counts.todos, current == NoteView.Todos) { onSelect(NoteView.Todos) }
+            if (counts.pictures > 0 || current == NoteView.Pictures) {
+                DrawerItem(
+                    if (current == NoteView.Pictures) Icons.Rounded.Image else Icons.Outlined.Image,
+                    strings.picturesView,
+                    counts.pictures,
+                    current == NoteView.Pictures,
+                ) { onSelect(NoteView.Pictures) }
+            }
             if (folders.isNotEmpty()) {
-                DrawerItem(Icons.Outlined.Inbox, strings.notInFolder, counts.unfiled, current == NoteView.Unfiled) { onSelect(NoteView.Unfiled) }
+                DrawerItem(Icons.Outlined.Inbox, strings.notInFolder, counts.unfiled, current == NoteView.Unfiled, drop = DropKey.Unfiled) {
+                    onSelect(NoteView.Unfiled)
+                }
             }
 
             DrawerSection(strings.folders) {
+                if (onManageFolders != null && folders.isNotEmpty()) {
+                    IconButton(onClick = onManageFolders) {
+                        Icon(Icons.Outlined.Tune, contentDescription = strings.manageFolders)
+                    }
+                }
                 IconButton(onClick = { dialog = FolderDialog.Create(parent = null) }) {
                     Icon(Icons.Outlined.CreateNewFolder, contentDescription = strings.newFolder)
                 }
             }
+            val place: (FolderId, FolderPlace) -> Unit = { id, at -> scope.launch { runCatching { notes.placeFolder(id, at.parent, at.index) } } }
             tree.forEach { (folder, depth) ->
                 val selected = current == NoteView.InFolder(folder.id)
+                // A long press lifts a folder to reorder it, or to drop it inside another; notes dragged from the list
+                // land in it. Its menu's actions are here for screen readers and keyboards too.
                 DrawerItem(
-                    icon = if (selected) Icons.Rounded.Folder else Icons.Outlined.Folder,
+                    icon = folderIcon(folder, selected),
                     label = folder.name,
                     count = folder.noteCount,
                     selected = selected,
                     indent = (depth * 16).dp,
-                    actions = listOf(
-                        CustomAccessibilityAction(strings.rename) { dialog = FolderDialog.Rename(folder); true },
-                        CustomAccessibilityAction(strings.newFolderInside) { dialog = FolderDialog.Create(parent = folder.id); true },
-                        CustomAccessibilityAction(strings.deleteNamed(folder.name)) { dialog = FolderDialog.Delete(folder); true },
-                    ),
+                    tint = folderTones(folder)?.accent,
+                    drop = DropKey.Folder(folder.id),
+                    landing = reorder.landsInside(folder.id),
+                    actions = folderAccessibilityActions(folder, folders, strings) { dialog = it },
+                    modifier = Modifier.folderReorderRow(reorder, folder, folders, place, longPress = true, gesture = !dragging),
                 ) { onSelect(NoteView.InFolder(folder.id)) }
             }
             if (tree.isEmpty()) {
@@ -202,7 +238,7 @@ fun LibraryDrawerContent(
             color = if (below) MaterialTheme.colorScheme.outlineVariant else Color.Transparent,
         )
         Column(Modifier.padding(vertical = 8.dp)) {
-            DrawerItem(Icons.Outlined.Delete, strings.trash, counts.trash, current == NoteView.Trash) { onSelect(NoteView.Trash) }
+            DrawerItem(Icons.Outlined.Delete, strings.trash, counts.trash, current == NoteView.Trash, drop = DropKey.Trash) { onSelect(NoteView.Trash) }
             DrawerItem(if (current == null) Icons.Rounded.Settings else Icons.Outlined.Settings, strings.settings, null, current == null) { onSettings() }
         }
     }
@@ -325,6 +361,7 @@ fun LibraryRail(
     onNewNote: (checklist: Boolean) -> Unit,
     onTemplates: () -> Unit,
     modifier: Modifier = Modifier,
+    currentFolder: Folder? = null,
 ) {
     val strings = SheafTheme.strings
     WideNavigationRail(
@@ -354,11 +391,27 @@ fun LibraryRail(
         val list = !settingsOpen
         val folders = current is NoteView.InFolder || current is NoteView.Tagged || current == NoteView.Unfiled
         RailItem(Icons.AutoMirrored.Outlined.Notes, Icons.AutoMirrored.Rounded.Notes, strings.railNotes, list && current == NoteView.All) { onSelect(NoteView.All) }
-        RailItem(Icons.Outlined.PushPin, Icons.Rounded.PushPin, strings.pinnedSection, list && current == NoteView.Pinned) { onSelect(NoteView.Pinned) }
+        RailItem(Icons.Outlined.PushPin, Icons.Rounded.PushPin, strings.pinnedSection, list && current == NoteView.Pinned, drop = DropKey.Pinned) {
+            onSelect(NoteView.Pinned)
+        }
         RailItem(Icons.Outlined.Checklist, Icons.Rounded.Checklist, strings.todos, list && current == NoteView.Todos) { onSelect(NoteView.Todos) }
-        RailItem(Icons.Outlined.Folder, Icons.Rounded.Folder, strings.railFoldersAndTags, list && folders, onFolders)
-        RailItem(Icons.Outlined.Delete, Icons.Rounded.Delete, strings.trash, list && current == NoteView.Trash) { onSelect(NoteView.Trash) }
-        RailItem(Icons.Outlined.Settings, Icons.Rounded.Settings, strings.settings, settingsOpen, onSettings)
+        // In a folder, the item takes that folder's icon and colour, so the rail says where the list is.
+        val shown = currentFolder?.takeIf { current == NoteView.InFolder(it.id) }
+        RailItem(
+            folderIcon(shown, selected = false),
+            folderIcon(shown, selected = true),
+            strings.railFoldersAndTags,
+            list && folders,
+            tint = folderTones(shown)?.accent,
+            // Notes dragged over it open the drawer, where the folders are.
+            drop = DropKey.RailFolders,
+            onHover = onFolders,
+            onClick = onFolders,
+        )
+        RailItem(Icons.Outlined.Delete, Icons.Rounded.Delete, strings.trash, list && current == NoteView.Trash, drop = DropKey.Trash) {
+            onSelect(NoteView.Trash)
+        }
+        RailItem(Icons.Outlined.Settings, Icons.Rounded.Settings, strings.settings, settingsOpen, onClick = onSettings)
     }
 }
 
@@ -367,11 +420,25 @@ private val CollapsedRailWidth = 96.dp
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RailItem(icon: ImageVector, selectedIcon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun RailItem(
+    icon: ImageVector,
+    selectedIcon: ImageVector,
+    label: String,
+    selected: Boolean,
+    tint: Color? = null,
+    drop: DropKey? = null,
+    onHover: () -> Unit = {},
+    onClick: () -> Unit,
+) {
+    val over = drop != null && isDropHovered(drop)
     WideNavigationRailItem(
         selected = selected,
         onClick = onClick,
-        icon = { Icon(if (selected) selectedIcon else icon, contentDescription = null) },
+        modifier = Modifier
+            .then(if (drop != null) Modifier.noteDropTarget(drop, onHover = onHover) else Modifier)
+            .clip(MaterialTheme.shapes.large)
+            .background(if (over) SheafTheme.extras.dropTarget else Color.Transparent),
+        icon = { Icon(if (selected) selectedIcon else icon, contentDescription = null, tint = tint ?: LocalContentColor.current) },
         // The label wraps within the rail's width (less its inset) rather than running past its edges.
         label = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 80.dp)) },
         railExpanded = false,
@@ -385,9 +452,18 @@ private fun DrawerItem(
     count: Int?,
     selected: Boolean,
     indent: Dp = 0.dp,
+    tint: Color? = null,
+    drop: DropKey? = null,
+    landing: Boolean = false,
     actions: List<CustomAccessibilityAction> = emptyList(),
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    // Notes dragged over the row, or a folder about to land inside it, light it up in the drop colour and grow it a
+    // little, so the target is plain under a finger.
+    val over = landing || (drop != null && isDropHovered(drop))
+    val grow by animateFloatAsState(if (over) 1.04f else 1f, label = "drop grow")
+    val extras = SheafTheme.extras
     NavigationDrawerItem(
         // A long name or a large font takes a second line rather than losing its end; the row grows to hold it.
         label = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 4.dp)) },
@@ -396,15 +472,33 @@ private fun DrawerItem(
         icon = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (indent > 0.dp) Spacer(Modifier.width(indent))
-                Icon(icon, contentDescription = null)
+                Icon(icon, contentDescription = null, tint = if (over) extras.onDropTarget else tint ?: LocalContentColor.current)
             }
         },
         // Every count sits in the same end column, an empty one as 0; only Settings has none.
         badge = count?.let { { Text(it.toString(), style = MaterialTheme.typography.labelLarge) } },
         selected = selected,
         onClick = onClick,
+        colors = if (over) {
+            NavigationDrawerItemDefaults.colors(
+                selectedContainerColor = extras.dropTarget,
+                unselectedContainerColor = extras.dropTarget,
+                selectedTextColor = extras.onDropTarget,
+                unselectedTextColor = extras.onDropTarget,
+                selectedBadgeColor = extras.onDropTarget,
+                unselectedBadgeColor = extras.onDropTarget,
+            )
+        } else {
+            NavigationDrawerItemDefaults.colors()
+        },
         modifier = Modifier
             .padding(NavigationDrawerItemDefaults.ItemPadding)
+            .then(modifier)
+            .then(if (drop != null) Modifier.noteDropTarget(drop) else Modifier)
+            .graphicsLayer {
+                scaleX = grow
+                scaleY = grow
+            }
             .semantics { if (actions.isNotEmpty()) customActions = actions },
     )
 }
@@ -425,11 +519,18 @@ private fun DrawerSection(title: String, action: @Composable (() -> Unit)? = nul
     }
 }
 
-/** A folder's overflow: rename, new folder inside, delete. */
+/**
+ * A folder's overflow: rename, colour and icon, new folder inside, move up, down or into another folder, delete;
+ * with [onManage], a way to every folder at once.
+ */
 @Composable
-internal fun FolderMenuButton(folder: Folder, onAction: (FolderDialog) -> Unit) {
+internal fun FolderMenuButton(folder: Folder, folders: List<Folder>, onAction: (FolderDialog) -> Unit, onManage: (() -> Unit)? = null) {
     val strings = SheafTheme.strings
     var open by remember { mutableStateOf(false) }
+    val pick = { dialog: FolderDialog ->
+        open = false
+        onAction(dialog)
+    }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = strings.folderOptions }) {
             Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -438,26 +539,53 @@ internal fun FolderMenuButton(folder: Folder, onAction: (FolderDialog) -> Unit) 
             DropdownMenuItem(
                 text = { Text(strings.rename) },
                 leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
-                onClick = {
-                    open = false
-                    onAction(FolderDialog.Rename(folder))
-                },
+                onClick = { pick(FolderDialog.Rename(folder)) },
+            )
+            DropdownMenuItem(
+                text = { Text(strings.folderLook) },
+                leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
+                onClick = { pick(FolderDialog.Look(folder)) },
             )
             DropdownMenuItem(
                 text = { Text(strings.newFolderInside) },
                 leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
-                onClick = {
-                    open = false
-                    onAction(FolderDialog.Create(parent = folder.id))
-                },
+                onClick = { pick(FolderDialog.Create(parent = folder.id)) },
             )
+            HorizontalDivider()
+            if (folderStep(folders, folder.id, up = true) != null) {
+                DropdownMenuItem(
+                    text = { Text(strings.moveUp) },
+                    leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
+                    onClick = { pick(FolderDialog.Step(folder, up = true)) },
+                )
+            }
+            if (folderStep(folders, folder.id, up = false) != null) {
+                DropdownMenuItem(
+                    text = { Text(strings.moveDown) },
+                    leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
+                    onClick = { pick(FolderDialog.Step(folder, up = false)) },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(strings.moveInto) },
+                leadingIcon = { Icon(Icons.Outlined.DriveFolderUpload, contentDescription = null) },
+                onClick = { pick(FolderDialog.MoveInto(folder)) },
+            )
+            if (onManage != null) {
+                DropdownMenuItem(
+                    text = { Text(strings.manageFolders) },
+                    leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        onManage()
+                    },
+                )
+            }
+            HorizontalDivider()
             DropdownMenuItem(
                 text = { Text(strings.deleteNamed(folder.name)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
-                onClick = {
-                    open = false
-                    onAction(FolderDialog.Delete(folder))
-                },
+                onClick = { pick(FolderDialog.Delete(folder)) },
             )
         }
     }
@@ -468,6 +596,15 @@ internal sealed interface FolderDialog {
     data class Create(val parent: FolderId?) : FolderDialog
     data class Rename(val folder: Folder) : FolderDialog
     data class Delete(val folder: Folder) : FolderDialog
+
+    /** Its colour and icon. */
+    data class Look(val folder: Folder) : FolderDialog
+
+    /** One place up or down among the folders beside it; applied at once. */
+    data class Step(val folder: Folder, val up: Boolean) : FolderDialog
+
+    /** Into another folder, or to the top level. */
+    data class MoveInto(val folder: Folder) : FolderDialog
 }
 
 /** Shows [dialog], if any, and applies it. [onDeleted] runs after a folder is deleted. */
@@ -475,8 +612,28 @@ internal sealed interface FolderDialog {
 internal fun FolderDialogs(notes: NoteRepository, dialog: FolderDialog?, onDone: () -> Unit, onDeleted: (FolderId) -> Unit = {}) {
     val strings = SheafTheme.strings
     val scope = rememberCoroutineScope()
+    val folders by notes.folders.collectAsState(initial = emptyList())
     when (dialog) {
         null -> Unit
+        is FolderDialog.Look -> FolderLookSheet(
+            // The folder as it is now, so each choice shows as made.
+            folder = folders.firstOrNull { it.id == dialog.folder.id } ?: dialog.folder,
+            onChange = { color, icon -> scope.launch { runCatching { notes.setFolderLook(dialog.folder.id, color, icon) } } },
+            onDismiss = onDone,
+        )
+        is FolderDialog.MoveInto -> MoveFolderSheet(
+            folder = folders.firstOrNull { it.id == dialog.folder.id } ?: dialog.folder,
+            folders = folders,
+            onPick = { parent ->
+                onDone()
+                scope.launch { runCatching { notes.placeFolder(dialog.folder.id, parent, Int.MAX_VALUE) } }
+            },
+            onDismiss = onDone,
+        )
+        is FolderDialog.Step -> LaunchedEffect(dialog) {
+            folderStep(notes.folders.first(), dialog.folder.id, dialog.up)?.let { runCatching { notes.placeFolder(dialog.folder.id, it.parent, it.index) } }
+            onDone()
+        }
         is FolderDialog.Create -> FolderNameDialog(
             title = if (dialog.parent == null) strings.newFolder else strings.newFolderInside,
             confirmLabel = strings.create,

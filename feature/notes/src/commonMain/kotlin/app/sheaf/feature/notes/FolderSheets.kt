@@ -71,7 +71,7 @@ fun FolderPickerSheet(notes: NoteRepository, current: FolderId?, onPick: (Folder
                 PickerRow(Icons.Outlined.Inbox, strings.noFolder, depth = 0, chosen = current == null) { onPick(null) }
             }
             items(tree, key = { it.folder.id.value }) { (folder, depth) ->
-                PickerRow(Icons.Outlined.Folder, folder.name, depth, chosen = folder.id == current) { onPick(folder.id) }
+                PickerRow(Icons.Outlined.Folder, folder.name, depth, chosen = folder.id == current, folder = folder) { onPick(folder.id) }
             }
             item(key = "new") {
                 PickerRow(Icons.Outlined.CreateNewFolder, strings.newFolderEllipsis, depth = 0, chosen = false, accent = true) {
@@ -96,12 +96,18 @@ fun FolderPickerSheet(notes: NoteRepository, current: FolderId?, onPick: (Folder
 }
 
 @Composable
-private fun PickerRow(icon: ImageVector, label: String, depth: Int, chosen: Boolean, accent: Boolean = false, onClick: () -> Unit) {
+private fun PickerRow(icon: ImageVector, label: String, depth: Int, chosen: Boolean, accent: Boolean = false, folder: app.sheaf.core.model.Folder? = null, onClick: () -> Unit) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
     ListItem(
         headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingContent = { Icon(icon, contentDescription = null, tint = if (accent || chosen) colors.primary else colors.onSurfaceVariant) },
+        leadingContent = {
+            if (folder != null) {
+                FolderGlyph(folder, selected = chosen, plain = if (chosen) colors.primary else colors.onSurfaceVariant)
+            } else {
+                Icon(icon, contentDescription = null, tint = if (accent || chosen) colors.primary else colors.onSurfaceVariant)
+            }
+        },
         trailingContent = if (chosen) {
             { Icon(Icons.Rounded.Check, contentDescription = strings.current, tint = colors.primary) }
         } else {
