@@ -21,7 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Delete
+import app.sheaf.core.data.createFromTemplate
+import app.sheaf.feature.notes.NoteTemplateKind
+import app.sheaf.feature.notes.QuickStart
+import app.sheaf.feature.notes.TemplateSheet
+import app.sheaf.feature.notes.noteTemplate
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -175,6 +180,10 @@ internal data class ShellStart(
     val confirmingEmptyTrash: Boolean = false,
     /** The list (or gallery) starts scrolled to its end, to see the last note clear the new-note button. */
     val scrolledToEnd: Boolean = false,
+    /** The sheet of templates is open. */
+    val choosingTemplate: Boolean = false,
+    /** The Pinned section starts folded. */
+    val pinnedCollapsed: Boolean = false,
 )
 
 @Composable
@@ -236,6 +245,8 @@ private fun Shell(
             selection = start.selection,
             creating = start.creating,
             confirmingEmptyTrash = start.confirmingEmptyTrash,
+            choosingTemplate = start.choosingTemplate,
+            pinnedCollapsed = start.pinnedCollapsed,
         )
     }
     if (start.scrolledToEnd) {
@@ -299,22 +310,34 @@ private fun Shell(
             scope.launch { drawer.open() }
         }
 
-        fun newNote(checklist: Boolean) {
+        // A new note lands in the list on show (its folder, or pinned in Pinned) and opens; from the trash, in All notes.
+        fun startNote(make: suspend () -> NoteId) {
             scope.launch {
                 val view = route.view.toView()
-                val id = notes.createNote()
-                fresh = fresh + id.value
+                val id = make()
                 when (view) {
                     is NoteView.InFolder -> notes.moveNote(id, view.id)
                     NoteView.Pinned -> notes.setPinned(id, true)
                     else -> Unit
                 }
-                if (checklist) startChecklist(notes, id)
                 pane.closeSearch()
                 pane.clearSelection()
                 drawer.close()
                 route = if (view == NoteView.Trash) ShellRoute().open(id) else route.open(id)
             }
+        }
+
+        fun newNote(checklist: Boolean) = startNote {
+            notes.createNote().also { id ->
+                fresh = fresh + id.value
+                if (checklist) startChecklist(notes, id)
+            }
+        }
+
+        // A template's note is an ordinary one with its title already set, so it is never dropped as empty.
+        fun fromTemplate(kind: NoteTemplateKind) {
+            pane.choosingTemplate = false
+            startNote { notes.createFromTemplate(noteTemplate(kind, strings)) }
         }
 
         fun import() {
@@ -480,7 +503,24 @@ private fun Shell(
                 onSelect = ::show,
                 onSettings = ::openSettings,
                 onNewNote = if (permanent) ::newNote else null,
+                onTemplate = if (permanent) ::fromTemplate else null,
             )
+        }
+
+        // Beside the list with no note open: in the trash, what a deleted note is for (nothing at all while the trash
+        // is empty, where the list's own message says it); anywhere else, the quick start.
+        val nothingOpen: @Composable () -> Unit = {
+            if (route.view == ViewKey.Trash) {
+                if (!pane.listEmpty) {
+                    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+                        Spacer(Modifier.weight(1f))
+                        EmptyState(Icons.Outlined.Delete, strings.trashNothingOpen, strings.trashNothingOpenHint)
+                        Spacer(Modifier.weight(2f))
+                    }
+                }
+            } else {
+                QuickStart(notes, onNewNote = ::newNote, onTemplates = { pane.choosingTemplate = true }, onOpen = ::open)
+            }
         }
 
         // Each detail entry reports its own focus, and lets it go when it leaves, so Esc never sticks.
@@ -541,12 +581,13 @@ private fun Shell(
                             onFolders = ::openFolders,
                             onSettings = ::openSettings,
                             onNewNote = ::newNote,
+                            onTemplates = { pane.choosingTemplate = true },
                         )
                         Panes(
                             listWidth = listPaneWidth(layout, width)!!,
                             list = { listPane(it) },
                             detailEntry = route.detail,
-                            quiet = pane.listEmpty,
+                            nothingOpen = nothingOpen,
                             detail = { entry -> focusedDetail(entry) { detail(entry, false) } },
                         )
                     }
@@ -564,7 +605,7 @@ private fun Shell(
                         listWidth = listPaneWidth(layout, width)!!,
                         list = { listPane(it) },
                         detailEntry = route.detail,
-                        quiet = pane.listEmpty,
+                        nothingOpen = nothingOpen,
                         detail = { entry -> focusedDetail(entry) { detail(entry, false) } },
                     )
                 }
@@ -573,6 +614,10 @@ private fun Shell(
             if (!layout.twoPane && route.detail != null) {
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
             }
+        }
+
+        if (pane.choosingTemplate) {
+            TemplateSheet(onPick = ::fromTemplate, onDismiss = { pane.choosingTemplate = false })
         }
 
         if (pasting) {
@@ -589,17 +634,13 @@ private fun Shell(
     }
 }
 
-/**
- * The list beside the detail. The detail fades through when it changes; with nothing open it says so near the
- * top, where the eye starts, unless the list is empty ([quiet]): then the list's own message is the only one. It
- * offers no button of its own: the rail or the drawer beside it has New note.
- */
+/** The list beside the detail. The detail fades through when it changes; with nothing open it shows [nothingOpen]. */
 @Composable
 private fun Panes(
     listWidth: androidx.compose.ui.unit.Dp,
     list: @Composable (Modifier) -> Unit,
     detailEntry: DetailKey?,
-    quiet: Boolean,
+    nothingOpen: @Composable () -> Unit,
     detail: @Composable (DetailKey) -> Unit,
 ) {
     Row(Modifier.fillMaxSize()) {
@@ -612,18 +653,7 @@ private fun Panes(
                 transitionSpec = { fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90)) },
                 label = "detail",
             ) { entry ->
-                if (entry == null && quiet) {
-                    Box(Modifier.fillMaxSize())
-                } else if (entry == null) {
-                    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-                        Spacer(Modifier.weight(1f))
-                        val strings = SheafTheme.strings
-                        EmptyState(Icons.Outlined.Description, strings.noNoteOpen, strings.noNoteOpenHint)
-                        Spacer(Modifier.weight(2f))
-                    }
-                } else {
-                    detail(entry)
-                }
+                if (entry == null) nothingOpen() else detail(entry)
             }
         }
     }

@@ -8,8 +8,18 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailDefaults
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material.icons.outlined.PostAdd
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -47,7 +57,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -104,6 +113,7 @@ fun LibraryDrawerContent(
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onNewNote: ((checklist: Boolean) -> Unit)? = null,
+    onTemplate: ((NoteTemplateKind) -> Unit)? = null,
 ) {
     val strings = SheafTheme.strings
     val counts by notes.counts.collectAsState(initial = LibraryCounts())
@@ -127,21 +137,7 @@ fun LibraryDrawerContent(
                 modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 12.dp).semantics { heading() },
             )
             if (onNewNote != null) {
-                Row(
-                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    ExtendedFloatingActionButton(
-                        onClick = { onNewNote(false) },
-                        icon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                        text = { Text(strings.newNote) },
-                        elevation = FloatingActionButtonDefaults.loweredElevation(),
-                    )
-                    FilledTonalIconButton(onClick = { onNewNote(true) }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.Checklist, contentDescription = strings.newChecklist)
-                    }
-                }
+                NewNoteSplitButton(onNewNote, onTemplate ?: {}, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
             }
 
             DrawerItem(Icons.AutoMirrored.Outlined.Notes, strings.allNotes, counts.all, current == NoteView.All) { onSelect(NoteView.All) }
@@ -216,8 +212,12 @@ fun LibraryDrawerContent(
     })
 }
 
-/** Fades the content's last [height] out when [on], so a row cut by the edge reads as more to scroll to. */
-private fun Modifier.fadingBottom(on: Boolean, height: Dp = 40.dp): Modifier = if (!on) {
+/**
+ * Fades the content's last [height] out when [on], so a row cut by the edge reads as more to scroll to. It reaches
+ * over most of a row, so even when the edge falls between two rows (a tall desktop window) the last one dims and
+ * says there is more under it.
+ */
+private fun Modifier.fadingBottom(on: Boolean, height: Dp = 72.dp): Modifier = if (!on) {
     this
 } else {
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
@@ -232,15 +232,89 @@ private fun Modifier.fadingBottom(on: Boolean, height: Dp = 40.dp): Modifier = i
     }
 }
 
+/**
+ * The always-open drawer's way to start: an Expressive split button whose main half makes a note and whose arrow
+ * opens the other ways: a checklist, and each template by name, one click from its note.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun NewNoteSplitButton(onNewNote: (checklist: Boolean) -> Unit, onTemplate: (NoteTemplateKind) -> Unit, modifier: Modifier = Modifier) {
+    val strings = SheafTheme.strings
+    var open by remember { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "split arrow")
+    Box(modifier) {
+        SplitButtonLayout(
+            leadingButton = {
+                SplitButtonDefaults.LeadingButton(
+                    onClick = { onNewNote(false) },
+                    modifier = Modifier.heightIn(min = 56.dp),
+                    shapes = SplitButtonDefaults.leadingButtonShapesFor(56.dp),
+                    contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(56.dp),
+                ) {
+                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(SplitButtonDefaults.leadingButtonIconSizeFor(56.dp)))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(strings.newNote, style = MaterialTheme.typography.titleMedium)
+                }
+            },
+            trailingButton = {
+                SplitButtonDefaults.TrailingButton(
+                    checked = open,
+                    onCheckedChange = { open = it },
+                    modifier = Modifier.heightIn(min = 56.dp).semantics {
+                        contentDescription = strings.moreWaysToStart
+                        stateDescription = if (open) strings.expanded else strings.collapsed
+                    },
+                    shapes = SplitButtonDefaults.trailingButtonShapesFor(56.dp),
+                    contentPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(56.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(SplitButtonDefaults.trailingButtonIconSizeFor(56.dp)).graphicsLayer { rotationZ = turn },
+                    )
+                }
+            },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(strings.newChecklist) },
+                leadingIcon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
+                onClick = {
+                    open = false
+                    onNewNote(true)
+                },
+            )
+            HorizontalDivider()
+            Text(
+                strings.templatesTitle,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            NoteTemplateKind.entries.forEach { kind ->
+                DropdownMenuItem(
+                    text = { Text(kind.words(strings).name) },
+                    leadingIcon = { Icon(kind.icon, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        onTemplate(kind)
+                    },
+                )
+            }
+        }
+    }
+}
+
 /** Tags shown before the list folds, when there are more than one past it. */
 private const val TAGS_FOLDED = 5
 
 /**
- * The destinations of a medium window's navigation rail: new note and new checklist at the top, then Notes (all of
- * them), Pinned, To-dos, Folders & tags (which opens the drawer that holds both), the trash and settings. Labels are
- * the rail's own short names, and may take two lines, so none is cut in either language.
- * [current] is the list's view; [settingsOpen] marks Settings.
+ * A medium window's navigation rail, the Material 3 Expressive wide rail in its collapsed form: new note, new
+ * checklist and templates at the top, then Notes (all of them), Pinned, To-dos, Folders & tags (which opens the
+ * drawer that holds both), the trash and settings. Labels are the rail's own short names, and may take two lines,
+ * so none is cut in either language. [current] is the list's view; [settingsOpen] marks Settings.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LibraryRail(
     current: NoteView,
@@ -249,23 +323,30 @@ fun LibraryRail(
     onFolders: () -> Unit,
     onSettings: () -> Unit,
     onNewNote: (checklist: Boolean) -> Unit,
+    onTemplates: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val strings = SheafTheme.strings
-    NavigationRail(
+    WideNavigationRail(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        colors = WideNavigationRailDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         header = {
+            // The rail places its header at its start edge and measures it unbounded, so the column takes the collapsed
+            // rail's own width to centre its buttons over the items below.
             Column(
-                Modifier.padding(top = 12.dp, bottom = 16.dp),
+                Modifier.width(CollapsedRailWidth).padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FloatingActionButton(onClick = { onNewNote(false) }, elevation = FloatingActionButtonDefaults.loweredElevation()) {
                     Icon(Icons.Rounded.Edit, contentDescription = strings.newNote)
                 }
-                FilledTonalIconButton(onClick = { onNewNote(true) }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Checklist, contentDescription = strings.newChecklist)
+                // Stacked, not side by side: the collapsed rail's header is only as wide as its FAB.
+                FilledTonalIconButton(onClick = { onNewNote(true) }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.Checklist, contentDescription = strings.newChecklist, modifier = Modifier.size(20.dp))
+                }
+                FilledTonalIconButton(onClick = onTemplates, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.PostAdd, contentDescription = strings.fromTemplate, modifier = Modifier.size(20.dp))
                 }
             }
         },
@@ -281,15 +362,19 @@ fun LibraryRail(
     }
 }
 
+/** The width of a collapsed wide navigation rail (Material's 96dp), which the shell keeps for it too. */
+private val CollapsedRailWidth = 96.dp
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RailItem(icon: ImageVector, selectedIcon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    NavigationRailItem(
+    WideNavigationRailItem(
         selected = selected,
         onClick = onClick,
         icon = { Icon(if (selected) selectedIcon else icon, contentDescription = null) },
-        // The label wraps within the rail's 80dp (less its inset) rather than running past its edges.
-        label = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 68.dp)) },
-        modifier = Modifier.padding(vertical = 2.dp),
+        // The label wraps within the rail's width (less its inset) rather than running past its edges.
+        label = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 80.dp)) },
+        railExpanded = false,
     )
 }
 
@@ -304,7 +389,8 @@ private fun DrawerItem(
     onClick: () -> Unit,
 ) {
     NavigationDrawerItem(
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        // A long name or a large font takes a second line rather than losing its end; the row grows to hold it.
+        label = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 4.dp)) },
         // A sub-folder nests by its icon moving in from the start edge (the right in Arabic); the row itself keeps
         // the full width, so its highlight and its count line up with every other row.
         icon = {

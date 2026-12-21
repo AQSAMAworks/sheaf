@@ -30,9 +30,17 @@ class NotesPaneState(
     gridOffset: Int = 0,
     creating: Boolean = false,
     confirmingEmptyTrash: Boolean = false,
+    choosingTemplate: Boolean = false,
+    pinnedCollapsed: Boolean = false,
 ) {
     /** The new-note button's menu (note or checklist) is open. Back and Esc close it first. */
     var creating by mutableStateOf(creating)
+
+    /** The sheet of templates is open, from any of the ways to start a note. */
+    var choosingTemplate by mutableStateOf(choosingTemplate)
+
+    /** The Pinned section is folded to its heading, so the rest of the list comes up first. Kept across restarts of the screen. */
+    var pinnedCollapsed by mutableStateOf(pinnedCollapsed)
 
     /** The pane is asking whether to empty the trash. */
     var confirmingEmptyTrash by mutableStateOf(confirmingEmptyTrash)
@@ -90,6 +98,7 @@ class NotesPaneState(
                     it.listState.firstVisibleItemScrollOffset,
                     it.gridState.firstVisibleItemIndex,
                     it.gridState.firstVisibleItemScrollOffset,
+                    it.pinnedCollapsed,
                 )
             },
             restore = {
@@ -102,6 +111,7 @@ class NotesPaneState(
                     listOffset = it[4] as Int,
                     gridIndex = it[5] as Int,
                     gridOffset = it[6] as Int,
+                    pinnedCollapsed = it[7] as Boolean,
                 )
             },
         )

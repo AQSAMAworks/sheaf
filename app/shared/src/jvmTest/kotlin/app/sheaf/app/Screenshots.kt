@@ -82,6 +82,9 @@ class Screenshots {
     private val trashWithNote = Shot("trash", start = { ShellStart(ShellRoute(ViewKey.Trash).open(it.draft)) })
     private val homeEnd = Shot("home-end", start = { ShellStart(scrolledToEnd = true) })
     private val galleryEnd = Shot("gallery-end", start = { ShellStart(scrolledToEnd = true) }, settings = { copy(defaultView = LibraryLayout.Gallery) })
+    private val templates = Shot("templates", start = { ShellStart(choosingTemplate = true) })
+    private val pinnedFolded = Shot("pinned-folded", start = { ShellStart(pinnedCollapsed = true) })
+    private val quickStart = Shot("quickstart")
     private val trashSearch = Shot("trash-search", start = { ShellStart(ShellRoute(ViewKey.Trash), query = if (arabicSeed(it)) "مسودة" else "draft") })
 
     private val arabicStores = HashSet<NoteStore>()
@@ -98,7 +101,12 @@ class Screenshots {
                 for (dark in listOf(false, true)) {
                     listOf(home, drawer, search, gallery, select, trash, settingsShot, editor, empty, fabMenu).forEach { add(Run(compact, it, lang, dark, 1f)) }
                 }
-                listOf(noResults, trashConfirm, homeEnd, trashSearch).forEach { add(Run(compact, it, lang, false, 1f)) }
+                listOf(noResults, trashConfirm, homeEnd, trashSearch, templates, pinnedFolded).forEach { add(Run(compact, it, lang, false, 1f)) }
+                add(Run(compact, templates, lang, true, 1f))
+                add(Run(small, templates, lang, false, 1.3f))
+                listOf(quickStart).forEach { add(Run(desktop, it, lang, false, 1f)) }
+                add(Run(desktop, quickStart, lang, true, 1f))
+                add(Run(medium, empty, lang, false, 1f))
                 listOf(home, editor, settingsShot, drawer, gallery, select, trash, fabMenu, galleryEnd).forEach { add(Run(small, it, lang, false, 1f)) }
                 listOf(home, settingsShot, select, drawer, gallery).forEach { add(Run(small, it, lang, false, 1.3f)) }
                 listOf(home, editor, gallery).forEach { add(Run(compact, it, lang, false, 1.3f)) }

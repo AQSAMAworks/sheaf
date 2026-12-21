@@ -68,7 +68,9 @@ class SheafStringsTest {
     fun englishReadsNaturally() {
         val e = EnglishStrings
         assertEquals("1 result for “tea”", e.results(1, "tea"))
-        assertEquals("0 results for “tea”", e.results(0, "tea"))
+        assertEquals("No results for “tea”", e.results(0, "tea"))
+        assertEquals("Meeting notes, December 20", e.datedTitle("Meeting notes", 20, 12, 2026))
+        assertEquals("يوميات، 20 كانون الأول", ArabicStrings.datedTitle("يوميات", 20, 12, 2026))
         assertEquals("Edited 3 h ago", e.edited(Elapsed.Hours(3)))
         assertEquals("Edited yesterday", e.edited(Elapsed.Yesterday))
     }

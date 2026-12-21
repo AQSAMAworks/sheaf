@@ -17,6 +17,9 @@ fun sheafMaterialTypography(arabic: Boolean): Typography {
     val base = Typography()
     if (!arabic) return base
     fun TextStyle.arabic() = copy(letterSpacing = 0.sp, lineHeight = lineHeight.scaled(1.2f))
+    // At the small sizes Arabic letters sit visibly lower and narrower than Latin ones at the same size, so a
+    // preview or a label would read a step smaller than its English twin; these go up one point.
+    fun TextStyle.arabicSmall() = copy(fontSize = fontSize.plus(1f), letterSpacing = 0.sp, lineHeight = lineHeight.plus(1f).scaled(1.2f))
     return base.copy(
         displayLarge = base.displayLarge.arabic(),
         displayMedium = base.displayMedium.arabic(),
@@ -28,15 +31,17 @@ fun sheafMaterialTypography(arabic: Boolean): Typography {
         titleMedium = base.titleMedium.arabic(),
         titleSmall = base.titleSmall.arabic(),
         bodyLarge = base.bodyLarge.arabic(),
-        bodyMedium = base.bodyMedium.arabic(),
-        bodySmall = base.bodySmall.arabic(),
+        bodyMedium = base.bodyMedium.arabicSmall(),
+        bodySmall = base.bodySmall.arabicSmall(),
         labelLarge = base.labelLarge.arabic(),
-        labelMedium = base.labelMedium.arabic(),
-        labelSmall = base.labelSmall.arabic(),
+        labelMedium = base.labelMedium.arabicSmall(),
+        labelSmall = base.labelSmall.arabicSmall(),
     )
 }
 
 private fun TextUnit.scaled(by: Float): TextUnit = if (this == TextUnit.Unspecified) this else (value * by).sp
+
+private fun TextUnit.plus(points: Float): TextUnit = if (this == TextUnit.Unspecified) this else (value + points).sp
 
 /**
  * The older names of Sheaf's text styles, mapped onto the Material scale. New code reads

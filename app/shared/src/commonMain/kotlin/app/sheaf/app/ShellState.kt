@@ -142,8 +142,8 @@ enum class ShellLayout {
     }
 }
 
-/** The navigation rail's width, for sharing the rest of a medium window. */
-internal val RailWidth: Dp = 80.dp
+/** The collapsed wide navigation rail's width, for sharing the rest of a medium window. */
+internal val RailWidth: Dp = 96.dp
 
 /** The always-open drawer's width in an expanded window. */
 internal val PermanentDrawerWidth: Dp = 280.dp

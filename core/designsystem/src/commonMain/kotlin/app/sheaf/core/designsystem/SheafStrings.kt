@@ -207,8 +207,6 @@ interface SheafStrings {
     val emptyTrash: String
     val deleteForever: String
     fun deleteForeverQuestion(count: Int): String
-    val noNoteOpen: String
-    val noNoteOpenHint: String
     val emptyAllTitle: String
     val emptyAllBody: String
     val emptyPinned: String
@@ -310,7 +308,38 @@ interface SheafStrings {
     // Round 5: editor and platform
     /** Read aloud for the loading indicator shown while the notes open. */
     val openingNotes: String
+    // Round 5: library and shell
+    /** The new-note menu's way to the built-in templates. */
+    val fromTemplate: String
+    /** The heading of the sheet that lists the templates. */
+    val templatesTitle: String
+    /** The built-in templates: each one's name and line in the sheet, its note's title and section headings. */
+    val templateChecklist: TemplateWords
+    val templateMeeting: TemplateWords
+    val templateShopping: TemplateWords
+    val templateJournal: TemplateWords
+    val templateRecipe: TemplateWords
+    /** A template note's title with today's date: "Meeting notes, December 20". Months are 1 to 12. */
+    fun datedTitle(title: String, day: Int, month: Int, year: Int): String
+    /** Beside the list when no note is open: ways to start, and the notes edited last. */
+    val quickStartTitle: String
+    val quickStartHint: String
+    val recentlyEdited: String
+    /** Beside the trash when no deleted note is open. */
+    val trashNothingOpen: String
+    val trashNothingOpenHint: String
+    /** What tapping the Pinned heading does, read aloud. */
+    val showPinned: String
+    val hidePinned: String
+    /** The new-note split button's menu of the other ways to start a note. */
+    val moreWaysToStart: String
 }
+
+/**
+ * The words of one built-in template: its [name] and one-line [description] in the template sheet, the [title] its
+ * note starts with, and the headings of the note's [sections], in order.
+ */
+data class TemplateWords(val name: String, val description: String, val title: String, val sections: List<String>)
 
 /** A heading in a date-grouped list. Months are 1 to 12. */
 sealed interface DateGroup {
@@ -436,8 +465,11 @@ object EnglishStrings : SheafStrings {
     override val search = "Search"
     override val clear = "Clear"
     override val searchHint = "Words in titles and text. Accents, case and Arabic diacritics don’t matter."
-    override fun results(count: Int, query: String) =
-        if (count == 1) "1 result for “$query”" else "$count results for “$query”"
+    override fun results(count: Int, query: String) = when (count) {
+        0 -> "No results for “$query”"
+        1 -> "1 result for “$query”"
+        else -> "$count results for “$query”"
+    }
 
     override val backToNotes = "Back to notes"
     override val moreActions = "More actions"
@@ -583,8 +615,6 @@ object EnglishStrings : SheafStrings {
     override val emptyTrash = "Empty trash"
     override val deleteForever = "Delete forever"
     override fun deleteForeverQuestion(count: Int) = if (count == 1) "Delete 1 note forever?" else "Delete $count notes forever?"
-    override val noNoteOpen = "No note open"
-    override val noNoteOpenHint = "Pick a note from the list, or start a new one."
     override val emptyAllTitle = "No notes yet"
     override val emptyAllBody = "Notes you write show up here."
     override val emptyPinned = "Pin the notes you come back to and they stay at the top."
@@ -678,6 +708,25 @@ object EnglishStrings : SheafStrings {
     override val railFoldersAndTags = "Folders & tags"
     // Round 5: editor and platform
     override val openingNotes = "Opening your notes"
+    // Round 5: library and shell
+    override val fromTemplate = "From a template"
+    override val templatesTitle = "Start from a template"
+    override val templateChecklist = TemplateWords("Checklist", "What must happen today, then what can wait", "To do", listOf("Must do", "If there’s time"))
+    override val templateMeeting =
+        TemplateWords("Meeting notes", "Who came, what was said, what happens next", "Meeting notes", listOf("Attendees", "Agenda", "Decisions", "Action items"))
+    override val templateShopping =
+        TemplateWords("Shopping list", "Grouped by aisle, ticked off as you go", "Shopping list", listOf("Fruit and vegetables", "Pantry", "Household"))
+    override val templateJournal = TemplateWords("Journal entry", "A few lines about today", "Journal", listOf("Grateful for", "What happened", "For tomorrow"))
+    override val templateRecipe = TemplateWords("Recipe", "Ingredients to tick off, then the steps", "Recipe", listOf("Ingredients", "Steps", "Notes"))
+    override fun datedTitle(title: String, day: Int, month: Int, year: Int) = "$title, ${MONTHS[month - 1]} $day"
+    override val quickStartTitle = "Start something new"
+    override val quickStartHint = "Or pick a note from the list."
+    override val recentlyEdited = "Recently edited"
+    override val trashNothingOpen = "Nothing open"
+    override val trashNothingOpenHint = "Open a deleted note to read it before you restore it or delete it for good."
+    override val showPinned = "Show pinned notes"
+    override val hidePinned = "Hide pinned notes"
+    override val moreWaysToStart = "More ways to start"
 }
 
 object ArabicStrings : SheafStrings {
@@ -939,8 +988,6 @@ object ArabicStrings : SheafStrings {
         ArabicPlural.Few -> "حذف $count ملاحظات نهائيًا؟"
         ArabicPlural.Many, ArabicPlural.Other -> "حذف $count ملاحظة نهائيًا؟"
     }
-    override val noNoteOpen = "لا ملاحظة مفتوحة"
-    override val noNoteOpenHint = "اختر ملاحظة من القائمة، أو ابدأ واحدة جديدة."
     override val emptyAllTitle = "لا ملاحظات بعد"
     override val emptyAllBody = "تظهر هنا الملاحظات التي تكتبها."
     override val emptyPinned = "ثبّت الملاحظات التي تعود إليها لتبقى في الأعلى."
@@ -1055,6 +1102,25 @@ object ArabicStrings : SheafStrings {
     override val railFoldersAndTags = "المجلدات والوسوم"
     // Round 5: editor and platform
     override val openingNotes = "جارٍ فتح ملاحظاتك"
+    // Round 5: library and shell
+    override val fromTemplate = "من قالب"
+    override val templatesTitle = "ابدأ من قالب"
+    override val templateChecklist = TemplateWords("قائمة مهام", "ما يجب إنجازه اليوم، ثم ما يمكن تأجيله", "مهام", listOf("ضروري", "إن سمح الوقت"))
+    override val templateMeeting =
+        TemplateWords("ملاحظات اجتماع", "من حضر، وما قيل، وما الخطوة التالية", "ملاحظات اجتماع", listOf("الحضور", "جدول الأعمال", "القرارات", "المهام المطلوبة"))
+    override val templateShopping =
+        TemplateWords("قائمة تسوق", "مرتّبة حسب الأقسام، تشطب عناصرها أثناء التسوق", "قائمة تسوق", listOf("خضار وفواكه", "مؤونة", "مستلزمات المنزل"))
+    override val templateJournal = TemplateWords("يوميات", "بضعة أسطر عن يومك", "يوميات", listOf("أشياء أمتنّ لها", "ما حدث اليوم", "للغد"))
+    override val templateRecipe = TemplateWords("وصفة", "مكوّنات تشطبها، ثم خطوات التحضير", "وصفة", listOf("المكوّنات", "الخطوات", "ملاحظات"))
+    override fun datedTitle(title: String, day: Int, month: Int, year: Int) = "$title، $day ${MONTHS[month - 1]}"
+    override val quickStartTitle = "ابدأ شيئًا جديدًا"
+    override val quickStartHint = "أو اختر ملاحظة من القائمة."
+    override val recentlyEdited = "عُدّلت مؤخرًا"
+    override val trashNothingOpen = "لا شيء مفتوح"
+    override val trashNothingOpenHint = "افتح ملاحظة محذوفة لتقرأها قبل أن تستعيدها أو تحذفها نهائيًا."
+    override val showPinned = "إظهار الملاحظات المثبّتة"
+    override val hidePinned = "إخفاء الملاحظات المثبّتة"
+    override val moreWaysToStart = "طرق أخرى للبدء"
 }
 
 /** The CLDR plural categories of Arabic. */

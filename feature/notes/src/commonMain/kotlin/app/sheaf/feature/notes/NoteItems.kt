@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -135,9 +137,11 @@ internal fun SectionHeader(text: String, modifier: Modifier = Modifier, inset: D
 }
 
 /**
- * One note in a list: title and time, the start of its text, then its checklist progress, folder and tags, with
- * the note's first picture at the end. In selection mode a check mark leads the row. The pin sits at the end of the
- * title's line, so the title always starts where the text under it does.
+ * One note in a list: its title, the start of its text, then a line that always starts with the time and goes on
+ * with its checklist progress, folder and tags, with the note's first picture at the end. The time has the same
+ * place on every row, with or without a picture, so the eye finds it without looking. In selection mode a check
+ * mark leads the row and a picked row is outlined. The pin sits at the end of the title's line, so the title always
+ * starts where the text under it does. Without [onLongClick] a long press does nothing (search results).
  *
  * [tight] is a narrow pane at a large font size: the title keeps to one line, the text gets three, and the picture
  * moves under the text as a short band rather than taking a column beside it.
@@ -156,7 +160,7 @@ internal fun NoteRow(
     selected: Boolean,
     active: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     supporting: String? = null,
     titleText: AnnotatedString? = null,
@@ -165,20 +169,19 @@ internal fun NoteRow(
 ) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
-    // Beside a picture there is no room for the time by the title, so it leads the line under the text; so too in a
-    // tight pane, where the title keeps its one line to itself (and the pin).
     val besidePicture = note.thumbnail != null && !tight
-    val timeUnder = besidePicture || tight
     SegmentedListItem(
         selected = selected || active,
         onClick = onClick,
         onLongClick = onLongClick,
-        onLongClickLabel = strings.noteActions,
+        onLongClickLabel = if (onLongClick != null) strings.noteActions else null,
         shapes = segmentShapes(index, count),
         colors = rowColors(),
-        modifier = modifier.semantics {
-            if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
-        },
+        modifier = modifier
+            .then(if (selecting && selected) Modifier.border(2.dp, colors.primary, PickedShape) else Modifier)
+            .semantics {
+                if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
+            },
         leadingContent = if (selecting) {
             { SelectionMark(selected) }
         } else {
@@ -207,7 +210,7 @@ internal fun NoteRow(
                         NoteThumbnail(notes, hash, size = null, modifier = Modifier.fillMaxWidth().height(72.dp))
                     }
                 }
-                NoteMeta(note, folderName, strings, time = time.takeIf { timeUnder })
+                NoteMeta(note, folderName, strings, time = time)
             }
         },
     ) {
@@ -227,12 +230,12 @@ internal fun NoteRow(
                     modifier = Modifier.padding(top = 3.dp).size(16.dp),
                 )
             }
-            if (!timeUnder) {
-                Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
-            }
         }
     }
 }
+
+/** The outline of a picked row or card: a picked row takes the fully rounded shape of a selected list item. */
+private val PickedShape = RoundedCornerShape(16.dp)
 
 /**
  * A note's title in a list or a card: a clear step above the text under it, by weight as well as size (semibold,
@@ -393,7 +396,8 @@ internal fun NoteThumbnail(notes: NoteRepository, hash: String, size: Dp?, modif
         if (request != null) {
             AsyncImage(
                 model = request,
-                contentDescription = SheafTheme.strings.picture,
+                // Decoration inside a row or card whose title already names the note; "Picture" would only be noise.
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
                 // Without a size, the picture fills whatever box the caller gives it (a card's 4:3, a row's band).
                 modifier = if (size != null) Modifier.size(size) else Modifier.matchParentSize(),
@@ -441,6 +445,8 @@ internal fun GalleryCard(
             containerColor = if (highlighted) colors.secondaryContainer else SheafTheme.extras.listContainer,
             contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
         ),
+        // While picking, a picked card is outlined too, so picked and not picked differ by more than a tint.
+        border = if (selecting && selected) BorderStroke(2.dp, colors.primary) else null,
     ) {
         // The card takes its cell's whole width, so the badges sit in its corners in either direction.
         Box(Modifier.fillMaxWidth()) {
@@ -470,8 +476,8 @@ internal fun GalleryCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    NoteMeta(note, folderName, strings)
-                    Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
+                    // The time leads the meta line here too, as on every list row.
+                    NoteMeta(note, folderName, strings, time)
                 }
             }
             // The pin stays at the top end while notes are picked; the pick mark takes the top start.

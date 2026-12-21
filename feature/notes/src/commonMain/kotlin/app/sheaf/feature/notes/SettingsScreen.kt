@@ -94,6 +94,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sheaf.core.designsystem.SheafStrings
@@ -412,15 +413,12 @@ private fun <T> ChoiceRow(index: Int, count: Int, icon: ImageVector, title: Stri
                 Text(title)
             }
             BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                val segment = maxWidth / options.size
-                val roomy = segment >= 96.dp
-                // A segment keeps room around its label, and 26dp more for the check mark when it shows.
-                fun fitsSegmented(labels: List<String>): Boolean {
-                    val each = maxWidth / labels.size
-                    val widest = labels.maxOf { label -> with(density) { measurer.measure(label, labelStyle, maxLines = 1).size.width.toDp() } }
-                    return widest + SegmentPadding + (if (each >= 96.dp) 26.dp else 0.dp) <= each
+                val fitsOnPage = (LocalChoiceSets.current + listOf(options.map { it.second })).map { labels ->
+                    segmentFit(maxWidth, labels.map { label -> with(density) { measurer.measure(label, labelStyle, maxLines = 1).size.width.toDp() } })
                 }
-                val fits = (LocalChoiceSets.current + listOf(options.map { it.second })).all(::fitsSegmented)
+                val fits = fitsOnPage.none { it == SegmentFit.Stack }
+                // Every row shows the check mark, or none does.
+                val roomy = fitsOnPage.all { it == SegmentFit.WithCheck }
                 if (!fits) {
                     Column(Modifier.fillMaxWidth().selectableGroup()) {
                         options.forEach { (value, label) ->
@@ -462,6 +460,28 @@ private fun <T> ChoiceRow(index: Int, count: Int, icon: ImageVector, title: Stri
 
 /** The room a segmented button keeps around its label: 12dp of padding each side and its border. */
 private val SegmentPadding = 26.dp
+
+/** The check mark a chosen segment shows before its label, with its gap. */
+private val SegmentCheck = 26.dp
+
+/** How a row of choices fits as segmented buttons: with the check mark, without it, or not at all (a radio list). */
+internal enum class SegmentFit { WithCheck, NoCheck, Stack }
+
+/**
+ * Whether labels of [labelWidths] fit as segmented buttons sharing [rowWidth] evenly. The check mark shows only in
+ * segments of 96dp and more that keep room for it; otherwise the labels are tried again without it before the row
+ * gives up and stacks. Each test only gets easier as the row widens, so a row that fits on a small phone fits on
+ * every wider screen too.
+ */
+internal fun segmentFit(rowWidth: Dp, labelWidths: List<Dp>): SegmentFit {
+    val each = rowWidth / labelWidths.size
+    val widest = labelWidths.maxOrNull() ?: 0.dp
+    return when {
+        each >= 96.dp && widest + SegmentPadding + SegmentCheck <= each -> SegmentFit.WithCheck
+        widest + SegmentPadding <= each -> SegmentFit.NoCheck
+        else -> SegmentFit.Stack
+    }
+}
 
 /** A setting with more or longer choices: its value under its name, and a menu to change it. */
 @Composable
@@ -584,11 +604,12 @@ private fun TextSizeRow(index: Int, count: Int, settings: AppSettings, onChange:
                 strings.textSample,
                 style = body.copy(fontSize = body.fontSize * settings.textSize.scale, lineHeight = body.lineHeight * settings.textSize.scale),
                 color = MaterialTheme.colorScheme.onSurface,
+                // A page of the row's own card, framed by a hairline: no darker slab in a dark theme.
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp, bottom = 4.dp)
                     .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
                     .animateContentSize()
                     .padding(12.dp),
             )

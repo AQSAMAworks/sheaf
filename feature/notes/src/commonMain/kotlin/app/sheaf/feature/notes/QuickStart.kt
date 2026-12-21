@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.notes
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PostAdd
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.model.NoteId
+import kotlinx.datetime.TimeZone
+
+/** The most notes the quick start lists under Recently edited. */
+internal const val RECENT_NOTES = 5
+
+/**
+ * What sits beside the list when no note is open: the ways to start (a note, a checklist, a template) as large
+ * buttons, and the notes edited last, one tap from open. It answers the empty half of a wide window with the two
+ * things a person most likely came to do.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+fun QuickStart(
+    notes: NoteRepository,
+    onNewNote: (checklist: Boolean) -> Unit,
+    onTemplates: () -> Unit,
+    onOpen: (NoteId) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = SheafTheme.strings
+    val all by notes.notes.collectAsState(initial = emptyList())
+    val folders by notes.folders.collectAsState(initial = emptyList())
+    val folderMap = remember(folders) { folders.associateBy { it.id } }
+    val recent = remember(all) { all.sortedByDescending { it.updatedAt }.take(RECENT_NOTES) }
+    val now by rememberNow()
+    val zone = remember { TimeZone.currentSystemDefault() }
+    Box(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical)),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .padding(start = 32.dp, end = 32.dp, top = 56.dp, bottom = 32.dp),
+        ) {
+            Text(
+                strings.quickStartTitle,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                strings.quickStartHint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            FlowRow(
+                Modifier.fillMaxWidth().padding(top = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val tall = Modifier.heightIn(min = ButtonDefaults.MediumContainerHeight)
+                val padding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight)
+                Button(onClick = { onNewNote(false) }, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
+                    ButtonLabel(Icons.Rounded.Edit, strings.newNote)
+                }
+                FilledTonalButton(onClick = { onNewNote(true) }, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
+                    ButtonLabel(Icons.Rounded.Checklist, strings.newChecklist)
+                }
+                OutlinedButton(onClick = onTemplates, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
+                    ButtonLabel(Icons.Outlined.PostAdd, strings.fromTemplate)
+                }
+            }
+            if (recent.isNotEmpty()) {
+                SectionHeader(strings.recentlyEdited, inset = 0.dp, modifier = Modifier.padding(top = 20.dp))
+                recent.forEachIndexed { index, note ->
+                    NoteRow(
+                        note = note,
+                        notes = notes,
+                        index = index,
+                        count = recent.size,
+                        time = noteTime(note, byCreated = false, now, zone, strings),
+                        folderName = folderLabel(note, folderMap, null),
+                        showPreview = false,
+                        selecting = false,
+                        selected = false,
+                        active = false,
+                        onClick = { onOpen(note.id) },
+                        onLongClick = null,
+                        modifier = Modifier.padding(bottom = if (index < recent.lastIndex) SegmentGap else 0.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ButtonLabel(icon: ImageVector, text: String) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+    Text(text)
+}
