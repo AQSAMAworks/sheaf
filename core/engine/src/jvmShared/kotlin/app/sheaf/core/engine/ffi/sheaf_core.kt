@@ -843,6 +843,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_note(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_place_folder(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_purge_trash(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_put_attachment(
@@ -858,6 +860,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sheaf_core_checksum_method_notestore_save_note(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_search(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_set_folder_look(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_set_pinned(
     ): Int
@@ -1018,6 +1022,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_place_folder(`ptr`: Long,`id`: RustBuffer.ByValue,`parent`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_purge_trash(`ptr`: Long,`olderThanMs`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_sheaf_core_fn_method_notestore_put_attachment(`ptr`: Long,`bytes`: RustBuffer.ByValue,`mime`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1034,6 +1040,8 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sheaf_core_fn_method_notestore_search(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_set_folder_look(`ptr`: Long,`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`icon`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_set_pinned(`ptr`: Long,`id`: RustBuffer.ByValue,`pinned`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_set_setting(`ptr`: Long,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1299,7 +1307,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_library_counts() and 0xFFFF) != 46015) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_folders() and 0xFFFF) != 19213) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_folders() and 0xFFFF) != 51291) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_notes() and 0xFFFF) != 29856) {
@@ -1317,13 +1325,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_merge_remote() and 0xFFFF) != 32851) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_move_folder() and 0xFFFF) != 1989) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_move_folder() and 0xFFFF) != 61340) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_move_note() and 0xFFFF) != 46715) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_note() and 0xFFFF) != 23401) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_place_folder() and 0xFFFF) != 6989) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_purge_trash() and 0xFFFF) != 17044) {
@@ -1348,6 +1359,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_search() and 0xFFFF) != 37052) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_folder_look() and 0xFFFF) != 35717) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_pinned() and 0xFFFF) != 25313) {
@@ -2947,7 +2961,8 @@ public interface NoteStoreInterface {
     fun `libraryCounts`(): LibraryCounts
     
     /**
-     * Every folder, sorted by name, with how many notes each holds directly.
+     * Every folder, in the order it was placed among the folders beside it (then by name), with how many
+     * notes each holds directly.
      */
     fun `listFolders`(): List<Folder>
     
@@ -2977,7 +2992,8 @@ public interface NoteStoreInterface {
     fun `mergeRemote`(`id`: kotlin.String, `updates`: kotlin.ByteArray): kotlin.Boolean
     
     /**
-     * Moves a folder into another one, or to the top with `None`. A folder can't go inside itself.
+     * Moves a folder into another one, or to the top with `None`, after the folders already there. A folder
+     * can't go inside itself.
      */
     fun `moveFolder`(`id`: kotlin.String, `parent`: kotlin.String?)
     
@@ -2987,6 +3003,13 @@ public interface NoteStoreInterface {
     fun `moveNote`(`id`: kotlin.String, `folder`: kotlin.String?)
     
     fun `note`(`id`: kotlin.String): NoteSummary?
+    
+    /**
+     * Puts a folder inside `parent` (or at the top with `None`) at `index` among the folders there, counted
+     * without it; an index past the end puts it last. The folders beside it are renumbered so their order stays
+     * as it was. A folder can't go inside itself or inside a folder within it.
+     */
+    fun `placeFolder`(`id`: kotlin.String, `parent`: kotlin.String?, `index`: kotlin.UInt)
     
     /**
      * Deletes for good every note trashed before `older_than_ms` (milliseconds since the Unix epoch), as
@@ -3026,6 +3049,11 @@ public interface NoteStoreInterface {
      * Notes outside the trash whose title or text contains every word of `query`, best match first.
      */
     fun `search`(`query`: kotlin.String, `limit`: kotlin.UInt): List<SearchHit>
+    
+    /**
+     * Sets a folder's colour and icon, each by its name in the app's own set; `None` clears it.
+     */
+    fun `setFolderLook`(`id`: kotlin.String, `color`: kotlin.String?, `icon`: kotlin.String?)
     
     /**
      * Pins or unpins a note.
@@ -3369,7 +3397,8 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
-     * Every folder, sorted by name, with how many notes each holds directly.
+     * Every folder, in the order it was placed among the folders beside it (then by name), with how many
+     * notes each holds directly.
      */
     @Throws(SheafException::class)override fun `listFolders`(): List<Folder> {
             return FfiConverterSequenceTypeFolder.lift(
@@ -3478,7 +3507,8 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
-     * Moves a folder into another one, or to the top with `None`. A folder can't go inside itself.
+     * Moves a folder into another one, or to the top with `None`, after the folders already there. A folder
+     * can't go inside itself.
      */
     @Throws(SheafException::class)override fun `moveFolder`(`id`: kotlin.String, `parent`: kotlin.String?)
         = 
@@ -3525,6 +3555,27 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Puts a folder inside `parent` (or at the top with `None`) at `index` among the folders there, counted
+     * without it; an index past the end puts it last. The folders beside it are renumbered so their order stays
+     * as it was. A folder can't go inside itself or inside a folder within it.
+     */
+    @Throws(SheafException::class)override fun `placeFolder`(`id`: kotlin.String, `parent`: kotlin.String?, `index`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_place_folder(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterOptionalString.lower(`parent`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    }
+    
     
 
     
@@ -3670,6 +3721,25 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Sets a folder's colour and icon, each by its name in the app's own set; `None` clears it.
+     */
+    @Throws(SheafException::class)override fun `setFolderLook`(`id`: kotlin.String, `color`: kotlin.String?, `icon`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_set_folder_look(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterOptionalString.lower(`color`),
+        FfiConverterOptionalString.lower(`icon`),_status)
+}
+    }
+    
     
 
     
@@ -3908,6 +3978,21 @@ data class Folder (
      * Notes directly in it, outside the trash.
      */
     var `noteCount`: kotlin.UInt
+    , 
+    /**
+     * Where it sits among the folders beside it (the same parent), from 0 at the top.
+     */
+    var `position`: kotlin.UInt
+    , 
+    /**
+     * A colour from the app's folder palette, by name; `None` for the plain folder colour.
+     */
+    var `color`: kotlin.String?
+    , 
+    /**
+     * An icon from the app's folder icons, by name; `None` for the plain folder.
+     */
+    var `icon`: kotlin.String?
     
 ){
     
@@ -3928,6 +4013,9 @@ public object FfiConverterTypeFolder: FfiConverterRustBuffer<Folder> {
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -3935,7 +4023,10 @@ public object FfiConverterTypeFolder: FfiConverterRustBuffer<Folder> {
             FfiConverterString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterOptionalString.allocationSize(value.`parent`) +
-            FfiConverterUInt.allocationSize(value.`noteCount`)
+            FfiConverterUInt.allocationSize(value.`noteCount`) +
+            FfiConverterUInt.allocationSize(value.`position`) +
+            FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterOptionalString.allocationSize(value.`icon`)
     )
 
     override fun write(value: Folder, buf: ByteBuffer) {
@@ -3943,6 +4034,9 @@ public object FfiConverterTypeFolder: FfiConverterRustBuffer<Folder> {
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`parent`, buf)
             FfiConverterUInt.write(value.`noteCount`, buf)
+            FfiConverterUInt.write(value.`position`, buf)
+            FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterOptionalString.write(value.`icon`, buf)
     }
 }
 

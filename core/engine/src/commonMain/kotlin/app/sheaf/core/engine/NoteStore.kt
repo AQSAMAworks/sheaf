@@ -65,13 +65,22 @@ interface NoteStore : AutoCloseable {
 
     fun renameFolder(id: FolderId, name: String)
 
-    /** Moves a folder into another, or to the top with null. A folder can't go inside itself. */
+    /** Moves a folder into another, or to the top with null, after the folders there. A folder can't go inside itself. */
     fun moveFolder(id: FolderId, parent: FolderId?)
+
+    /**
+     * Puts a folder inside [parent] (or at the top with null) at [index] among the folders there, counted without
+     * it; past the end puts it last. A folder can't go inside itself or a folder within it.
+     */
+    fun placeFolder(id: FolderId, parent: FolderId?, index: Int)
+
+    /** Sets a folder's colour and icon by name (null or blank for none). */
+    fun setFolderLook(id: FolderId, color: String?, icon: String?)
 
     /** Deletes a folder; its notes and folders move up into its parent. No note is deleted. */
     fun deleteFolder(id: FolderId)
 
-    /** Every folder, sorted by name, with how many notes each holds directly. */
+    /** Every folder, in the order placed among the folders beside it, with how many notes each holds directly. */
     fun listFolders(): List<Folder>
 
     /** Hashtags in use outside the trash, most used first. */

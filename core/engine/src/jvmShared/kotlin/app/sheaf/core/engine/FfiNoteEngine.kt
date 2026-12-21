@@ -73,10 +73,19 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun listNotes(trashed: Boolean): List<NoteSummary> = ffi { store.listNotes(trashed).map { it.toModel() } }
 
-    override fun listView(view: NoteView, sort: NoteSort): List<NoteSummary> =
-        ffi { store.listView(view.toFfi(), sort.toFfi()).map { it.toModel() } }
+    override fun listView(view: NoteView, sort: NoteSort): List<NoteSummary> = ffi {
+        // Notes with a picture are the ones whose list shows a thumbnail; the core keeps that column already.
+        if (view == NoteView.Pictures) {
+            store.listView(FfiView.All, sort.toFfi()).filter { it.thumbnail != null }.map { it.toModel() }
+        } else {
+            store.listView(view.toFfi(), sort.toFfi()).map { it.toModel() }
+        }
+    }
 
-    override fun libraryCounts(): LibraryCounts = ffi { store.libraryCounts().toModel() }
+    override fun libraryCounts(): LibraryCounts = ffi {
+        val pictures = store.listView(FfiView.All, FfiSort.EDITED).count { it.thumbnail != null }
+        store.libraryCounts().toModel().copy(pictures = pictures)
+    }
 
     override fun duplicateNote(id: NoteId): NoteId = ffi { NoteId(store.duplicateNote(id.value)) }
 
@@ -94,6 +103,11 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
     override fun renameFolder(id: FolderId, name: String) = ffi { store.renameFolder(id.value, name) }
 
     override fun moveFolder(id: FolderId, parent: FolderId?) = ffi { store.moveFolder(id.value, parent?.value) }
+
+    override fun placeFolder(id: FolderId, parent: FolderId?, index: Int) =
+        ffi { store.placeFolder(id.value, parent?.value, index.coerceAtLeast(0).u()) }
+
+    override fun setFolderLook(id: FolderId, color: String?, icon: String?) = ffi { store.setFolderLook(id.value, color, icon) }
 
     override fun deleteFolder(id: FolderId) = ffi { store.deleteFolder(id.value) }
 
@@ -271,7 +285,8 @@ private fun NoteSort.toFfi(): FfiSort = when (this) {
     NoteSort.Title -> FfiSort.TITLE
 }
 
-private fun FfiFolder.toModel() = Folder(FolderId(id), name, parent?.let(::FolderId), noteCount.toInt())
+private fun FfiFolder.toModel() =
+    Folder(FolderId(id), name, parent?.let(::FolderId), noteCount.toInt(), position = position.toInt(), color = color, icon = icon)
 
 private fun NoteView.toFfi(): FfiView = when (this) {
     NoteView.All -> FfiView.All
@@ -281,6 +296,8 @@ private fun NoteView.toFfi(): FfiView = when (this) {
     is NoteView.Tagged -> FfiView.Tagged(tag)
     NoteView.Todos -> FfiView.Todos
     NoteView.Trash -> FfiView.Trash
+    // Listed as All and narrowed in [FfiNoteEngine]'s listView.
+    NoteView.Pictures -> FfiView.All
 }
 
 private fun FfiHighlight.toRange() = start.toInt() until end.toInt()

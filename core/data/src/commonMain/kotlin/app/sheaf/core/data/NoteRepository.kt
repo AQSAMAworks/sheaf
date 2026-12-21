@@ -81,7 +81,7 @@ class NoteRepository(
     /** The trash, most recently trashed first. */
     val trash: Flow<List<NoteSummary>> = shared { store.listNotes(trashed = true) }
 
-    /** Every folder, sorted by name, with note counts. */
+    /** Every folder, in its placed order among the folders beside it, with note counts. */
     val folders: Flow<List<Folder>> = shared { store.listFolders() }
 
     /** Hashtags in use, most used first. */
@@ -182,6 +182,24 @@ class NoteRepository(
     suspend fun renameFolder(id: FolderId, name: String) = write { store.renameFolder(id, name) }
 
     suspend fun moveFolder(id: FolderId, parent: FolderId?) = write { store.moveFolder(id, parent) }
+
+    /**
+     * Puts a folder inside [parent] (null for the top) at [index] among the folders there, counted without it: how a
+     * folder dragged in the drawer lands. A folder can't go inside itself or one of its own folders.
+     */
+    suspend fun placeFolder(id: FolderId, parent: FolderId?, index: Int) = write { store.placeFolder(id, parent, index) }
+
+    /** Gives a folder a colour and an icon from the app's set, by name; null puts back the plain one. */
+    suspend fun setFolderLook(id: FolderId, color: String?, icon: String?) = write { store.setFolderLook(id, color, icon) }
+
+    /** Moves each of [ids] into [folder] (null for none), as one drop or one pick does. */
+    suspend fun moveNotes(ids: Collection<NoteId>, folder: FolderId?) = ids.forEach { moveNote(it, folder) }
+
+    /** Pins or unpins each of [ids]. */
+    suspend fun setPinned(ids: Collection<NoteId>, pinned: Boolean) = ids.forEach { setPinned(it, pinned) }
+
+    /** The saved notes [ids] as one Markdown text, each after a blank line, for a note dragged out of the app. */
+    suspend fun exportMarkdown(ids: List<NoteId>): String = withContext(io) { ids.joinToString("\n\n") { store.exportMarkdown(it) } }
 
     /** Deletes the folder; what it held moves up a level. */
     suspend fun deleteFolder(id: FolderId) = write { store.deleteFolder(id) }

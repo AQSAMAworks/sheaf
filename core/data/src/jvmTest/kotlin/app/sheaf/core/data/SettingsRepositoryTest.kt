@@ -43,7 +43,19 @@ class SettingsRepositoryTest {
         dynamicColor = false,
         accent = AccentSeed.Plum,
         pureBlack = true,
+        recentSearches = listOf("launch plan", "عدس"),
     )
+
+    @Test
+    fun recentSearchesKeepTheNewestOnceAndForgetTheOldest() {
+        var settings = AppSettings()
+        listOf("one", "two", "  ", "One ").forEach { settings = settings.withRecentSearch(it) }
+        assertEquals(listOf("One", "two"), settings.recentSearches)
+        (1..12).forEach { settings = settings.withRecentSearch("q$it") }
+        assertEquals(AppSettings.MAX_RECENT_SEARCHES, settings.recentSearches.size)
+        assertEquals("q12", settings.recentSearches.first())
+        assertEquals(emptyList(), settings.copy(recentSearches = emptyList()).recentSearches)
+    }
 
     @Test
     fun aNewDeviceHasTheDefaults() = runTest {

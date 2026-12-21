@@ -56,10 +56,23 @@ data class LibraryCounts(
     /** Notes in no folder. */
     val unfiled: Int = 0,
     val trash: Int = 0,
+    /** Notes with a picture or a drawing. */
+    val pictures: Int = 0,
 )
 
-/** A folder. Folders nest; [parent] is null at the top. */
-data class Folder(val id: FolderId, val name: String, val parent: FolderId?, val noteCount: Int)
+/**
+ * A folder. Folders nest; [parent] is null at the top. [position] orders it among the folders beside it; [color]
+ * and [icon] name an entry of the app's folder palette and icon set (null for the plain folder).
+ */
+data class Folder(
+    val id: FolderId,
+    val name: String,
+    val parent: FolderId?,
+    val noteCount: Int,
+    val position: Int = 0,
+    val color: String? = null,
+    val icon: String? = null,
+)
 
 /** A hashtag in use, as most often written, and how many notes outside the trash carry it. */
 data class Tag(val label: String, val noteCount: Int)
@@ -81,6 +94,9 @@ sealed interface NoteView {
 
     /** Notes with to-dos left to tick. */
     data object Todos : NoteView
+
+    /** Notes with a picture or a drawing (their list shows a thumbnail). */
+    data object Pictures : NoteView
 
     data object Trash : NoteView
 }

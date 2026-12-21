@@ -33,7 +33,22 @@ data class AppSettings(
     val accent: AccentSeed = AccentSeed.Verdigris,
     /** A true black background in the dark theme. */
     val pureBlack: Boolean = false,
-)
+    /** Words searched for lately, newest first, at most [MAX_RECENT_SEARCHES]; kept on this device only. */
+    val recentSearches: List<String> = emptyList(),
+) {
+    /** These settings with [query] remembered as the newest search: trimmed, once, the oldest dropped past the limit. */
+    fun withRecentSearch(query: String): AppSettings {
+        val q = query.trim().take(MAX_RECENT_SEARCH_CHARS)
+        if (q.isEmpty()) return this
+        val rest = recentSearches.filterNot { it.equals(q, ignoreCase = true) }
+        return copy(recentSearches = (listOf(q) + rest).take(MAX_RECENT_SEARCHES))
+    }
+
+    companion object {
+        const val MAX_RECENT_SEARCHES = 8
+        const val MAX_RECENT_SEARCH_CHARS = 100
+    }
+}
 
 enum class ThemeMode { System, Light, Dark }
 

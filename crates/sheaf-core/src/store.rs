@@ -35,6 +35,8 @@ const ATTACHMENT_GRACE_MS: i64 = 24 * 60 * 60 * 1000;
 
 const PREVIEW_CHARS: usize = 160;
 const MAX_FOLDER_NAME_CHARS: usize = 100;
+/// The longest name a folder's colour or icon can have; they name entries of the app's own palette and icon set.
+const MAX_FOLDER_LOOK_CHARS: usize = 32;
 
 /// What every list query selects, in the order [`summary`] reads it.
 const SUMMARY: &str = "SELECT n.id, n.title, n.body, n.created_at, n.updated_at, n.trashed_at, n.pinned,
@@ -123,6 +125,12 @@ pub struct Folder {
     pub parent: Option<String>,
     /// Notes directly in it, outside the trash.
     pub note_count: u32,
+    /// Where it sits among the folders beside it (the same parent), from 0 at the top.
+    pub position: u32,
+    /// A colour from the app's folder palette, by name; `None` for the plain folder colour.
+    pub color: Option<String>,
+    /// An icon from the app's folder icons, by name; `None` for the plain folder.
+    pub icon: Option<String>,
 }
 
 /// A hashtag in use, as most often written, with how many notes outside the trash carry it.
@@ -376,9 +384,11 @@ impl NoteStore {
             self.folder_exists(p)?;
         }
         let id = new_id()?;
-        self.db()?.execute(
-            "INSERT INTO folders (id, name, parent, created_at) VALUES (?1, ?2, ?3, ?4)",
-            params![id, name, parent, now_ms()],
+        let db = self.db()?;
+        let position = next_folder_position(&db, parent.as_deref())?;
+        db.execute(
+            "INSERT INTO folders (id, name, parent, created_at, position) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, name, parent, now_ms(), position],
         )?;
         Ok(id)
     }
@@ -395,37 +405,77 @@ impl NoteStore {
         Ok(())
     }
 
-    /// Moves a folder into another one, or to the top with `None`. A folder can't go inside itself.
+    /// Moves a folder into another one, or to the top with `None`, after the folders already there. A folder
+    /// can't go inside itself.
     pub fn move_folder(&self, id: String, parent: Option<String>) -> Result<(), SheafError> {
         let db = self.db()?;
-        let exists = |f: &str| -> Result<(), SheafError> {
-            db.query_row("SELECT 1 FROM folders WHERE id = ?1", [f], |_| Ok(()))
-                .optional()?
-                .ok_or_else(|| unknown_folder(f))
-        };
-        exists(&id)?;
-        if let Some(target) = &parent {
-            exists(target)?;
-            // Walk up from the target; meeting `id` means the move would make a loop.
-            let mut at = Some(target.clone());
-            while let Some(current) = at {
-                if current == id {
-                    return Err(SheafError::invalid("a folder can't go inside itself"));
-                }
-                at = db
-                    .query_row(
-                        "SELECT parent FROM folders WHERE id = ?1",
-                        [&current],
-                        |r| r.get::<_, Option<String>>(0),
-                    )
-                    .optional()?
-                    .flatten();
-            }
+        check_folder_parent(&db, &id, parent.as_deref())?;
+        let current: Option<String> =
+            db.query_row("SELECT parent FROM folders WHERE id = ?1", [&id], |r| {
+                r.get(0)
+            })?;
+        if current == parent {
+            return Ok(());
         }
+        let position = next_folder_position(&db, parent.as_deref())?;
         db.execute(
+            "UPDATE folders SET parent = ?2, position = ?3 WHERE id = ?1",
+            params![id, parent, position],
+        )?;
+        Ok(())
+    }
+
+    /// Puts a folder inside `parent` (or at the top with `None`) at `index` among the folders there, counted
+    /// without it; an index past the end puts it last. The folders beside it are renumbered so their order stays
+    /// as it was. A folder can't go inside itself or inside a folder within it.
+    pub fn place_folder(
+        &self,
+        id: String,
+        parent: Option<String>,
+        index: u32,
+    ) -> Result<(), SheafError> {
+        let mut db = self.db()?;
+        let tx = db.transaction()?;
+        check_folder_parent(&tx, &id, parent.as_deref())?;
+        let mut siblings: Vec<String> = tx
+            .prepare(
+                "SELECT id FROM folders WHERE parent IS ?1 AND id != ?2
+                 ORDER BY position, name COLLATE NOCASE, created_at",
+            )?
+            .query_map(params![parent, id], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        let at = (index as usize).min(siblings.len());
+        siblings.insert(at, id.clone());
+        tx.execute(
             "UPDATE folders SET parent = ?2 WHERE id = ?1",
             params![id, parent],
         )?;
+        {
+            let mut set = tx.prepare("UPDATE folders SET position = ?2 WHERE id = ?1")?;
+            for (position, folder) in siblings.iter().enumerate() {
+                set.execute(params![folder, position as i64])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Sets a folder's colour and icon, each by its name in the app's own set; `None` clears it.
+    pub fn set_folder_look(
+        &self,
+        id: String,
+        color: Option<String>,
+        icon: Option<String>,
+    ) -> Result<(), SheafError> {
+        let color = folder_look(color)?;
+        let icon = folder_look(icon)?;
+        let changed = self.db()?.execute(
+            "UPDATE folders SET color = ?2, icon = ?3 WHERE id = ?1",
+            params![id, color, icon],
+        )?;
+        if changed == 0 {
+            return Err(unknown_folder(&id));
+        }
         Ok(())
     }
 
@@ -457,13 +507,15 @@ impl NoteStore {
         Ok(())
     }
 
-    /// Every folder, sorted by name, with how many notes each holds directly.
+    /// Every folder, in the order it was placed among the folders beside it (then by name), with how many
+    /// notes each holds directly.
     pub fn list_folders(&self) -> Result<Vec<Folder>, SheafError> {
         let db = self.db()?;
         let mut stmt = db.prepare_cached(
             "SELECT f.id, f.name, f.parent,
-                 (SELECT count(*) FROM notes n WHERE n.folder = f.id AND n.trashed_at IS NULL)
-             FROM folders f ORDER BY f.name COLLATE NOCASE, f.created_at",
+                 (SELECT count(*) FROM notes n WHERE n.folder = f.id AND n.trashed_at IS NULL),
+                 f.position, f.color, f.icon
+             FROM folders f ORDER BY f.position, f.name COLLATE NOCASE, f.created_at",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(Folder {
@@ -471,6 +523,9 @@ impl NoteStore {
                 name: r.get(1)?,
                 parent: r.get(2)?,
                 note_count: r.get::<_, i64>(3)? as u32,
+                position: r.get::<_, i64>(4)?.max(0) as u32,
+                color: r.get(5)?,
+                icon: r.get(6)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
@@ -899,7 +954,99 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
         tx.execute_batch("PRAGMA user_version = 3;")?;
         tx.commit()?;
     }
+    if version < 4 {
+        migrate_folder_order_and_looks(db)?;
+    }
     Ok(())
+}
+
+/// Version 4: folders keep the order they are placed in (starting from their order by name) and may carry a
+/// colour and an icon. Columns already there are kept, so a database part-way through is finished, not broken.
+fn migrate_folder_order_and_looks(db: &mut Connection) -> Result<(), SheafError> {
+    let tx = db.transaction()?;
+    for (column, kind) in [
+        ("position", "INTEGER NOT NULL DEFAULT 0"),
+        ("color", "TEXT"),
+        ("icon", "TEXT"),
+    ] {
+        if !has_column(&tx, "folders", column)? {
+            tx.execute_batch(&format!("ALTER TABLE folders ADD COLUMN {column} {kind};"))?;
+        }
+    }
+    tx.execute_batch(
+        "WITH ranked AS (
+             SELECT id, row_number() OVER (
+                 PARTITION BY parent ORDER BY name COLLATE NOCASE, created_at, id) - 1 AS at
+             FROM folders)
+         UPDATE folders SET position = (SELECT at FROM ranked WHERE ranked.id = folders.id);
+         CREATE INDEX IF NOT EXISTS folders_by_parent ON folders (parent, position);
+         PRAGMA user_version = 4;",
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn has_column(db: &Connection, table: &str, column: &str) -> Result<bool, SheafError> {
+    let mut stmt = db.prepare(&format!("PRAGMA table_info({table})"))?;
+    let names: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .collect::<Result<_, _>>()?;
+    Ok(names.iter().any(|n| n == column))
+}
+
+/// The position after the last folder inside `parent` (or at the top).
+fn next_folder_position(db: &Connection, parent: Option<&str>) -> Result<i64, SheafError> {
+    Ok(db.query_row(
+        "SELECT coalesce(max(position) + 1, 0) FROM folders WHERE parent IS ?1",
+        [parent],
+        |r| r.get(0),
+    )?)
+}
+
+/// Checks that folder `id` exists and may go inside `parent`: that exists too, and isn't `id` or inside it.
+fn check_folder_parent(db: &Connection, id: &str, parent: Option<&str>) -> Result<(), SheafError> {
+    let exists = |f: &str| -> Result<(), SheafError> {
+        db.query_row("SELECT 1 FROM folders WHERE id = ?1", [f], |_| Ok(()))
+            .optional()?
+            .ok_or_else(|| unknown_folder(f))
+    };
+    exists(id)?;
+    if let Some(target) = parent {
+        exists(target)?;
+        // Walk up from the target; meeting `id` means the move would make a loop.
+        let mut at = Some(target.to_string());
+        while let Some(current) = at {
+            if current == id {
+                return Err(SheafError::invalid("a folder can't go inside itself"));
+            }
+            at = db
+                .query_row(
+                    "SELECT parent FROM folders WHERE id = ?1",
+                    [&current],
+                    |r| r.get::<_, Option<String>>(0),
+                )
+                .optional()?
+                .flatten();
+        }
+    }
+    Ok(())
+}
+
+/// A folder colour or icon name: trimmed, blank for none, short, and plain letters, digits, `-` and `_`.
+fn folder_look(name: Option<String>) -> Result<Option<String>, SheafError> {
+    let Some(name) = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) else {
+        return Ok(None);
+    };
+    if name.chars().count() > MAX_FOLDER_LOOK_CHARS
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(SheafError::invalid(format!(
+            "{name:?} is not a folder colour or icon name"
+        )));
+    }
+    Ok(Some(name))
 }
 
 /// A stored note for a migration to index, or `None` when its saved history can't be read: one damaged note

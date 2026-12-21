@@ -87,8 +87,12 @@ internal object SettingsCodec {
             "dynamicColor" to dynamicColor.toString(),
             "accent" to accent.name,
             "pureBlack" to pureBlack.toString(),
+            // One key; the searches are joined by the unit separator, which no one types into a search.
+            "recentSearches" to recentSearches.joinToString(SEARCH_SEPARATOR),
         )
     }
+
+    private const val SEARCH_SEPARATOR = "\u001F"
 
     fun decode(stored: Map<String, String>): AppSettings {
         val defaults = AppSettings()
@@ -109,6 +113,13 @@ internal object SettingsCodec {
             dynamicColor = flag("dynamicColor", defaults.dynamicColor),
             accent = stored.enum("accent", AccentSeed.entries) ?: defaults.accent,
             pureBlack = flag("pureBlack", defaults.pureBlack),
+            recentSearches = stored["recentSearches"]
+                ?.split(SEARCH_SEPARATOR)
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.distinct()
+                ?.take(AppSettings.MAX_RECENT_SEARCHES)
+                ?: defaults.recentSearches,
         )
     }
 
