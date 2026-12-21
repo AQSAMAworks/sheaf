@@ -11,7 +11,7 @@ use crate::block::{STROKES, TEXT};
 use crate::drawing::{self, Stroke};
 use crate::style::style_config;
 use crate::{Block, BlockKind, SheafError, Span, Style};
-use crate::{search, tags};
+use crate::{search, table, tags};
 
 const TITLE: &str = "title";
 const BLOCKS: &str = "blocks";
@@ -448,8 +448,9 @@ impl NoteDoc {
     }
 
     /// What Backspace at the start of a block does: joins it onto the block above in reading order and
-    /// returns where the caret goes. Its children move up to take its place. An image, drawing or divider above
-    /// is deleted instead. Returns `None` for the first block.
+    /// returns where the caret goes. Its children move up to take its place. An image, drawing, divider or blank
+    /// table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
+    /// first block.
     pub fn merge_into_previous(&self, id: String) -> Result<Option<Caret>, SheafError> {
         let node = self.node(&id)?;
         let order: Vec<TreeID> = self.order();
@@ -462,12 +463,20 @@ impl NoteDoc {
         let tree = self.tree();
         let prev = order[pos - 1];
         let prev_meta = tree.get_meta(prev)?;
-        if matches!(
-            BlockKind::read(&prev_meta),
-            BlockKind::Divider | BlockKind::Image { .. } | BlockKind::Drawing { .. }
-        ) {
+        if table::is_table(&tree.get_meta(node)?) {
+            return Err(SheafError::invalid("a table can't join the block above"));
+        }
+        let above = BlockKind::read(&prev_meta);
+        let goes = match &above {
+            BlockKind::Divider | BlockKind::Image { .. } | BlockKind::Drawing { .. } => true,
+            BlockKind::Table { rows, .. } => table::is_blank(rows),
+            _ => false,
+        };
+        if goes {
             tree.delete(prev)?;
             self.commit();
+        }
+        if goes || matches!(above, BlockKind::Table { .. }) {
             return Ok(Some(Caret {
                 block: id,
                 offset: 0,
@@ -555,7 +564,10 @@ impl NoteDoc {
             self.blocks()
                 .into_iter()
                 .filter(|b| !matches!(b.kind, BlockKind::Code { .. }))
-                .map(|b| b.spans.into_iter().map(|s| s.text).collect::<String>()),
+                .map(|b| match b.kind {
+                    BlockKind::Table { rows, .. } => table::line(&rows),
+                    _ => b.spans.into_iter().map(|s| s.text).collect::<String>(),
+                }),
         );
         let mut out: Vec<(String, String)> = Vec::new();
         for label in texts.iter().flat_map(|t| tags::hashtags(t)) {
@@ -623,7 +635,7 @@ impl NoteDoc {
             let index = children(&to, parent).len();
             let copy = to.create_at(parent, index)?;
             let copy_meta = to.get_meta(copy)?;
-            BlockKind::read(&meta).write(&copy_meta)?;
+            BlockKind::read(&meta).put(&copy_meta)?;
             let body = text_of(&meta)?;
             let delta = body.slice_delta(0, body.len_utf16(), PosType::Utf16)?;
             write_delta(&text_of(&copy_meta)?, &delta)?;
@@ -651,8 +663,12 @@ impl NoteDoc {
         self.order()
             .into_iter()
             .filter_map(|id| tree.get_meta(id).ok())
-            .filter_map(|meta| text_of(&meta).ok())
-            .map(|text| text.to_string())
+            .filter_map(|meta| {
+                if table::is_table(&meta) {
+                    return Some(table::line(&table::read(&meta).1));
+                }
+                text_of(&meta).ok().map(|text| text.to_string())
+            })
             .collect()
     }
 }
@@ -677,7 +693,7 @@ impl NoteDoc {
     }
 
     /// Commits an edit as one change, and as its own undo step after [`NoteDoc::new_undo_step`].
-    fn commit(&self) {
+    pub(crate) fn commit(&self) {
         self.doc.commit();
         if self.split_undo.swap(false, Ordering::Relaxed)
             && let Ok(mut slot) = self.undo_manager()
@@ -720,7 +736,7 @@ impl NoteDoc {
         })
     }
 
-    fn meta(&self, id: &str) -> Result<LoroMap, SheafError> {
+    pub(crate) fn meta(&self, id: &str) -> Result<LoroMap, SheafError> {
         Ok(self.tree().get_meta(self.node(id)?)?)
     }
 

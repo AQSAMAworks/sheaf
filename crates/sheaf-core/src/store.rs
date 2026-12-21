@@ -25,6 +25,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::drawing;
 use crate::search::{self, Highlight};
+use crate::table;
 use crate::{BlockKind, NoteDoc, SheafError};
 
 /// Updates kept in the log before they are folded into a snapshot.
@@ -742,6 +743,7 @@ impl NoteStore {
                     BlockKind::Divider | BlockKind::Image { .. } => false,
                     // A drawing with nothing on it is as empty as a line with no words.
                     BlockKind::Drawing { strokes } => strokes.is_empty(),
+                    BlockKind::Table { rows, .. } => table::is_blank(rows),
                     _ => b.spans.iter().all(|s| s.text.trim().is_empty()),
                 });
             if !empty {

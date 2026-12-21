@@ -801,6 +801,20 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_version(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_delete_table_column(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_delete_table_row(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_insert_table_column(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_insert_table_row(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_move_table_column(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_move_table_row(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_set_table_cell(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_all_settings(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_attachment_path(
@@ -974,6 +988,20 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sheaf_core_fn_method_notedoc_version(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_delete_table_column(`ptr`: Long,`id`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_delete_table_row(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_insert_table_column(`ptr`: Long,`id`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_insert_table_row(`ptr`: Long,`id`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_move_table_column(`ptr`: Long,`id`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_move_table_row(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_set_table_cell(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sheaf_core_fn_clone_notestore(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sheaf_core_fn_free_notestore(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1220,7 +1248,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_text() and 0xFFFF) != 51200) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_merge_into_previous() and 0xFFFF) != 30284) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_merge_into_previous() and 0xFFFF) != 36345) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_move_block() and 0xFFFF) != 6925) {
@@ -1269,6 +1297,27 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_version() and 0xFFFF) != 12134) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_table_column() and 0xFFFF) != 22651) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_table_row() and 0xFFFF) != 15162) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_table_column() and 0xFFFF) != 63342) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_table_row() and 0xFFFF) != 40670) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_move_table_column() and 0xFFFF) != 40606) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_move_table_row() and 0xFFFF) != 29124) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_set_table_cell() and 0xFFFF) != 45265) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_all_settings() and 0xFFFF) != 40345) {
@@ -1967,8 +2016,9 @@ public interface NoteDocInterface {
     
     /**
      * What Backspace at the start of a block does: joins it onto the block above in reading order and
-     * returns where the caret goes. Its children move up to take its place. An image, drawing or divider above
-     * is deleted instead. Returns `None` for the first block.
+     * returns where the caret goes. Its children move up to take its place. An image, drawing, divider or blank
+     * table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
+     * first block.
      */
     fun `mergeIntoPrevious`(`id`: kotlin.String): Caret?
     
@@ -2043,6 +2093,43 @@ public interface NoteDocInterface {
      * An opaque marker of which changes this copy has.
      */
     fun `version`(): kotlin.ByteArray
+    
+    /**
+     * Deletes a column of table `id` with its cells. A table keeps at least one column.
+     */
+    fun `deleteTableColumn`(`id`: kotlin.String, `column`: kotlin.String)
+    
+    /**
+     * Deletes a row of table `id` with its cells. A table keeps at least one row.
+     */
+    fun `deleteTableRow`(`id`: kotlin.String, `row`: kotlin.String)
+    
+    /**
+     * Adds a blank column to table `id` at `index` among its columns and returns the column's id.
+     */
+    fun `insertTableColumn`(`id`: kotlin.String, `index`: kotlin.UInt): kotlin.String
+    
+    /**
+     * Adds a blank row to table `id` at `index` among its rows and returns the row's id. One undo step, like every
+     * change to a table's rows and columns.
+     */
+    fun `insertTableRow`(`id`: kotlin.String, `index`: kotlin.UInt): kotlin.String
+    
+    /**
+     * Moves a column of table `id`, with its cells, so it ends up at `index` among the columns.
+     */
+    fun `moveTableColumn`(`id`: kotlin.String, `column`: kotlin.String, `index`: kotlin.UInt)
+    
+    /**
+     * Moves a row of table `id`, with its cells, so it ends up at `index` among the rows.
+     */
+    fun `moveTableRow`(`id`: kotlin.String, `row`: kotlin.String, `index`: kotlin.UInt)
+    
+    /**
+     * Makes the cell of table `id` at `row` and `column` (their ids) hold `text`, with the smallest edit, so typing
+     * in one cell on two devices merges. Edits close together in time undo as one step, as typing in a block does.
+     */
+    fun `setTableCell`(`id`: kotlin.String, `row`: kotlin.String, `column`: kotlin.String, `text`: kotlin.String)
     
     companion object
 }
@@ -2465,8 +2552,9 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
     
     /**
      * What Backspace at the start of a block does: joins it onto the block above in reading order and
-     * returns where the caret goes. Its children move up to take its place. An image, drawing or divider above
-     * is deleted instead. Returns `None` for the first block.
+     * returns where the caret goes. Its children move up to take its place. An image, drawing, divider or blank
+     * table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
+     * first block.
      */
     @Throws(SheafException::class)override fun `mergeIntoPrevious`(`id`: kotlin.String): Caret? {
             return FfiConverterOptionalTypeCaret.lift(
@@ -2745,6 +2833,140 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Deletes a column of table `id` with its cells. A table keeps at least one column.
+     */
+    @Throws(SheafException::class)override fun `deleteTableColumn`(`id`: kotlin.String, `column`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_delete_table_column(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`column`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Deletes a row of table `id` with its cells. A table keeps at least one row.
+     */
+    @Throws(SheafException::class)override fun `deleteTableRow`(`id`: kotlin.String, `row`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_delete_table_row(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`row`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Adds a blank column to table `id` at `index` among its columns and returns the column's id.
+     */
+    @Throws(SheafException::class)override fun `insertTableColumn`(`id`: kotlin.String, `index`: kotlin.UInt): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_insert_table_column(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Adds a blank row to table `id` at `index` among its rows and returns the row's id. One undo step, like every
+     * change to a table's rows and columns.
+     */
+    @Throws(SheafException::class)override fun `insertTableRow`(`id`: kotlin.String, `index`: kotlin.UInt): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_insert_table_row(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Moves a column of table `id`, with its cells, so it ends up at `index` among the columns.
+     */
+    @Throws(SheafException::class)override fun `moveTableColumn`(`id`: kotlin.String, `column`: kotlin.String, `index`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_move_table_column(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`column`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Moves a row of table `id`, with its cells, so it ends up at `index` among the rows.
+     */
+    @Throws(SheafException::class)override fun `moveTableRow`(`id`: kotlin.String, `row`: kotlin.String, `index`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_move_table_row(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`row`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Makes the cell of table `id` at `row` and `column` (their ids) hold `text`, with the smallest edit, so typing
+     * in one cell on two devices merges. Edits close together in time undo as one step, as typing in a block does.
+     */
+    @Throws(SheafException::class)override fun `setTableCell`(`id`: kotlin.String, `row`: kotlin.String, `column`: kotlin.String, `text`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_set_table_cell(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`row`),
+        FfiConverterString.lower(`column`),
+        FfiConverterString.lower(`text`),_status)
+}
+    }
+    
     
 
     
@@ -4445,6 +4667,53 @@ public object FfiConverterTypeStroke: FfiConverterRustBuffer<Stroke> {
 
 
 /**
+ * One row of a table.
+ */
+data class TableRow (
+    /**
+     * Stable across devices; empty when making a table, and the engine gives it one.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * The text of each cell, one per column in the table's order.
+     */
+    var `cells`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTableRow: FfiConverterRustBuffer<TableRow> {
+    override fun read(buf: ByteBuffer): TableRow {
+        return TableRow(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TableRow) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterSequenceString.allocationSize(value.`cells`)
+    )
+
+    override fun write(value: TableRow, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterSequenceString.write(value.`cells`, buf)
+    }
+}
+
+
+
+/**
  * A hashtag in use, as most often written, with how many notes outside the trash carry it.
  */
 data class Tag (
@@ -4566,6 +4835,20 @@ sealed class BlockKind {
         companion object
     }
     
+    /**
+     * A grid of plain-text cells, the first row its header; see `table`. `columns` are the columns' ids, in order.
+     * Given with neither columns nor rows, the block keeps the table it held before, or gets a new blank one.
+     */
+    data class Table(
+        val `columns`: List<kotlin.String>, 
+        val `rows`: List<app.sheaf.core.engine.ffi.TableRow>) : BlockKind()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -4603,6 +4886,10 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 )
             12 -> BlockKind.Drawing(
                 FfiConverterSequenceTypeStroke.read(buf),
+                )
+            13 -> BlockKind.Table(
+                FfiConverterSequenceString.read(buf),
+                FfiConverterSequenceTypeTableRow.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -4686,6 +4973,14 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 + FfiConverterSequenceTypeStroke.allocationSize(value.`strokes`)
             )
         }
+        is BlockKind.Table -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceString.allocationSize(value.`columns`)
+                + FfiConverterSequenceTypeTableRow.allocationSize(value.`rows`)
+            )
+        }
     }
 
     override fun write(value: BlockKind, buf: ByteBuffer) {
@@ -4741,6 +5036,12 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
             is BlockKind.Drawing -> {
                 buf.putInt(12)
                 FfiConverterSequenceTypeStroke.write(value.`strokes`, buf)
+                Unit
+            }
+            is BlockKind.Table -> {
+                buf.putInt(13)
+                FfiConverterSequenceString.write(value.`columns`, buf)
+                FfiConverterSequenceTypeTableRow.write(value.`rows`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -5755,6 +6056,34 @@ public object FfiConverterSequenceTypeStroke: FfiConverterRustBuffer<List<Stroke
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeStroke.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTableRow: FfiConverterRustBuffer<List<TableRow>> {
+    override fun read(buf: ByteBuffer): List<TableRow> {
+        val len = buf.getInt()
+        return List<TableRow>(len) {
+            FfiConverterTypeTableRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TableRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTableRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TableRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTableRow.write(it, buf)
         }
     }
 }

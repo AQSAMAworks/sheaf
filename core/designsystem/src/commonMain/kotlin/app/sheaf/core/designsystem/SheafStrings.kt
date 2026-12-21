@@ -439,6 +439,37 @@ interface SheafStrings {
     /** When the store refuses a folder's move or its colour and icon. */
     val folderMoveFailed: String
     val folderLookFailed: String
+    // Tables
+    /** A table in a note, and the way to add one. */
+    val table: String
+    val insertTable: String
+    /** A table read aloud, before its cells. */
+    fun tableDescription(rows: Int, columns: Int): String
+    /** A cell read aloud: its [column] (the header's words, or [tableColumn]), its row counted from the header, its words. */
+    fun tableCell(column: String, row: Int, text: String): String
+    /** A cell of the header row read aloud. */
+    fun tableHeader(text: String): String
+    /** A column whose header is blank, by its number. */
+    fun tableColumn(number: Int): String
+    /** What a tap on a cell does, read aloud. */
+    val editCell: String
+    /** The menus on the focused cell's row and column. */
+    val tableRow: String
+    val tableColumn: String
+    val insertRowAbove: String
+    val insertRowBelow: String
+    val moveRowUp: String
+    val moveRowDown: String
+    val deleteRow: String
+    val insertColumnBefore: String
+    val insertColumnAfter: String
+    val moveColumnBack: String
+    val moveColumnForward: String
+    val deleteColumn: String
+    /** The buttons at a table's end that add a row or a column there. */
+    val addRow: String
+    val addColumn: String
+    val deleteTable: String
 }
 
 /**
@@ -942,6 +973,30 @@ object EnglishStrings : SheafStrings {
     override fun folderMoved(name: String) = "Moved “$name”"
     override val folderMoveFailed = "Couldn’t move the folder"
     override val folderLookFailed = "Couldn’t change the folder’s colour and icon"
+    // Tables
+    override val table = "Table"
+    override val insertTable = "Add a table"
+    override fun tableDescription(rows: Int, columns: Int) =
+        "Table, ${if (rows == 1) "1 row" else "$rows rows"}, ${if (columns == 1) "1 column" else "$columns columns"}"
+    override fun tableCell(column: String, row: Int, text: String) = "$column, row $row: ${text.ifBlank { "blank" }}"
+    override fun tableHeader(text: String) = if (text.isBlank()) "Blank column header" else "Column header: $text"
+    override fun tableColumn(number: Int) = "Column $number"
+    override val editCell = "Edit cell"
+    override val tableRow = "Row"
+    override val tableColumn = "Column"
+    override val insertRowAbove = "Insert row above"
+    override val insertRowBelow = "Insert row below"
+    override val moveRowUp = "Move row up"
+    override val moveRowDown = "Move row down"
+    override val deleteRow = "Delete row"
+    override val insertColumnBefore = "Insert column before"
+    override val insertColumnAfter = "Insert column after"
+    override val moveColumnBack = "Move column back"
+    override val moveColumnForward = "Move column forward"
+    override val deleteColumn = "Delete column"
+    override val addRow = "Add row"
+    override val addColumn = "Add column"
+    override val deleteTable = "Delete table"
 }
 
 object ArabicStrings : SheafStrings {
@@ -1455,6 +1510,47 @@ object ArabicStrings : SheafStrings {
     override fun folderMoved(name: String) = "نُقل «$name»"
     override val folderMoveFailed = "تعذّر نقل المجلد"
     override val folderLookFailed = "تعذّر تغيير لون المجلد وأيقونته"
+    // Tables
+    override val table = "جدول"
+    override val insertTable = "إضافة جدول"
+    override fun tableDescription(rows: Int, columns: Int): String {
+        val r = when (arabicPlural(rows.toLong())) {
+            ArabicPlural.Zero -> "بلا صفوف"
+            ArabicPlural.One -> "صف واحد"
+            ArabicPlural.Two -> "صفان"
+            ArabicPlural.Few -> "$rows صفوف"
+            ArabicPlural.Many -> "$rows صفًا"
+            ArabicPlural.Other -> "$rows صف"
+        }
+        val c = when (arabicPlural(columns.toLong())) {
+            ArabicPlural.Zero -> "بلا أعمدة"
+            ArabicPlural.One -> "عمود واحد"
+            ArabicPlural.Two -> "عمودان"
+            ArabicPlural.Few -> "$columns أعمدة"
+            ArabicPlural.Many -> "$columns عمودًا"
+            ArabicPlural.Other -> "$columns عمود"
+        }
+        return "جدول، $r، $c"
+    }
+    override fun tableCell(column: String, row: Int, text: String) = "$column، الصف $row: ${text.ifBlank { "فارغة" }}"
+    override fun tableHeader(text: String) = if (text.isBlank()) "عنوان عمود فارغ" else "عنوان العمود: $text"
+    override fun tableColumn(number: Int) = "العمود $number"
+    override val editCell = "تعديل الخلية"
+    override val tableRow = "الصف"
+    override val tableColumn = "العمود"
+    override val insertRowAbove = "إدراج صف أعلاه"
+    override val insertRowBelow = "إدراج صف أسفله"
+    override val moveRowUp = "نقل الصف لأعلى"
+    override val moveRowDown = "نقل الصف لأسفل"
+    override val deleteRow = "حذف الصف"
+    override val insertColumnBefore = "إدراج عمود قبله"
+    override val insertColumnAfter = "إدراج عمود بعده"
+    override val moveColumnBack = "تقديم العمود"
+    override val moveColumnForward = "تأخير العمود"
+    override val deleteColumn = "حذف العمود"
+    override val addRow = "إضافة صف"
+    override val addColumn = "إضافة عمود"
+    override val deleteTable = "حذف الجدول"
 }
 
 /** The CLDR plural categories of Arabic. */

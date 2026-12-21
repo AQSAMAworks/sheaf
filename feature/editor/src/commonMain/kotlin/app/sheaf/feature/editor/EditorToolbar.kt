@@ -63,6 +63,9 @@ import androidx.compose.material.icons.rounded.FormatUnderlined
 import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.TableRows
+import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ButtonDefaults
@@ -84,6 +87,7 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
@@ -91,6 +95,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -174,9 +181,10 @@ internal fun DockedEditorToolbar(
     panelMaxHeight: Dp = Dp.Infinity,
 ) {
     val strings = SheafTheme.strings
+    val inTable = editor.tables.cell.collectAsState().value != null
     Surface(modifier.fillMaxWidth().keepsTextFocus(), color = MaterialTheme.colorScheme.surfaceContainer) {
         AnimatedContent(
-            targetState = panelOpen,
+            targetState = panelOpen && !inTable,
             transitionSpec = { (fadeIn() + expandVertically()) togetherWith (fadeOut() + shrinkVertically()) },
             label = "format panel",
         ) { open ->
@@ -187,7 +195,11 @@ internal fun DockedEditorToolbar(
                     Modifier.fillMaxWidth().heightIn(min = DockedBarHeight).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (typing) {
+                    if (inTable) {
+                        TableActions(editor)
+                        Spacer(Modifier.weight(1f))
+                        ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
+                    } else if (typing) {
                         QuickActions(editor, onFormat = { onPanel(true) }, onInsertImage = onInsertImage)
                         Spacer(Modifier.weight(1f))
                         ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
@@ -203,7 +215,7 @@ internal fun DockedEditorToolbar(
 /** The docked bar's height: one row of 48 dp buttons with a little air. */
 internal val DockedBarHeight = 56.dp
 
-/** With no caret in the text: Aa (at the end of the note), a checklist item at the end, a picture. */
+/** With no caret in the text: Aa (at the end of the note), a checklist item at the end, a picture, a drawing, a table. */
 @Composable
 private fun ContinueActions(editor: EditorController, onPanel: (Boolean) -> Unit, onInsertImage: (() -> Unit)?) {
     val strings = SheafTheme.strings
@@ -214,6 +226,7 @@ private fun ContinueActions(editor: EditorController, onPanel: (Boolean) -> Unit
     ToolButton(Icons.Rounded.Checklist, strings.checklist) { editor.addChecklistAtEnd() }
     if (onInsertImage != null) ToolButton(Icons.Rounded.AddPhotoAlternate, strings.insertImage, onClick = onInsertImage)
     ToolButton(Icons.Rounded.Draw, strings.insertDrawing) { editor.insertDrawing() }
+    ToolButton(Icons.Rounded.TableChart, strings.insertTable) { editor.insertTable() }
 }
 
 /** Aa, then the lists and a picture, or the inline styles while text is selected. */
@@ -238,6 +251,33 @@ private fun RowScope.QuickActions(editor: EditorController, onFormat: () -> Unit
         }
         if (onInsertImage != null) ToolButton(Icons.Rounded.AddPhotoAlternate, strings.insertImage, onClick = onInsertImage)
         ToolButton(Icons.Rounded.Draw, strings.insertDrawing) { editor.insertDrawing() }
+    }
+}
+
+/**
+ * While a cell has the caret: the menus of its row and its column. Text styles, lists and the format panel don't
+ * apply in a cell.
+ */
+@Composable
+private fun TableActions(editor: EditorController) {
+    val strings = SheafTheme.strings
+    val cell = editor.tables.cell.collectAsState().value ?: return
+    val table = editor.content.collectAsState().value.blocks.firstOrNull { it.id == cell.table }?.kind as? BlockKind.Table ?: return
+    for (ofColumn in listOf(false, true)) {
+        var open by remember(cell) { mutableStateOf(false) }
+        Box {
+            TextButton(
+                onClick = { open = !open },
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
+                modifier = Modifier.heightIn(min = ControlHeight),
+            ) {
+                Icon(if (ofColumn) Icons.Rounded.ViewColumn else Icons.Rounded.TableRows, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(if (ofColumn) strings.tableColumn else strings.tableRow)
+            }
+            TableMenu(editor.tables, table, cell, ofColumn, expanded = open, onDismiss = { open = false })
+        }
     }
 }
 
@@ -375,10 +415,11 @@ internal fun FormatPanel(
             }
             Spacer(Modifier.width(12.dp))
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                val count = if (onInsertImage != null) 3 else 2
+                val count = if (onInsertImage != null) 4 else 3
                 GroupIcon(Icons.Rounded.HorizontalRule, strings.divider, null, true, 0, count) { editor.insertDivider() }
+                GroupIcon(Icons.Rounded.TableChart, strings.insertTable, null, true, 1, count) { editor.insertTable() }
                 if (onInsertImage != null) {
-                    GroupIcon(Icons.Rounded.AddPhotoAlternate, strings.insertImage, null, true, 1, count, onClick = onInsertImage)
+                    GroupIcon(Icons.Rounded.AddPhotoAlternate, strings.insertImage, null, true, 2, count, onClick = onInsertImage)
                 }
                 GroupIcon(Icons.Rounded.Draw, strings.insertDrawing, null, true, count - 1, count) { editor.insertDrawing() }
             }
@@ -656,6 +697,7 @@ internal fun FloatingEditorToolbar(
     val strings = SheafTheme.strings
     // Back in view whenever the caret moves to another line or the panel opens or closes, however far it slid away.
     val caretBlock = editor.selection.collectAsState().value?.block
+    val inTable = editor.tables.cell.collectAsState().value != null
     if (scrollBehavior != null) {
         LaunchedEffect(typing, caretBlock, panelOpen) {
             val state = scrollBehavior.state
@@ -663,7 +705,7 @@ internal fun FloatingEditorToolbar(
         }
     }
     Column(modifier.keepsTextFocus(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AnimatedVisibility(visible = panelOpen, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        AnimatedVisibility(visible = panelOpen && !inTable, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Surface(
                 shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -681,7 +723,9 @@ internal fun FloatingEditorToolbar(
             }
         }
         val actions: @Composable RowScope.() -> Unit = {
-            if (typing) {
+            if (inTable) {
+                TableActions(editor)
+            } else if (typing) {
                 QuickActions(editor, onFormat = { onPanel(!panelOpen) }, onInsertImage = onInsertImage)
             } else {
                 ContinueActions(editor, onPanel, onInsertImage)

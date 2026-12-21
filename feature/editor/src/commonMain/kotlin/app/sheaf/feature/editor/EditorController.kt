@@ -110,6 +110,9 @@ class EditorController(
      */
     val undoFloor: StateFlow<Boolean> = _undoFloor.asStateFlow()
 
+    /** Typing and moving about in tables, and changes to their rows and columns. */
+    val tables = TableController(this)
+
     init {
         ensureFirstLine()
     }
@@ -136,6 +139,7 @@ class EditorController(
     fun undo(): Boolean {
         if (readOnly || !canUndo()) return false
         val before = _selection.value
+        val keepCell = tables.cellKeeper()
         if (!session.undo()) return false
         if (content.value.blocks.isEmpty()) {
             // That was the first line this controller made; keep it.
@@ -144,6 +148,7 @@ class EditorController(
             return false
         }
         keepCaret(before)
+        keepCell()
         return true
     }
 
@@ -151,9 +156,11 @@ class EditorController(
     fun redo(): Boolean {
         if (readOnly) return false
         val before = _selection.value
+        val keepCell = tables.cellKeeper()
         if (!session.redo()) return false
         _undoFloor.value = false
         keepCaret(before)
+        keepCell()
         return true
     }
 
@@ -241,7 +248,7 @@ class EditorController(
     fun toggleKind(kind: BlockKind) {
         if (readOnly) return
         val id = _selection.value?.block ?: lastFocused ?: return
-        val block = block(id) ?: return
+        val block = block(id)?.takeIf { it.kind.hasText } ?: return
         val same = when (kind) {
             is BlockKind.Todo -> block.kind is BlockKind.Todo
             is BlockKind.Code -> block.kind is BlockKind.Code
@@ -376,8 +383,9 @@ class EditorController(
 
     /**
      * Chooses [kind] in the "/" menu: the "/" and what was typed after it go, and the line becomes [kind], in one
-     * change and one undo step. A divider or a drawing goes in where the line is when it is left empty (the empty
-     * line stays below for writing on) or after it otherwise; a drawing then opens on the canvas.
+     * change and one undo step. A divider, a drawing or a table goes in where the line is when it is left empty (the
+     * empty line stays below for writing on) or after it otherwise; a drawing then opens on the canvas, and a table
+     * takes the caret in its first cell.
      */
     fun applySlash(kind: BlockKind) {
         val open = _slash.value ?: return
@@ -399,6 +407,10 @@ class EditorController(
         val inserted = step {
             deleteText(block.id, open.start, length)
             insertBlock(block.parent, if (empty) at else at + 1, kind)
+        }
+        if (kind is BlockKind.Table) {
+            tables.enter(inserted)
+            return
         }
         _focus.value = Caret(block.id, open.start)
         if (kind is BlockKind.Drawing) {
@@ -428,6 +440,7 @@ class EditorController(
                 _focus.value = Caret(id, 0)
             }
             block.depth > 0 -> outdent(id)
+            tables.enterFromBelow(id) -> Unit
             else -> step { mergeIntoPrevious(id) }?.let { _focus.value = it }
         }
     }
@@ -564,6 +577,13 @@ class EditorController(
     fun insertDrawing() {
         val id = insertAfterCaret(BlockKind.Drawing()) ?: return
         openCanvas(id, fresh = true)
+    }
+
+    /** A blank table where [insertImage] would put a picture, with the caret in its first header cell. */
+    fun insertTable() {
+        val id = insertAfterCaret(BlockKind.Table()) ?: return
+        _focus.value = null
+        tables.enter(id)
     }
 
     private fun openCanvas(id: BlockId, fresh: Boolean) {
@@ -790,14 +810,14 @@ class EditorController(
     }
 
     /** [edit] for typing in [id]: only that block's text and styles change, so only it is read back. */
-    private fun <R> editText(id: BlockId, change: NoteDocument.() -> R): R {
+    internal fun <R> editText(id: BlockId, change: NoteDocument.() -> R): R {
         val result = session.editText(id, change)
         _undoFloor.value = false
         return result
     }
 
     /** [change] as an undo step of its own: Enter, a paste, a style or a kind. */
-    private fun <R> step(change: NoteDocument.() -> R): R {
+    internal fun <R> step(change: NoteDocument.() -> R): R {
         session.newUndoStep()
         val result = edit(change)
         session.newUndoStep()
@@ -817,7 +837,7 @@ class EditorController(
         return false
     }
 
-    private fun block(id: BlockId): Block? = content.value.blocks.find { it.id == id }
+    internal fun block(id: BlockId): Block? = content.value.blocks.find { it.id == id }
 
     internal companion object {
         const val DIVIDER = "---"
@@ -883,7 +903,7 @@ private fun Block.hasStyle(start: Int, end: Int, style: TextStyle): Boolean {
     return true
 }
 
-private fun String.hasLoneSurrogate(): Boolean {
+internal fun String.hasLoneSurrogate(): Boolean {
     var i = 0
     while (i < length) {
         val c = this[i]

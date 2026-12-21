@@ -150,7 +150,7 @@ internal abstract class Piece(val x: Float, val height: Float) {
 internal class Placed(val piece: Piece, val from: Float, val to: Float, val y: Float)
 
 /** The colours of the printed page: fixed, whatever the app's theme, so every export reads alike on white paper. */
-private object PrintInk {
+internal object PrintInk {
     val text = Color(0xFF1C1B1F)
     val muted = Color(0xFF5B605D)
     val accent = Color(0xFF2F6B55)
@@ -258,6 +258,7 @@ internal fun layoutNote(
                 PicturePiece(indent, width - indent, picture, spec, u)
             }
             is BlockKind.Drawing -> DrawingPiece(indent, width - indent, kind, spec, u)
+            is BlockKind.Table -> tablePiece(indent, width - indent, kind, spec, u, uiDirection, body) { t, style, w -> measure(t, style, w) }
             BlockKind.Paragraph -> TextPiece(indent, measure(block.printed(), body, width - indent))
         }
         piece.before = gap
@@ -294,8 +295,15 @@ private fun paginate(
         var cut = false
         for ((i, piece) in pieces.withIndex()) {
             val top = if (i == 0) 0f else y + piece.before
-            if (top + piece.height > room - 40 * u) {
+            val left = room - 40 * u - top
+            if (piece.height > left) {
                 cut = true
+                // What fits of a long table or paragraph is kept.
+                val fits = piece.cuts.lastOrNull { it <= left }
+                if (fits != null) {
+                    placed += Placed(piece, 0f, fits, top)
+                    y = top + fits
+                }
                 break
             }
             placed += Placed(piece, 0f, piece.height, top)

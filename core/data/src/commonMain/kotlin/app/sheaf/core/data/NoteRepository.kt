@@ -289,9 +289,12 @@ class NoteRepository(
     ) {
         /** No title and no text; a lone divider or picture still counts as content. */
         fun isEmpty(): Boolean = title.isBlank() && blocks.all {
-            // A drawing with nothing on it is as empty as a line with no words.
-            val kind = it.kind
-            if (kind is BlockKind.Drawing) kind.strokes.isEmpty() else kind.hasText && it.text.isBlank()
+            // A drawing with nothing on it and a table of blank cells are as empty as a line with no words.
+            when (val kind = it.kind) {
+                is BlockKind.Drawing -> kind.strokes.isEmpty()
+                is BlockKind.Table -> kind.isBlank
+                else -> kind.hasText && it.text.isBlank()
+            }
         }
     }
 

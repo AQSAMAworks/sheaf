@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.ShortText
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -64,12 +65,13 @@ internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val
     Callout(Icons.Rounded.Lightbulb, BlockKind.Callout, listOf("callout", "note", "info", "tip")),
     Toggle(Icons.Rounded.UnfoldMore, BlockKind.Toggle, listOf("toggle", "collapse", "details", "fold")),
     Divider(Icons.Rounded.HorizontalRule, BlockKind.Divider, listOf("divider", "line", "rule", "hr", "---")),
+    Table(Icons.Rounded.TableChart, BlockKind.Table(), listOf("table", "grid", "columns", "rows")),
     Picture(Icons.Rounded.AddPhotoAlternate, null, listOf("picture", "image", "photo", "img")),
     Drawing(Icons.Rounded.Draw, BlockKind.Drawing(), listOf("drawing", "draw", "sketch", "pen")),
     ;
 
-    /** It adds something new (a rule, a picture, a drawing) rather than turning the line into another kind. */
-    val inserts: Boolean get() = this == Divider || this == Picture || this == Drawing
+    /** It adds something new (a rule, a table, a picture, a drawing) rather than turning the line into another kind. */
+    val inserts: Boolean get() = this == Divider || this == Table || this == Picture || this == Drawing
 
     fun label(strings: SheafStrings): String = when (this) {
         Text -> strings.styleBody
@@ -84,6 +86,7 @@ internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val
         Callout -> strings.callout
         Toggle -> strings.toggleList
         Divider -> strings.divider
+        Table -> strings.table
         Picture -> strings.picture
         Drawing -> strings.drawing
     }

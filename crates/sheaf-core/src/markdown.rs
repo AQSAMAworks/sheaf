@@ -8,10 +8,15 @@
 //! A drawing is written as a picture of it followed by its strokes in an HTML comment, which Markdown viewers
 //! hide: `![Drawing](sheaf:<hash>)<!-- sheaf-drawing <stroke> <stroke> -->`. Reading the comment back restores
 //! the drawing itself, stroke for stroke; the picture's hash follows from the strokes.
+//!
+//! A table is written as a GitHub pipe table. Its cells are plain text, so marks in them are escaped, a line break
+//! is `<br>` and a space at a cell's edge, which Markdown trims, is `&#32;`. Reading one from elsewhere keeps the
+//! words of styled cells and drops the column alignment, which Sheaf's tables don't have.
 
 use std::collections::HashMap;
 
 use crate::drawing::{self, Stroke};
+use crate::table::{self, TableRow};
 use crate::{Block, BlockKind, NoteDoc, SheafError, Span, Style};
 
 /// Scheme of an image block's link, followed by the attachment hash.
@@ -81,6 +86,17 @@ pub(crate) fn write(note: &NoteDoc) -> String {
                 }
                 line.push_str(" -->");
                 line
+            }
+            BlockKind::Table { columns, rows } => {
+                let mut lines: Vec<String> = rows
+                    .iter()
+                    .map(|r| {
+                        let cells: Vec<String> = r.cells.iter().map(|c| escape_cell(c)).collect();
+                        format!("| {} |", cells.join(" | "))
+                    })
+                    .collect();
+                lines.insert(1, format!("|{}", " --- |".repeat(columns.len())));
+                lines.join(&format!("\n{indent}"))
             }
             BlockKind::Code { language } => {
                 let body: String = block.spans.iter().map(|s| s.text.as_str()).collect();
@@ -287,6 +303,55 @@ fn escape(text: &str) -> String {
     out
 }
 
+/// A table cell's text: its marks and pipes escaped, its line breaks as `<br>`, and spaces at its edges as
+/// entities, so they aren't taken for the padding around the text.
+fn escape_cell(text: &str) -> String {
+    let core = text.trim_matches([' ', '\t']);
+    let start = text.len() - text.trim_start_matches([' ', '\t']).len();
+    let edge = |s: &str| s.replace(' ', "&#32;").replace('\t', "&#9;");
+    let mut out = edge(&text[..start]);
+    let escaped = escape(core);
+    let mut rest = escaped.as_str();
+    while let Some(c) = rest.chars().next() {
+        let special = c == '|'
+            || CELL_MARKUP
+                .iter()
+                .any(|(mark, _)| starts_with_ignoring_case(rest, mark));
+        match c {
+            // `escape` has put a backslash before this one already.
+            '\\' => {
+                let pair: String = rest.chars().take(2).collect();
+                out.push_str(&pair);
+                rest = &rest[pair.len()..];
+                continue;
+            }
+            '\n' => out.push_str("<br>"),
+            _ if special => {
+                out.push('\\');
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    out.push_str(&edge(&text[start + core.len()..]));
+    out
+}
+
+/// What stands for a character inside a table cell, longest first where one starts another.
+const CELL_MARKUP: [(&str, char); 5] = [
+    ("<br />", '\n'),
+    ("<br/>", '\n'),
+    ("<br>", '\n'),
+    ("&#32;", ' '),
+    ("&#9;", '\t'),
+];
+
+fn starts_with_ignoring_case(text: &str, prefix: &str) -> bool {
+    text.get(..prefix.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+}
+
 /// Escapes what would make a paragraph read as another kind of block.
 fn escape_line_start(text: &str) -> String {
     let trimmed = text.trim_start();
@@ -382,6 +447,30 @@ pub(crate) fn read(note: &NoteDoc, markdown: &str) -> Result<(), SheafError> {
         }
         if let Some((kind, rest)) = list_item(line) {
             builder.block(indent, kind, parse_inline(rest))?;
+            continue;
+        }
+        if let Some((columns, rows, used)) = pipe_table(&lines[i - 1..]) {
+            let source = &lines[i - 1..i - 1 + used];
+            i += used - 1;
+            let rows: Vec<TableRow> = rows
+                .into_iter()
+                .map(|cells| TableRow {
+                    id: String::new(),
+                    cells,
+                })
+                .collect();
+            let columns = vec![String::new(); columns];
+            if table::validate(&columns, &rows).is_ok() {
+                let kind = BlockKind::Table { columns, rows };
+                builder.block(indent, kind, Inline::plain(String::new()))?;
+            } else {
+                // Bigger than a table gets: kept whole, as it is written.
+                let text: Vec<String> = source.iter().map(|l| strip_indent(l, indent)).collect();
+                let kind = BlockKind::Code {
+                    language: String::new(),
+                };
+                builder.block(indent, kind, Inline::plain(text.join("\n")))?;
+            }
             continue;
         }
         if let Some(strokes) = drawing_line(line) {
@@ -594,6 +683,125 @@ fn list_item(line: &str) -> Option<(BlockKind, &str)> {
         }
     }
     None
+}
+
+/// A pipe table at the start of `lines`: a header row, a row of dashes with as many cells, and the rows after it
+/// up to a line without a pipe. Gives the number of columns, the rows (the header first, each as wide as the
+/// widest) and how many lines it took.
+fn pipe_table(lines: &[&str]) -> Option<(usize, Vec<Vec<String>>, usize)> {
+    let header = pipe_row(lines.first()?)?;
+    let rule = pipe_row(lines.get(1)?)?;
+    let dashes = |cell: &String| {
+        let inner = cell.strip_prefix(':').unwrap_or(cell);
+        let inner = inner.strip_suffix(':').unwrap_or(inner);
+        !inner.is_empty() && inner.chars().all(|c| c == '-')
+    };
+    if rule.len() != header.len() || !rule.iter().all(dashes) {
+        return None;
+    }
+    let mut used = 2;
+    let mut rows = vec![header];
+    while let Some(row) = lines.get(used).and_then(|l| pipe_row(l)) {
+        rows.push(row);
+        used += 1;
+    }
+    for row in &mut rows {
+        // Words past the header's last column are kept, in columns of their own; empty cells there are not.
+        while row.len() > rule.len() && row.last().is_some_and(String::is_empty) {
+            row.pop();
+        }
+    }
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(1);
+    for row in &mut rows {
+        for cell in row.iter_mut() {
+            *cell = read_cell(cell);
+        }
+        row.resize(columns, String::new());
+    }
+    Some((columns, rows, used))
+}
+
+/// The cells of a table row, still as Markdown, or `None` for a line that isn't one: it has no pipe between
+/// cells, or it starts another kind of block.
+fn pipe_row(line: &str) -> Option<Vec<String>> {
+    let line = line.trim();
+    if line.starts_with('>')
+        || code_fence(line).is_some()
+        || heading_level(line).is_some()
+        || list_item(line).is_some()
+    {
+        return None;
+    }
+    let mut cells = vec![String::new()];
+    let mut chars = line.strip_prefix('|').unwrap_or(line).chars();
+    let mut pipes = usize::from(line.starts_with('|'));
+    while let Some(c) = chars.next() {
+        match c {
+            '|' => {
+                pipes += 1;
+                cells.push(String::new());
+            }
+            '\\' => {
+                let cell = cells.last_mut()?;
+                cell.push(c);
+                cell.extend(chars.next());
+            }
+            _ => cells.last_mut()?.push(c),
+        }
+    }
+    if pipes == 0 {
+        return None;
+    }
+    // The pipe that closes the row opens no cell.
+    if cells.len() > 1 && cells.last().is_some_and(|c| c.trim().is_empty()) {
+        cells.pop();
+    }
+    Some(
+        cells
+            .iter()
+            .map(|c| c.trim_matches([' ', '\t']).to_owned())
+            .collect(),
+    )
+}
+
+/// A cell's text. Its styles have no place in a table, but a link's address is kept, after its words.
+fn read_cell(source: &str) -> String {
+    let mut plain = String::with_capacity(source.len());
+    let mut rest = source;
+    while let Some(c) = rest.chars().next() {
+        if c == '\\' {
+            let pair: String = rest.chars().take(2).collect();
+            plain.push_str(&pair);
+            rest = &rest[pair.len()..];
+        } else if let Some((mark, stands_for)) = CELL_MARKUP
+            .iter()
+            .find(|(mark, _)| starts_with_ignoring_case(rest, mark))
+        {
+            plain.push(*stands_for);
+            rest = &rest[mark.len()..];
+        } else {
+            plain.push(c);
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    let parsed = parse_inline(&plain);
+    let mut text = parsed.text;
+    let mut links: Vec<(u32, u32, &String)> = parsed
+        .styles
+        .iter()
+        .filter_map(|(start, end, style)| match style {
+            Style::Link { url } => Some((*start, *end, url)),
+            _ => None,
+        })
+        .collect();
+    links.sort_by_key(|(_, end, _)| *end);
+    for (start, end, url) in links.into_iter().rev() {
+        let (from, to) = (byte_at_utf16(&text, start), byte_at_utf16(&text, end));
+        if text[from..to] != **url {
+            text.insert_str(to, &format!(" ({url})"));
+        }
+    }
+    text
 }
 
 /// The strokes of a drawing written as Sheaf writes one: a picture followed by the comment holding its strokes.

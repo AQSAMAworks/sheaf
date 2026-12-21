@@ -21,6 +21,7 @@ import app.sheaf.core.model.Span
 import app.sheaf.core.model.InkColor
 import app.sheaf.core.model.InkTool
 import app.sheaf.core.model.Stroke
+import app.sheaf.core.model.TableRow
 import app.sheaf.core.model.TextStyle
 import kotlin.random.Random
 import kotlin.random.nextULong
@@ -39,6 +40,7 @@ import app.sheaf.core.engine.ffi.NoteSummary as FfiSummary
 import app.sheaf.core.engine.ffi.NoteView as FfiView
 import app.sheaf.core.engine.ffi.SearchHit as FfiHit
 import app.sheaf.core.engine.ffi.Style as FfiStyle
+import app.sheaf.core.engine.ffi.TableRow as FfiTableRow
 
 actual fun noteEngine(): NoteEngine = FfiNoteEngine
 
@@ -192,6 +194,22 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
 
     override fun clearDrawing(id: BlockId) = ffi { doc.clearDrawing(id.value) }
 
+    override fun setTableCell(id: BlockId, row: String, column: String, text: String) =
+        ffi { doc.setTableCell(id.value, row, column, text) }
+
+    override fun insertTableRow(id: BlockId, index: Int): String = ffi { doc.insertTableRow(id.value, index.u()) }
+
+    override fun deleteTableRow(id: BlockId, row: String) = ffi { doc.deleteTableRow(id.value, row) }
+
+    override fun moveTableRow(id: BlockId, row: String, index: Int) = ffi { doc.moveTableRow(id.value, row, index.u()) }
+
+    override fun insertTableColumn(id: BlockId, index: Int): String = ffi { doc.insertTableColumn(id.value, index.u()) }
+
+    override fun deleteTableColumn(id: BlockId, column: String) = ffi { doc.deleteTableColumn(id.value, column) }
+
+    override fun moveTableColumn(id: BlockId, column: String, index: Int) =
+        ffi { doc.moveTableColumn(id.value, column, index.u()) }
+
     override fun insertText(id: BlockId, offset: Int, text: String) =
         ffi { doc.insertText(id.value, offset.u(), text) }
 
@@ -324,6 +342,7 @@ private fun FfiKind.toModel(): BlockKind = when (this) {
     FfiKind.Divider -> BlockKind.Divider
     is FfiKind.Image -> BlockKind.Image(attachment)
     is FfiKind.Drawing -> BlockKind.Drawing(strokes.map { it.toModel() })
+    is FfiKind.Table -> BlockKind.Table(columns, rows.map { TableRow(it.id, it.cells) })
 }
 
 private fun BlockKind.toFfi(): FfiKind = when (this) {
@@ -339,6 +358,7 @@ private fun BlockKind.toFfi(): FfiKind = when (this) {
     BlockKind.Divider -> FfiKind.Divider
     is BlockKind.Image -> FfiKind.Image(attachment)
     is BlockKind.Drawing -> FfiKind.Drawing(strokes.map { it.toFfi() })
+    is BlockKind.Table -> FfiKind.Table(columns, rows.map { FfiTableRow(it.id, it.cells) })
 }
 
 private fun FfiStroke.toModel() = Stroke(
