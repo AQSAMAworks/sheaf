@@ -2,6 +2,25 @@
 package app.sheaf.app
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalHapticFeedback
+import app.sheaf.feature.notes.DragPreviewLayer
+import app.sheaf.feature.notes.DropKey
+import app.sheaf.feature.notes.LibraryDragState
+import app.sheaf.feature.notes.LocalLibraryDrag
+import app.sheaf.feature.notes.LocalNoteTransition
+import app.sheaf.feature.notes.ManageFoldersScreen
+import app.sheaf.feature.notes.NoteDragPayload
+import app.sheaf.feature.notes.NoteTransition
+import app.sheaf.feature.notes.noteContainer
+import app.sheaf.feature.notes.noteDropTarget
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -184,6 +203,12 @@ internal data class ShellStart(
     val choosingTemplate: Boolean = false,
     /** The Pinned section starts folded. */
     val pinnedCollapsed: Boolean = false,
+    /** Notes being dragged, the target they are over, and where the chip is (fractions of the window). */
+    val dragging: NoteDragPayload? = null,
+    val dragOver: DropKey? = null,
+    val dragAt: Pair<Float, Float>? = null,
+    /** A row held part-way through its swipe: positive towards pin, negative towards the trash. */
+    val swipe: Pair<NoteId, Float>? = null,
 )
 
 @Composable
@@ -218,7 +243,7 @@ internal fun SheafRoot(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 private fun Shell(
     notes: NoteRepository,
@@ -247,8 +272,13 @@ private fun Shell(
             confirmingEmptyTrash = start.confirmingEmptyTrash,
             choosingTemplate = start.choosingTemplate,
             pinnedCollapsed = start.pinnedCollapsed,
+            swipePreview = start.swipe,
         )
     }
+    // Notes dragged in the library: what, over which target, and what a drop does (set below).
+    val drag = remember { LibraryDragState() }
+    drag.haptics = LocalHapticFeedback.current
+    val folders by notes.folders.collectAsState(initial = emptyList())
     if (start.scrolledToEnd) {
         // Once the notes have loaded (the list's own position follows its first item's key until then).
         // Each separately: a state waits for its first layout, and only one of list and grid is shown.
@@ -300,6 +330,61 @@ private fun Shell(
         fun openSettings() {
             route = route.copy(detail = DetailKey.Settings)
             scope.launch { drawer.close() }
+        }
+
+        fun manageFolders() {
+            route = route.copy(detail = DetailKey.Folders)
+            scope.launch { drawer.close() }
+        }
+
+        // Notes dropped on a folder, Pinned, Not in a folder or the trash; each with Undo.
+        drag.onDrop = { payload, key ->
+            val ids = payload.ids
+            pane.clearSelection()
+            if (key == DropKey.Trash && route.openNote in ids) route = route.copy(detail = null)
+            scope.launch {
+                if (!layout.twoPane || layout == ShellLayout.Medium) drawer.close()
+                val before = notes.notes.first().filter { it.id in ids }
+                when (key) {
+                    is DropKey.Folder, DropKey.Unfiled -> {
+                        val target = (key as? DropKey.Folder)?.id
+                        notes.moveNotes(ids, target)
+                        val name = target?.let { id -> folders.firstOrNull { it.id == id }?.name } ?: strings.noFolder
+                        val result = snackbar.showSnackbar(strings.movedToFolder(name), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
+                        if (result == SnackbarResult.ActionPerformed) before.forEach { notes.moveNote(it.id, it.folder) }
+                    }
+                    DropKey.Pinned -> {
+                        val newly = before.filterNot { it.pinned }.map { it.id }
+                        notes.setPinned(newly, true)
+                        val result = snackbar.showSnackbar(strings.pinnedCount(ids.size), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
+                        if (result == SnackbarResult.ActionPerformed) notes.setPinned(newly, false)
+                    }
+                    DropKey.Trash -> {
+                        ids.forEach { notes.trash(it) }
+                        val result = snackbar.showSnackbar(strings.movedToTrash(ids.size), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
+                        if (result == SnackbarResult.ActionPerformed) ids.forEach { notes.restore(it) }
+                    }
+                    DropKey.DrawerEdge, DropKey.RailFolders -> Unit
+                }
+            }
+        }
+
+        // Text and Markdown files dropped on the list from another app: each becomes a note, in the folder on show.
+        fun importDropped(texts: List<String>) {
+            scope.launch {
+                val folder = (route.view.toView() as? NoteView.InFolder)?.id
+                val ids = texts.filter { it.isNotBlank() }.map { notes.importMarkdown(it) }
+                if (folder != null) notes.moveNotes(ids, folder)
+                if (ids.size == 1) open(ids.single()) else if (ids.isNotEmpty()) snackbar.showSnackbar(strings.importedCount(ids.size))
+            }
+        }
+
+        if (start.dragging != null) {
+            LaunchedEffect(Unit) {
+                drag.payload = start.dragging
+                drag.hovered = start.dragOver
+                drag.previewAt = start.dragAt?.let { (x, y) -> Offset(constraints.maxWidth * x, constraints.maxHeight * y) }
+            }
         }
 
         fun closeDetail() {
@@ -447,6 +532,9 @@ private fun Shell(
                 showFab = layout == ShellLayout.Compact,
                 onTrashed = { ids -> if (route.openNote in ids) closeDetail() },
                 actionScope = scope,
+                phone = layout == ShellLayout.Compact,
+                onImport = ::importDropped,
+                onManageFolders = ::manageFolders,
             )
         }
 
@@ -482,6 +570,13 @@ private fun Shell(
                         )
                     }
                 }
+                DetailKey.Folders -> EntryScope(stores, entry.key) {
+                    ManageFoldersScreen(
+                        notes = notes,
+                        onBack = if (stacked) ::closeDetail else null,
+                        onOpenFolder = { show(NoteView.InFolder(it)) },
+                    )
+                }
                 DetailKey.Settings -> EntryScope(stores, entry.key) {
                     SettingsScreen(
                         settings = settings,
@@ -504,6 +599,7 @@ private fun Shell(
                 onSettings = ::openSettings,
                 onNewNote = if (permanent) ::newNote else null,
                 onTemplate = if (permanent) ::fromTemplate else null,
+                onManageFolders = ::manageFolders,
             )
         }
 
@@ -529,9 +625,21 @@ private fun Shell(
             Box(Modifier.fillMaxSize().onFocusChanged { detailFocus.changed(entry.key, it.hasFocus) }) { content() }
         }
 
+        // The whole window follows a drag of notes from start to end, so the drag state is reset however it ends.
+        val dragEnds = remember(drag) {
+            object : DragAndDropTarget {
+                override fun onDrop(event: DragAndDropEvent): Boolean = false
+
+                override fun onEnded(event: DragAndDropEvent) {
+                    drag.end()
+                }
+            }
+        }
+        CompositionLocalProvider(LocalLibraryDrag provides drag) {
         Box(
             Modifier
                 .fillMaxSize()
+                .dragAndDropTarget(shouldStartDragAndDrop = { drag.payload != null }, target = dragEnds)
                 .onPreviewKeyEvent(::shortcut)
                 .onKeyEvent(::escape)
                 .focusRequester(rootFocus)
@@ -544,6 +652,9 @@ private fun Shell(
                     drawerContent = { ModalDrawerSheet(drawerState = drawer, modifier = Modifier.width(modalDrawerWidth(width))) { drawerContent(false) } },
                 ) {
                     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                    // A note grows out of its row or card and shrinks back into it; settings and folders slide in.
+                    SharedTransitionLayout {
+                    val shared = this
                     AnimatedContent(
                         targetState = route.detail,
                         contentKey = { it?.key },
@@ -551,7 +662,9 @@ private fun Shell(
                             val forward = targetState != null && initialState == null
                             val edge = if (rtl) -1 else 1
                             val spec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 300)
-                            if (forward) {
+                            if (targetState is DetailKey.Note || initialState is DetailKey.Note) {
+                                fadeIn(tween(250, delayMillis = 50)) togetherWith fadeOut(tween(200))
+                            } else if (forward) {
                                 (slideInHorizontally(spec) { edge * it / 4 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
                                     (slideOutHorizontally(spec) { -edge * it / 8 } + fadeOut(tween(120)))
                             } else {
@@ -561,11 +674,15 @@ private fun Shell(
                         },
                         label = "screens",
                     ) { entry ->
-                        if (entry == null) {
-                            listPane(Modifier.fillMaxSize())
-                        } else {
-                            focusedDetail(entry) { detail(entry, true) }
+                        CompositionLocalProvider(LocalNoteTransition provides NoteTransition(shared, this)) {
+                            if (entry == null) {
+                                listPane(Modifier.fillMaxSize())
+                            } else {
+                                val opened = (entry as? DetailKey.Note)?.id?.let(::NoteId)
+                                focusedDetail(entry) { Box(Modifier.fillMaxSize().noteContainer(opened)) { detail(entry, true) } }
+                            }
                         }
+                    }
                     }
                 }
                 ShellLayout.Medium -> ModalNavigationDrawer(
@@ -582,6 +699,7 @@ private fun Shell(
                             onSettings = ::openSettings,
                             onNewNote = ::newNote,
                             onTemplates = { pane.choosingTemplate = true },
+                            currentFolder = (route.view as? ViewKey.Folder)?.let { key -> folders.firstOrNull { it.id.value == key.id } },
                         )
                         Panes(
                             listWidth = listPaneWidth(layout, width)!!,
@@ -614,6 +732,19 @@ private fun Shell(
             if (!layout.twoPane && route.detail != null) {
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
             }
+            // On a phone, notes dragged to the start edge open the drawer, so the folders come into reach.
+            if (layout == ShellLayout.Compact && drag.payload != null && !drawer.isOpen) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxHeight()
+                        .width(DrawerEdgeWidth)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (drag.hovered == DropKey.DrawerEdge) 0.24f else 0.08f))
+                        .noteDropTarget(DropKey.DrawerEdge, onHover = { scope.launch { drawer.open() } }),
+                )
+            }
+            DragPreviewLayer()
+        }
         }
 
         if (pane.choosingTemplate) {
@@ -633,6 +764,9 @@ private fun Shell(
         LaunchedEffect(Unit) { runCatching { rootFocus.requestFocus() } }
     }
 }
+
+/** How wide the strip at a phone's start edge is that opens the drawer under dragged notes. */
+private val DrawerEdgeWidth = 28.dp
 
 /** The list beside the detail. The detail fades through when it changes; with nothing open it shows [nothingOpen]. */
 @Composable

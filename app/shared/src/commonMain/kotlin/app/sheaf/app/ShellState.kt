@@ -26,6 +26,9 @@ sealed interface ViewKey {
     @Serializable @SerialName("unfiled")
     data object Unfiled : ViewKey
 
+    @Serializable @SerialName("pictures")
+    data object Pictures : ViewKey
+
     @Serializable @SerialName("trash")
     data object Trash : ViewKey
 
@@ -40,6 +43,7 @@ sealed interface ViewKey {
         Pinned -> NoteView.Pinned
         Todos -> NoteView.Todos
         Unfiled -> NoteView.Unfiled
+        Pictures -> NoteView.Pictures
         Trash -> NoteView.Trash
         is Folder -> NoteView.InFolder(FolderId(id))
         is Tag -> NoteView.Tagged(tag)
@@ -51,6 +55,7 @@ sealed interface ViewKey {
             NoteView.Pinned -> Pinned
             NoteView.Todos -> Todos
             NoteView.Unfiled -> Unfiled
+            NoteView.Pictures -> Pictures
             NoteView.Trash -> Trash
             is NoteView.InFolder -> Folder(view.id.value)
             is NoteView.Tagged -> Tag(view.tag)
@@ -72,6 +77,12 @@ sealed interface DetailKey {
     @Serializable @SerialName("settings")
     data object Settings : DetailKey {
         override val key: String get() = "settings"
+    }
+
+    /** Manage folders: every folder, to order, nest, colour, rename or delete. */
+    @Serializable @SerialName("folders")
+    data object Folders : DetailKey {
+        override val key: String get() = "folders"
     }
 }
 

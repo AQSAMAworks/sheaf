@@ -11,14 +11,14 @@ import kotlin.test.assertNull
 
 class ShellStateTest {
     private val views = listOf(
-        NoteView.All, NoteView.Pinned, NoteView.Todos, NoteView.Unfiled, NoteView.Trash,
+        NoteView.All, NoteView.Pinned, NoteView.Todos, NoteView.Unfiled, NoteView.Pictures, NoteView.Trash,
         NoteView.InFolder(FolderId("f-1")), NoteView.Tagged("عمل"),
     )
 
     @Test
     fun routesSurviveEncoding() {
         for (view in views) {
-            for (detail in listOf(null, DetailKey.Note("n:1"), DetailKey.Settings)) {
+            for (detail in listOf(null, DetailKey.Note("n:1"), DetailKey.Settings, DetailKey.Folders)) {
                 val route = ShellRoute(ViewKey.of(view), detail)
                 assertEquals(route, ShellRoute.decode(route.encode()))
                 assertEquals(view, route.view.toView())

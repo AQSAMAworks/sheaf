@@ -14,6 +14,9 @@ import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.FolderId
+import app.sheaf.feature.notes.DropKey
+import app.sheaf.feature.notes.NoteDragPayload
 import app.sheaf.core.model.ThemeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +53,16 @@ class Screenshots {
     private val out = File("build/hillclimb").apply { mkdirs() }
     private val filter = System.getProperty("sheaf.shots").orEmpty().trim()
 
-    private class Seeded(val store: NoteStore, val notes: NoteRepository, val groceries: NoteId, val trip: NoteId, val draft: NoteId)
+    private class Seeded(
+        val store: NoteStore,
+        val notes: NoteRepository,
+        val groceries: NoteId,
+        val trip: NoteId,
+        val draft: NoteId,
+        val plan: NoteId = NoteId("none"),
+        val work: FolderId = FolderId("none"),
+        val client: NoteId = NoteId("none"),
+    )
 
     private class Size(val name: String, val width: Int, val height: Int, val density: Float)
 
@@ -85,6 +97,34 @@ class Screenshots {
     private val templates = Shot("templates", start = { ShellStart(choosingTemplate = true) })
     private val pinnedFolded = Shot("pinned-folded", start = { ShellStart(pinnedCollapsed = true) })
     private val quickStart = Shot("quickstart")
+    private val dragFolder = Shot("drag-folder", start = {
+        ShellStart(
+            drawerOpen = true,
+            dragging = NoteDragPayload(listOf(it.plan, it.groceries), if (arabicSeed(it)) "خطة الإطلاق" else "Launch plan"),
+            dragOver = DropKey.Folder(it.work),
+            dragAt = 0.5f to 0.5f,
+        )
+    })
+    private val dragDesktop = Shot("drag-folder", start = {
+        ShellStart(
+            ShellRoute().open(it.trip),
+            dragging = NoteDragPayload(listOf(it.plan), if (arabicSeed(it)) "خطة الإطلاق" else "Launch plan"),
+            dragOver = DropKey.Folder(it.work),
+            dragAt = 0.16f to 0.6f,
+        )
+    })
+    private val dragRail = Shot("drag-rail", start = {
+        ShellStart(dragging = NoteDragPayload(listOf(it.plan), if (arabicSeed(it)) "خطة الإطلاق" else "Launch plan"), dragOver = DropKey.Pinned, dragAt = 0.08f to 0.42f)
+    })
+    private val manageFolders = Shot("manage-folders", start = { ShellStart(ShellRoute(detail = DetailKey.Folders)) })
+    private val inFolder = Shot("folder", start = { ShellStart(ShellRoute(ViewKey.Folder(it.work.value))) })
+    private val swipePin = Shot("swipe-pin", start = { ShellStart(swipe = it.client to 0.42f) })
+    private val swipeTrash = Shot("swipe-trash", start = { ShellStart(swipe = it.client to -0.42f) })
+    private val suggest = Shot("search-suggest", start = { ShellStart(query = if (arabicSeed(it)) "عم" else "wo") })
+    private val recents = Shot("search-recent", start = { ShellStart(query = "") }, settings = {
+        copy(recentSearches = listOf("launch", "lentil soup", "Lisbon"))
+    })
+    private val pictures = Shot("pictures", start = { ShellStart(ShellRoute(ViewKey.Pictures)) })
     private val trashSearch = Shot("trash-search", start = { ShellStart(ShellRoute(ViewKey.Trash), query = if (arabicSeed(it)) "مسودة" else "draft") })
 
     private val arabicStores = HashSet<NoteStore>()
@@ -102,6 +142,13 @@ class Screenshots {
                     listOf(home, drawer, search, gallery, select, trash, settingsShot, editor, empty, fabMenu).forEach { add(Run(compact, it, lang, dark, 1f)) }
                 }
                 listOf(noResults, trashConfirm, homeEnd, trashSearch, templates, pinnedFolded).forEach { add(Run(compact, it, lang, false, 1f)) }
+                listOf(dragFolder, manageFolders, swipePin, swipeTrash, suggest, recents, pictures, inFolder).forEach { add(Run(compact, it, lang, false, 1f)) }
+                listOf(dragFolder, manageFolders).forEach { add(Run(compact, it, lang, true, 1f)) }
+                add(Run(desktop, dragDesktop, lang, false, 1f))
+                add(Run(desktop, manageFolders, lang, false, 1f))
+                add(Run(medium, dragRail, lang, false, 1f))
+                add(Run(medium, inFolder, lang, false, 1f))
+                add(Run(small, manageFolders, lang, false, 1.3f))
                 add(Run(compact, templates, lang, true, 1f))
                 add(Run(small, templates, lang, false, 1.3f))
                 listOf(quickStart).forEach { add(Run(desktop, it, lang, false, 1f)) }
@@ -222,7 +269,11 @@ class Screenshots {
         val work = notes.createFolder(t("Work", "العمل"))
         val home = notes.createFolder(t("Home", "المنزل"))
         val trips = notes.createFolder(t("Trips", "الرحلات"))
-        notes.createFolder(t("Clients", "العملاء"), parent = work)
+        val clients = notes.createFolder(t("Clients", "العملاء"), parent = work)
+        notes.setFolderLook(work, "indigo", "work")
+        notes.setFolderLook(home, "green", "home")
+        notes.setFolderLook(trips, "tangerine", "travel")
+        notes.setFolderLook(clients, "berry", "star")
 
         notes.importMarkdown(t("# Books\n\n- The Alchemist\n- One Hundred Years of Solitude\n- Season of Migration to the North", "# كتب\n\n- الخيميائي\n- مئة عام من العزلة\n- موسم الهجرة إلى الشمال"))
         val sync = notes.importMarkdown(
@@ -274,7 +325,11 @@ class Screenshots {
         notes.trash(draft)
         val receipt = notes.importMarkdown(t("# Receipt\n\nCafé, 4.50", "# إيصال\n\nمقهى، 4.50"))
         notes.trash(receipt)
-        Seeded(store, notes, groceries, trip, draft)
+        notes.importMarkdown(t("# Gift ideas\n\n- [ ] A fountain pen\n- [ ] Hiking socks #home", "# أفكار للهدايا\n\n- [ ] قلم حبر\n- [ ] جوارب للمشي #منزل"))
+        notes.importMarkdown(t("# Workout\n\nMonday: run. Wednesday: swim. Friday: rest.", "# التمارين\n\nالاثنين: جري. الأربعاء: سباحة. الجمعة: راحة."))
+        val clientNote = notes.importMarkdown(t("# Client call\n\nThey want the beta by June. #work", "# مكالمة العميل\n\nيريدون النسخة التجريبية في يونيو. #عمل"))
+        notes.moveNote(clientNote, clients)
+        Seeded(store, notes, groceries, trip, draft, plan, work, clientNote)
     }
 
     /** A small landscape drawn with Skia, so thumbnails and image blocks have a real picture to show. */
