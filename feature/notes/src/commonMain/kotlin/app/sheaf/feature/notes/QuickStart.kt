@@ -3,9 +3,12 @@ package app.sheaf.feature.notes
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +28,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -97,21 +104,78 @@ fun QuickStart(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            FlowRow(
-                Modifier.fillMaxWidth().padding(top = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val tall = Modifier.heightIn(min = ButtonDefaults.MediumContainerHeight)
-                val padding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight)
-                Button(onClick = { onNewNote(false) }, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
-                    ButtonLabel(Icons.Rounded.Edit, strings.newNote)
+            // An Expressive button group: a pressed button widens as its neighbours give way. Where the three don't
+            // fit on one line (a narrow pane, a large font), they wrap instead, each as large as before.
+            val tall = Modifier.heightIn(min = ButtonDefaults.MediumContainerHeight)
+            val padding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight)
+            val measurer = rememberTextMeasurer()
+            val labelStyle = MaterialTheme.typography.titleMedium
+            val density = LocalDensity.current
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+                val labels = listOf(strings.newNote, strings.newChecklist, strings.fromTemplate)
+                // Each button: its label, its icon and the gap after it, and its padding on both sides.
+                val needed = with(density) {
+                    labels.sumOf { measurer.measure(it, labelStyle, maxLines = 1).size.width }.toDp() +
+                        (ButtonDefaults.IconSize + ButtonDefaults.IconSpacing + QuickButtonPadding * 2) * labels.size + 12.dp * (labels.size - 1)
                 }
-                FilledTonalButton(onClick = { onNewNote(true) }, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
-                    ButtonLabel(Icons.Rounded.Checklist, strings.newChecklist)
-                }
-                OutlinedButton(onClick = onTemplates, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
-                    ButtonLabel(Icons.Outlined.PostAdd, strings.fromTemplate)
+                if (needed <= maxWidth) {
+                    ButtonGroup(
+                        overflowIndicator = { menu -> ButtonGroupDefaults.OverflowIndicator(menuState = menu) },
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        customItem(
+                            buttonGroupContent = {
+                                val press = remember { MutableInteractionSource() }
+                                Button(
+                                    onClick = { onNewNote(false) },
+                                    modifier = tall.animateWidth(press),
+                                    interactionSource = press,
+                                    shapes = ButtonDefaults.shapes(),
+                                    contentPadding = padding,
+                                ) { ButtonLabel(Icons.Rounded.Edit, strings.newNote) }
+                            },
+                            menuContent = { menu -> GroupMenuItem(Icons.Rounded.Edit, strings.newNote) { menu.dismiss(); onNewNote(false) } },
+                        )
+                        customItem(
+                            buttonGroupContent = {
+                                val press = remember { MutableInteractionSource() }
+                                FilledTonalButton(
+                                    onClick = { onNewNote(true) },
+                                    modifier = tall.animateWidth(press),
+                                    interactionSource = press,
+                                    shapes = ButtonDefaults.shapes(),
+                                    contentPadding = padding,
+                                ) { ButtonLabel(Icons.Rounded.Checklist, strings.newChecklist) }
+                            },
+                            menuContent = { menu -> GroupMenuItem(Icons.Rounded.Checklist, strings.newChecklist) { menu.dismiss(); onNewNote(true) } },
+                        )
+                        customItem(
+                            buttonGroupContent = {
+                                val press = remember { MutableInteractionSource() }
+                                OutlinedButton(
+                                    onClick = onTemplates,
+                                    modifier = tall.animateWidth(press),
+                                    interactionSource = press,
+                                    shapes = ButtonDefaults.shapes(),
+                                    contentPadding = padding,
+                                ) { ButtonLabel(Icons.Outlined.PostAdd, strings.fromTemplate) }
+                            },
+                            menuContent = { menu -> GroupMenuItem(Icons.Outlined.PostAdd, strings.fromTemplate) { menu.dismiss(); onTemplates() } },
+                        )
+                    }
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(onClick = { onNewNote(false) }, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
+                            ButtonLabel(Icons.Rounded.Edit, strings.newNote)
+                        }
+                        FilledTonalButton(onClick = { onNewNote(true) }, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
+                            ButtonLabel(Icons.Rounded.Checklist, strings.newChecklist)
+                        }
+                        OutlinedButton(onClick = onTemplates, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
+                            ButtonLabel(Icons.Outlined.PostAdd, strings.fromTemplate)
+                        }
+                    }
                 }
             }
             if (recent.isNotEmpty()) {
@@ -124,6 +188,7 @@ fun QuickStart(
                         count = recent.size,
                         time = noteTime(note, byCreated = false, now, zone, strings),
                         folderName = folderLabel(note, folderMap, null),
+                        folder = note.folder?.let(folderMap::get),
                         showPreview = false,
                         selecting = false,
                         selected = false,
@@ -136,6 +201,14 @@ fun QuickStart(
             }
         }
     }
+}
+
+/** A medium button's padding on each side, as the button group's fit is reckoned (a little over Material's 24dp). */
+private val QuickButtonPadding = 28.dp
+
+@Composable
+private fun GroupMenuItem(icon: ImageVector, text: String, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(text) }, leadingIcon = { Icon(icon, contentDescription = null) }, onClick = onClick)
 }
 
 @Composable

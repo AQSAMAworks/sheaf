@@ -84,4 +84,15 @@ class NoteSectionsTest {
         assertNull(daysLeft(trashedAt = now, trashDays = 0, now = now), "a trash kept forever has no countdown")
         assertNull(daysLeft(trashedAt = null, trashDays = 30, now = now))
     }
+
+    @Test
+    fun jumpBackInOffersUnfinishedChecklistsAndPassesOverTheListsHead() {
+        val notes = (1..10).map { note("n$it", updated = it * 1000L) } +
+            note("pinned", updated = 99_000, pinned = true) +
+            note("list", updated = 500).copy(openTodos = 2)
+        // In edit order n10, n9 and n8 already head the list; the unfinished checklist leads, then the next edited.
+        assertEquals(listOf("list", "n7", "n6"), jumpBackIn(notes, byEdit = true).map { it.id.value })
+        // In another order nothing is passed over, and a pinned note is never offered.
+        assertEquals(listOf("list", "n10", "n9"), jumpBackIn(notes, byEdit = false).map { it.id.value })
+    }
 }

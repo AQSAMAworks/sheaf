@@ -99,11 +99,14 @@ internal fun segmentCorners(index: Int, count: Int): RoundedCornerShape {
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
-/** Rows sit on tinted containers against the pane's surface; the open or picked note takes the secondary tone. */
+/**
+ * Rows sit on tinted containers against the pane's surface; a pinned note's a touch warmer with the primary hue, so
+ * pinned and recent read apart at a glance; the open or picked note takes the secondary tone.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun rowColors(): ListItemColors = ListItemDefaults.segmentedColors(
-    containerColor = SheafTheme.extras.listContainer,
+internal fun rowColors(pinned: Boolean = false): ListItemColors = ListItemDefaults.segmentedColors(
+    containerColor = if (pinned) SheafTheme.extras.pinnedContainer else SheafTheme.extras.listContainer,
     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
 )
 
@@ -166,6 +169,7 @@ internal fun NoteRow(
     titleText: AnnotatedString? = null,
     previewText: AnnotatedString? = null,
     tight: Boolean = false,
+    folder: Folder? = null,
 ) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
@@ -176,7 +180,7 @@ internal fun NoteRow(
         onLongClick = onLongClick,
         onLongClickLabel = if (onLongClick != null) strings.noteActions else null,
         shapes = segmentShapes(index, count),
-        colors = rowColors(),
+        colors = rowColors(note.pinned),
         modifier = modifier
             .then(if (selecting && selected) Modifier.border(2.dp, colors.primary, PickedShape) else Modifier)
             .semantics {
@@ -210,7 +214,7 @@ internal fun NoteRow(
                         NoteThumbnail(notes, hash, size = null, modifier = Modifier.fillMaxWidth().height(72.dp))
                     }
                 }
-                NoteMeta(note, folderName, strings, time = time)
+                NoteMeta(note, folderName, strings, time = time, folder = folder)
             }
         },
     ) {
@@ -254,7 +258,7 @@ internal const val MAX_ROW_TAGS = 4
  * of their own, so a count never stands for tags without one of them showing.
  */
 @Composable
-internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStrings, time: String? = null) {
+internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStrings, time: String? = null, folder: Folder? = null) {
     val total = note.openTodos + note.doneTodos
     if (total == 0 && folderName == null && note.tags.isEmpty() && time == null) return
     val colors = MaterialTheme.colorScheme
@@ -269,7 +273,8 @@ internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStri
                 if (total > 0) {
                     MetaLabel(Icons.Rounded.CheckBox, strings.todoProgress(note.doneTodos, total), colors.primary, strings.todosDone(note.doneTodos, total))
                 }
-                if (folderName != null) MetaLabel(Icons.Outlined.Folder, folderName, colors.onSurfaceVariant, modifier = Modifier.widthIn(max = 140.dp))
+                // The folder keeps its own icon and colour here too, so a note's place shows at a glance.
+                if (folderName != null) MetaLabel(folderIcon(folder), folderName, folderTint(folder), modifier = Modifier.widthIn(max = 140.dp))
             },
             {
                 tags.forEach { tag ->
@@ -424,6 +429,7 @@ internal fun GalleryCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     wide: Boolean = false,
+    folder: Folder? = null,
 ) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
@@ -442,7 +448,11 @@ internal fun GalleryCard(
             },
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = if (highlighted) colors.secondaryContainer else SheafTheme.extras.listContainer,
+            containerColor = when {
+                highlighted -> colors.secondaryContainer
+                note.pinned -> SheafTheme.extras.pinnedContainer
+                else -> SheafTheme.extras.listContainer
+            },
             contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
         ),
         // While picking, a picked card is outlined too, so picked and not picked differ by more than a tint.
@@ -477,7 +487,7 @@ internal fun GalleryCard(
                         )
                     }
                     // The time leads the meta line here too, as on every list row.
-                    NoteMeta(note, folderName, strings, time)
+                    NoteMeta(note, folderName, strings, time, folder = folder)
                 }
             }
             // The pin stays at the top end while notes are picked; the pick mark takes the top start.
