@@ -1052,7 +1052,7 @@ private fun BlockField(
     BasicTextField(
         value = value,
         onValueChange = { new ->
-            val accepted = controller.onTextChange(block.id, new.text, new.selection.end)
+            val accepted = controller.onTextChange(block.id, new.text, new.selection.end, slashMatches = choices.isNotEmpty())
             if (accepted) {
                 selection = new.selection
                 composition = new.composition
@@ -1083,8 +1083,13 @@ private fun BlockField(
                             return@onPreviewKeyEvent true
                         }
                         Key.Enter, Key.NumPadEnter -> {
-                            choices.getOrNull(highlighted)?.let(choose) ?: controller.dismissSlash()
-                            return@onPreviewKeyEvent true
+                            val choice = choices.getOrNull(highlighted)
+                            if (choice != null) {
+                                choose(choice)
+                                return@onPreviewKeyEvent true
+                            }
+                            // Nothing listed: the menu closes and Enter breaks the line as usual.
+                            controller.dismissSlash()
                         }
                         Key.Escape -> {
                             controller.dismissSlash()

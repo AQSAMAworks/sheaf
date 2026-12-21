@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
@@ -46,10 +47,33 @@ internal actual fun ImageBitmap.encodePng(): ByteArray {
     return out.toByteArray()
 }
 
-internal actual fun loadPicture(path: String, maxWidth: Int): ImageBitmap? = runCatching {
+internal actual fun pictureSize(path: String): IntSize? = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, bounds)
+    IntSize(bounds.outWidth, bounds.outHeight).takeIf { it.width > 0 && it.height > 0 }
+}.getOrNull()
+
+internal actual fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): ImageBitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+    val fit = minOf(1f, maxWidth.toFloat() / bounds.outWidth, maxHeight.toFloat() / bounds.outHeight)
+    val targetWidth = (bounds.outWidth * fit).roundToInt().coerceAtLeast(1)
+    val targetHeight = (bounds.outHeight * fit).roundToInt().coerceAtLeast(1)
+    // The decoder only samples by powers of two: the largest that still leaves at least the size wanted, so at
+    // most twice it is decoded, then scaled down to the size and the larger copy let go.
     var sample = 1
-    while (bounds.outWidth / (sample * 2) >= maxWidth) sample *= 2
-    BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+    while (bounds.outWidth / (sample * 2) >= targetWidth && bounds.outHeight / (sample * 2) >= targetHeight) sample *= 2
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        // A JPEG has no transparency: half the memory, and nothing lost on paper.
+        if (bounds.outMimeType == "image/jpeg") inPreferredConfig = Bitmap.Config.RGB_565
+    }
+    val decoded = BitmapFactory.decodeFile(path, options) ?: return@runCatching null
+    val bitmap = if (decoded.width > targetWidth || decoded.height > targetHeight) {
+        Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true).also { if (it !== decoded) decoded.recycle() }
+    } else {
+        decoded
+    }
+    bitmap.asImageBitmap()
 }.getOrNull()

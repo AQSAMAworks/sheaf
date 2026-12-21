@@ -28,6 +28,10 @@ parallel, one implementer per family on disjoint files. Within a family the orde
 fix. Target 2–3 rounds, cap at 5. In `skin` mode push as far as the IA allows; in `skeleton` mode make the bold
 structural move in round 1.
 
+**Climb, don't just mend.** Fixing every finding only takes a design to "nothing wrong with it", and scores
+stall there (Sheaf's first climb sat near 7.4 for five rounds of defect fixes). What lifts it is the **design
+push**: every round after the first also ships one to three moves nobody reported as a defect (see Phase 2).
+
 Read [references/platforms.md](./references/platforms.md) (Sheaf capture, checks and preview) before Phase 1.
 For a lighter single-agent loop, pstack's `hillclimb` playbook (`agent-skills/pstack`) covers the same idea.
 
@@ -45,7 +49,7 @@ If a required model is unavailable, say so; never silently substitute across pro
 | Job | Laptop (T3) | Cloud |
 |---|---|---|
 | Co-design & large implementation | fresh `claudeAgent` with the newest Opus model, `{ "effort": "high" }` (or the orchestrator) | fresh `opus` subagent (or the orchestrator) |
-| Per-round visual judge (blind) | fresh `antigravity` with the newest Gemini model, `{ "thought_level": "high" }` | fresh `sonnet` subagent (a different model from the implementer) |
+| Per-round visual judge (blind) & blind pairs | fresh `antigravity` with the newest Gemini model, `{ "thought_level": "high" }` | fresh `sonnet` subagent (a different model from the implementer) |
 | Per-round audit (code + screens) | fresh `claudeAgent` with the newest Opus model, high effort, never the implementer | fresh `opus` subagent, never the implementer |
 | Pre-ship engineering check (conditional, once) | `codex` with the newest GPT Sol model, `{ "reasoningEffort": "high" }` | fresh `opus` subagent with the §5 prompt |
 
@@ -143,34 +147,69 @@ data integrity:
 
 ### Each round
 
-0. **Orchestrator spot-check first:** `./gradlew build` and `cargo test --workspace` (plus
-   `cargo clippy --all-targets -- -D warnings` if `crates/` changed), capture `round-N/`, and **open every
-   changed screenshot**. Fix clipping, missing strings and broken layouts before paying for reviewers.
-1. **Judge in parallel (fresh delegates):**
-   - **Visual judge** — §2 with `round-N/`, `before/`, the manifest and any references. In `skeleton` mode add the
-     structural diff and require a ruthless Structural Ambition score.
+0. **Orchestrator pre-check** (reviewers cost quota; never pay them to find these):
+   - `./gradlew build` and `cargo test --workspace`, plus clippy, `cargo fmt --check` and the bindings check if
+     `crates/` changed. Run slow captures in the background and keep working.
+   - `scripts/sheets.py lint round-N` finds blank captures and byte-identical ones under different names: each
+     proves nothing, so fix its test. `scripts/sheets.py pack` makes labelled contact sheets.
+   - Look at every changed capture yourself against the **known defect classes** below, and zoom into anything
+     doubtful at full size.
+1. **Judge, audit and compare in parallel (fresh delegates):**
+   - **Visual judge** — §2 with the sheets, `round-N/`, the manifest and the references. It scores the
+     references with the same rubric **first**, then ours: only the gap between them is comparable from round to
+     round. In `skeleton` mode add the structural diff and require a ruthless Structural Ambition score.
    - **Partner audit** — §3: code diff, Behavior Matrix **and** the screenshots. From round 1.
-2. **Triage:** reproduce, merge and dedupe; record accept/reject with evidence. Accept Opus P0/P1 by default.
-3. **Implement:**
+   - **Blind pairs** — §6 on `scripts/sheets.py pair round-(N-1) round-N`. Keep `key.json` from the judge. A
+     screen that loses its pair got worse whatever the score says: fix or revert it.
+2. **Triage:** check each finding against the pixels or the code before accepting it; judges do misread
+   downscaled images, name controls that aren't there and skip files. Merge and dedupe; record accept/reject
+   with evidence. Accept Opus P0/P1 by default. Discard a review whose coverage list is incomplete.
+3. **Design push (from round 2, or as soon as no P0 is open):** pick one to three moves that raise the ceiling:
+   the weakest dimension against the references, a frequent task that takes more taps than it should, or a moment
+   that is merely correct and could be a pleasure. Take ideas from the reviewers' **"what would make this a 9"**
+   section and the task walk-throughs. Where the right design isn't obvious, build two variants in the capture
+   harness, compare them as blind pairs and delete the loser. State each move in one sentence with the task it
+   improves; if you can't, it is decoration.
+4. **Implement:**
    - Large or cross-cutting fix sets (≥ ~5 findings, multi-file state/nav/a11y/design work): a **fresh Opus
      implementer** per family (§4; cloud: `isolation: "worktree"` when several run at once).
    - Small fixes (copy, tokens, spacing): edit directly.
    - Snapshot first (`git stash create` or a WIP commit). Afterwards read the diff and re-run the checks
      yourself; the implementer's report is a claim, not proof.
-4. **Re-capture** `round-(N+1)/` and start the next round with **brand-new** reviewers (never reuse one).
+   - Implementers commit WIP per finished item. If one dies on a usage limit, take over from its worktree (read
+     its diff, apply the good part, finish the rest yourself); don't start again and don't wait.
+5. **Re-capture** `round-(N+1)/` and start the next round with **brand-new** reviewers (never reuse one).
+
+### Known defect classes (check every capture for these first)
+
+| Class | Where it hides |
+|---|---|
+| Text cut at a moving edge | Carousel items at sliver width, rows mid-swipe, collapsing bars |
+| Popup over chrome | Slash menu, link bar and dropdowns covering the toolbar or keyboard, or running off-screen |
+| The same action twice | Two create buttons, a FAB beside an equal toolbar button |
+| Truncation | Labels ending in "…" that would fit on two lines; ellipsis on the wrong side in RTL |
+| Fades and scrims | A gradient over a control or a full row, or a scrim too weak for text on a photo |
+| Bidi | Numbers, URLs, code and shortcuts reordered inside Arabic; list numbers without a gap in RTL |
+| Unequal siblings | Cards in one row with different heights or paddings |
+| Small, short or scaled windows | 320dp, 390×600 and font scale 1.3: the last item unreachable, sheets taller than the window |
+| Fixture artefacts | Dates and "today" from the fixture clock, placeholder pictures: note them in the manifest so reviewers skip them |
 
 ### Blindness & integrity
 - Never leak target scores, thresholds, previous scores or the other reviewer's verdict into a reviewer prompt.
 - Bind scores to revisions (SHA); disclose any unreviewed edits after the final review.
 - Push back with evidence on invalid or regressive suggestions from any reviewer.
+- Report a score with its calibration ("ours 7.8, references 8.6 by the same judge"). A bare number from one
+  judge moves by ±0.5 with nothing changed; never present that as progress or regress.
 
 ### Stop conditions & budget
-- **Default stop:** stop as soon as there are zero P0/P1 defects and no concrete actionable visual/UX flaw
-  remains. Use the numeric scores as diagnostic signal, never as a reason to run an extra round when no specific
-  defect exists. A score the user asked for (say "reach 9/10") is a target to report against, not a licence to
-  keep spending once nothing concrete is left to fix.
+- **Default stop:** stop as soon as there are zero P0/P1 defects, no concrete actionable visual/UX flaw remains
+  and the last design push has been made. Use the numeric scores as diagnostic signal, never as a reason to run an
+  extra round when no specific defect exists. A score the user asked for (say "reach 9/10") is a target to report
+  against, not a licence to keep spending once nothing concrete is left to improve.
 - **Round cap:** 3 evaluation rounds by default (judge + audit = 1 round; hard cap 5 if explicitly requested).
-  Stop early after a stalled round or a hard blocker. At most one implementer per family per round.
+  Stop early after a stalled round or a hard blocker. At most one implementer per family per round. **Stalled**
+  means two rounds whose gap to the references didn't close and whose pairs were not clearly won: change the
+  approach (a bolder push, another family), don't repeat the loop.
 - **Cloud budget:** every subagent spends the owner's Claude quota. Keep at most 2 Opus subagents running at
   once and prefer bigger, fewer rounds.
 
@@ -188,7 +227,7 @@ data integrity:
    separating harness-verified, CI-verified and unverified-on-device.
 4. **Ledger** (in the PR body):
    - Mode, approved stack, key surgery and group (c) overrides.
-   - Per-round table: round, SHA, orchestrator model, judges and scores, implementers, key fixes, rejected
-     findings with reasons, deferred P2s.
+   - Per-round table: round, SHA, orchestrator model, judges and scores (ours and the references'), pairs won
+     and lost, implementers, key fixes, the design push, rejected findings with reasons, deferred P2s.
    - Unique catches per reviewer (and whether the pre-ship check found anything unique).
    - Verification summary: exact commands and summary lines, artifact links, remaining device gaps.

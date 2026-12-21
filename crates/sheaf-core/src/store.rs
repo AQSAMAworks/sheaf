@@ -479,7 +479,8 @@ impl NoteStore {
         Ok(())
     }
 
-    /// Deletes a folder. Its notes and folders move up into its parent; no note is deleted.
+    /// Deletes a folder. Its notes and folders move up into its parent; no note is deleted. The folders inside it
+    /// take its place among the folders beside it, in their own order, and the whole row is renumbered.
     pub fn delete_folder(&self, id: String) -> Result<(), SheafError> {
         let mut db = self.db()?;
         let tx = db.transaction()?;
@@ -489,10 +490,29 @@ impl NoteStore {
             })
             .optional()?
             .ok_or_else(|| unknown_folder(&id))?;
-        tx.execute(
-            "UPDATE folders SET parent = ?2 WHERE parent = ?1",
-            params![id, parent],
-        )?;
+        let ordered = |parent: Option<&str>| -> Result<Vec<String>, SheafError> {
+            Ok(tx
+                .prepare(
+                    "SELECT id FROM folders WHERE parent IS ?1
+                     ORDER BY position, name COLLATE NOCASE, created_at",
+                )?
+                .query_map([parent], |r| r.get(0))?
+                .collect::<Result<_, _>>()?)
+        };
+        let children = ordered(Some(&id))?;
+        let mut siblings = ordered(parent.as_deref())?;
+        let at = siblings
+            .iter()
+            .position(|f| *f == id)
+            .unwrap_or(siblings.len());
+        siblings.splice(at..(at + 1).min(siblings.len()), children);
+        {
+            let mut set =
+                tx.prepare("UPDATE folders SET parent = ?2, position = ?3 WHERE id = ?1")?;
+            for (position, folder) in siblings.iter().enumerate() {
+                set.execute(params![folder, parent, position as i64])?;
+            }
+        }
         let notes: Vec<(i64, String)> = tx
             .prepare("SELECT rowid, id FROM notes WHERE folder = ?1")?
             .query_map([&id], |r| Ok((r.get(0)?, r.get(1)?)))?

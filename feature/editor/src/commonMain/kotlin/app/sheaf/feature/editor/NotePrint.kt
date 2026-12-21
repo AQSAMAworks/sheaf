@@ -41,8 +41,8 @@ import kotlin.math.ceil
 import kotlin.math.min
 
 /**
- * A note as it goes onto paper: what [layoutNote] lays out for a PDF or a picture. [pictures] holds the decoded
- * images by attachment hash; one missing (not synced to this device) prints as a quiet frame.
+ * A note as it goes onto paper: what [layoutNote] lays out for a PDF or a picture. [pictures] holds the images by
+ * attachment hash; one missing (not synced to this device) prints as a quiet frame.
  */
 internal class PrintNote(
     val title: String,
@@ -51,8 +51,20 @@ internal class PrintNote(
     val meta: String?,
     /** The app's language reads right to left: the title line and page numbers start on the right when empty. */
     val rightToLeft: Boolean,
-    val pictures: Map<String, ImageBitmap>,
+    val pictures: Map<String, PrintPicture>,
 )
+
+/**
+ * A picture for print: its [width] and [height] in pixels, known without decoding it, and [decode], which reads it
+ * no bigger than the box it is given. It is decoded only while the page it is on is drawn, at the size it prints,
+ * so a note with many large photos never holds more than one of them in memory.
+ */
+internal class PrintPicture(val width: Int, val height: Int, val decode: (maxWidth: Int, maxHeight: Int) -> ImageBitmap?) {
+    companion object {
+        /** A picture already in memory, drawn as it is. */
+        fun of(bitmap: ImageBitmap) = PrintPicture(bitmap.width, bitmap.height) { _, _ -> bitmap }
+    }
+}
 
 /** Paper sizes, in points (1/72 inch). Letter where it is the custom, A4 everywhere else. */
 internal enum class Paper(val width: Float, val height: Float) {
@@ -407,7 +419,8 @@ private class ListPiece(
             is BlockKind.Bullet -> drawCircle(PrintInk.text, radius = 2.2f * u, center = Offset(markCenter - (if (rtl) -2 else 2) * u, lineMid))
             is BlockKind.Numbered -> {
                 val n = number ?: return
-                val nx = if (rtl) width - marker + 2 * u else marker - 4 * u - n.size.width
+                // The same gap between the number and the text on either side.
+                val nx = if (rtl) width - marker + 4 * u else marker - 4 * u - n.size.width
                 drawText(n, topLeft = Offset(nx, lineMid - n.size.height / 2f))
             }
             is BlockKind.Todo -> {
@@ -483,11 +496,17 @@ private class RulePiece(
     }
 }
 
+/**
+ * Pixels a picture is decoded at for each pixel it covers on the page: at least two per point, so a PDF page drawn
+ * at one pixel per point (Android's) still prints its pictures sharply, about 1,000 pixels across the column.
+ */
+private fun pictureDetail(u: Float): Float = maxOf(1f, 2f / u)
+
 /** A picture at the content width, or smaller to fit a page; a frame when the picture isn't on this device. */
 private class PicturePiece(
     x: Float,
     private val width: Float,
-    private val picture: ImageBitmap?,
+    private val picture: PrintPicture?,
     private val spec: PageSpec,
     private val u: Float,
     height: Float = pictureHeight(width, picture, spec, u),
@@ -495,19 +514,22 @@ private class PicturePiece(
     override fun shrunk(height: Float): Piece? = picture?.let { PicturePiece(x, width, it, spec, u, height) }
 
     override fun DrawScope.draw() {
-        val image = picture
+        val source = picture
+        val scale = source?.let { min(width / it.width, height / it.height) } ?: 0f
+        val w = (source?.width ?: 0) * scale
+        val detail = pictureDetail(u)
+        // Decoded now, at the size it prints, and let go once the page is drawn.
+        val image = source?.decode(ceil(w * detail).toInt().coerceAtLeast(1), ceil(height * detail).toInt().coerceAtLeast(1))
         if (image == null) {
             drawRoundRect(PrintInk.rule, size = Size(width, height), cornerRadius = CornerRadius(6 * u), style = LineStyle(width = u))
             return
         }
-        val scale = min(width / image.width, height / image.height)
-        val w = image.width * scale
         // Shrunk to fit a page, it stands centred.
         drawImage(image, dstOffset = IntOffset(((width - w) / 2).toInt(), 0), dstSize = IntSize(w.toInt(), height.toInt()), filterQuality = FilterQuality.High)
     }
 }
 
-private fun pictureHeight(width: Float, picture: ImageBitmap?, spec: PageSpec, u: Float): Float {
+private fun pictureHeight(width: Float, picture: PrintPicture?, spec: PageSpec, u: Float): Float {
     if (picture == null) return 60 * u
     val natural = width * picture.height / picture.width
     val pageRoom = if (spec.height.isInfinite()) natural else (spec.height - 2 * spec.margin) * u * .7f

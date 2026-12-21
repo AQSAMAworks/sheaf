@@ -7,11 +7,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
+import org.jetbrains.skia.ImageInfo
+import org.jetbrains.skia.SamplingMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.Deflater
@@ -109,6 +113,21 @@ internal fun writeImagePdf(width: Float, height: Float, pages: List<Triple<Int, 
 internal actual fun ImageBitmap.encodePng(): ByteArray =
     Image.makeFromBitmap(asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes
 
-internal actual fun loadPicture(path: String, maxWidth: Int): ImageBitmap? = runCatching {
-    Image.makeFromEncoded(File(path).readBytes()).toComposeImageBitmap()
+internal actual fun pictureSize(path: String): IntSize? = runCatching {
+    // Skia reads an encoded picture lazily: its size comes from the header, its pixels only when drawn.
+    Image.makeFromEncoded(File(path).readBytes()).use { IntSize(it.width, it.height) }.takeIf { it.width > 0 && it.height > 0 }
+}.getOrNull()
+
+internal actual fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): ImageBitmap? = runCatching {
+    Image.makeFromEncoded(File(path).readBytes()).use { full ->
+        val fit = minOf(1f, maxWidth.toFloat() / full.width, maxHeight.toFloat() / full.height)
+        val w = (full.width * fit).roundToInt().coerceAtLeast(1)
+        val h = (full.height * fit).roundToInt().coerceAtLeast(1)
+        // Scaled into a bitmap of the size it prints; the full-size picture is released with [full].
+        val bitmap = Bitmap()
+        bitmap.allocPixels(ImageInfo.makeN32Premul(w, h))
+        bitmap.peekPixels()!!.use { full.scalePixels(it, SamplingMode.CATMULL_ROM, false) }
+        bitmap.setImmutable()
+        bitmap.asComposeImageBitmap()
+    }
 }.getOrNull()

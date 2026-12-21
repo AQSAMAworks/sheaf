@@ -161,7 +161,7 @@ class NoteExportTest {
             val measurer = TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr)
             val pictures = mapOf(
                 (sample.blocks.first { it.kind is BlockKind.Image }.kind as BlockKind.Image).attachment to
-                    Image.makeFromEncoded(samplePicture()).toComposeImageBitmap(),
+                    PrintPicture.of(Image.makeFromEncoded(samplePicture()).toComposeImageBitmap()),
             )
             val note = PrintNote(sample.title, sample.blocks, printMeta(strings, if (strings.rightToLeft) "المنزل" else "Home", 1_766_300_000_000), strings.rightToLeft, pictures)
             val spec = PageSpec(Paper.A4.width, Paper.A4.height, 54f, 1.5f)

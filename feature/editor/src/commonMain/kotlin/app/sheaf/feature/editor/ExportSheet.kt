@@ -95,7 +95,8 @@ internal fun ExportSheet(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
+                // Out of memory included: a note too big to draw says so rather than closing the app.
                 onResult(strings.exportNoteFailed)
             } finally {
                 working = null

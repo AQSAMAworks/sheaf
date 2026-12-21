@@ -575,6 +575,8 @@ private fun Shell(
                         notes = notes,
                         onBack = if (stacked) ::closeDetail else null,
                         onOpenFolder = { show(NoteView.InFolder(it)) },
+                        snackbar = snackbar,
+                        actionScope = scope,
                     )
                 }
                 DetailKey.Settings -> EntryScope(stores, entry.key) {
@@ -600,6 +602,10 @@ private fun Shell(
                 onNewNote = if (permanent) ::newNote else null,
                 onTemplate = if (permanent) ::fromTemplate else null,
                 onManageFolders = ::manageFolders,
+                // The always-open drawer sits beside the list, whose snackbar says how a folder move went; a modal
+                // drawer covers the list, so it shows its own.
+                snackbar = if (permanent) snackbar else null,
+                actionScope = scope,
             )
         }
 

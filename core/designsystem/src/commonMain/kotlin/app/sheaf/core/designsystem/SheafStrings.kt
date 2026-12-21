@@ -433,6 +433,12 @@ interface SheafStrings {
     val inFolderFilter: String
     /** Over the list while files or text from another app are dragged over it. */
     val dropToAddNotes: String
+    // Round 6: library
+    /** After a folder is dragged to a new place, with Undo. */
+    fun folderMoved(name: String): String
+    /** When the store refuses a folder's move or its colour and icon. */
+    val folderMoveFailed: String
+    val folderLookFailed: String
 }
 
 /**
@@ -932,6 +938,10 @@ object EnglishStrings : SheafStrings {
     override val hasPictures = "Has pictures"
     override val inFolderFilter = "In folder"
     override val dropToAddNotes = "Drop to add as notes"
+    // Round 6: library
+    override fun folderMoved(name: String) = "Moved “$name”"
+    override val folderMoveFailed = "Couldn’t move the folder"
+    override val folderLookFailed = "Couldn’t change the folder’s colour and icon"
 }
 
 object ArabicStrings : SheafStrings {
@@ -1441,6 +1451,10 @@ object ArabicStrings : SheafStrings {
     override val hasPictures = "فيها صور"
     override val inFolderFilter = "في مجلد"
     override val dropToAddNotes = "أفلت لإضافتها كملاحظات"
+    // Round 6: library
+    override fun folderMoved(name: String) = "نُقل «$name»"
+    override val folderMoveFailed = "تعذّر نقل المجلد"
+    override val folderLookFailed = "تعذّر تغيير لون المجلد وأيقونته"
 }
 
 /** The CLDR plural categories of Arabic. */

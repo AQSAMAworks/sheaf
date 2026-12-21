@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.Stamp
@@ -63,8 +64,14 @@ internal expect fun pdfSink(width: Float, height: Float): PdfSink
 
 internal expect fun ImageBitmap.encodePng(): ByteArray
 
-/** The picture in the file at [path], no wider than about [maxWidth] pixels; null when it can't be read. */
-internal expect fun loadPicture(path: String, maxWidth: Int): ImageBitmap?
+/** The width and height in pixels of the picture in the file at [path], read without decoding it; null when it can't be read. */
+internal expect fun pictureSize(path: String): IntSize?
+
+/**
+ * The picture in the file at [path], scaled to fit within [maxWidth] by [maxHeight] pixels (never enlarged), in
+ * 16-bit colour where the platform allows it and the picture has no transparency; null when it can't be read.
+ */
+internal expect fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): ImageBitmap?
 
 /** The page a PDF prints on: the paper of this device's region, with three-quarter-inch margins. */
 private const val PdfMargin = 54f
@@ -100,12 +107,14 @@ internal suspend fun exportNote(
     paper: Paper,
     attachmentPath: suspend (String) -> String?,
 ): ExportedFile = withContext(Dispatchers.Default) {
-    val pictures = HashMap<String, ImageBitmap>()
+    // Only each picture's size is read now; it is decoded when its page is drawn, at the size it prints.
+    val pictures = HashMap<String, PrintPicture>()
     for (block in blocks) {
         val kind = block.kind as? BlockKind.Image ?: continue
         if (kind.attachment in pictures) continue
         val path = attachmentPath(kind.attachment) ?: continue
-        loadPicture(path, maxWidth = 1600)?.let { pictures[kind.attachment] = it }
+        val size = pictureSize(path) ?: continue
+        pictures[kind.attachment] = PrintPicture(size.width, size.height) { w, h -> loadPicture(path, w, h) }
     }
     val note = PrintNote(title, blocks, meta, strings.rightToLeft, pictures)
     val measurer = TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr, cacheSize = 0)

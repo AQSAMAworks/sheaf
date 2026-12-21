@@ -5,7 +5,9 @@ import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class FolderTreeTest {
     private fun folder(id: String, parent: String? = null) = Folder(FolderId(id), id, parent?.let(::FolderId), 0)
@@ -75,5 +77,32 @@ class FolderTreeTest {
         assertNull(folderStep(tree, FolderId("c"), up = false))
         assertEquals(FolderPlace(FolderId("a"), 1), folderStep(tree, FolderId("a1"), up = false))
         assertNull(folderStep(tree, FolderId("a1x"), up = false))
+    }
+
+    @Test
+    fun aFolderKnowsWhereItIsSoAMoveCanBeUndone() {
+        assertEquals(FolderPlace(null, 1), folderPlaceOf(tree, FolderId("b")))
+        assertEquals(FolderPlace(FolderId("a"), 1), folderPlaceOf(tree, FolderId("a2")))
+        assertEquals(FolderPlace(FolderId("a1"), 0), folderPlaceOf(tree, FolderId("a1x")))
+        assertNull(folderPlaceOf(tree, FolderId("gone")))
+        // Putting it back where it was, after it moved, restores the order.
+        val c = FolderId("c")
+        val from = folderPlaceOf(tree, c)!!
+        val moved = listOf(folder("c"), folder("a"), folder("a1", "a"), folder("a2", "a"), folder("a1x", "a1"), folder("b"))
+        assertEquals(FolderPlace(null, 0), folderPlaceOf(moved, c))
+        assertEquals(FolderPlace(null, 2), from)
+    }
+
+    @Test
+    fun aDropWhereTheFolderAlreadyIsIsNoMove() {
+        val b = FolderId("b")
+        // After a, or before c, is where b is now.
+        assertFalse(folderMoves(tree, b, folderPlace(tree, b, FolderDrop.After(FolderId("a")))!!))
+        assertFalse(folderMoves(tree, b, folderPlace(tree, b, FolderDrop.Before(FolderId("c")))!!))
+        assertTrue(folderMoves(tree, b, folderPlace(tree, b, FolderDrop.After(FolderId("c")))!!))
+        assertTrue(folderMoves(tree, b, FolderPlace(FolderId("a"), 0)))
+        // Moved into the top level, last, where c already is: no move; b to last is one.
+        assertFalse(folderMoves(tree, FolderId("c"), FolderPlace(null, Int.MAX_VALUE)))
+        assertTrue(folderMoves(tree, b, FolderPlace(null, Int.MAX_VALUE)))
     }
 }

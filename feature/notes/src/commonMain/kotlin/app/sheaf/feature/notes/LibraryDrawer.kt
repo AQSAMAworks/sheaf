@@ -107,6 +107,9 @@ import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteView
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -117,7 +120,9 @@ import kotlinx.coroutines.launch
  * new-note buttons lead. A folder's own menu (rename, new folder inside, delete) sits in its list's header; here
  * it is offered to screen readers as actions on the folder, so every count lines up in one column.
  *
- * [current] is the view the list shows; null while settings are open, which marks Settings instead.
+ * [current] is the view the list shows; null while settings are open, which marks Settings instead. A folder
+ * dragged to a new place offers Undo, and a move the store refuses says so, in [snackbar] (or, without one, a
+ * snackbar of the drawer's own), from [actionScope].
  */
 @Composable
 fun LibraryDrawerContent(
@@ -129,12 +134,17 @@ fun LibraryDrawerContent(
     onNewNote: ((checklist: Boolean) -> Unit)? = null,
     onTemplate: ((NoteTemplateKind) -> Unit)? = null,
     onManageFolders: (() -> Unit)? = null,
+    snackbar: SnackbarHostState? = null,
+    actionScope: CoroutineScope? = null,
 ) {
     val strings = SheafTheme.strings
     val drag = LocalLibraryDrag.current
     val dragging = drag?.payload != null
     val reorder = remember { FolderReorderState() }
-    val scope = rememberCoroutineScope()
+    // Without the list's snackbar (a modal drawer covers it), the drawer shows its own, over its foot.
+    val ownSnackbar = remember { SnackbarHostState() }
+    val ownScope = rememberCoroutineScope()
+    val writes = rememberFolderWrites(notes, snackbar ?: ownSnackbar, actionScope ?: ownScope)
     val counts by notes.counts.collectAsState(initial = LibraryCounts())
     val folders by notes.folders.collectAsState(initial = emptyList())
     val tags by notes.tags.collectAsState(initial = emptyList())
@@ -202,7 +212,7 @@ fun LibraryDrawerContent(
                         Icon(Icons.Outlined.CreateNewFolder, contentDescription = strings.newFolder)
                     }
                 }
-                val place: (FolderId, FolderPlace) -> Unit = { id, at -> scope.launch { runCatching { notes.placeFolder(id, at.parent, at.index) } } }
+                val place: (FolderId, FolderPlace) -> Unit = { id, at -> writes.place(id, at) }
                 tree.forEach { (folder, depth) ->
                     val selected = current == NoteView.InFolder(folder.id)
                     // A long press lifts a folder to reorder it, or to drop it inside another; notes dragged from the list
@@ -257,9 +267,10 @@ fun LibraryDrawerContent(
                 foot()
             }
         }
+        if (snackbar == null) SnackbarHost(ownSnackbar, Modifier.align(Alignment.BottomCenter))
     }
 
-    FolderDialogs(notes, dialog, onDone = { dialog = null }, onDeleted = { id ->
+    FolderDialogs(notes, writes, dialog, onDone = { dialog = null }, onDeleted = { id ->
         if (current == NoteView.InFolder(id)) onSelect(NoteView.All)
     })
 }
@@ -623,9 +634,12 @@ internal sealed interface FolderDialog {
     data class MoveInto(val folder: Folder) : FolderDialog
 }
 
-/** Shows [dialog], if any, and applies it. [onDeleted] runs after a folder is deleted. */
+/**
+ * Shows [dialog], if any, and applies it; moves and looks go through [writes], which reports a failure and offers
+ * Undo for a move. [onDeleted] runs after a folder is deleted.
+ */
 @Composable
-internal fun FolderDialogs(notes: NoteRepository, dialog: FolderDialog?, onDone: () -> Unit, onDeleted: (FolderId) -> Unit = {}) {
+internal fun FolderDialogs(notes: NoteRepository, writes: FolderWrites, dialog: FolderDialog?, onDone: () -> Unit, onDeleted: (FolderId) -> Unit = {}) {
     val strings = SheafTheme.strings
     val scope = rememberCoroutineScope()
     val folders by notes.folders.collectAsState(initial = emptyList())
@@ -634,7 +648,7 @@ internal fun FolderDialogs(notes: NoteRepository, dialog: FolderDialog?, onDone:
         is FolderDialog.Look -> FolderLookSheet(
             // The folder as it is now, so each choice shows as made.
             folder = folders.firstOrNull { it.id == dialog.folder.id } ?: dialog.folder,
-            onChange = { color, icon -> scope.launch { runCatching { notes.setFolderLook(dialog.folder.id, color, icon) } } },
+            onChange = { color, icon -> writes.look(dialog.folder.id, color, icon) },
             onDismiss = onDone,
         )
         is FolderDialog.MoveInto -> MoveFolderSheet(
@@ -642,12 +656,12 @@ internal fun FolderDialogs(notes: NoteRepository, dialog: FolderDialog?, onDone:
             folders = folders,
             onPick = { parent ->
                 onDone()
-                scope.launch { runCatching { notes.placeFolder(dialog.folder.id, parent, Int.MAX_VALUE) } }
+                writes.place(dialog.folder.id, FolderPlace(parent, Int.MAX_VALUE))
             },
             onDismiss = onDone,
         )
         is FolderDialog.Step -> LaunchedEffect(dialog) {
-            folderStep(notes.folders.first(), dialog.folder.id, dialog.up)?.let { runCatching { notes.placeFolder(dialog.folder.id, it.parent, it.index) } }
+            folderStep(notes.folders.first(), dialog.folder.id, dialog.up)?.let { writes.place(dialog.folder.id, it, undo = false) }
             onDone()
         }
         is FolderDialog.Create -> FolderNameDialog(

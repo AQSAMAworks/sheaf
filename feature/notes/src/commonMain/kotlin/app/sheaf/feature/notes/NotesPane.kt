@@ -272,6 +272,7 @@ fun NotesPane(
     var moving by remember { mutableStateOf<Set<NoteId>?>(null) }
     var deleting by remember { mutableStateOf<Set<NoteId>?>(null) }
     val actions = remember(notes, snackbar, strings, scope) { NoteActions(notes, snackbar, strings, scope) }
+    val folderWrites = rememberFolderWrites(notes, snackbar, scope)
     val fab = showFab && !trash && !state.selecting && !state.searching
     // On a phone the search bar scrolls away with the notes and back on the way up; the new-note button with it.
     val bar = remember(state, gallery) {
@@ -695,7 +696,7 @@ fun NotesPane(
         }
     }
 
-    FolderDialogs(notes, folderDialog, onDone = { folderDialog = null }, onDeleted = { onViewChange(NoteView.All) })
+    FolderDialogs(notes, folderWrites, folderDialog, onDone = { folderDialog = null }, onDeleted = { onViewChange(NoteView.All) })
 
     moving?.let { ids ->
         val shared = ids.map { id -> current.firstOrNull { it.id == id }?.folder }.distinct().singleOrNull()

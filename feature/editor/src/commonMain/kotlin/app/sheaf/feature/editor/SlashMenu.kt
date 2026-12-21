@@ -90,8 +90,11 @@ internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val
 }
 
 /**
- * The choices matching [query], best first: names that start with it, then names or words containing it. Picture is
- * offered only when the screen can pick one ([pictures]).
+ * The choices matching [query], best first: names in the app's language that start with it, then a word of the
+ * name or one of the other words it answers to that starts with it, then names or words that contain it. So "/he"
+ * puts Heading before Title, which answers to "heading 1" too. The kinds a line can turn into and what can be
+ * inserted stay in two runs, the run with the best match first, so the menu's "Insert" heading is shown once.
+ * Picture is offered only when the screen can pick one ([pictures]).
  */
 internal fun slashChoices(query: String, strings: SheafStrings, pictures: Boolean): List<SlashChoice> {
     val q = query.trim().lowercase()
@@ -100,12 +103,16 @@ internal fun slashChoices(query: String, strings: SheafStrings, pictures: Boolea
     fun rank(choice: SlashChoice): Int? {
         val label = choice.label(strings).lowercase()
         return when {
-            label.startsWith(q) || choice.words.any { it.startsWith(q) } -> 0
-            label.contains(q) || choice.words.any { it.contains(q) } -> 1
+            label.startsWith(q) -> 0
+            label.split(' ').any { it.startsWith(q) } || choice.words.any { it.startsWith(q) } -> 1
+            label.contains(q) || choice.words.any { it.contains(q) } -> 2
             else -> null
         }
     }
-    return offered.mapNotNull { choice -> rank(choice)?.let { choice to it } }.sortedBy { it.second }.map { it.first }
+    val ranked = offered.mapNotNull { choice -> rank(choice)?.let { choice to it } }.sortedBy { it.second }
+    val (inserts, kinds) = ranked.partition { it.first.inserts }
+    val insertsFirst = inserts.isNotEmpty() && (kinds.isEmpty() || inserts.first().second < kinds.first().second)
+    return (if (insertsFirst) inserts + kinds else kinds + inserts).map { it.first }
 }
 
 /** The menu's list: an icon and a name for each choice, [highlighted] one tinted; a quiet line when none match. */
@@ -141,15 +148,14 @@ internal fun SlashMenu(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             } else {
-                // The kinds the line can turn into come first; what it can add follows under its own heading.
-                val firstInsert = choices.indexOfFirst { it.inserts }
+                // The kinds the line can turn into and what it can add come in two runs, each under its own heading.
                 LazyColumn(state = list, modifier = Modifier.heightIn(max = 288.dp)) {
                     itemsIndexed(choices, key = { _, c -> c.name }) { i, choice ->
                         val on = i == highlighted
                         Column {
-                            if (i == firstInsert && i > 0) {
+                            if (i > 0 && choice.inserts != choices[i - 1].inserts) {
                                 Text(
-                                    strings.insertBlocks,
+                                    if (choice.inserts) strings.insertBlocks else strings.blockMenu,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.onSurfaceVariant,
                                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),

@@ -11,6 +11,7 @@ Fill `<platform>` with: Sheaf — local-first notes app, Kotlin Multiplatform + 
 | 3 | Partner audit (code + screens) | `claudeAgent` / newest Opus model / `{ "effort": "high" }`, `role: "review"` | `model: opus` | Every round (fresh, not the implementer) |
 | 4 | Partner implementer | `claudeAgent` / newest Opus model / `{ "effort": "high" }`, no role (writes code) | `model: opus`, `isolation: "worktree"` when several run at once | Large / cross-cutting rounds |
 | 5 | Pre-ship engineering check | `codex` / newest GPT Sol model / `{ "reasoningEffort": "high" }`, `role: "review"` | `model: opus` | Phase 3 only (conditional; max once) |
+| 6 | Blind pairs | same as §2 | `model: sonnet` | Every round from 2 |
 
 Pass absolute paths to screenshots; reviewers open PNGs with their file-read tool.
 
@@ -52,15 +53,25 @@ Use every round, in parallel with §3. Do not ask it to score non-visual runtime
 Review only — do not edit files or delegate subagents.
 
 Act as a ruthless principal product designer and design systems director auditing
-this UI/UX overhaul. Inspect EVERY screenshot in the capture directory below,
-compare against the before baselines and reference media (if provided), and give
-a brutally candid critique with an honest overall score out of 10.
+this UI/UX. Inspect EVERY screenshot in the capture directory below and give a
+brutally candid critique with an honest overall score out of 10.
+
+Work in this order:
+1. Score the design references with the dimensions below. That fixes your scale.
+2. Open every contact sheet, then the full-size PNG of anything you want to
+   criticise. The sheets are downscaled: never report clipping, blur, contrast or
+   wrong text from a sheet alone.
+3. Walk each primary task through the screens and count its taps.
+4. Score ours on the same scale.
 
 ### Context
 - Platform & Product: <platform> + concise primary user tasks per role
 - Mode: <`skin` OR `skeleton`>
 - Target Stack & Aesthetic Direction: <approved stack, palette, typography, ergonomic goals>
-- Capture Directory (inspect ALL images) & Manifest: <abs path to round-N/ + manifest>
+- Contact sheets & index: <abs path>
+- Full-size captures & manifest: <abs path to round-N/ + manifest>
+- Primary tasks to walk: <e.g. capture a thought, find a note from last month, tick a to-do, file a note, sketch, share as PDF>
+- Known harness artefacts, not defects: <fixture dates, placeholder pictures, no soft keyboard or status bar>
 - Viewports & Variants Covered: <e.g. 320, 390×844, 1280; light/dark; real Arabic RTL + English; font scale 1.3 on key routes>
 - Before Baselines (if any): <abs path>
 - Design References (if any): <abs path>
@@ -82,13 +93,19 @@ a brutally candid critique with an honest overall score out of 10.
      the redesign is merely a cosmetic reskin ("makeup on the old skeleton").
 
 ### Required Output Format
-- **Overall Score: X.X / 10** (single honest score)
-- **Per-Dimension Score Table**
+- **Overall Score: X.X / 10** (single honest score) and **References: X.X / 10** (same rubric)
+- **Per-Dimension Score Table** (ours and references)
+- **Task table:** task, taps, where it hesitates, how the references do it
 - **Findings grouped by severity:**
   - `P0` (broken / unusable / severe clipping, overlap, or trust failure)
   - `P1` (release blocker — visual, ergonomic, small-viewport, real-RTL, or reskin-only failure in `skeleton` mode)
   - `P2` (high-craft polish opportunities)
-  For each finding cite: exact screenshot filename, viewport/theme/locale, concrete flaw, and specific actionable fix.
+  For each finding cite: exact screenshot filename, viewport/theme/locale, where in the image (rough x,y or the
+  neighbouring text you can read there), concrete flaw, and specific actionable fix. Leave out anything you
+  can't point at.
+- **What would make this a 9:** the three changes with the most effect on how good this is to use and look at.
+  Not defects: ideas, each tied to a task or screen, that take the essence of a great product without copying one.
+- **Coverage:** every sheet and full-size file you opened, and any you didn't.
 ```
 
 ---
@@ -125,6 +142,7 @@ stricter than a pure visual reviewer.
 - **Release verdict** (clear to ship / blocked by P0-P1)
 - **Design & UX score: X.X / 10**
 - **Findings by severity (`P0`, `P1`, `P2`)**, each with concrete failure path or visual defect, exact `file:line` and/or screenshot filename, and minimal fix.
+- **What would make this a 9:** up to three changes to workflow, intelligence or feel, with the code they'd touch
 - **Behavior Matrix status** (verified in code / broken / needs real-device check)
 - **Checked and passing** & **Verification gaps**
 ```
@@ -155,6 +173,9 @@ don't build.
 <numbered list: finding, evidence (file:line / screenshot), expected behaviour>
 
 ### Rules
+- Commit WIP after each finished item (worktree only), so nothing is lost if you are cut off.
+- Never stop or kill Gradle daemons or Java processes: other agents share them.
+- After any change to an exported Rust item, its doc comment included, run `scripts/generate-bindings.sh`: UniFFI checksums the docs, and every engine test fails without it.
 - Edit with exact-match edits (the Edit tool). Never rewrite a whole file with a script or heredoc; read the full file before any large change.
 - Preserve all safety invariants (the ui-hillclimb list and AGENTS.md) and real-locale Arabic/English string parity (the string resources).
 - Verify engine and runtime behaviour before changing copy or controls that describe it.
@@ -202,4 +223,23 @@ or privacy bypasses.
 - Every finding MUST include: concrete failure path (trigger → bad outcome), exact `file:line`, and the minimal fix.
 - **DO NOT** report visual design, aesthetics, naming, code style, refactoring preferences, or "add tests for X" nitpicks.
 - If no genuine P0/P1 engineering/security bugs exist, return **"Clear to ship"** and stop.
+```
+
+---
+
+## 6. Blind Pairs — same model as §2, a separate fresh delegate
+
+Absolute scores drift; a choice between two pictures doesn't. Give it only the `sheets.py pair` output folder, without `key.json`. Never say which side is newer or that one is.
+
+```markdown
+Review only — do not edit files or delegate subagents.
+
+Each PNG in <abs path> shows the same screen of <platform> designed two ways, A (left)
+and B (right). Open every one. For each, decide which you would ship to people who use
+this app every day: **A**, **B** or **tie**, with how sure you are (low / high) and one
+sentence naming the visible difference that decided it. Judge use first (can I read it,
+find it, reach it), looks second. A difference in sample data is not a reason.
+
+Return a table: file, choice, confidence, reason. End with anything that is wrong on
+**both** sides.
 ```

@@ -121,6 +121,45 @@ fn a_folder_can_never_go_inside_itself() {
 }
 
 #[test]
+fn deleting_a_folder_puts_its_folders_in_its_place() {
+    let (_dir, store) = store();
+    store.create_folder("Zebra".into(), None).unwrap();
+    let old = store.create_folder("Old".into(), None).unwrap();
+    store.create_folder("Work".into(), None).unwrap();
+    // Named so that falling back to the name would put Yak before Zebra.
+    store.create_folder("Yak".into(), Some(old.clone())).unwrap();
+    let archive = store
+        .create_folder("Archive".into(), Some(old.clone()))
+        .unwrap();
+    store.place_folder(archive.clone(), Some(old.clone()), 1).unwrap();
+    store
+        .create_folder("Inside".into(), Some(archive.clone()))
+        .unwrap();
+    assert_eq!(names(&store, Some(&old)), ["Yak", "Archive"]);
+
+    store.delete_folder(old).unwrap();
+    // Where Old was, in their own order, and every position in the row its own.
+    assert_eq!(names(&store, None), ["Zebra", "Yak", "Archive", "Work"]);
+    let positions: Vec<u32> = store
+        .list_folders()
+        .unwrap()
+        .iter()
+        .filter(|f| f.parent.is_none())
+        .map(|f| f.position)
+        .collect();
+    assert_eq!(positions, [0, 1, 2, 3]);
+    // A folder deeper down stays where it was.
+    assert_eq!(names(&store, Some(&archive)), ["Inside"]);
+
+    // A new folder still goes last.
+    store.create_folder("New".into(), None).unwrap();
+    assert_eq!(
+        names(&store, None),
+        ["Zebra", "Yak", "Archive", "Work", "New"]
+    );
+}
+
+#[test]
 fn a_folder_keeps_its_colour_and_icon() {
     let (_dir, store) = store();
     let id = store.create_folder("Recipes".into(), None).unwrap();

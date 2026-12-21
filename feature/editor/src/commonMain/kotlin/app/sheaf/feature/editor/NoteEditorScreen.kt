@@ -285,16 +285,21 @@ fun NoteEditorScreen(
     // Pictures, text and Markdown files dropped from outside the app go in after the caret, as one undo step each.
     val dropReader = rememberDropReader()
     var dropHover by remember { mutableStateOf(false) }
-    val dropTarget = remember(editor, readOnly) {
+    val dropTarget = remember(holder, editor, readOnly) {
         object : DragAndDropTarget {
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 dropHover = false
                 val target = editor ?: return false
                 val read = dropReader.take(event) ?: return false
-                scope.launch {
+                // Tied to the note's editor, and checked again once read: a note closed or left while the files
+                // were read takes nothing.
+                holder.launch {
                     val dropped = read()
-                    for ((bytes, type) in dropped.pictures) target.insertImage(notes.putAttachment(bytes, type))
-                    for (text in dropped.texts) target.insertMarkdown(text)
+                    for ((bytes, type) in dropped.pictures) {
+                        if (!target.isOpen) return@launch
+                        target.insertImage(notes.putAttachment(bytes, type))
+                    }
+                    for (text in dropped.texts) if (target.isOpen) target.insertMarkdown(text)
                 }
                 return true
             }

@@ -66,11 +66,12 @@ class EditorController(
     /**
      * The note is only read, as one in the trash is: every edit, undo, pin and move is refused, so nothing a key, a
      * tap or a shortcut does can change it. Set by the screen from the note's state, and always true once the note
-     * is [gone], whatever the screen set. An empty note gets its first line only once it may be edited, so opening
-     * an empty note in the trash never writes to it.
+     * is [gone] or let go ([isOpen] false), whatever the screen set: work that finishes after the note was closed (a
+     * drop still being read, a picker) changes nothing. An empty note gets its first line only once it may be
+     * edited, so opening an empty note in the trash never writes to it.
      */
     var readOnly: Boolean = readOnly
-        get() = field || session.gone.value
+        get() = field || released || session.gone.value
         set(value) {
             field = value
             if (!value) ensureFirstLine()
@@ -180,6 +181,9 @@ class EditorController(
     /** Saves what is left and closes the note, after the screen has gone. A note left empty is deleted. */
     private var released = false
 
+    /** Whether the note is still open here: false once [release] or [trash] let it go, or it was deleted. */
+    val isOpen: Boolean get() = !released && !session.gone.value
+
     /** Saves and closes the note; an empty one is deleted. Safe to call more than once. */
     fun release() {
         if (released) return
@@ -285,8 +289,10 @@ class EditorController(
     /**
      * The text field of [id] now holds [text] with the caret at [caret] (UTF-16). Returns false when the change
      * was refused (the block is gone, or the note is [readOnly]), so the field can redraw from [content].
+     * [slashMatches] says whether the open "/" menu lists anything: when it lists nothing, Enter closes it and breaks
+     * the line as usual rather than being kept for a choice.
      */
-    fun onTextChange(id: BlockId, text: String, caret: Int): Boolean {
+    fun onTextChange(id: BlockId, text: String, caret: Int, slashMatches: Boolean = true): Boolean {
         val block = block(id) ?: return false
         val old = block.text
         // Moving the caret or the selection is fine in a note only being read; changing its text isn't.
@@ -298,8 +304,11 @@ class EditorController(
         // Enter while the "/" menu is open (a soft keyboard sends it as a new line) chooses in the menu instead.
         val menu = _slash.value
         if (menu != null && menu.block == id && change.inserted == "\n" && change.removed == 0) {
-            _slash.value = menu.copy(enter = menu.enter + 1)
-            return false
+            if (slashMatches) {
+                _slash.value = menu.copy(enter = menu.enter + 1)
+                return false
+            }
+            dismissSlash()
         }
         if ('\n' in change.inserted) {
             onLineBreaks(block, change)

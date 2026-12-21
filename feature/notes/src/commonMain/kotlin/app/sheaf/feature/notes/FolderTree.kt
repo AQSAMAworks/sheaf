@@ -91,6 +91,22 @@ fun folderStep(folders: List<Folder>, id: FolderId, up: Boolean): FolderPlace? {
     return FolderPlace(folder.parent, to)
 }
 
+/** Where [id] is now, in the terms [folderPlace] uses: its parent and its index among the folders there. For Undo. */
+fun folderPlaceOf(folders: List<Folder>, id: FolderId): FolderPlace? {
+    val folder = folders.firstOrNull { it.id == id } ?: return null
+    val siblings = siblingsOf(folders, folder.parent)
+    val parent = folder.parent?.takeIf { p -> folders.any { it.id == p } }
+    // The folders before it are the same with it or without it, so its index counts without it as the store does.
+    return FolderPlace(parent, siblings.indexOfFirst { it.id == id })
+}
+
+/** Whether putting [id] at [at] would move it at all; an index past the end counts as last, as the store takes it. */
+fun folderMoves(folders: List<Folder>, id: FolderId, at: FolderPlace): Boolean {
+    val from = folderPlaceOf(folders, id) ?: return false
+    val there = siblingsOf(folders, at.parent).count { it.id != id }
+    return from != FolderPlace(at.parent?.takeIf { p -> folders.any { it.id == p } }, at.index.coerceIn(0, there))
+}
+
 /** The folders a folder can be moved into: every folder outside its own branch (the top level is offered apart). */
 fun folderTargets(folders: List<Folder>, id: FolderId): List<FolderRow> {
     val branch = folderAndDescendants(folders, id)

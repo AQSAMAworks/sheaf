@@ -2,6 +2,7 @@
 package app.sheaf.feature.editor
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +30,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -41,7 +44,26 @@ import kotlinx.coroutines.delay
 import app.sheaf.core.model.TextStyle as InlineStyle
 
 /** A link in a block's text, from [start] to [end], opening [target]. */
-internal data class FoundLink(val start: Int, val end: Int, val target: String)
+internal data class FoundLink(val start: Int, val end: Int, val target: String) {
+    /** Whether the app hands [target] to the platform to open; any other link can only be copied. */
+    val opens: Boolean get() = canOpenLink(target)
+}
+
+/** The kinds of link the app opens: web pages, email and phone numbers. */
+private val OpenableSchemes = setOf("http", "https", "mailto", "tel")
+
+/**
+ * Whether [target] is a link the app opens: one starting with `http:`, `https:`, `mailto:` or `tel:` (in any case).
+ * Others, such as `javascript:`, `file:`, `intent:` or an app's own scheme, which an imported note can carry, are only
+ * shown and copied, never opened.
+ */
+internal fun canOpenLink(target: String): Boolean {
+    val colon = target.indexOf(':')
+    if (colon <= 0) return false
+    val scheme = target.substring(0, colon)
+    if (!scheme.first().isLetter() || !scheme.all { it.isLetterOrDigit() || it in "+-." }) return false
+    return scheme.lowercase() in OpenableSchemes && target.length > colon + 1
+}
 
 private val LinkPattern = Regex(
     """(?i)(?<![\w@./])((?:https?://|www\.)[^\s<>"']+|[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})""",
@@ -93,8 +115,10 @@ internal fun AnnotatedString.withLinks(links: List<FoundLink>, color: androidx.c
 }
 
 /**
- * A small bar under a link the caret is in: open it with the platform (browser, mail app) or copy it. The caret
- * still goes wherever it was put in the link's text; the bar only offers the link.
+ * A small bar by a link the caret is in: open it with the platform (browser, mail app) or copy it. The caret still
+ * goes wherever it was put in the link's text; the bar only offers the link. A link the app doesn't open
+ * ([FoundLink.opens]) is shown and can be copied, nothing more. The address always reads left to right, so in Arabic
+ * too it is cut short at its end.
  */
 @Composable
 internal fun LinkBar(link: FoundLink) {
@@ -117,23 +141,34 @@ internal fun LinkBar(link: FoundLink) {
         shadowElevation = 4.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Surface(
-                onClick = { runCatching { uri.openUri(link.target) } },
-                color = colors.inverseSurface,
-                contentColor = colors.inverseOnSurface,
-                shape = MaterialTheme.shapes.extraLarge,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
+            val label: @Composable () -> Unit = {
                 Row(Modifier.padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        if (link.opens) Icons.AutoMirrored.Rounded.OpenInNew else Icons.Rounded.Link,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    val style = MaterialTheme.typography.labelLarge
                     Text(
                         if (copied) strings.linkCopied else link.target.removePrefix("mailto:"),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = if (copied) style else style.copy(textDirection = TextDirection.Ltr),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 8.dp).widthIn(max = 220.dp),
                     )
                 }
+            }
+            if (link.opens) {
+                Surface(
+                    onClick = { runCatching { uri.openUri(link.target) } },
+                    color = colors.inverseSurface,
+                    contentColor = colors.inverseOnSurface,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    content = label,
+                )
+            } else {
+                Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) { label() }
             }
             IconButton(onClick = {
                 @Suppress("DEPRECATION")

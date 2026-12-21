@@ -77,7 +77,8 @@ import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
-import kotlinx.coroutines.launch
+import androidx.compose.material3.SnackbarHostState
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * A folder being dragged within the tree (the drawer's or Manage folders'), in the app itself: which one, how far
@@ -234,18 +235,27 @@ internal fun folderAccessibilityActions(folder: Folder, folders: List<Folder>, s
 /**
  * Every folder in one place: drag a row by its handle to reorder it, or onto another folder to put it inside; each
  * row's menu renames it, gives it a colour and icon, moves it up, down or into another folder, or deletes it (asking
- * first). New folders start from the top bar.
+ * first). New folders start from the top bar. A move offers Undo in [snackbar], and a refused one says so there;
+ * both run in [actionScope], so they outlive the screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManageFoldersScreen(notes: NoteRepository, onBack: (() -> Unit)?, onOpenFolder: (FolderId) -> Unit, modifier: Modifier = Modifier) {
+fun ManageFoldersScreen(
+    notes: NoteRepository,
+    onBack: (() -> Unit)?,
+    onOpenFolder: (FolderId) -> Unit,
+    snackbar: SnackbarHostState,
+    modifier: Modifier = Modifier,
+    actionScope: CoroutineScope? = null,
+) {
     val strings = SheafTheme.strings
     val folders by notes.folders.collectAsState(initial = emptyList())
     val tree = remember(folders) { folderTree(folders) }
     val reorder = remember { FolderReorderState() }
-    val scope = rememberCoroutineScope()
+    val ownScope = rememberCoroutineScope()
+    val writes = rememberFolderWrites(notes, snackbar, actionScope ?: ownScope)
     var dialog by remember { mutableStateOf<FolderDialog?>(null) }
-    val place: (FolderId, FolderPlace) -> Unit = { id, at -> scope.launch { runCatching { notes.placeFolder(id, at.parent, at.index) } } }
+    val place: (FolderId, FolderPlace) -> Unit = { id, at -> writes.place(id, at) }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -293,7 +303,7 @@ fun ManageFoldersScreen(notes: NoteRepository, onBack: (() -> Unit)?, onOpenFold
             }
         }
     }
-    FolderDialogs(notes, dialog, onDone = { dialog = null })
+    FolderDialogs(notes, writes, dialog, onDone = { dialog = null })
 }
 
 @Composable
