@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -109,6 +110,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -120,7 +122,7 @@ import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import kotlin.math.roundToInt
 
-/** The narrowest a column gets: enough for a couple of words. Past that the table scrolls sideways. */
+/** The narrowest a column gets, and wider for larger text: enough for a couple of words. Past that the table scrolls. */
 private val MinColumnWidth = 112.dp
 private val MinRowHeight = 48.dp
 private val CellPaddingX = 12.dp
@@ -163,14 +165,26 @@ internal fun TableBlock(
     CompositionLocalProvider(LocalLayoutDirection provides direction) {
         BoxWithConstraints(modifier.fillMaxWidth().padding(vertical = TableMargin)) {
             val density = LocalDensity.current
-            val edges = remember(maxWidth, table.columns.size, density) {
-                with(density) { columnEdges(maxWidth.roundToPx(), table.columns.size, MinColumnWidth.toPx()) }
+            val textSize = type.body.fontSize
+            val edges = remember(maxWidth, table.columns.size, density, textSize) {
+                with(density) {
+                    val narrowest = maxOf(MinColumnWidth, MinColumnWidth * (textSize.toDp() / 16.dp))
+                    columnEdges(maxWidth.roundToPx(), table.columns.size, narrowest.toPx())
+                }
             }
             val grid = remember { TableGrid() }
             val scroll = rememberScrollState()
             val shape = MaterialTheme.shapes.medium
             val row = caretIn?.let { cell -> table.rows.indexOfFirst { it.id == cell.row } } ?: -1
             val column = caretIn?.let { table.columns.indexOf(it.column) } ?: -1
+            // Sideways the table follows the caret itself: the whole column comes into view, not only the caret.
+            val shownColumn = if (column >= 0) column else current?.cell?.let { table.columns.indexOf(it.column) } ?: -1
+            LaunchedEffect(shownColumn, edges) {
+                if (shownColumn !in 0 until edges.lastIndex) return@LaunchedEffect
+                val from = edges[shownColumn]
+                val to = edges[shownColumn + 1] - scroll.viewportSize
+                if (scroll.value > from) scroll.animateScrollTo(from) else if (scroll.value < to) scroll.animateScrollTo(to)
+            }
             val look = TableLook(colors.surfaceContainerHigh, colors.outlineVariant, colors.primary)
             Box(
                 Modifier
@@ -226,7 +240,7 @@ private class TableGrid {
  */
 internal fun columnEdges(available: Int, columns: Int, min: Float): IntArray {
     if (columns * min <= available) return IntArray(columns + 1) { (available.toFloat() * it / columns).roundToInt() }
-    val whole = (available / min - .5f).toInt().coerceAtLeast(0)
+    val whole = (available / min - .49f).toInt().coerceAtLeast(0)
     val width = maxOf(min, available / (whole + .5f).coerceAtLeast(1f))
     return IntArray(columns + 1) { (width * it).roundToInt() }
 }
@@ -288,11 +302,17 @@ private fun DrawScope.drawGrid(grid: TableGrid, look: TableLook, row: Int, colum
     val from = if (rtl) size.width - columns[column + 1] else columns[column].toFloat()
     val to = if (rtl) size.width - columns[column] else columns[column + 1].toFloat()
     // The ring follows the table's rounded corners where the cell is in one.
-    fun corner(atRow: Int, atEdge: Boolean) = CornerRadius(if (row == atRow && atEdge) 11.dp.toPx() else 2.dp.toPx())
+    fun corner(atRow: Int, atEdge: Boolean) = CornerRadius(if (row == atRow && atEdge) 10.dp.toPx() else 2.dp.toPx())
     val left = from < 1f
     val right = to > size.width - 1f
     val ring = RoundRect(
-        Rect(from, rows[row].toFloat(), to, rows[row + 1].toFloat()).deflate(width / 2),
+        // Inside the table's border where the cell is at its edge.
+        Rect(
+            left = if (left) from + line else from,
+            top = if (row == 0) line else rows[row].toFloat(),
+            right = if (right) to - line else to,
+            bottom = if (row == rows.size - 2) rows[row + 1] - line else rows[row + 1].toFloat(),
+        ).deflate(width / 2),
         topLeft = corner(0, left),
         topRight = corner(0, right),
         bottomRight = corner(rows.size - 2, right),
@@ -503,7 +523,7 @@ private fun deleteTable(tables: TableController, cell: TableCell, strings: Sheaf
 
 /** The menu of [cell]'s row, or its column when [ofColumn]: from its handle, or from the toolbar. */
 @Composable
-internal fun TableMenu(tables: TableController, table: BlockKind.Table, cell: TableCell, ofColumn: Boolean, expanded: Boolean, onDismiss: () -> Unit) {
+internal fun TableMenu(tables: TableController, table: BlockKind.Table, cell: TableCell, ofColumn: Boolean, expanded: Boolean, offset: DpOffset = DpOffset.Zero, onDismiss: () -> Unit) {
     val strings = SheafTheme.strings
     val actions = if (ofColumn) {
         columnActions(tables, table, cell, table.columns.indexOf(cell.column), strings)
@@ -511,7 +531,7 @@ internal fun TableMenu(tables: TableController, table: BlockKind.Table, cell: Ta
         rowActions(tables, table, cell, table.rows.indexOfFirst { it.id == cell.row }, strings)
     }
     // Not focusable, so the caret stays in the cell and the keyboard stays up.
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, properties = PopupProperties(focusable = false)) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, offset = offset, properties = PopupProperties(focusable = false)) {
         val item = @Composable { action: TableAction ->
             DropdownMenuItem(
                 text = { Text(action.label) },
@@ -571,8 +591,9 @@ private fun BoxScope.TableHandles(
             IntOffset(width() / 2 - half, grid.rows.last() + reach - 2 * half)
         }
     }
-    // On a table of a line or two the note's drag handle is in the way at the far edge; the column's menu adds one too.
-    if (tables.canAddColumn(table) && grid.rows.last() > 4 * half) {
+    // Only where the last column is in view, and not on a table of a line or two, where the note's drag handle is in
+    // the way at the far edge; the column's menu adds one too.
+    if (tables.canAddColumn(table) && !scroll.canScrollForward && grid.rows.last() > 4 * half) {
         AddButton(strings.addColumn, { tables.addColumn(cell.table, row) }, Alignment.CenterStart) {
             IntOffset(width() + reach - 2 * half, grid.rows.last() / 2 - half)
         }
@@ -583,13 +604,15 @@ private fun BoxScope.TableHandles(
 private fun Handle(label: String, tables: TableController, table: BlockKind.Table, cell: TableCell, ofColumn: Boolean, at: () -> IntOffset) {
     val colors = MaterialTheme.colorScheme
     var open by remember(cell) { mutableStateOf(false) }
-    val out = HandleReach - HandleThickness / 2
+    val interactions = remember { MutableInteractionSource() }
+    // A row's sits a little further out, clear of the text beside it.
+    val out = HandleReach - HandleThickness / 2 - if (ofColumn) 0.dp else 3.dp
     Box(
         Modifier
             .offset { at() }
             .size(HandleTarget)
             .keepsTextFocus()
-            .clickable(remember { MutableInteractionSource() }, ripple(bounded = false, radius = 20.dp), role = Role.DropdownList) { open = !open }
+            .clickable(interactions, indication = null, role = Role.DropdownList) { open = !open }
             .semantics { contentDescription = label },
         contentAlignment = if (ofColumn) Alignment.TopCenter else Alignment.CenterStart,
     ) {
@@ -597,7 +620,9 @@ private fun Handle(label: String, tables: TableController, table: BlockKind.Tabl
             Modifier
                 .offset(x = if (ofColumn) 0.dp else out, y = if (ofColumn) out else 0.dp)
                 .size(width = if (ofColumn) HandleLength else HandleThickness, height = if (ofColumn) HandleThickness else HandleLength)
-                .background(colors.primary, CircleShape),
+                .clip(CircleShape)
+                .background(colors.primary)
+                .indication(interactions, ripple(color = colors.onPrimary)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -607,7 +632,7 @@ private fun Handle(label: String, tables: TableController, table: BlockKind.Tabl
                 modifier = Modifier.size(16.dp),
             )
         }
-        TableMenu(tables, table, cell, ofColumn, expanded = open, onDismiss = { open = false })
+        TableMenu(tables, table, cell, ofColumn, expanded = open, offset = DpOffset(if (ofColumn) 0.dp else HandleReach, 0.dp), onDismiss = { open = false })
     }
 }
 
@@ -619,12 +644,13 @@ private val HandleThickness: Dp = 14.dp
 private fun AddButton(label: String, onClick: () -> Unit, alignment: Alignment, at: () -> IntOffset) {
     val colors = MaterialTheme.colorScheme
     val inset = HandleTarget - HandleReach - AddButtonSize / 2
+    val interactions = remember { MutableInteractionSource() }
     Box(
         Modifier
             .offset { at() }
             .size(HandleTarget)
             .keepsTextFocus()
-            .clickable(remember { MutableInteractionSource() }, ripple(bounded = false, radius = 20.dp), role = Role.Button, onClick = onClick)
+            .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = alignment,
     ) {
@@ -632,7 +658,9 @@ private fun AddButton(label: String, onClick: () -> Unit, alignment: Alignment, 
             Modifier
                 .offset(x = if (alignment == Alignment.CenterStart) inset else 0.dp, y = if (alignment == Alignment.TopCenter) inset else 0.dp)
                 .size(AddButtonSize)
-                .background(colors.surfaceContainerHigh, CircleShape)
+                .clip(CircleShape)
+                .background(colors.surfaceContainerHigh)
+                .indication(interactions, ripple())
                 .border(1.dp, colors.outlineVariant, CircleShape),
             contentAlignment = Alignment.Center,
         ) {

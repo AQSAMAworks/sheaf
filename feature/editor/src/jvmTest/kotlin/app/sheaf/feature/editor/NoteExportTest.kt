@@ -186,4 +186,54 @@ class NoteExportTest {
         val pages = Regex("/Count (\\d+)").find(String(pdf.bytes, Charsets.ISO_8859_1))!!.groupValues[1].toInt()
         assertTrue(pages > 10, "the PDF keeps all of it, was $pages pages")
     }
+
+    @Test
+    fun aTableLongerThanAPageSplitsBetweenItsRows() {
+        for (strings in listOf(EnglishStrings, ArabicStrings)) {
+            val lang = if (strings.rightToLeft) "ar" else "en"
+            val markdown = buildString {
+                append(if (strings.rightToLeft) "# مصاريف الرحلة\n\nما دفعناه حتى الآن.\n\n| البند | التكلفة | ملاحظة |\n" else "# Trip costs\n\nWhat we have paid so far.\n\n| Item | Cost | Note |\n")
+                append("| --- | --- | --- |\n")
+                for (i in 1..60) {
+                    append(
+                        if (strings.rightToLeft) "| بند $i | ${i * 7} | ${if (i % 4 == 0) "دُفع نقدًا عند الوصول، والإيصال في المغلف الأزرق" else "دُفع"} |\n"
+                        else "| Item $i | ${i * 7} | ${if (i % 4 == 0) "Paid in cash on arrival, with the receipt in the blue envelope" else "Paid"} |\n",
+                    )
+                }
+            }
+            val store = noteEngine().openStore(Files.createTempDirectory("sheaf-export-table").toString())
+            val blocks = runBlocking {
+                val notes = NoteRepository(store, scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
+                val session = notes.open(notes.importMarkdown(markdown))
+                session.content.value.blocks.also { session.close() }
+            }
+            val spec = PageSpec(Paper.A4.width, Paper.A4.height, 54f, 1.5f)
+            val room = (spec.height - 2 * spec.margin) * spec.unit
+            val layout = layoutNote(
+                PrintNote("Trip costs", blocks, null, strings.rightToLeft, emptyMap()),
+                spec,
+                TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr),
+                strings::pageNumber,
+                strings.imageContinues,
+            )
+            assertTrue(layout.pageCount >= 2, "sixty rows run onto more pages, was ${layout.pageCount}")
+            val table = layout.pages.last().last().piece
+            val parts = layout.pages.flatten().filter { it.piece === table }
+            assertEquals(layout.pageCount, parts.size, "a part on every page")
+            assertEquals(0f, parts.first().from)
+            assertEquals(table.height, parts.last().to)
+            for ((a, b) in parts.zipWithNext()) {
+                assertEquals(a.to, b.from, "nothing is lost or repeated between pages")
+                assertTrue(a.to in table.cuts, "a page ends between two rows")
+            }
+            assertTrue(parts.all { it.y + it.to - it.from <= room + .5f }, "no part runs into the margin")
+            assertEquals(blocks.firstNotNullOf { it.kind as? BlockKind.Table }.rows.size - 1, table.cuts.size, "a place to split after each row but the header")
+
+            for (i in 0 until layout.pageCount) {
+                val png = layout.pageBitmap(i, (spec.width * spec.unit).toInt(), (spec.height * spec.unit).toInt()).encodePng()
+                File(out, "export-table-$lang-p${i + 1}.png").writeBytes(png)
+                assertTrue(inked(png) > .01, "page ${i + 1} is not blank")
+            }
+        }
+    }
 }

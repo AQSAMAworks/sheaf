@@ -69,6 +69,8 @@ private class TablePiece(
     // A row taller than a whole page has to split somewhere: between the lines of its longest cell.
     override val cuts: List<Float> = rows.flatMapIndexed { i, row ->
         val foot = tops[i + 1]
+        // The header isn't left alone at the end of a page.
+        if (i == 0 && rows.size > 1 && tops[2] <= pageRoom) return@flatMapIndexed emptyList()
         if (foot - tops[i] <= pageRoom) return@flatMapIndexed listOf(foot)
         val longest = row.maxBy { it.size.height }
         (0 until longest.lineCount - 1).map { tops[i] + pad + longest.getLineBottom(it) } + foot
@@ -77,7 +79,7 @@ private class TablePiece(
     override fun DrawScope.draw() {
         val corner = CornerRadius(6 * u)
         val line = .75f * u
-        val frame = Path().apply { addRoundRect(RoundRect(0f, 0f, width, height, corner)) }
+        val frame = Path().apply { addRoundRect(RoundRect(line / 2, line / 2, width - line / 2, height - line / 2, corner)) }
         clipPath(frame) { drawRect(PrintInk.code, size = Size(width, tops[1])) }
         for (y in tops.drop(1).dropLast(1)) drawRect(PrintInk.rule, Offset(0f, y - line / 2), Size(width, line))
         for (c in 1 until rows[0].size) drawRect(PrintInk.rule, Offset(column * c - line / 2, 0f), Size(line, height))

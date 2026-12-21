@@ -128,7 +128,7 @@ class EditorScreenshots {
         return surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
     }
 
-    private fun shoot(
+    internal fun shoot(
         name: String,
         dark: Boolean,
         strings: SheafStrings,
@@ -159,7 +159,7 @@ class EditorScreenshots {
         File(out, "$name.png").writeBytes(png)
     }
 
-    private fun ComposeUiTest.settle() {
+    internal fun ComposeUiTest.settle() {
         // Repository flows and picture loading run on IO threads; give them a moment, then let composition settle.
         repeat(8) {
             Thread.sleep(150)
