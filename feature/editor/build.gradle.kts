@@ -38,13 +38,16 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }
-        // EditorScreenshots.kt renders the editor on the desktop JVM for design review; materialkolor gives it the
-        // seed colour scheme the app theme makes, so the pictures show real Material 3 roles.
+        // EditorScreenshots.kt renders the editor on the desktop JVM for design review.
         jvmTest.dependencies {
             implementation(libs.compose.ui.test)
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutines.swing)
-            implementation(libs.materialkolor)
         }
     }
+}
+
+tasks.withType<Test>().configureEach {
+    // The capture harness is dealt out over several classes; each gets a process.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)
 }
