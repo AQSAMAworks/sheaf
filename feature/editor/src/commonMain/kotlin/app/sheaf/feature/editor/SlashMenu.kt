@@ -68,6 +68,9 @@ internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val
     Drawing(Icons.Rounded.Draw, BlockKind.Drawing(), listOf("drawing", "draw", "sketch", "pen")),
     ;
 
+    /** It adds something new (a rule, a picture, a drawing) rather than turning the line into another kind. */
+    val inserts: Boolean get() = this == Divider || this == Picture || this == Drawing
+
     fun label(strings: SheafStrings): String = when (this) {
         Text -> strings.styleBody
         Title -> strings.styleTitle
@@ -125,7 +128,7 @@ internal fun SlashMenu(
     ) {
         Column(Modifier.padding(vertical = 8.dp)) {
             Text(
-                strings.blockMenu,
+                if (choices.firstOrNull()?.inserts == true) strings.insertBlocks else strings.blockMenu,
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -138,31 +141,43 @@ internal fun SlashMenu(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             } else {
+                // The kinds the line can turn into come first; what it can add follows under its own heading.
+                val firstInsert = choices.indexOfFirst { it.inserts }
                 LazyColumn(state = list, modifier = Modifier.heightIn(max = 288.dp)) {
                     itemsIndexed(choices, key = { _, c -> c.name }) { i, choice ->
                         val on = i == highlighted
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .padding(horizontal = 8.dp)
-                                .background(if (on) colors.secondaryContainer else colors.surfaceContainer, MaterialTheme.shapes.medium)
-                                .clickable(role = Role.Button) { onChoose(choice) }
-                                .semantics { selected = on }
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                                Icon(choice.icon, contentDescription = null, tint = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                        Column {
+                            if (i == firstInsert && i > 0) {
+                                Text(
+                                    strings.insertBlocks,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                                )
                             }
-                            Text(
-                                choice.label(strings),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (on) colors.onSecondaryContainer else colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 8.dp)
+                                    .background(if (on) colors.secondaryContainer else colors.surfaceContainer, MaterialTheme.shapes.medium)
+                                    .clickable(role = Role.Button) { onChoose(choice) }
+                                    .semantics { selected = on }
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                                    Icon(choice.icon, contentDescription = null, tint = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                                }
+                                Text(
+                                    choice.label(strings),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (on) colors.onSecondaryContainer else colors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }

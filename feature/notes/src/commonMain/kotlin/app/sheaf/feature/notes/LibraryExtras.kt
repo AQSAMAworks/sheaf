@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -88,7 +90,11 @@ internal fun PinnedCarousel(
         modifier = modifier.fillMaxWidth().height(168.dp),
     ) { index ->
         val note = pinned[index]
+        // A card squeezed to a sliver at the edge shows its colour or picture, not words cut through the middle.
+        val info = carouselItemDrawInfo
+        val words = { if (info.maxSize <= 0f) 1f else ((info.size / info.maxSize - .55f) / .3f).coerceIn(0f, 1f) }
         PinnedCard(
+            words = words,
             note = note,
             notes = notes,
             folder = note.folder?.let(folders::get),
@@ -112,6 +118,7 @@ private fun PinnedCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    words: () -> Float = { 1f },
 ) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
@@ -134,7 +141,7 @@ private fun PinnedCard(
         }
         val ink = if (picture != null) Color.White else colors.onSurface
         val quiet = if (picture != null) Color.White.copy(alpha = 0.86f) else colors.onSurfaceVariant
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha = words() }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (selecting) SelectionMark(selected, Modifier.size(20.dp)) else Icon(Icons.Rounded.PushPin, contentDescription = strings.pinned, tint = if (picture != null) Color.White else colors.primary, modifier = Modifier.size(16.dp))
                 if (folder != null) {
@@ -197,11 +204,13 @@ internal fun JumpBackIn(recent: List<NoteSummary>, time: (NoteSummary) -> String
         // Three side by side where a title has room for a word or two a line; two on a small phone or with large text.
         val room = LocalWindowInfo.current.containerSize.width / LocalDensity.current.density / LocalDensity.current.fontScale.coerceAtLeast(1f)
         val shown = if (room < WIDE_ENOUGH_FOR_THREE) recent.take(2) else recent
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The cards share one height, the tallest title's, and the times line up along their foot.
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             shown.forEach { note ->
                 Column(
                     Modifier
                         .weight(1f)
+                        .fillMaxHeight()
                         .heightIn(min = 76.dp)
                         .clip(MaterialTheme.shapes.large)
                         .background(SheafTheme.extras.listContainer)
@@ -215,7 +224,7 @@ internal fun JumpBackIn(recent: List<NoteSummary>, time: (NoteSummary) -> String
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.weight(1f))
                     Text(time(note), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
                 }
             }

@@ -148,18 +148,21 @@ internal fun LinkBar(link: FoundLink) {
 
 /**
  * Places a popup at [anchor] (in the field's own coordinates, its top and bottom a line's) below that line, or above
- * it when there is no room below, kept inside the window.
+ * it when there is no room below, kept inside the window. With [preferAbove] it tries above first, so a bar about
+ * the line being typed covers what was written before it, not the line that comes next.
  */
-internal class BelowLine(private val anchor: IntRect, private val gap: Int) : PopupPositionProvider {
+internal class BelowLine(private val anchor: IntRect, private val gap: Int, private val preferAbove: Boolean = false) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val left = anchorBounds.left + anchor.left
         val x = (if (layoutDirection == LayoutDirection.Rtl) left - popupContentSize.width else left)
             .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
         val below = anchorBounds.top + anchor.bottom + gap
-        val y = if (below + popupContentSize.height <= windowSize.height) {
-            below
-        } else {
-            (anchorBounds.top + anchor.top - gap - popupContentSize.height).coerceAtLeast(0)
+        val above = anchorBounds.top + anchor.top - gap - popupContentSize.height
+        val fitsBelow = below + popupContentSize.height <= windowSize.height
+        val y = when {
+            preferAbove && above >= 0 -> above
+            fitsBelow -> below
+            else -> above.coerceAtLeast(0)
         }
         return IntOffset(x, y)
     }

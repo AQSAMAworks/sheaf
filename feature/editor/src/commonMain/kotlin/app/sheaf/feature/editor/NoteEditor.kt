@@ -1156,7 +1156,7 @@ private fun BlockField(
                 if (link != null && laidOut != null && menu == null) {
                     val at = laidOut.getCursorRect(link.start.coerceIn(0, laidOut.layoutInput.text.length))
                     Popup(
-                        popupPositionProvider = BelowLine(IntRect(at.left.toInt(), at.top.toInt(), at.right.toInt(), at.bottom.toInt()), gap),
+                        popupPositionProvider = BelowLine(IntRect(at.left.toInt(), at.top.toInt(), at.right.toInt(), at.bottom.toInt()), gap, preferAbove = true),
                         properties = PopupProperties(focusable = false),
                     ) {
                         LinkBar(link)

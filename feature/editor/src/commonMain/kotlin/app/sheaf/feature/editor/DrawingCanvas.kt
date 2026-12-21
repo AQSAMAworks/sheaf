@@ -90,6 +90,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
@@ -402,12 +404,16 @@ private fun InkTools(modifier: Modifier) {
         shadowElevation = 3.dp,
     ) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                for (color in Ink.colors) {
-                    Swatch(color, paper, selected = !erasing && InkChoice.color == color, label = colorName(strings, color)) {
-                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        InkChoice.color = color
-                        if (erasing) InkChoice.tool = DrawTool.Pen
+            // Every colour fits on a phone: a swatch narrows (never under 40dp) before the row has to scroll.
+            BoxWithConstraints {
+                val swatchWidth = (maxWidth / Ink.colors.size).coerceIn(40.dp, 48.dp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    for (color in Ink.colors) {
+                        Swatch(color, paper, swatchWidth, selected = !erasing && InkChoice.color == color, label = colorName(strings, color)) {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            InkChoice.color = color
+                            if (erasing) InkChoice.tool = DrawTool.Pen
+                        }
                     }
                 }
             }
@@ -437,7 +443,7 @@ internal fun colorName(strings: SheafStrings, color: InkColor): String = when (c
 
 /** One colour: a dot in the tone it draws on this paper, ringed when chosen; the ring springs in. */
 @Composable
-private fun Swatch(color: InkColor, paper: Color, selected: Boolean, label: String, onClick: () -> Unit) {
+private fun Swatch(color: InkColor, paper: Color, width: Dp, selected: Boolean, label: String, onClick: () -> Unit) {
     val dark = paper.luminance() < .4f
     val tone = if (color == InkColor.Paper) paper else Color(Ink.argb(color, dark))
     val ring by animateDpAsState(if (selected) 3.dp else 0.dp, MaterialTheme.motionScheme.fastSpatialSpec())
@@ -445,7 +451,7 @@ private fun Swatch(color: InkColor, paper: Color, selected: Boolean, label: Stri
     val ringColor = MaterialTheme.colorScheme.primary
     Box(
         Modifier
-            .size(48.dp)
+            .size(width = width, height = 48.dp)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

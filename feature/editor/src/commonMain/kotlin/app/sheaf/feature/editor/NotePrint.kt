@@ -128,6 +128,9 @@ internal abstract class Piece(val x: Float, val height: Float) {
     /** A heading wants at least the start of what follows on the same page. */
     open val keepWithNext: Boolean get() = false
 
+    /** The same piece drawn [height] pixels tall, for a picture or drawing that can shrink to end a page; null if it can't. */
+    open fun shrunk(height: Float): Piece? = null
+
     abstract fun DrawScope.draw()
 }
 
@@ -319,6 +322,17 @@ private fun paginate(
             y = top + piece.height
             continue
         }
+        // A picture or drawing that nearly fits shrinks a little to use the page rather than leave a gap.
+        val left = room - top
+        if (page.isNotEmpty() && left >= piece.height * .65f && left >= room * .2f) {
+            val smaller = piece.shrunk(left)
+            if (smaller != null) {
+                smaller.before = piece.before
+                page += Placed(smaller, 0f, smaller.height, top)
+                y = top + smaller.height
+                continue
+            }
+        }
         // Too tall for what is left: split it between lines, or start it on a new page.
         var from = 0f
         while (from < piece.height) {
@@ -470,8 +484,16 @@ private class RulePiece(
 }
 
 /** A picture at the content width, or smaller to fit a page; a frame when the picture isn't on this device. */
-private class PicturePiece(x: Float, private val width: Float, private val picture: ImageBitmap?, spec: PageSpec, private val u: Float) :
-    Piece(x, pictureHeight(width, picture, spec, u)) {
+private class PicturePiece(
+    x: Float,
+    private val width: Float,
+    private val picture: ImageBitmap?,
+    private val spec: PageSpec,
+    private val u: Float,
+    height: Float = pictureHeight(width, picture, spec, u),
+) : Piece(x, height) {
+    override fun shrunk(height: Float): Piece? = picture?.let { PicturePiece(x, width, it, spec, u, height) }
+
     override fun DrawScope.draw() {
         val image = picture
         if (image == null) {
@@ -493,8 +515,16 @@ private fun pictureHeight(width: Float, picture: ImageBitmap?, spec: PageSpec, u
 }
 
 /** A drawing in its light inks on the white page, down to its lowest stroke, framed by a hairline. */
-private class DrawingPiece(x: Float, private val width: Float, private val kind: BlockKind.Drawing, spec: PageSpec, private val u: Float) :
-    Piece(x, drawingHeight(width, kind, spec, u)) {
+private class DrawingPiece(
+    x: Float,
+    private val width: Float,
+    private val kind: BlockKind.Drawing,
+    private val spec: PageSpec,
+    private val u: Float,
+    height: Float = drawingHeight(width, kind, spec, u),
+) : Piece(x, height) {
+    override fun shrunk(height: Float): Piece = DrawingPiece(x, width, kind, spec, u, height)
+
     override fun DrawScope.draw() {
         val canvasHeight = drawnHeight(kind.strokes)
         val scale = min(width / DrawingCanvas.WIDTH, height / canvasHeight)

@@ -2,6 +2,11 @@
 package app.sheaf.feature.notes
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1335,45 +1340,32 @@ private fun CreateMenu(
     FloatingActionButtonMenu(
         expanded = open,
         button = {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            // At the top of the list a "New note" label rides beside the button, one tap from a note; reading down,
-            // it folds into the button, which stays.
-            AnimatedVisibility(
-                visible = labelled,
-                enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(),
-                exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
-            ) {
-                Surface(
-                    onClick = { onNewNote(false) },
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier.padding(end = 8.dp),
-                ) {
-                    Row(
-                        Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // At the top of the list the button is a split one, as in the drawer: "New note" one tap from a note,
+            // the other half opening the other ways to start. Reading down, or with the menu open, it folds into the
+            // single round button, which turns into a close mark.
+            AnimatedContent(
+                targetState = labelled && !open,
+                transitionSpec = { (fadeIn() + scaleIn(initialScale = .92f)) togetherWith fadeOut() using SizeTransform(clip = false) },
+                contentAlignment = Alignment.BottomEnd,
+                label = "create button",
+            ) { split ->
+                if (split) {
+                    CreateSplitButton(open, onOpenChange, onNewNote)
+                } else {
+                    ToggleFloatingActionButton(
+                        checked = open,
+                        onCheckedChange = onOpenChange,
+                        modifier = Modifier.semantics {
+                            contentDescription = strings.createMenu
+                            stateDescription = if (open) strings.expanded else strings.collapsed
+                            traversalIndex = -1f
+                        },
                     ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(strings.newNote, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        val icon = if (checkedProgress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Add
+                        Icon(icon, contentDescription = null, modifier = with(ToggleFloatingActionButtonDefaults) { Modifier.animateIcon({ checkedProgress }) })
                     }
                 }
             }
-            ToggleFloatingActionButton(
-                checked = open,
-                onCheckedChange = onOpenChange,
-                modifier = Modifier.semantics {
-                    contentDescription = strings.createMenu
-                    stateDescription = if (open) strings.expanded else strings.collapsed
-                    traversalIndex = -1f
-                },
-            ) {
-                val icon = if (checkedProgress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Add
-                Icon(icon, contentDescription = null, modifier = with(ToggleFloatingActionButtonDefaults) { Modifier.animateIcon({ checkedProgress }) })
-            }
-          }
         },
     ) {
         // Each item is lifted like the button itself, so it reads as a control over the faded list.
@@ -1406,6 +1398,49 @@ private fun CreateMenu(
             modifier = lifted,
         )
     }
+}
+
+/** The labelled form of the create button: a split button lifted like a floating one. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CreateSplitButton(open: Boolean, onOpenChange: (Boolean) -> Unit, onNewNote: (checklist: Boolean) -> Unit) {
+    val strings = SheafTheme.strings
+    val colors = MaterialTheme.colorScheme
+    val height = 56.dp
+    val tone = ButtonDefaults.buttonColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer)
+    val lift = ButtonDefaults.buttonElevation(defaultElevation = 6.dp, pressedElevation = 6.dp, focusedElevation = 6.dp, hoveredElevation = 8.dp)
+    SplitButtonLayout(
+        leadingButton = {
+            SplitButtonDefaults.LeadingButton(
+                onClick = { onNewNote(false) },
+                modifier = Modifier.heightIn(min = height).semantics { traversalIndex = -1f },
+                shapes = SplitButtonDefaults.leadingButtonShapesFor(height),
+                colors = tone,
+                elevation = lift,
+                contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(height),
+            ) {
+                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(SplitButtonDefaults.leadingButtonIconSizeFor(height)))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(strings.newNote, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            }
+        },
+        trailingButton = {
+            SplitButtonDefaults.TrailingButton(
+                checked = open,
+                onCheckedChange = onOpenChange,
+                modifier = Modifier.heightIn(min = height).semantics {
+                    contentDescription = strings.moreWaysToStart
+                    stateDescription = if (open) strings.expanded else strings.collapsed
+                },
+                shapes = SplitButtonDefaults.trailingButtonShapesFor(height),
+                colors = tone,
+                elevation = lift,
+                contentPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(height),
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(SplitButtonDefaults.trailingButtonIconSizeFor(height)))
+            }
+        },
+    )
 }
 
 /**
