@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.android
 
+import app.sheaf.core.model.AppLanguage
+import android.content.ClipData
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.core.content.FileProvider
+import app.sheaf.feature.editor.ExportDelivery
+import app.sheaf.feature.editor.ExportFormat
+import app.sheaf.feature.editor.ExportedFile
+import app.sheaf.feature.editor.LocalExportDelivery
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -80,6 +88,17 @@ class MainActivity : ComponentActivity() {
     private val pickVisualMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { picks.finishImage(it) }
     private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picks.finishDocuments(it) }
     private val createZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { picks.finishExport(it) }
+    private val createPdf = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { picks.finishFile(it) }
+    private val createPng = registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { picks.finishFile(it) }
+
+    /** Where an exported note goes: the share sheet, or a file the person picks. */
+    private val exportDelivery = object : ExportDelivery {
+        override val canShare = true
+
+        override suspend fun share(file: ExportedFile) = shareFile(file)
+
+        override suspend fun save(file: ExportedFile): Boolean = saveFile(file)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -108,6 +127,7 @@ class MainActivity : ComponentActivity() {
                     navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                 )
             }
+            CompositionLocalProvider(LocalExportDelivery provides exportDelivery) {
             SheafApp(
                 notes = notes,
                 settings = settings,
@@ -120,6 +140,7 @@ class MainActivity : ComponentActivity() {
                 commands = commands.receiveAsFlow(),
                 version = version,
             )
+            }
             // Housekeeping waits for the first screen to be laid out (two frames, wherever in a frame this starts): by
             // then a note the app reopens after the system ended the process has asked to open, and the empty-note
             // sweep leaves it alone.
@@ -269,6 +290,48 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** [file]'s name on disk: the note's title made safe for a file name, with the format's extension. */
+    private fun ExportedFile.fileName(): String {
+        val strings = appStrings(Notes.ready()?.settings?.settings?.value?.language ?: AppLanguage.System, Locale.getDefault().toLanguageTag())
+        return exportFileNames(listOf(title), strings.untitled).single().removeSuffix(".md") + "." + format.extension
+    }
+
+    /**
+     * Shares an exported note through the share sheet: written to the cache (replacing the last one there) and
+     * offered through the file provider, readable only by the app it goes to.
+     */
+    private suspend fun shareFile(file: ExportedFile) {
+        val dir = File(cacheDir, "exports")
+        val written = withContext(Dispatchers.IO) {
+            dir.deleteRecursively()
+            dir.mkdirs()
+            File(dir, file.fileName()).apply { writeBytes(file.bytes) }
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.exports", written)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(file.format.mimeType)
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_SUBJECT, file.title)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(file.title, uri)
+        startActivity(Intent.createChooser(send, file.title))
+    }
+
+    /** Saves an exported note wherever the person picks. False when they cancel or it can't be written. */
+    private suspend fun saveFile(file: ExportedFile): Boolean {
+        val request = picks.startFile()
+        (if (file.format == ExportFormat.Pdf) createPdf else createPng).launch(file.fileName())
+        val uri = request.awaitOrElse { late -> if (late != null) writeTo(late, file.bytes) } ?: return false
+        return writeTo(uri, file.bytes)
+    }
+
+    private suspend fun writeTo(uri: Uri, bytes: ByteArray): Boolean {
+        val resolver = applicationContext.contentResolver
+        return withContext(Dispatchers.IO) {
+            runCatching { resolver.openOutputStream(uri)?.use { it.write(bytes) } != null }.getOrDefault(false)
+        }
+    }
+
     /** A short message in the app's language, for work that finished after its screen went away. */
     private suspend fun toast(text: (SheafStrings) -> String) {
         val language = Notes.ready()?.settings?.settings?.value?.language ?: return
@@ -372,6 +435,17 @@ internal class PendingPicks : ViewModel() {
     private var image: CompletableDeferred<Uri?>? = null
     private var documents: CompletableDeferred<List<Uri>>? = null
     private var export: CompletableDeferred<Uri?>? = null
+    private var file: CompletableDeferred<Uri?>? = null
+
+    fun startFile(): CompletableDeferred<Uri?> = CompletableDeferred<Uri?>().also {
+        file?.cancel()
+        file = it
+    }
+
+    fun finishFile(uri: Uri?) {
+        file?.complete(uri)
+        file = null
+    }
 
     fun startImage(): CompletableDeferred<Uri?> = CompletableDeferred<Uri?>().also {
         image?.cancel()

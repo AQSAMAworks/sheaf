@@ -31,11 +31,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -74,6 +76,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -133,6 +136,7 @@ import app.sheaf.core.model.PaperStyle
 import app.sheaf.core.model.Span
 import coil3.compose.AsyncImage
 import app.sheaf.core.model.TextStyle as InlineStyle
+import kotlinx.coroutines.flow.collectLatest
 
 /** What the find bar has found, for the editor to mark and scroll to. */
 class FindMarks(val matches: List<FindMatch>, val current: Int) {
@@ -212,32 +216,46 @@ fun NoteEditor(
     val drag = remember(controller) { BlockDrag() }
     val haptics = LocalHapticFeedback.current
     // While a block is dragged near the top or the bottom, the note scrolls to bring more of it into reach.
+    // While a block is dragged: follow the pointer to the nearest gap, and near the top or bottom edge scroll the
+    // note frame by frame until the pointer moves away. A still pointer mid-note costs no frames.
     LaunchedEffect(drag.id) {
         if (drag.id == null) return@LaunchedEffect
-        while (true) {
-            withFrameNanos { }
-            val viewport = listState.layoutInfo.viewportSize.height.toFloat()
-            val edge = viewport * DragScrollEdge
-            val speed = when {
-                drag.pointerY < edge -> -(edge - drag.pointerY) / edge
-                drag.pointerY > viewport - edge -> (drag.pointerY - (viewport - edge)) / edge
-                else -> 0f
-            }
-            if (speed != 0f) drag.scrolled += listState.scrollBy(speed.coerceIn(-1f, 1f) * DragScrollStep)
+        fun retarget() {
             val target = dropTarget(listState, shown, drag)
             if (target != drag.target) {
                 drag.target = target
                 if (target != null) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
             }
         }
+        snapshotFlow { drag.pointerY }.collectLatest { y ->
+            retarget()
+            while (true) {
+                val viewport = listState.layoutInfo.viewportSize.height.toFloat()
+                val edge = viewport * DragScrollEdge
+                val speed = when {
+                    y < edge -> -(edge - y) / edge
+                    y > viewport - edge -> (y - (viewport - edge)) / edge
+                    else -> 0f
+                }
+                if (speed == 0f) break
+                withFrameNanos { }
+                val moved = listState.scrollBy(speed.coerceIn(-1f, 1f) * DragScrollStep)
+                if (moved == 0f) break
+                drag.scrolled += moved
+                retarget()
+            }
+        }
     }
     val dropLine = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
+    // The side margins are laid out by each row rather than by the list, so a block's drag handle can sit in them.
+    val direction = LocalLayoutDirection.current
+    val sides = PaddingValues(start = contentPadding.calculateStartPadding(direction), end = contentPadding.calculateEndPadding(direction))
     Box(modifier) {
     LazyColumn(
         state = listState,
         modifier = Modifier
-            .matchParentSize()
+            .fillMaxSize()
             .then(if (gridColor != null) Modifier.paperGrid(listState, gridColor, gridStep) else Modifier)
             .drawWithContent {
                 drawContent()
@@ -257,9 +275,10 @@ fun NoteEditor(
                 )
                 drawCircle(dropLine, radius = stroke * 1.6f, center = Offset(if (rtl) to else from, target.y))
             },
-        contentPadding = contentPadding,
+        contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()),
     ) {
         item(key = "title", contentType = "title") {
+            Box(Modifier.padding(sides)) {
             TitleField(
                 title = content.title,
                 controller = controller,
@@ -270,8 +289,9 @@ fun NoteEditor(
                 readOnly = readOnly,
                 onNext = { content.blocks.firstOrNull { it.kind.hasText }?.let { controller.requestFocus(it.id) } },
             )
+            }
         }
-        if (header != null) item(key = "header", contentType = "header") { header() }
+        if (header != null) item(key = "header", contentType = "header") { Box(Modifier.padding(sides)) { header() } }
         items(shown, key = { it.id.value }, contentType = { it.kind::class }) { block ->
             val motion = MaterialTheme.motionScheme
             DraggableBlock(
@@ -281,6 +301,7 @@ fun NoteEditor(
                 listState = listState,
                 controller = controller,
                 readOnly = readOnly,
+                sides = sides,
                 // New blocks fade in and moved ones glide to their place, on the theme's expressive springs.
                 modifier = Modifier.animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec()),
             ) {
@@ -310,6 +331,7 @@ fun NoteEditor(
             val ruled = lines
             Box(
                 Modifier
+                    .padding(sides)
                     .fillMaxWidth()
                     .height(200.dp)
                     .then(if (ruled != null) Modifier.ruled(ruled, gridStep) else Modifier)
@@ -335,7 +357,8 @@ fun NoteEditor(
             modifier = Modifier
                 .padding(start = contentPadding.calculateStartPadding(LocalLayoutDirection.current))
                 .widthIn(max = 320.dp)
-                .graphicsLayer { translationY = drag.pointerY - 24.dp.toPx() },
+                // Above the pointer, so neither a finger nor the chip hides the drop line.
+                .graphicsLayer { translationY = drag.pointerY - 64.dp.toPx() },
         ) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.DragIndicator, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -413,11 +436,15 @@ private fun DraggableBlock(
     listState: LazyListState,
     controller: EditorController,
     readOnly: Boolean,
+    sides: PaddingValues,
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
     val strings = SheafTheme.strings
     val haptics = LocalHapticFeedback.current
+    val direction = LocalLayoutDirection.current
+    val start = sides.calculateStartPadding(direction)
+    val end = sides.calculateEndPadding(direction)
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     val caretHere = controller.selection.collectAsState().value?.block == block.id
@@ -429,6 +456,7 @@ private fun DraggableBlock(
     val pinnable = LocalPinnableContainer.current
     Box(
         modifier
+            .fillMaxWidth()
             .hoverable(hover)
             .graphicsLayer { alpha = if (dragging || carried) .4f else 1f }
             .semantics {
@@ -440,13 +468,17 @@ private fun DraggableBlock(
                 }
             },
     ) {
-        content()
+        Box(Modifier.padding(sides)) { content() }
         if (!readOnly) {
-            val indent = (block.depth * 36).dp
+            // A wide margin (a large screen) takes the grip before the block, at its depth, where a pointer looks for
+            // it. A phone's narrow margin holds it after the block instead, clear of checkboxes and bullets.
+            val leading = start >= HandleWidth + 16.dp
+            val width = if (leading) HandleWidth else maxOf(end, HandleWidth)
             Box(
                 Modifier
-                    .offset(x = indent - HandleWidth)
-                    .size(width = HandleWidth, height = 48.dp)
+                    .align(if (leading) Alignment.TopStart else Alignment.TopEnd)
+                    .offset(x = if (leading) start + (block.depth * 36).dp - HandleWidth - 4.dp else 0.dp)
+                    .size(width = width, height = 48.dp)
                     .graphicsLayer { alpha = handleAlpha }
                     .pointerInput(block.id, visible) {
                         var handle: PinnableContainer.PinnedHandle? = null
@@ -487,7 +519,7 @@ private fun DraggableBlock(
                             detectDragGesturesAfterLongPress(onDragStart = start, onDragEnd = end, onDragCancel = cancel) { change, _ -> move(change) }
                         }
                     }
-                    .semantics { contentDescription = strings.dragToMove },
+                    .semantics { if (visible) contentDescription = strings.dragToMove },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -812,7 +844,8 @@ private fun DrawingRow(block: Block, kind: BlockKind.Drawing, controller: Editor
     val strings = SheafTheme.strings
     val paper = MaterialTheme.colorScheme.surfaceContainerLowest
     val cache = remember(block.id) { HashMap<app.sheaf.core.model.Stroke, List<InkPiece>>() }
-    val height = DrawingCanvas.height(kind.strokes)
+    // In the note the drawing shows down to just below its lowest stroke, not the canvas's spare room below that.
+    val height = remember(kind.strokes) { drawnHeight(kind.strokes) }
     val shape = MaterialTheme.shapes.large
     BoxWithConstraints(
         modifier
@@ -841,6 +874,18 @@ private fun DrawingRow(block: Block, kind: BlockKind.Drawing, controller: Editor
         }
     }
 }
+
+/** How much of a drawing's canvas, in canvas units, a note shows: down to its lowest ink and a margin. */
+internal fun drawnHeight(strokes: List<app.sheaf.core.model.Stroke>): Int {
+    var bottom = 0
+    for (stroke in strokes) {
+        for (i in 0 until stroke.pointCount) bottom = maxOf(bottom, stroke.y(i) + stroke.width)
+    }
+    return (bottom + DrawnMargin).coerceIn(DrawnMinHeight, DrawingCanvas.height(strokes))
+}
+
+private const val DrawnMargin = 80
+private const val DrawnMinHeight = 560
 
 @Composable
 private fun ImageRow(

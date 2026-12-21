@@ -13,6 +13,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -98,6 +99,10 @@ class EditorScreenshots {
             val top = blocks().count { it.parent == null }
             val toggle = insertBlock(null, top, BlockKind.Toggle, if (arabic) "تفاصيل الحجز" else "Booking details")
             insertBlock(toggle, 0, BlockKind.Paragraph, if (arabic) "رقم الحجز 4821" else "Confirmation 4821")
+            // A sketch of the route, after the numbered list.
+            val beforeQuote = blocks().filter { it.parent == null }.indexOfFirst { it.kind == BlockKind.Quote }
+            val drawing = insertBlock(null, beforeQuote, BlockKind.Drawing())
+            for (stroke in sampleSketch()) addStroke(drawing, stroke)
         }
         session.close()
         Seeded(notes, id)
@@ -131,6 +136,7 @@ class EditorScreenshots {
         heightDp: Int = 844,
         density: Float = 3f,
         fontScale: Float = 1f,
+        settleAfter: Boolean = true,
         act: ComposeUiTest.() -> Unit = {},
         content: @Composable () -> Unit,
     ) = runDesktopComposeUiTest(width = (widthDp * density).toInt(), height = (heightDp * density).toInt()) {
@@ -145,7 +151,7 @@ class EditorScreenshots {
         }
         settle()
         act()
-        settle()
+        if (settleAfter) settle() else repeat(20) { mainClock.advanceTimeByFrame() }
         val roots = onAllNodes(isRoot()).fetchSemanticsNodes()
         val node: SemanticsNodeInteraction = if (roots.size == 1) onNode(isRoot()) else onAllNodes(isRoot())[roots.lastIndex]
         val bitmap = node.captureToImage().asSkiaBitmap()
@@ -336,6 +342,135 @@ class EditorScreenshots {
             }
             shoot("editor-$lang-trashed-wide", dark = false, strings = strings, widthDp = 1280, heightDp = 800, density = 2f) {
                 NoteEditorScreen(trashed.notes, trashed.note, onBack = null, wide = true, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, pickImage = { null })
+            }
+        }
+    }
+
+    private fun drawingIndex(seeded: Seeded): Int = runBlocking {
+        val session = seeded.notes.open(seeded.note)
+        val shown = session.content.value.blocks.filter { it.parent == null || it.kind !is BlockKind.Toggle }
+        session.close()
+        // The list's first rows are the title and meta lines; blocks follow.
+        shown.indexOfFirst { it.kind is BlockKind.Drawing }
+    }
+
+    @Test
+    fun captureDrawing() {
+        val strokes = sampleSketch().size
+        for (strings in listOf(EnglishStrings, ArabicStrings)) {
+            val lang = if (strings.rightToLeft) "ar" else "en"
+            val seeded = seed(strings)
+            val at = drawingIndex(seeded)
+            for (dark in listOf(false, true)) {
+                shoot(
+                    "drawing-$lang-${if (dark) "dark" else "light"}",
+                    dark,
+                    strings,
+                    act = { onNode(hasScrollToIndexAction()).performScrollToIndex(at) },
+                ) {
+                    NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+                }
+            }
+            for (dark in listOf(false, true)) {
+                shoot(
+                    "canvas-$lang-${if (dark) "dark" else "light"}",
+                    dark,
+                    strings,
+                    act = {
+                        onNode(hasScrollToIndexAction()).performScrollToIndex(at)
+                        settle()
+                        onNodeWithContentDescription(strings.drawingDescription(strokes)).performClick()
+                    },
+                ) {
+                    NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+                }
+            }
+            shoot("canvas-$lang-wide", dark = false, strings = strings, widthDp = 1280, heightDp = 800, density = 2f, act = {
+                onNode(hasScrollToIndexAction()).performScrollToIndex(at)
+                settle()
+                onNodeWithContentDescription(strings.drawingDescription(strokes)).performClick()
+            }) {
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = null, wide = true, onShare = { _, _ -> }, pickImage = { null })
+            }
+        }
+        // A new, empty drawing straight from the toolbar.
+        val fresh = seed(EnglishStrings)
+        val id = runBlocking { fresh.notes.createNote() }
+        shoot("canvas-en-empty", dark = false, strings = EnglishStrings, act = {
+            onNodeWithContentDescription(EnglishStrings.insertDrawing).performClick()
+        }) {
+            NoteEditorScreen(fresh.notes, id, onBack = {}, onShare = { _, _ -> }, isNew = true, pickImage = { null })
+        }
+    }
+
+    @Test
+    fun captureBlockDrag() {
+        for (strings in listOf(EnglishStrings, ArabicStrings)) {
+            val lang = if (strings.rightToLeft) "ar" else "en"
+            val seeded = seed(strings)
+            shoot(
+                "drag-$lang",
+                dark = false,
+                strings = strings,
+                settleAfter = false,
+                act = {
+                    val row = onAllNodesWithText(if (strings.rightToLeft) "سترة خفيفة" else "Light jacket").onFirst()
+                    row.performMouseInput { moveTo(center) }
+                    settle()
+                    val handle = onAllNodesWithContentDescription(strings.dragToMove).onFirst()
+                    handle.performMouseInput {
+                        moveTo(center)
+                        press()
+                        repeat(12) { moveBy(Offset(0f, 30f)) }
+                    }
+                },
+            ) {
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+            }
+        }
+    }
+
+    private class FakeDelivery(override val canShare: Boolean) : ExportDelivery {
+        override suspend fun share(file: ExportedFile) = Unit
+
+        override suspend fun save(file: ExportedFile) = true
+    }
+
+    @Test
+    fun captureExport() {
+        for (strings in listOf(EnglishStrings, ArabicStrings)) {
+            val lang = if (strings.rightToLeft) "ar" else "en"
+            val seeded = seed(strings)
+            shoot("export-menu-$lang", dark = false, strings = strings, act = {
+                onNodeWithContentDescription(strings.moreActions).performClick()
+            }) {
+                CompositionLocalProvider(LocalExportDelivery provides FakeDelivery(canShare = true)) {
+                    NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+                }
+            }
+            for (dark in listOf(false, true)) {
+                shoot("export-sheet-$lang-${if (dark) "dark" else "light"}", dark = dark, strings = strings, act = {
+                    onNodeWithContentDescription(strings.moreActions).performClick()
+                    settle()
+                    onNodeWithText(strings.exportNote).performClick()
+                }) {
+                    CompositionLocalProvider(LocalExportDelivery provides FakeDelivery(canShare = true)) {
+                        NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+                    }
+                }
+            }
+        }
+        // A desktop saves only.
+        val wide = seed(EnglishStrings)
+        shoot("export-sheet-en-wide", dark = false, strings = EnglishStrings, widthDp = 1280, heightDp = 800, density = 2f, act = {
+            onNodeWithContentDescription(EnglishStrings.moreActions).performClick()
+            settle()
+            onNodeWithText(EnglishStrings.exportNote).performClick()
+            settle()
+            onNodeWithText(EnglishStrings.exportImage).performClick()
+        }) {
+            CompositionLocalProvider(LocalExportDelivery provides FakeDelivery(canShare = false)) {
+                NoteEditorScreen(wide.notes, wide.note, onBack = null, wide = true, onShare = { _, _ -> }, pickImage = { null })
             }
         }
     }

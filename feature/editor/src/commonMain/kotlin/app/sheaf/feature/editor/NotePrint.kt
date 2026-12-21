@@ -1,0 +1,521 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.editor
+
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke as LineStyle
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
+import app.sheaf.core.model.Block
+import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.DrawingCanvas
+import kotlin.math.ceil
+import kotlin.math.min
+
+/**
+ * A note as it goes onto paper: what [layoutNote] lays out for a PDF or a picture. [pictures] holds the decoded
+ * images by attachment hash; one missing (not synced to this device) prints as a quiet frame.
+ */
+internal class PrintNote(
+    val title: String,
+    val blocks: List<Block>,
+    /** The line under the title: folder and date, already in the app's language. */
+    val meta: String?,
+    /** The app's language reads right to left: the title line and page numbers start on the right when empty. */
+    val rightToLeft: Boolean,
+    val pictures: Map<String, ImageBitmap>,
+)
+
+/** Paper sizes, in points (1/72 inch). Letter where it is the custom, A4 everywhere else. */
+internal enum class Paper(val width: Float, val height: Float) {
+    A4(595.28f, 841.89f),
+    Letter(612f, 792f),
+    ;
+
+    companion object {
+        /** The paper for a region code such as "US" or "SA". */
+        fun forRegion(region: String?): Paper = if (region?.uppercase() in LetterRegions) Letter else A4
+
+        private val LetterRegions = setOf("US", "CA", "MX", "PH", "CL", "CO", "VE", "GT", "CR", "PR", "PA", "DO", "SV", "NI", "BZ")
+    }
+}
+
+/**
+ * The page: [width] by [height] points with [margin] on every side, drawn at [unit] pixels per point. A [height] of
+ * [Float.POSITIVE_INFINITY] is one tall page (a picture), [maxHeight] points at most.
+ */
+internal class PageSpec(
+    val width: Float,
+    val height: Float,
+    val margin: Float,
+    val unit: Float,
+    val maxHeight: Float = Float.POSITIVE_INFINITY,
+) {
+    val contentWidth: Float get() = width - 2 * margin
+}
+
+/** A laid-out note: its [pages], each a list of placed pieces, ready to draw with [drawPage]. */
+internal class PrintLayout(
+    val spec: PageSpec,
+    internal val pages: List<List<Placed>>,
+    /** For a single tall page: its height in pixels. */
+    val tallHeight: Float,
+    /** Whether a tall page was cut short at [PageSpec.maxHeight]. */
+    val cut: Boolean,
+    private val footer: (page: Int, total: Int) -> TextLayoutResult?,
+) {
+    val pageCount: Int get() = pages.size
+
+    /** Draws page [index] (from 0): white paper, the note, and the page number at the foot when there are pages. */
+    fun drawPage(scope: DrawScope, index: Int) = with(scope) {
+        drawRect(Color.White)
+        val u = spec.unit
+        val margin = spec.margin * u
+        for (placed in pages[index]) {
+            val piece = placed.piece
+            // A nested block indents from the side its text starts: the right, for Arabic.
+            val x = if (piece.rtl) 0f else piece.x
+            translate(margin + x, margin + placed.y - placed.from) {
+                clipRect(left = -x - margin, top = placed.from, right = size.width, bottom = placed.to) {
+                    with(piece) { draw() }
+                }
+            }
+        }
+        val foot = footer(index + 1, pages.size) ?: return@with
+        drawText(foot, topLeft = Offset((size.width - foot.size.width) / 2, size.height - margin / 2 - foot.size.height / 2))
+    }
+}
+
+/** One piece of the flow, [height] pixels tall, drawn from its own top-left at [x] in the content box. */
+internal abstract class Piece(val x: Float, val height: Float) {
+    /** Space above it, unless it starts a page. */
+    var before = 0f
+
+    /** Where it may be split between pages, in its own pixels: line bottoms for text, nothing for a picture. */
+    open val cuts: List<Float> get() = emptyList()
+
+    /** Whether it reads right to left, so its indent [x] counts from the right. */
+    open val rtl: Boolean get() = false
+
+    /** A heading wants at least the start of what follows on the same page. */
+    open val keepWithNext: Boolean get() = false
+
+    abstract fun DrawScope.draw()
+}
+
+/** [piece], from its own [from] to [to] pixels, at [y] pixels down the content box. */
+internal class Placed(val piece: Piece, val from: Float, val to: Float, val y: Float)
+
+/** The colours of the printed page: fixed, whatever the app's theme, so every export reads alike on white paper. */
+private object PrintInk {
+    val text = Color(0xFF1C1B1F)
+    val muted = Color(0xFF5B605D)
+    val accent = Color(0xFF2F6B55)
+    val rule = Color(0xFFD5D9D6)
+    val code = Color(0xFFF1F3F2)
+    val callout = Color(0xFFE5F0EA)
+    val inlineCode = Color(0xFFE8ECEA)
+    val highlight = Color(0xFFFFEFA0)
+    val link = Color(0xFF1F5E8C)
+}
+
+private val PrintInline = InlineColors(
+    code = PrintInk.inlineCode,
+    highlight = PrintInk.highlight,
+    link = PrintInk.link,
+    mark = Color.Unspecified,
+    current = Color.Unspecified,
+    onCurrent = Color.Unspecified,
+)
+
+/**
+ * Lays [note] out on [spec]'s pages, measuring text with [measurer] at [PageSpec.unit] pixels per point. Text is
+ * real text in the platform's own shaping, so Arabic joins and runs right to left; each block takes the direction
+ * of its first letter, like the editor. Blocks split between pages only between lines; pictures and drawings shrink
+ * to fit a page rather than split.
+ */
+internal fun layoutNote(
+    note: PrintNote,
+    spec: PageSpec,
+    measurer: TextMeasurer,
+    pageLabel: ((page: Int, total: Int) -> String)?,
+    continues: String,
+): PrintLayout {
+    val u = spec.unit
+    val width = spec.contentWidth * u
+    val density = Density(u)
+    val pieces = ArrayList<Piece>()
+    val uiDirection = if (note.rightToLeft) TextDirection.Rtl else TextDirection.Ltr
+
+    // Text fills its column, so a right-to-left line lines up on the right like the editor's.
+    fun measure(text: AnnotatedString, style: TextStyle, maxWidth: Float, fill: Boolean = true): TextLayoutResult {
+        val direction = directionOf(text.text) ?: style.textDirection.takeIf { it != TextDirection.Unspecified } ?: uiDirection
+        val w = ceil(maxWidth).toInt().coerceAtLeast(1)
+        return measurer.measure(
+            text,
+            style.copy(textDirection = direction, textAlign = TextAlign.Start),
+            constraints = if (fill) Constraints.fixedWidth(w) else Constraints(maxWidth = w),
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+    }
+
+    val body = TextStyle(color = PrintInk.text, fontSize = 11.sp, lineHeight = 16.5.sp)
+
+    // The title, the line under it, and a short accent rule that opens the note.
+    if (note.title.isNotBlank()) {
+        pieces += TextPiece(0f, measure(AnnotatedString(note.title), body.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold), width))
+    }
+    if (!note.meta.isNullOrBlank()) {
+        pieces += TextPiece(0f, measure(AnnotatedString(note.meta), body.copy(color = PrintInk.muted, fontSize = 9.5.sp, lineHeight = 13.sp), width))
+            .apply { before = 4 * u }
+    }
+    if (pieces.isNotEmpty()) {
+        val rtl = (pieces.first() as TextPiece).rtl
+        pieces += RulePiece(width, 10 * u, 2 * u, 28 * u, rtl, PrintInk.accent).apply { before = 6 * u }
+    }
+
+    val numbers = listNumbers(note.blocks)
+    var previous: BlockKind? = null
+    for (block in note.blocks) {
+        val indent = block.depth * 18 * u
+        val kind = block.kind
+        val inList = kind is BlockKind.Bullet || kind is BlockKind.Numbered || kind is BlockKind.Todo
+        val gap = when {
+            kind is BlockKind.Heading -> if (kind.level == 1) 16 else 12
+            inList && (previous is BlockKind.Bullet || previous is BlockKind.Numbered || previous is BlockKind.Todo) -> 3
+            else -> 8
+        } * u
+        val piece: Piece = when (kind) {
+            is BlockKind.Heading -> {
+                val size = when (kind.level) { 1 -> 17; 2 -> 14; else -> 12 }
+                val style = body.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = if (kind.level == 3) FontWeight.SemiBold else FontWeight.Bold)
+                TextPiece(indent, measure(block.spans.annotated(PrintInline), style, width - indent), keep = true)
+            }
+            is BlockKind.Bullet, is BlockKind.Numbered, is BlockKind.Todo, BlockKind.Toggle -> {
+                val marker = 16 * u
+                val checked = kind is BlockKind.Todo && kind.checked
+                val style = if (checked) body.copy(color = PrintInk.muted, textDecoration = TextDecoration.LineThrough) else body
+                val text = measure(block.spans.annotated(PrintInline), style, width - indent - marker)
+                val number = (kind as? BlockKind.Numbered)?.let { measure(AnnotatedString("${numbers[block.id] ?: 1}."), body.copy(color = PrintInk.muted), marker * 2, fill = false) }
+                ListPiece(indent, width - indent, marker, text, kind, number, u)
+            }
+            BlockKind.Quote -> BoxPiece(indent, width - indent, measure(block.spans.annotated(PrintInline), body.copy(color = Color(0xFF3B403D)), width - indent - 14 * u), u, bar = PrintInk.accent)
+            BlockKind.Callout -> BoxPiece(indent, width - indent, measure(block.spans.annotated(PrintInline), body, width - indent - 24 * u), u, fill = PrintInk.callout)
+            is BlockKind.Code -> BoxPiece(
+                indent,
+                width - indent,
+                measure(AnnotatedString(block.text), body.copy(fontFamily = FontFamily.Monospace, fontSize = 9.5.sp, lineHeight = 14.sp, textDirection = TextDirection.Ltr), width - indent - 24 * u),
+                u,
+                fill = PrintInk.code,
+            )
+            BlockKind.Divider -> RulePiece(width - indent, 12 * u, .75f * u, width - indent, false, PrintInk.rule, x = indent)
+            is BlockKind.Image -> {
+                val picture = note.pictures[kind.attachment]
+                PicturePiece(indent, width - indent, picture, spec, u)
+            }
+            is BlockKind.Drawing -> DrawingPiece(indent, width - indent, kind, spec, u)
+            BlockKind.Paragraph -> TextPiece(indent, measure(block.spans.annotated(PrintInline), body, width - indent))
+        }
+        piece.before = gap
+        pieces += piece
+        previous = kind
+    }
+
+    return paginate(pieces, spec, measurer, density, pageLabel, continues, measure = { t, st, w -> measure(t, st, w) }, uiRtl = note.rightToLeft)
+}
+
+private fun paginate(
+    pieces: List<Piece>,
+    spec: PageSpec,
+    measurer: TextMeasurer,
+    density: Density,
+    pageLabel: ((Int, Int) -> String)?,
+    continues: String,
+    measure: (AnnotatedString, TextStyle, Float) -> TextLayoutResult,
+    uiRtl: Boolean,
+): PrintLayout {
+    val u = spec.unit
+    val footerStyle = TextStyle(color = PrintInk.muted, fontSize = 8.5.sp)
+    val footer: (Int, Int) -> TextLayoutResult? = { page, total ->
+        if (pageLabel == null || spec.height.isInfinite()) null else measurer.measure(pageLabel(page, total), footerStyle, density = density)
+    }
+    if (spec.height.isInfinite()) {
+        // One tall page: everything in a column, stopped at the cap with a line saying the note goes on.
+        val room = (spec.maxHeight - 2 * spec.margin) * u
+        val placed = ArrayList<Placed>()
+        var y = 0f
+        var cut = false
+        for ((i, piece) in pieces.withIndex()) {
+            val top = if (i == 0) 0f else y + piece.before
+            if (top + piece.height > room - 40 * u) {
+                cut = true
+                break
+            }
+            placed += Placed(piece, 0f, piece.height, top)
+            y = top + piece.height
+        }
+        if (cut) {
+            val note = TextPiece(0f, measure(AnnotatedString(continues), TextStyle(color = PrintInk.muted, fontSize = 10.sp, fontStyle = FontStyle.Italic), spec.contentWidth * u))
+            placed += Placed(note, 0f, note.height, y + 16 * u)
+            y += 16 * u + note.height
+        }
+        return PrintLayout(spec, listOf(placed), tallHeight = y + 2 * spec.margin * u, cut = cut, footer = footer)
+    }
+
+    val room = (spec.height - 2 * spec.margin) * u
+    val pages = ArrayList<List<Placed>>()
+    var page = ArrayList<Placed>()
+    var y = 0f
+    fun newPage() {
+        pages += page
+        page = ArrayList()
+        y = 0f
+    }
+    for ((i, piece) in pieces.withIndex()) {
+        var top = if (page.isEmpty()) 0f else y + piece.before
+        // A heading goes over to the next page rather than end this one alone.
+        if (piece.keepWithNext && page.isNotEmpty()) {
+            val next = pieces.getOrNull(i + 1)
+            val nextStart = next?.let { it.before + (it.cuts.firstOrNull() ?: it.height) } ?: 0f
+            if (top + piece.height + nextStart > room) {
+                newPage()
+                top = 0f
+            }
+        }
+        if (top + piece.height <= room) {
+            page += Placed(piece, 0f, piece.height, top)
+            y = top + piece.height
+            continue
+        }
+        // Too tall for what is left: split it between lines, or start it on a new page.
+        var from = 0f
+        while (from < piece.height) {
+            val left = room - top
+            if (piece.height - from <= left) {
+                page += Placed(piece, from, piece.height, top)
+                y = top + piece.height - from
+                break
+            }
+            val cut = piece.cuts.lastOrNull { it > from && it - from <= left }
+            when {
+                cut != null -> {
+                    page += Placed(piece, from, cut, top)
+                    from = cut
+                    newPage()
+                    top = 0f
+                }
+                page.isNotEmpty() -> {
+                    newPage()
+                    top = 0f
+                }
+                else -> {
+                    // Not one line fits on an empty page (a very tall line): cut it where the page ends.
+                    page += Placed(piece, from, from + left, 0f)
+                    from += left
+                    newPage()
+                    top = 0f
+                }
+            }
+        }
+    }
+    if (page.isNotEmpty() || pages.isEmpty()) pages += page
+    return PrintLayout(spec, pages, tallHeight = 0f, cut = false, footer = footer)
+}
+
+/** Plain text: a paragraph, a heading, the title. */
+private class TextPiece(x: Float, val text: TextLayoutResult, keep: Boolean = false) : Piece(x, text.size.height.toFloat()) {
+    private val keeps = keep
+    override val keepWithNext: Boolean get() = keeps
+    override val rtl: Boolean = text.rtl()
+    override val cuts: List<Float> = text.lineBottoms()
+
+    override fun DrawScope.draw() {
+        drawText(text)
+    }
+}
+
+private fun TextLayoutResult.lineBottoms(offset: Float = 0f): List<Float> = (0 until lineCount).map { getLineBottom(it) + offset }
+
+private fun TextLayoutResult.rtl(): Boolean = layoutInput.text.isNotEmpty() && getParagraphDirection(0) == ResolvedTextDirection.Rtl
+
+/** A list item: its bullet, number, checkbox or toggle mark on the side its text starts. */
+private class ListPiece(
+    x: Float,
+    private val width: Float,
+    private val marker: Float,
+    private val text: TextLayoutResult,
+    private val kind: BlockKind,
+    private val number: TextLayoutResult?,
+    private val u: Float,
+) : Piece(x, text.size.height.toFloat()) {
+    override val rtl = text.rtl() || (text.layoutInput.text.isEmpty() && text.layoutInput.style.textDirection == TextDirection.Rtl)
+    override val cuts: List<Float> = text.lineBottoms()
+
+    override fun DrawScope.draw() {
+        val textX = if (rtl) width - marker - text.size.width else marker
+        drawText(text, topLeft = Offset(textX, 0f))
+        // The mark sits centred on the first line.
+        val lineMid = if (text.lineCount > 0) (text.getLineTop(0) + text.getLineBottom(0)) / 2 else height / 2
+        val markCenter = if (rtl) width - marker / 2 else marker / 2
+        when (kind) {
+            is BlockKind.Bullet -> drawCircle(PrintInk.text, radius = 2.2f * u, center = Offset(markCenter - (if (rtl) -2 else 2) * u, lineMid))
+            is BlockKind.Numbered -> {
+                val n = number ?: return
+                val nx = if (rtl) width - marker + 2 * u else marker - 4 * u - n.size.width
+                drawText(n, topLeft = Offset(nx, lineMid - n.size.height / 2f))
+            }
+            is BlockKind.Todo -> {
+                val side = 9.5f * u
+                val left = markCenter - side / 2 - (if (rtl) -1 else 1) * u
+                val top = lineMid - side / 2
+                if (kind.checked) {
+                    drawRoundRect(PrintInk.accent, Offset(left, top), Size(side, side), CornerRadius(2 * u))
+                    val tick = Path().apply {
+                        moveTo(left + side * .22f, top + side * .52f)
+                        lineTo(left + side * .42f, top + side * .72f)
+                        lineTo(left + side * .78f, top + side * .30f)
+                    }
+                    drawPath(tick, Color.White, style = LineStyle(width = 1.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                } else {
+                    drawRoundRect(PrintInk.muted, Offset(left, top), Size(side, side), CornerRadius(2 * u), style = LineStyle(width = .9f * u))
+                }
+            }
+            BlockKind.Toggle -> {
+                // A small down-pointing triangle: the toggle prints open, with what it holds below.
+                val s = 3.2f * u
+                val path = Path().apply {
+                    moveTo(markCenter - s, lineMid - s * .6f)
+                    lineTo(markCenter + s, lineMid - s * .6f)
+                    lineTo(markCenter, lineMid + s * .7f)
+                    close()
+                }
+                drawPath(path, PrintInk.muted)
+            }
+            else -> Unit
+        }
+    }
+}
+
+/** A quote (a bar on its reading-start side), a callout or code (a tinted, rounded box). */
+private class BoxPiece(
+    x: Float,
+    private val width: Float,
+    private val text: TextLayoutResult,
+    private val u: Float,
+    private val fill: Color? = null,
+    private val bar: Color? = null,
+) : Piece(x, text.size.height + (if (fill != null) 20 * u else 4 * u)) {
+    private val padTop = if (fill != null) 10 * u else 2 * u
+    override val rtl = text.rtl()
+    override val cuts: List<Float> = text.lineBottoms(padTop)
+
+    override fun DrawScope.draw() {
+        if (fill != null) drawRoundRect(fill, size = Size(width, height), cornerRadius = CornerRadius(6 * u))
+        if (bar != null) {
+            val w = 2.5f * u
+            drawRoundRect(bar, topLeft = Offset(if (rtl) width - w else 0f, 0f), size = Size(w, height), cornerRadius = CornerRadius(w / 2))
+        }
+        val inset = if (fill != null) 12 * u else 14 * u
+        val tx = if (rtl) width - inset - text.size.width else inset
+        drawText(text, topLeft = Offset(tx, padTop))
+    }
+}
+
+/** A rule: the short accent under the title, or a divider across the page. */
+private class RulePiece(
+    private val width: Float,
+    room: Float,
+    private val thickness: Float,
+    private val length: Float,
+    private val fromRight: Boolean,
+    private val color: Color,
+    x: Float = 0f,
+) : Piece(x, room) {
+    override fun DrawScope.draw() {
+        val left = if (fromRight) width - length else 0f
+        drawRoundRect(color, topLeft = Offset(left, (height - thickness) / 2), size = Size(length, thickness), cornerRadius = CornerRadius(thickness / 2))
+    }
+}
+
+/** A picture at the content width, or smaller to fit a page; a frame when the picture isn't on this device. */
+private class PicturePiece(x: Float, private val width: Float, private val picture: ImageBitmap?, spec: PageSpec, private val u: Float) :
+    Piece(x, pictureHeight(width, picture, spec, u)) {
+    override fun DrawScope.draw() {
+        val image = picture
+        if (image == null) {
+            drawRoundRect(PrintInk.rule, size = Size(width, height), cornerRadius = CornerRadius(6 * u), style = LineStyle(width = u))
+            return
+        }
+        val scale = min(width / image.width, height / image.height)
+        val w = image.width * scale
+        // Shrunk to fit a page, it stands centred.
+        drawImage(image, dstOffset = IntOffset(((width - w) / 2).toInt(), 0), dstSize = IntSize(w.toInt(), height.toInt()), filterQuality = FilterQuality.High)
+    }
+}
+
+private fun pictureHeight(width: Float, picture: ImageBitmap?, spec: PageSpec, u: Float): Float {
+    if (picture == null) return 60 * u
+    val natural = width * picture.height / picture.width
+    val pageRoom = if (spec.height.isInfinite()) natural else (spec.height - 2 * spec.margin) * u * .7f
+    return min(natural, pageRoom)
+}
+
+/** A drawing in its light inks on the white page, down to its lowest stroke, framed by a hairline. */
+private class DrawingPiece(x: Float, private val width: Float, private val kind: BlockKind.Drawing, spec: PageSpec, private val u: Float) :
+    Piece(x, drawingHeight(width, kind, spec, u)) {
+    override fun DrawScope.draw() {
+        val canvasHeight = drawnHeight(kind.strokes)
+        val scale = min(width / DrawingCanvas.WIDTH, height / canvasHeight)
+        val w = DrawingCanvas.WIDTH * scale
+        translate(left = (width - w) / 2) {
+            drawRoundRect(PrintInk.rule, size = Size(w, height), cornerRadius = CornerRadius(6 * u), style = LineStyle(width = .75f * u))
+            clipRect(0f, 0f, w, height) {
+                drawInk(kind.strokes, scale, Color.White)
+            }
+        }
+    }
+}
+
+private fun drawingHeight(width: Float, kind: BlockKind.Drawing, spec: PageSpec, u: Float): Float {
+    val natural = width * drawnHeight(kind.strokes) / DrawingCanvas.WIDTH
+    val pageRoom = if (spec.height.isInfinite()) natural else (spec.height - 2 * spec.margin) * u * .8f
+    return min(natural, pageRoom)
+}
+
+/** Draws page [index] of [layout] into a new bitmap of [width] by [height] pixels. */
+internal fun PrintLayout.pageBitmap(index: Int, width: Int, height: Int): ImageBitmap {
+    val bitmap = ImageBitmap(width, height)
+    CanvasDrawScope().draw(Density(spec.unit), LayoutDirection.Ltr, Canvas(bitmap), Size(width.toFloat(), height.toFloat())) {
+        drawPage(this, index)
+    }
+    return bitmap
+}

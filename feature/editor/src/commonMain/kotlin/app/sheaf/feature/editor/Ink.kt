@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke as LineStyle
 internal object Ink {
     /** How opaque a marker is. */
     const val MARKER_ALPHA = 0x55 / 255f
+    const val MARKER_ALPHA_DARK = 0x80 / 255f
 
     /** The widths each tool offers, thinnest first, in canvas units (2000 to the canvas's width). */
     val penWidths = intArrayOf(5, 10, 18)
@@ -135,7 +136,8 @@ internal fun DrawScope.drawInk(
         for (stroke in strokes) {
             val pieces = cache?.getOrPut(stroke) { stroke.pieces() } ?: stroke.pieces()
             var color = if (stroke.color == app.sheaf.core.model.InkColor.Paper) paper else Color(Ink.argb(stroke.color, dark))
-            if (stroke.tool == InkTool.Marker) color = color.copy(alpha = Ink.MARKER_ALPHA)
+            // A wash over dark paper needs more of its colour to show as much as it does on white.
+            if (stroke.tool == InkTool.Marker) color = color.copy(alpha = if (dark) Ink.MARKER_ALPHA_DARK else Ink.MARKER_ALPHA)
             if (stroke.id in faded) color = color.copy(alpha = color.alpha * .25f)
             for (piece in pieces) {
                 val dot = piece.dot

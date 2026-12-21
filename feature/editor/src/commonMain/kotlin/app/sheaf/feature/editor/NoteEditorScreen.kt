@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Output
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LibraryAdd
@@ -102,6 +103,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -183,6 +185,8 @@ fun NoteEditorScreen(
     var matchIndex by remember(id) { mutableIntStateOf(0) }
     var panelOpen by remember(id) { mutableStateOf(false) }
     var info by remember(id) { mutableStateOf(false) }
+    var exporting by remember(id) { mutableStateOf(false) }
+    val exportDelivery = LocalExportDelivery.current
     var picking by remember(id) { mutableStateOf(false) }
     var viewing by remember(id) { mutableStateOf<Block?>(null) }
 
@@ -275,8 +279,8 @@ fun NoteEditorScreen(
 
     Box(modifier) {
     Scaffold(
+        // The Scaffold sizes the box, as it sized the screen before; the canvas matches it.
         modifier = Modifier
-            .matchParentSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .onPreviewKeyEvent(::shortcut),
         topBar = {
@@ -333,6 +337,14 @@ fun NoteEditorScreen(
                                 onInfo = {
                                     info = true
                                     scope.launch { editor.flush() }
+                                },
+                                onExport = if (exportDelivery != null) {
+                                    {
+                                        exporting = true
+                                        scope.launch { editor.flush() }
+                                    }
+                                } else {
+                                    null
                                 },
                                 onTrash = {
                                     holder.trash()
@@ -488,6 +500,30 @@ fun NoteEditorScreen(
             { picking = false },
         )
     }
+    if (exporting && open != null && known && exportDelivery != null) {
+        val note = open.content.collectAsState().value
+        val folder = folderName(notes, note.folder)
+        val fonts = LocalFontFamilyResolver.current
+        val region = androidx.compose.ui.text.intl.Locale.current.region
+        ExportSheet(
+            delivery = exportDelivery,
+            export = { format ->
+                val now = open.content.value
+                exportNote(
+                    title = now.title,
+                    blocks = now.blocks,
+                    meta = printMeta(strings, folder, summary?.updatedAt),
+                    strings = strings,
+                    format = format,
+                    fonts = fonts,
+                    paper = Paper.forRegion(region),
+                    attachmentPath = notes::attachmentPath,
+                )
+            },
+            onResult = { message -> scope.launch { snackbar.showSnackbar(message) } },
+            onDismiss = { exporting = false },
+        )
+    }
     if (info && open != null && known) {
         NoteInfoSheet(
             content = open.content.collectAsState().value,
@@ -584,6 +620,7 @@ private fun OverflowMenu(
     onMove: () -> Unit,
     onCopy: (markdown: (String) -> Unit) -> Unit,
     onInfo: () -> Unit,
+    onExport: (() -> Unit)?,
     onTrash: () -> Unit,
     onRestore: () -> Unit,
     onDeleteForever: () -> Unit,
@@ -607,6 +644,7 @@ private fun OverflowMenu(
             if (!inTrash) item(strings.duplicate, Icons.Rounded.LibraryAdd, onDuplicate)
             if (canMove && !inTrash) item(strings.moveToFolder, Icons.AutoMirrored.Rounded.DriveFileMove, onMove)
             item(strings.copyAsMarkdown, Icons.Rounded.ContentCopy) { onCopy(copy) }
+            if (onExport != null) item(strings.exportNote, Icons.Rounded.Output, onExport)
             item(strings.noteInfo, Icons.Rounded.Info, onInfo)
             HorizontalDivider()
             if (inTrash) {

@@ -60,6 +60,10 @@ import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.LibraryLayout
+import app.sheaf.feature.editor.ExportDelivery
+import app.sheaf.feature.editor.ExportedFile
+import app.sheaf.feature.editor.LocalExportDelivery
+import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -158,6 +162,17 @@ fun main() {
             Menus(strings, current.defaultView, onCommand = { commands.trySend(it) }, onLayout = { layout ->
                 scope.launch { settings.update { it.copy(defaultView = layout) } }
             }, onQuit = ::quit)
+            // An exported note (a PDF or a picture) is saved where the person picks; the desktop has no share sheet.
+            val delivery = remember(window, strings) {
+                object : ExportDelivery {
+                    override val canShare = false
+
+                    override suspend fun share(file: ExportedFile) = Unit
+
+                    override suspend fun save(file: ExportedFile): Boolean = saveFile(window, file, strings)
+                }
+            }
+            CompositionLocalProvider(LocalExportDelivery provides delivery) {
             SheafApp(
                 notes = notes,
                 settings = settings,
@@ -169,6 +184,7 @@ fun main() {
                 // The menu bar below carries the shortcuts, so the app doesn't answer them a second time.
                 keyShortcuts = false,
             )
+            }
         }
     }
 }
@@ -280,6 +296,18 @@ private suspend fun exportTo(owner: Frame, files: List<Pair<String, String>>, st
             files.forEachIndexed { i, (_, markdown) -> folder.resolve(names[i]).writeText(markdown) }
         }.isSuccess
     }
+}
+
+/** Saves one exported note where the person picks, named after its title. False when they cancel or it fails. */
+private suspend fun saveFile(owner: Frame, file: ExportedFile, strings: SheafStrings): Boolean {
+    val extension = "." + file.format.extension
+    val dialog = FileDialog(owner, strings.exportNote, FileDialog.SAVE).apply {
+        this.file = exportFileNames(listOf(file.title), strings.untitled).single().removeSuffix(".md") + extension
+    }
+    dialog.isVisible = true
+    val name = dialog.file ?: return false
+    val target = File(dialog.directory, if (name.lowercase().endsWith(extension)) name else name + extension)
+    return withContext(Dispatchers.IO) { runCatching { target.writeBytes(file.bytes) }.isSuccess }
 }
 
 /** The window where it was last time, if that was saved; otherwise a comfortable size in the middle. */
