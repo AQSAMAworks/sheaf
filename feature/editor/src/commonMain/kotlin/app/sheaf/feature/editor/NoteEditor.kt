@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
@@ -166,7 +172,8 @@ fun NoteEditor(
     attachmentPath: suspend (String) -> String? = { null },
     onOpenImage: (Block) -> Unit = {},
     readOnly: Boolean = false,
-) {
+    onPickPicture: (() -> Unit)? = null,
+) = CompositionLocalProvider(LocalPickPicture provides onPickPicture) {
     val strings = SheafTheme.strings
     val type = rememberEditorType(settings.textSize.scale)
     val content by controller.content.collectAsState()
@@ -532,6 +539,9 @@ private fun DraggableBlock(
         }
     }
 }
+
+/** What picks a picture for the note, given by the screen: the "/" menu's Picture asks it. */
+internal val LocalPickPicture = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** The grip's width, in the margin before a block. */
 private val HandleWidth = 24.dp
@@ -983,7 +993,9 @@ private fun BlockField(
         current = colors.tertiary,
         onCurrent = colors.onTertiary,
     )
-    val annotated = remember(block.spans, inline, marks, current) { block.spans.annotated(inline, marks, current) }
+    // Web and email addresses show as links as they are drawn; the note's text is not changed.
+    val links = remember(block.spans) { if (kind is BlockKind.Code) emptyList() else findLinks(block.text, block.spans) }
+    val annotated = remember(block.spans, inline, marks, current, links) { block.spans.annotated(inline, marks, current).withLinks(links, inline.link) }
     val length = annotated.length
     val value = TextFieldValue(
         annotatedString = annotated,
@@ -1001,6 +1013,42 @@ private fun BlockField(
     }
 
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var focused by remember { mutableStateOf(false) }
+
+    // The "/" menu, when it is open in this block.
+    val strings = SheafTheme.strings
+    val pickPicture = LocalPickPicture.current
+    val menu = controller.slash.collectAsState().value?.takeIf { it.block == block.id && !readOnly }
+    val choices = remember(menu?.query, strings, pickPicture != null) {
+        if (menu == null) emptyList() else slashChoices(menu.query, strings, pictures = pickPicture != null)
+    }
+    var highlighted by remember(menu?.query) { mutableIntStateOf(0) }
+    val choose: (SlashChoice) -> Unit = { choice ->
+        if (choice == SlashChoice.Picture) {
+            controller.clearSlash()
+            pickPicture?.invoke()
+        } else {
+            choice.kind?.let(controller::applySlash)
+        }
+    }
+    // Enter from a soft keyboard reaches the note as text; the controller hands it over as a count.
+    LaunchedEffect(menu?.enter) {
+        if (menu == null || menu.enter == 0) return@LaunchedEffect
+        choices.getOrNull(highlighted)?.let(choose) ?: controller.dismissSlash()
+    }
+
+    // The link the caret is in, offered in a small bar; kept a moment after the field lets go of focus, so a click on
+    // the bar itself still lands.
+    val caretLink = links.firstOrNull { selection.collapsed && selection.start >= it.start && selection.start <= it.end }
+    var shownLink by remember(block.id) { mutableStateOf<FoundLink?>(null) }
+    LaunchedEffect(caretLink, focused, menu != null) {
+        if (caretLink != null && focused && menu == null) {
+            shownLink = caretLink
+        } else {
+            if (!focused) delay(400)
+            shownLink = null
+        }
+    }
     BasicTextField(
         value = value,
         onValueChange = { new ->
@@ -1014,6 +1062,7 @@ private fun BlockField(
         modifier = modifier
             .focusRequester(requester)
             .onFocusChanged { state ->
+                focused = state.isFocused
                 if (state.isFocused) {
                     controller.onSelection(block.id, selection.start, selection.end)
                 } else {
@@ -1022,6 +1071,27 @@ private fun BlockField(
             }
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                // The "/" menu takes the arrows, Enter and Escape while it is open.
+                if (menu != null) {
+                    when (event.key) {
+                        Key.DirectionDown -> {
+                            if (choices.isNotEmpty()) highlighted = (highlighted + 1) % choices.size
+                            return@onPreviewKeyEvent true
+                        }
+                        Key.DirectionUp -> {
+                            if (choices.isNotEmpty()) highlighted = (highlighted - 1 + choices.size) % choices.size
+                            return@onPreviewKeyEvent true
+                        }
+                        Key.Enter, Key.NumPadEnter -> {
+                            choices.getOrNull(highlighted)?.let(choose) ?: controller.dismissSlash()
+                            return@onPreviewKeyEvent true
+                        }
+                        Key.Escape -> {
+                            controller.dismissSlash()
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                }
                 val shortcut = event.isCtrlPressed || event.isMetaPressed
                 val inlineStyle = when (event.key) {
                     Key.B -> InlineStyle.Bold
@@ -1070,6 +1140,28 @@ private fun BlockField(
                     Text(placeholder, style = textStyle.copy(color = colors.onSurfaceVariant.copy(alpha = .7f)))
                 }
                 inner()
+                val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
+                val laidOut = layout
+                if (menu != null && laidOut != null) {
+                    val at = laidOut.getCursorRect(menu.start.coerceIn(0, laidOut.layoutInput.text.length))
+                    Popup(
+                        popupPositionProvider = BelowLine(IntRect(at.left.toInt(), at.top.toInt(), at.right.toInt(), at.bottom.toInt()), gap),
+                        onDismissRequest = { controller.dismissSlash() },
+                        properties = PopupProperties(focusable = false),
+                    ) {
+                        SlashMenu(choices, highlighted, strings, onChoose = choose)
+                    }
+                }
+                val link = shownLink
+                if (link != null && laidOut != null && menu == null) {
+                    val at = laidOut.getCursorRect(link.start.coerceIn(0, laidOut.layoutInput.text.length))
+                    Popup(
+                        popupPositionProvider = BelowLine(IntRect(at.left.toInt(), at.top.toInt(), at.right.toInt(), at.bottom.toInt()), gap),
+                        properties = PopupProperties(focusable = false),
+                    ) {
+                        LinkBar(link)
+                    }
+                }
             }
         },
     )

@@ -2,6 +2,8 @@
 package app.sheaf.feature.editor
 
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.ArabicStrings
+import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
@@ -641,6 +643,68 @@ class EditorControllerTest {
         untitled.insertMarkdown("# Trip\n\nPack light")
         assertEquals("Trip", untitled.content.value.title, "a Markdown file dropped into an untitled note names it")
         assertEquals(listOf("", "Pack light"), untitled.blocks.map { it.text })
+    }
+
+    @Test
+    fun theSlashMenuOpensFiltersAndTurnsTheLineInOneStep() = runTest {
+        val editor = editor()
+        editor.type(0, "Buy")
+        val id = editor.blocks.single().id
+        assertNull(editor.slash.value)
+        editor.type(0, "/")
+        assertNull(editor.slash.value, "a slash inside a word is just a slash")
+        editor.onTextChange(id, "Buy", 3)
+        editor.type(0, " /to")
+        assertEquals(SlashQuery(id, 4, "to"), editor.slash.value, "after a space it opens and follows the query")
+        assertEquals(listOf(SlashChoice.Checklist, SlashChoice.Toggle), slashChoices("to", EnglishStrings, pictures = true).take(2))
+        editor.applySlash(BlockKind.Todo(false))
+        assertNull(editor.slash.value)
+        assertEquals("Buy ", editor.blocks.single().text, "the slash and the query are gone")
+        assertEquals(BlockKind.Todo(false), editor.blocks.single().kind)
+        assertTrue(editor.undo())
+        assertEquals("Buy /to", editor.blocks.single().text, "one undo step brings both back")
+        assertEquals(BlockKind.Paragraph, editor.blocks.single().kind)
+
+        // An empty line: "/" opens at its start; Escape closes it for good; a divider goes in above the line.
+        editor.addBlockAfter(id)
+        val line = editor.blocks[1].id
+        editor.type(1, "/")
+        assertEquals(SlashQuery(line, 0, ""), editor.slash.value)
+        editor.dismissSlash()
+        editor.type(1, "d")
+        assertNull(editor.slash.value, "closed with Escape, it stays closed for that slash")
+        editor.onTextChange(line, "", 0)
+        editor.type(1, "/div")
+        editor.applySlash(BlockKind.Divider)
+        assertEquals(listOf(BlockKind.Paragraph, BlockKind.Divider, BlockKind.Paragraph), editor.blocks.map { it.kind })
+        assertEquals("", editor.blocks[2].text)
+
+        // Enter from a soft keyboard while the menu is open is counted, not a new line.
+        editor.type(2, "/")
+        val before = editor.blocks.size
+        val block = editor.blocks[2]
+        assertFalse(editor.onTextChange(block.id, block.text + "\n", block.text.length + 1))
+        assertEquals(before, editor.blocks.size)
+        assertEquals(1, editor.slash.value?.enter)
+
+        // A drawing chosen this way opens on the canvas.
+        editor.applySlash(BlockKind.Drawing())
+        assertTrue(editor.drawing.value != null)
+        assertTrue(slashChoices("", ArabicStrings, pictures = false).none { it == SlashChoice.Picture })
+        assertEquals(SlashChoice.Drawing, slashChoices("رسم", ArabicStrings, pictures = true).first(), "Arabic names find their block")
+        assertEquals(SlashChoice.Subheading, slashChoices("h3", ArabicStrings, pictures = true).first())
+    }
+
+    @Test
+    fun linksAreFoundAsTheTextIsShown() {
+        val text = "See https://example.org/a_(b)), www.sheaf.app. or mail me@example.com; not a@b."
+        val links = findLinks(text)
+        assertEquals(
+            listOf("https://example.org/a_(b)", "https://www.sheaf.app", "mailto:me@example.com"),
+            links.map { it.target },
+        )
+        assertEquals("https://example.org/a_(b)", text.substring(links[0].start, links[0].end))
+        assertTrue(findLinks("no links here, just a.b and 3.14").isEmpty())
     }
 
     @Test

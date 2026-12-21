@@ -469,6 +469,7 @@ fun NoteEditorScreen(
                                     attachmentPath = notes::attachmentPath,
                                     onOpenImage = { viewing = it },
                                     readOnly = readOnly,
+                                    onPickPicture = insertImage,
                                 )
                             }
                             if (!wide && !readOnly) {

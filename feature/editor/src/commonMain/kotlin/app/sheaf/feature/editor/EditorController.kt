@@ -49,6 +49,14 @@ class EditorController(
 
     private val _pending = MutableStateFlow<PendingStyles?>(null)
 
+    private val _slash = MutableStateFlow<SlashQuery?>(null)
+
+    /** The "/" block menu: open while the caret follows a "/" typed at the start of a line or after a space. */
+    val slash: StateFlow<SlashQuery?> = _slash.asStateFlow()
+
+    /** A "/" whose menu was closed with Escape: it stays closed until that "/" is gone. */
+    private var slashDismissed: Pair<BlockId, Int>? = null
+
     /**
      * Inline styles turned on or off with only a caret (B with nothing selected), for the text typed next at that
      * caret. Cleared once the caret moves elsewhere.
@@ -200,6 +208,9 @@ class EditorController(
     /** The field of [id] has focus, with the selection from [start] to [end] (UTF-16, either order). */
     fun onSelection(id: BlockId, start: Int, end: Int) {
         _selection.value = Selection(id, minOf(start, end), maxOf(start, end))
+        // The menu follows the caret; it closes once the caret leaves what is typed after the "/".
+        val open = _slash.value
+        if (open != null && (open.block != id || start != end || start <= open.start || start > open.start + 1 + open.query.length)) _slash.value = null
         lastFocused = id
         if (start != end || _pending.value?.at != Caret(id, start)) _pending.value = null
     }
@@ -207,6 +218,7 @@ class EditorController(
     /** The field of [id] lost focus. Another block may already have taken it. */
     fun onBlur(id: BlockId) {
         if (_selection.value?.block == id) _selection.value = null
+        if (_slash.value?.block == id) _slash.value = null
         if (_pending.value?.at?.block == id) _pending.value = null
     }
 
@@ -283,6 +295,12 @@ class EditorController(
         val change = diff(old, text, caret)
         if (change.inserted.hasLoneSurrogate()) return false
 
+        // Enter while the "/" menu is open (a soft keyboard sends it as a new line) chooses in the menu instead.
+        val menu = _slash.value
+        if (menu != null && menu.block == id && change.inserted == "\n" && change.removed == 0) {
+            _slash.value = menu.copy(enter = menu.enter + 1)
+            return false
+        }
         if ('\n' in change.inserted) {
             onLineBreaks(block, change)
             return true
@@ -302,7 +320,82 @@ class EditorController(
         if (pending != null) _pending.value = pending.copy(at = Caret(id, end))
         if (pasted) session.newUndoStep()
         if (change.inserted.isNotEmpty()) applyShortcut(id, change.start + change.inserted.length)
+        followSlash(id, caret)
         return true
+    }
+
+    /** Opens, narrows or closes the "/" menu for the text of [id] with the caret at [caret]. */
+    private fun followSlash(id: BlockId, caret: Int) {
+        val block = block(id)
+        if (block == null || !block.kind.hasText || block.kind is BlockKind.Code) {
+            _slash.value = null
+            return
+        }
+        val text = block.text
+        val at = caret.coerceIn(0, text.length)
+        var start = at - 1
+        while (start >= 0 && text[start] != '/' && !text[start].isWhitespace() && at - start <= SLASH_QUERY_MAX) start--
+        val opens = start >= 0 && text[start] == '/' && (start == 0 || text[start - 1].isWhitespace())
+        if (!opens) {
+            _slash.value = null
+            if (slashDismissed?.first == id) slashDismissed = null
+            return
+        }
+        if (slashDismissed == id to start) return
+        val query = text.substring(start + 1, at)
+        val now = _slash.value
+        _slash.value = SlashQuery(id, start, query, enter = if (now?.block == id && now.start == start) now.enter else 0)
+    }
+
+    /** Escape in the "/" menu: it closes, and the "/" stays as typed. */
+    fun dismissSlash() {
+        val open = _slash.value ?: return
+        slashDismissed = open.block to open.start
+        _slash.value = null
+    }
+
+    /**
+     * Chooses [kind] in the "/" menu: the "/" and what was typed after it go, and the line becomes [kind], in one
+     * change and one undo step. A divider or a drawing goes in where the line is when it is left empty (the empty
+     * line stays below for writing on) or after it otherwise; a drawing then opens on the canvas.
+     */
+    fun applySlash(kind: BlockKind) {
+        val open = _slash.value ?: return
+        _slash.value = null
+        if (readOnly) return
+        val block = block(open.block) ?: return
+        val length = (1 + open.query.length).coerceAtMost(block.text.length - open.start)
+        if (kind.hasText) {
+            step {
+                deleteText(block.id, open.start, length)
+                if (block.kind != kind) setKind(block.id, kind)
+            }
+            _focus.value = Caret(block.id, open.start)
+            return
+        }
+        val empty = block.text.length == length && block.kind == BlockKind.Paragraph
+        val siblings = content.value.blocks.filter { it.parent == block.parent }
+        val at = siblings.indexOfFirst { it.id == block.id }
+        val inserted = step {
+            deleteText(block.id, open.start, length)
+            insertBlock(block.parent, if (empty) at else at + 1, kind)
+        }
+        _focus.value = Caret(block.id, open.start)
+        if (kind is BlockKind.Drawing) {
+            freshDrawing = inserted
+            _drawing.value = inserted
+        }
+    }
+
+    /** Takes the "/" and its query out of the line (one undo step), for a choice the screen finishes, like a picture. */
+    fun clearSlash() {
+        val open = _slash.value ?: return
+        _slash.value = null
+        if (readOnly) return
+        val block = block(open.block) ?: return
+        val length = (1 + open.query.length).coerceAtMost(block.text.length - open.start)
+        step { deleteText(block.id, open.start, length) }
+        _focus.value = Caret(block.id, open.start)
     }
 
     /** Backspace with the caret at the very start of [id]. */
@@ -789,3 +882,12 @@ internal fun diff(old: String, new: String, caret: Int): TextEdit {
 data class Selection(val block: BlockId, val start: Int, val end: Int) {
     val collapsed: Boolean get() = start == end
 }
+
+/**
+ * The open "/" menu: in [block], the "/" at [start] and the [query] typed after it. [enter] counts Enter presses
+ * that reached the note as text (a soft keyboard's), for the menu to choose with.
+ */
+data class SlashQuery(val block: BlockId, val start: Int, val query: String, val enter: Int = 0)
+
+/** How far after a "/" the menu keeps following what is typed. */
+private const val SLASH_QUERY_MAX = 24

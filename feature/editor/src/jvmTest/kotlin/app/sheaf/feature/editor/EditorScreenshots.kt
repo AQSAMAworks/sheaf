@@ -474,4 +474,43 @@ class EditorScreenshots {
             }
         }
     }
+
+    @Test
+    fun captureSlashMenuAndLinks() {
+        for (strings in listOf(EnglishStrings, ArabicStrings)) {
+            val lang = if (strings.rightToLeft) "ar" else "en"
+            val seeded = seed(strings)
+            val line = if (strings.rightToLeft) "سترة خفيفة" else "Light jacket"
+            shoot("slash-$lang", dark = false, strings = strings, act = {
+                val item = onAllNodesWithText(line).onFirst()
+                item.requestFocus()
+                settle()
+                item.performTextInputSelection(TextRange(line.length))
+                item.performTextInput(" /")
+            }) {
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+            }
+            val again = seed(strings)
+            shoot("slash-$lang-filtered", dark = true, strings = strings, act = {
+                val item = onAllNodesWithText(line).onFirst()
+                item.requestFocus()
+                settle()
+                item.performTextInputSelection(TextRange(line.length))
+                item.performTextInput(if (strings.rightToLeft) " /عنو" else " /he")
+            }) {
+                NoteEditorScreen(again.notes, again.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+            }
+            val linked = seed(strings)
+            val text = if (strings.rightToLeft) "الحجز على www.example.org/booking أو hotel@example.com" else "Book at www.example.org/booking or write to hotel@example.com"
+            val id = runBlocking { linked.notes.importMarkdown((if (strings.rightToLeft) "# روابط\n\n" else "# Links\n\n") + text + "\n") }
+            shoot("link-$lang", dark = false, strings = strings, act = {
+                val item = onAllNodesWithText(text).onFirst()
+                item.requestFocus()
+                settle()
+                item.performTextInputSelection(TextRange(text.indexOf("example.org") + 4))
+            }) {
+                NoteEditorScreen(linked.notes, id, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+            }
+        }
+    }
 }

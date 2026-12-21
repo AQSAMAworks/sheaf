@@ -218,18 +218,18 @@ internal fun layoutNote(
             is BlockKind.Heading -> {
                 val size = when (kind.level) { 1 -> 17; 2 -> 14; else -> 12 }
                 val style = body.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = if (kind.level == 3) FontWeight.SemiBold else FontWeight.Bold)
-                TextPiece(indent, measure(block.spans.annotated(PrintInline), style, width - indent), keep = true)
+                TextPiece(indent, measure(block.printed(), style, width - indent), keep = true)
             }
             is BlockKind.Bullet, is BlockKind.Numbered, is BlockKind.Todo, BlockKind.Toggle -> {
                 val marker = 16 * u
                 val checked = kind is BlockKind.Todo && kind.checked
                 val style = if (checked) body.copy(color = PrintInk.muted, textDecoration = TextDecoration.LineThrough) else body
-                val text = measure(block.spans.annotated(PrintInline), style, width - indent - marker)
+                val text = measure(block.printed(), style, width - indent - marker)
                 val number = (kind as? BlockKind.Numbered)?.let { measure(AnnotatedString("${numbers[block.id] ?: 1}."), body.copy(color = PrintInk.muted), marker * 2, fill = false) }
                 ListPiece(indent, width - indent, marker, text, kind, number, u)
             }
-            BlockKind.Quote -> BoxPiece(indent, width - indent, measure(block.spans.annotated(PrintInline), body.copy(color = Color(0xFF3B403D)), width - indent - 14 * u), u, bar = PrintInk.accent)
-            BlockKind.Callout -> BoxPiece(indent, width - indent, measure(block.spans.annotated(PrintInline), body, width - indent - 24 * u), u, fill = PrintInk.callout)
+            BlockKind.Quote -> BoxPiece(indent, width - indent, measure(block.printed(), body.copy(color = Color(0xFF3B403D)), width - indent - 14 * u), u, bar = PrintInk.accent)
+            BlockKind.Callout -> BoxPiece(indent, width - indent, measure(block.printed(), body, width - indent - 24 * u), u, fill = PrintInk.callout)
             is BlockKind.Code -> BoxPiece(
                 indent,
                 width - indent,
@@ -243,7 +243,7 @@ internal fun layoutNote(
                 PicturePiece(indent, width - indent, picture, spec, u)
             }
             is BlockKind.Drawing -> DrawingPiece(indent, width - indent, kind, spec, u)
-            BlockKind.Paragraph -> TextPiece(indent, measure(block.spans.annotated(PrintInline), body, width - indent))
+            BlockKind.Paragraph -> TextPiece(indent, measure(block.printed(), body, width - indent))
         }
         piece.before = gap
         pieces += piece
@@ -252,6 +252,9 @@ internal fun layoutNote(
 
     return paginate(pieces, spec, measurer, density, pageLabel, continues, measure = { t, st, w -> measure(t, st, w) }, uiRtl = note.rightToLeft)
 }
+
+/** A block's text as printed: its styles, and web and email addresses shown as links. */
+private fun Block.printed(): AnnotatedString = spans.annotated(PrintInline).withLinks(findLinks(text, spans), PrintInk.link)
 
 private fun paginate(
     pieces: List<Piece>,

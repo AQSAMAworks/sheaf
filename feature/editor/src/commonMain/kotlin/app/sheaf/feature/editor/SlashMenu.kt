@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.HorizontalRule
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Title
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.rounded.ShortText
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.model.BlockKind
+
+/**
+ * What the "/" menu offers, each with the words it answers to besides its name in the app's language, so "/h2",
+ * "/todo" or "/sketch" find their block in English and Arabic alike.
+ */
+internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val words: List<String>) {
+    Text(Icons.AutoMirrored.Rounded.Notes, BlockKind.Paragraph, listOf("text", "body", "paragraph", "plain")),
+    Title(Icons.Rounded.Title, BlockKind.Heading(1), listOf("title", "h1", "heading 1")),
+    Heading(Icons.Rounded.TextFields, BlockKind.Heading(2), listOf("heading", "h2")),
+    Subheading(Icons.Rounded.ShortText, BlockKind.Heading(3), listOf("subheading", "h3")),
+    Checklist(Icons.Rounded.Checklist, BlockKind.Todo(false), listOf("checklist", "todo", "task", "checkbox", "[]")),
+    Bullet(Icons.AutoMirrored.Rounded.FormatListBulleted, BlockKind.Bullet, listOf("bullet", "list", "ul", "-")),
+    Numbered(Icons.Rounded.FormatListNumbered, BlockKind.Numbered, listOf("numbered", "ol", "1.")),
+    Quote(Icons.Rounded.FormatQuote, BlockKind.Quote, listOf("quote", "blockquote", ">")),
+    Code(Icons.Rounded.Code, BlockKind.Code(), listOf("code", "monospace", "```")),
+    Callout(Icons.Rounded.Lightbulb, BlockKind.Callout, listOf("callout", "note", "info", "tip")),
+    Toggle(Icons.Rounded.UnfoldMore, BlockKind.Toggle, listOf("toggle", "collapse", "details", "fold")),
+    Divider(Icons.Rounded.HorizontalRule, BlockKind.Divider, listOf("divider", "line", "rule", "hr", "---")),
+    Picture(Icons.Rounded.AddPhotoAlternate, null, listOf("picture", "image", "photo", "img")),
+    Drawing(Icons.Rounded.Draw, BlockKind.Drawing(), listOf("drawing", "draw", "sketch", "pen")),
+    ;
+
+    fun label(strings: SheafStrings): String = when (this) {
+        Text -> strings.styleBody
+        Title -> strings.styleTitle
+        Heading -> strings.styleHeading
+        Subheading -> strings.styleSubheading
+        Checklist -> strings.checklist
+        Bullet -> strings.bulletedList
+        Numbered -> strings.numberedList
+        Quote -> strings.quote
+        Code -> strings.styleMonospaced
+        Callout -> strings.callout
+        Toggle -> strings.toggleList
+        Divider -> strings.divider
+        Picture -> strings.picture
+        Drawing -> strings.drawing
+    }
+}
+
+/**
+ * The choices matching [query], best first: names that start with it, then names or words containing it. Picture is
+ * offered only when the screen can pick one ([pictures]).
+ */
+internal fun slashChoices(query: String, strings: SheafStrings, pictures: Boolean): List<SlashChoice> {
+    val q = query.trim().lowercase()
+    val offered = SlashChoice.entries.filter { pictures || it != SlashChoice.Picture }
+    if (q.isEmpty()) return offered
+    fun rank(choice: SlashChoice): Int? {
+        val label = choice.label(strings).lowercase()
+        return when {
+            label.startsWith(q) || choice.words.any { it.startsWith(q) } -> 0
+            label.contains(q) || choice.words.any { it.contains(q) } -> 1
+            else -> null
+        }
+    }
+    return offered.mapNotNull { choice -> rank(choice)?.let { choice to it } }.sortedBy { it.second }.map { it.first }
+}
+
+/** The menu's list: an icon and a name for each choice, [highlighted] one tinted; a quiet line when none match. */
+@Composable
+internal fun SlashMenu(
+    choices: List<SlashChoice>,
+    highlighted: Int,
+    strings: SheafStrings,
+    onChoose: (SlashChoice) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val list = rememberLazyListState()
+    LaunchedEffect(highlighted) { if (highlighted in choices.indices) list.animateScrollToItem(highlighted.coerceAtLeast(0)) }
+    Surface(
+        color = colors.surfaceContainer,
+        shape = MaterialTheme.shapes.large,
+        shadowElevation = 6.dp,
+        tonalElevation = 2.dp,
+        modifier = Modifier.width(248.dp),
+    ) {
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Text(
+                strings.blockMenu,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+            if (choices.isEmpty()) {
+                Text(
+                    strings.noBlocksMatch,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            } else {
+                LazyColumn(state = list, modifier = Modifier.heightIn(max = 288.dp)) {
+                    itemsIndexed(choices, key = { _, c -> c.name }) { i, choice ->
+                        val on = i == highlighted
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 8.dp)
+                                .background(if (on) colors.secondaryContainer else colors.surfaceContainer, MaterialTheme.shapes.medium)
+                                .clickable(role = Role.Button) { onChoose(choice) }
+                                .semantics { selected = on }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                                Icon(choice.icon, contentDescription = null, tint = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                            }
+                            Text(
+                                choice.label(strings),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (on) colors.onSecondaryContainer else colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
