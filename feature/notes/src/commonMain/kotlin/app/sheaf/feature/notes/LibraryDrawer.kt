@@ -276,11 +276,10 @@ fun LibraryDrawerContent(
 }
 
 /**
- * Fades the content's last [height] out when [on], so a row cut by the edge reads as more to scroll to. It reaches
- * over most of a row, so even when the edge falls between two rows (a tall desktop window) the last one dims and
- * says there is more under it.
+ * Fades the content's last [height] out when [on], so a row cut by the edge reads as more to scroll to. It takes
+ * less than a row, so whatever is whole above the edge stays readable.
  */
-private fun Modifier.fadingBottom(on: Boolean, height: Dp = 72.dp): Modifier = if (!on) {
+private fun Modifier.fadingBottom(on: Boolean, height: Dp = 32.dp): Modifier = if (!on) {
     this
 } else {
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {

@@ -540,6 +540,9 @@ private fun DraggableBlock(
     }
 }
 
+/** Where the page ends, in window pixels: menus over the text stay above it, clear of the toolbar and the keyboard. */
+internal val LocalPageFloor = staticCompositionLocalOf<() -> Int> { { Int.MAX_VALUE } }
+
 /** What picks a picture for the note, given by the screen: the "/" menu's Picture asks it. */
 internal val LocalPickPicture = staticCompositionLocalOf<(() -> Unit)?> { null }
 
@@ -1146,11 +1149,12 @@ private fun BlockField(
                 }
                 inner()
                 val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
+                val floor = LocalPageFloor.current
                 val laidOut = layout
                 if (menu != null && laidOut != null) {
                     val at = laidOut.getCursorRect(menu.start.coerceIn(0, laidOut.layoutInput.text.length))
                     Popup(
-                        popupPositionProvider = BelowLine(IntRect(at.left.toInt(), at.top.toInt(), at.right.toInt(), at.bottom.toInt()), gap),
+                        popupPositionProvider = BelowLine(IntRect(at.left.toInt(), at.top.toInt(), at.right.toInt(), at.bottom.toInt()), gap, floor = floor()),
                         onDismissRequest = { controller.dismissSlash() },
                         properties = PopupProperties(focusable = false),
                     ) {
@@ -1161,7 +1165,7 @@ private fun BlockField(
                 if (link != null && laidOut != null && menu == null) {
                     val at = laidOut.getCursorRect(link.start.coerceIn(0, laidOut.layoutInput.text.length))
                     Popup(
-                        popupPositionProvider = BelowLine(IntRect(at.left.toInt(), at.top.toInt(), at.right.toInt(), at.bottom.toInt()), gap, preferAbove = true),
+                        popupPositionProvider = BelowLine(IntRect(at.left.toInt(), at.top.toInt(), at.right.toInt(), at.bottom.toInt()), gap, preferAbove = true, floor = floor()),
                         properties = PopupProperties(focusable = false),
                     ) {
                         LinkBar(link)

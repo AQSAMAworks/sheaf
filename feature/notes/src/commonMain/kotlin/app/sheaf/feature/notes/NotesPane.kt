@@ -143,8 +143,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -583,16 +583,20 @@ fun NotesPane(
                                 )
                             }
                             if (carousel) {
-                                SectionHeader(strings.pinnedSection, inset = Gutter)
-                                PinnedCarousel(
-                                    pinned = pinnedNotes,
-                                    notes = notes,
-                                    folders = folderMap,
-                                    selecting = state.selecting,
-                                    selection = state.selection,
-                                    onOpen = onOpen,
-                                    onToggle = state::toggle,
-                                )
+                                PinnedHeader(collapsed = state.pinnedCollapsed, count = pinnedNotes.size, inset = Gutter) {
+                                    state.pinnedCollapsed = !state.pinnedCollapsed
+                                }
+                                AnimatedVisibility(!state.pinnedCollapsed, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                                    PinnedCarousel(
+                                        pinned = pinnedNotes,
+                                        notes = notes,
+                                        folders = folderMap,
+                                        selecting = state.selecting,
+                                        selection = state.selection,
+                                        onOpen = onOpen,
+                                        onToggle = state::toggle,
+                                    )
+                                }
                             }
                         }
                     }

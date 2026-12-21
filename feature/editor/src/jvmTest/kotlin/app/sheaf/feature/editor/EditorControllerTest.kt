@@ -593,6 +593,78 @@ class EditorControllerTest {
     }
 
     @Test
+    fun theCanvasUndoesOnlyWhatWasDrawnOnIt() = runTest {
+        val editor = editor()
+        editor.type(0, "sketch")
+        editor.insertDrawing()
+        val id = editor.drawing.value!!
+        val strokes = { (editor.blocks.first { it.id == id }.kind as BlockKind.Drawing).strokes.size }
+        assertFalse(editor.canvasHistory.value.canUndo, "a blank canvas has nothing to undo")
+        assertFalse(editor.undoDrawing())
+        assertTrue(editor.blocks.any { it.id == id }, "the drawing itself is not the canvas's to undo")
+
+        editor.addStroke(id, stroke(10, 10, 200, 300))
+        editor.addStroke(id, stroke(400, 400, 500, 520))
+        assertTrue(editor.undoDrawing())
+        assertEquals(1, strokes())
+        assertTrue(editor.redoDrawing())
+        assertEquals(2, strokes())
+        assertTrue(editor.undoDrawing())
+        editor.addStroke(id, stroke(1, 1, 90, 90))
+        assertFalse(editor.canvasHistory.value.canRedo, "a new stroke ends what could be redone")
+        assertTrue(editor.undoDrawing())
+        assertTrue(editor.undoDrawing())
+        assertFalse(editor.undoDrawing())
+        editor.closeDrawing()
+        assertEquals(listOf(BlockKind.Paragraph), editor.blocks.map { it.kind }, "undone back to blank, a new drawing goes")
+        assertEquals("sketch", editor.blocks.single().text)
+    }
+
+    @Test
+    fun aNoteLetGoTakesNothingMore() = runTest {
+        val editor = editor()
+        editor.type(0, "kept")
+        assertTrue(editor.isOpen)
+        editor.release()
+        assertFalse(editor.isOpen)
+        // A drop or a picker that finishes late.
+        editor.insertImage("abc")
+        editor.insertMarkdown("late")
+        assertFalse(editor.undo())
+        assertEquals("kept", editor.blocks.single().text)
+    }
+
+    @Test
+    fun enterWithNothingInTheSlashMenuBreaksTheLine() = runTest {
+        val editor = editor()
+        editor.type(0, "/zzz")
+        assertTrue(slashChoices("zzz", EnglishStrings, pictures = true).isEmpty())
+        val block = editor.blocks.single()
+        assertTrue(editor.onTextChange(block.id, "/zzz\n", 5, slashMatches = false))
+        assertNull(editor.slash.value)
+        assertEquals(listOf("/zzz", ""), editor.blocks.map { it.text })
+    }
+
+    @Test
+    fun theSlashMenuPutsTheNameMeantFirst() {
+        assertEquals(SlashChoice.Heading, slashChoices("he", EnglishStrings, pictures = true).first(), "not Title, which answers to heading 1")
+        assertEquals(SlashChoice.Title, slashChoices("h1", EnglishStrings, pictures = true).first())
+        // What can be inserted stays in one run, so its heading shows once.
+        for (query in listOf("", "d", "i", "p", "l")) {
+            val inserts = slashChoices(query, EnglishStrings, pictures = true).map { it.inserts }
+            assertTrue(inserts.zipWithNext().count { (a, b) -> a != b } <= 1, "/$query")
+        }
+    }
+
+    @Test
+    fun onlyWebMailAndPhoneLinksOpen() {
+        for (link in listOf("https://example.org", "HTTP://example.org/a:b", "mailto:me@example.com", "tel:+123")) assertTrue(canOpenLink(link), link)
+        for (link in listOf("javascript:alert(1)", "file:///etc/passwd", "intent://x#Intent;end", "content://a/b", "example.org", ":x", "https:", " https://a")) {
+            assertFalse(canOpenLink(link), link)
+        }
+    }
+
+    @Test
     fun draggingABlockMovesItWithItsChildrenInOneStep() = runTest {
         val editor = editor()
         editor.insertMarkdown("one\n\n- two\n  - two child\n\nthree")

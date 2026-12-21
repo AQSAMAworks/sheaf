@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateSet
 import androidx.compose.ui.Alignment
@@ -136,7 +137,7 @@ internal fun DrawingCanvasScreen(controller: EditorController, id: BlockId, onCl
     var confirmingClear by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val canUndo = controller.canUndo(content)
+    val history by controller.canvasHistory.collectAsState()
 
     Surface(
         modifier
@@ -148,8 +149,8 @@ internal fun DrawingCanvasScreen(controller: EditorController, id: BlockId, onCl
                 val command = event.isCtrlPressed || event.isMetaPressed
                 when {
                     event.key == Key.Escape -> onClose()
-                    command && event.key == Key.Z -> if (event.isShiftPressed) controller.redo() else controller.undo()
-                    command && event.key == Key.Y -> controller.redo()
+                    command && event.key == Key.Z -> if (event.isShiftPressed) controller.redoDrawing() else controller.undoDrawing()
+                    command && event.key == Key.Y -> controller.redoDrawing()
                     else -> return@onPreviewKeyEvent false
                 }
                 true
@@ -161,8 +162,8 @@ internal fun DrawingCanvasScreen(controller: EditorController, id: BlockId, onCl
                 Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ToolButton(Icons.AutoMirrored.Rounded.Undo, strings.undo, enabled = canUndo) { controller.undo() }
-                ToolButton(Icons.AutoMirrored.Rounded.Redo, strings.redo, enabled = content.canRedo) { controller.redo() }
+                ToolButton(Icons.AutoMirrored.Rounded.Undo, strings.undo, enabled = history.canUndo) { controller.undoDrawing() }
+                ToolButton(Icons.AutoMirrored.Rounded.Redo, strings.redo, enabled = history.canRedo) { controller.redoDrawing() }
                 Spacer(Modifier.weight(1f))
                 ToolButton(Icons.Rounded.DeleteSweep, strings.clearDrawing, enabled = strokes.isNotEmpty()) { confirmingClear = true }
                 Spacer(Modifier.width(8.dp))
@@ -229,6 +230,16 @@ private const val MIN_STEP_SQUARED = 4
 
 private enum class Gesture { Draw, Erase, Transform }
 
+/** Where the paper lies in its view, in pixels, and the [strokes] on it; [unit] pixels make one canvas unit. */
+private class PaperSheet(val viewW: Float, val viewH: Float, val margin: Float, widest: Float, val strokes: List<Stroke>) {
+    val paperW = minOf(viewW - 2 * margin, widest)
+    val unit = paperW / DrawingCanvas.WIDTH
+    val paperUnits = maxOf((viewH - 2 * margin) / unit, DrawingCanvas.height(strokes) + DrawingCanvas.MIN_HEIGHT / 2f)
+        .coerceAtMost(DrawingCanvas.MAX_HEIGHT.toFloat())
+    val originX = (viewW - paperW) / 2
+    val originY = margin
+}
+
 /** The paper: the drawing at the canvas's width, with room below to keep drawing, zoomed and panned by two fingers. */
 @Composable
 private fun Paper(controller: EditorController, id: BlockId, strokes: List<Stroke>, modifier: Modifier) {
@@ -250,32 +261,33 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
             .clipToBounds()
             .semantics { contentDescription = strings.drawingCanvas + ", " + strings.drawingDescription(strokes.size) },
     ) {
-        val margin = with(density) { (if (maxWidth < 600.dp) 12.dp else 24.dp).toPx() }
-        val viewW = constraints.maxWidth.toFloat()
-        val viewH = constraints.maxHeight.toFloat()
         // The paper keeps a readable width on a wide window, centred.
-        val paperW = minOf(viewW - 2 * margin, with(density) { 960.dp.toPx() })
-        val unit = paperW / DrawingCanvas.WIDTH
-        val drawnHeight = DrawingCanvas.height(strokes)
-        val paperUnits = maxOf((viewH - 2 * margin) / unit, drawnHeight + DrawingCanvas.MIN_HEIGHT / 2f).coerceAtMost(DrawingCanvas.MAX_HEIGHT.toFloat())
-        val originX = (viewW - paperW) / 2
-        val originY = margin
+        val sheet = PaperSheet(
+            viewW = constraints.maxWidth.toFloat(),
+            viewH = constraints.maxHeight.toFloat(),
+            margin = with(density) { (if (maxWidth < 600.dp) 12.dp else 24.dp).toPx() },
+            widest = with(density) { 960.dp.toPx() },
+            strokes = strokes,
+        )
+        // A gesture reads the paper as it is now: a stroke arriving from another device, or a resize, must neither
+        // restart it nor leave it measuring the old one.
+        val now by rememberUpdatedState(sheet)
 
         // The paper can be moved until its far edge meets the window's margin, never further.
         fun clampPan() {
-            val w = paperW * zoom
-            val h = paperUnits * unit * zoom
-            panX = panX.coerceIn(minOf(0f, viewW - margin - originX - w), 0f)
-            panY = panY.coerceIn(minOf(0f, viewH - margin - originY - h), 0f)
+            val at = now
+            val w = at.paperW * zoom
+            val h = at.paperUnits * at.unit * zoom
+            panX = panX.coerceIn(minOf(0f, at.viewW - at.margin - at.originX - w), 0f)
+            panY = panY.coerceIn(minOf(0f, at.viewH - at.margin - at.originY - h), 0f)
         }
 
         fun toCanvas(position: Offset): Offset =
-            Offset((position.x - originX - panX) / (unit * zoom), (position.y - originY - panY) / (unit * zoom))
-
-        val eraserRadius = with(density) { 14.dp.toPx() } / (unit * zoom)
+            Offset((position.x - now.originX - panX) / (now.unit * zoom), (position.y - now.originY - panY) / (now.unit * zoom))
 
         fun eraseAt(at: Offset) {
-            for (s in strokes) {
+            val eraserRadius = with(density) { 14.dp.toPx() } / (now.unit * zoom)
+            for (s in now.strokes) {
                 if (s.id !in erasing && s.touches(at.x, at.y, eraserRadius)) {
                     erasing += s.id
                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -305,7 +317,7 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
                         }
                     }
                 }
-                .pointerInput(id, strokes) {
+                .pointerInput(id) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (down.type == PointerType.Stylus || down.type == PointerType.Eraser) stylusSeen = true
@@ -341,8 +353,8 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
                                     if (centroid != Offset.Unspecified) {
                                         // Zoom about the fingers: the point under them stays under them.
                                         val k = next / zoom
-                                        panX = (centroid.x - originX) - k * (centroid.x - originX - panX)
-                                        panY = (centroid.y - originY) - k * (centroid.y - originY - panY)
+                                        panX = (centroid.x - now.originX) - k * (centroid.x - now.originX - panX)
+                                        panY = (centroid.y - now.originY) - k * (centroid.y - now.originY - panY)
                                     }
                                     zoom = next
                                     panX += pan.x
@@ -376,8 +388,9 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
                 },
         ) {
             live.tick // redraw as the stroke grows
-            translate(originX + panX, originY + panY) {
-                val scale = unit * zoom
+            val (paperW, paperUnits) = sheet.paperW to sheet.paperUnits
+            translate(sheet.originX + panX, sheet.originY + panY) {
+                val scale = sheet.unit * zoom
                 drawRect(edge, topLeft = Offset(-1f, -1f), size = Size(paperW * zoom + 2f, paperUnits * scale + 2f))
                 drawRect(paper, size = Size(paperW * zoom, paperUnits * scale))
                 drawInk(strokes, scale, paper, cache, faded = erasing)

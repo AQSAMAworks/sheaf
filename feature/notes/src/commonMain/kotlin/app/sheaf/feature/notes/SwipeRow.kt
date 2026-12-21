@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
@@ -94,6 +95,11 @@ internal fun SwipeActionsRow(
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
                 label = "swipe icon",
             )
+            // The words show once the row has moved far enough to uncover all of them, never cut by its edge.
+            var labelWidth by remember { mutableIntStateOf(0) }
+            val uncovered = with(LocalDensity.current) { abs(offset.value) - (24 + 24 + 12 + 12).dp.toPx() >= labelWidth }
+            val words by animateFloatAsState(if (labelWidth > 0 && uncovered) 1f else 0f, label = "swipe words")
+            val label = Modifier.onSizeChanged { labelWidth = it.width }.graphicsLayer { alpha = words }
             Row(
                 Modifier.matchParentSize().clip(shape).background(container).padding(horizontal = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -106,9 +112,9 @@ internal fun SwipeActionsRow(
                         tint = ink,
                         modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
                     )
-                    Text(if (pinned) strings.unpin else strings.pin, color = ink, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 12.dp))
+                    Text(if (pinned) strings.unpin else strings.pin, color = ink, style = MaterialTheme.typography.labelLarge, softWrap = false, modifier = Modifier.padding(start = 12.dp).then(label))
                 } else {
-                    Text(strings.moveToTrash, color = ink, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 12.dp))
+                    Text(strings.moveToTrash, color = ink, style = MaterialTheme.typography.labelLarge, softWrap = false, modifier = Modifier.padding(end = 12.dp).then(label))
                     Icon(Icons.Outlined.Delete, contentDescription = null, tint = ink, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
                 }
             }

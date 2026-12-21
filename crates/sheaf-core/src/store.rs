@@ -738,11 +738,11 @@ impl NoteStore {
                 continue;
             };
             let empty = note.title().trim().is_empty()
-                && note.blocks().iter().all(|b| {
-                    !matches!(
-                        b.kind,
-                        BlockKind::Divider | BlockKind::Image { .. } | BlockKind::Drawing { .. }
-                    ) && b.spans.iter().all(|s| s.text.trim().is_empty())
+                && note.blocks().iter().all(|b| match &b.kind {
+                    BlockKind::Divider | BlockKind::Image { .. } => false,
+                    // A drawing with nothing on it is as empty as a line with no words.
+                    BlockKind::Drawing { strokes } => strokes.is_empty(),
+                    _ => b.spans.iter().all(|s| s.text.trim().is_empty()),
                 });
             if !empty {
                 continue;

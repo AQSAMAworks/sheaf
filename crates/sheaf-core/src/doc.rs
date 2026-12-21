@@ -528,7 +528,10 @@ impl NoteDoc {
             .into_iter()
             .filter_map(|b| match b.kind {
                 BlockKind::Image { attachment } if !attachment.is_empty() => Some(attachment),
-                BlockKind::Drawing { strokes } => Some(drawing::preview_hash(&strokes)),
+                // A drawing with nothing on it has no picture to show.
+                BlockKind::Drawing { strokes } if !strokes.is_empty() => {
+                    Some(drawing::preview_hash(&strokes))
+                }
                 _ => None,
             })
             .collect()
@@ -539,7 +542,7 @@ impl NoteDoc {
         self.blocks()
             .into_iter()
             .filter_map(|b| match b.kind {
-                BlockKind::Drawing { strokes } => Some(strokes),
+                BlockKind::Drawing { strokes } if !strokes.is_empty() => Some(strokes),
                 _ => None,
             })
             .collect()

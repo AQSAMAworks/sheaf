@@ -85,7 +85,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -317,6 +322,9 @@ fun NoteEditorScreen(
             }
         }
     }
+    val drawingId = editor?.drawing?.collectAsState()?.value?.takeIf { !readOnly }
+    // Where the note's page ends in the window, above the toolbar; the "/" menu and the link bar stay clear of it.
+    var pageFloor by remember { mutableIntStateOf(Int.MAX_VALUE) }
     Box(
         modifier.dragAndDropTarget(
             shouldStartDragAndDrop = { event -> editor != null && !readOnly && dropReader.accepts(event) },
@@ -326,6 +334,8 @@ fun NoteEditorScreen(
     Scaffold(
         // The Scaffold sizes the box, as it sized the screen before; the canvas matches it.
         modifier = Modifier
+            // Under the open canvas the note is out of sight, so out of a screen reader's way too.
+            .then(if (drawingId != null) Modifier.clearAndSetSemantics {} else Modifier)
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .onPreviewKeyEvent(::shortcut),
         topBar = {
@@ -447,35 +457,38 @@ fun NoteEditorScreen(
                                 Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
+                                    .onGloballyPositioned { pageFloor = it.boundsInWindow().bottom.roundToInt() }
                                     // While the panel is open the toolbar stays put, so the panel above it never floats over a gap.
                                     .then(if (wide && !readOnly && !panelOpen) Modifier.nestedScroll(toolbarScroll) else Modifier),
                             ) {
                                 val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
                                 val listState = rememberLazyListState()
-                                NoteEditor(
-                                    controller = editor,
-                                    modifier = Modifier.fillMaxSize(),
-                                    settings = settings,
-                                    listState = listState,
-                                    // The floating toolbar (large screens) covers the page's foot: keep the last line clear of it.
-                                    contentPadding = PaddingValues(start = side, end = side, bottom = if (wide && !readOnly) FloatingToolbarRoom else 24.dp),
-                                    header = {
-                                        NoteMeta(
-                                            summary = summary,
-                                            folderName = folderName(notes, content.folder),
-                                            canMove = folderPicker != null && !readOnly,
-                                            // A note just made and still empty hasn't been edited yet.
-                                            showEdited = !content.isEmpty(),
-                                            onMove = { picking = true },
-                                            onRestore = { scope.launch { notes.restore(id) } },
-                                        )
-                                    },
-                                    find = FindMarks(matches, matchIndex),
-                                    attachmentPath = notes::attachmentPath,
-                                    onOpenImage = { viewing = it },
-                                    readOnly = readOnly,
-                                    onPickPicture = insertImage,
-                                )
+                                CompositionLocalProvider(LocalPageFloor provides { pageFloor }) {
+                                    NoteEditor(
+                                        controller = editor,
+                                        modifier = Modifier.fillMaxSize(),
+                                        settings = settings,
+                                        listState = listState,
+                                        // The floating toolbar (large screens) covers the page's foot: keep the last line clear of it.
+                                        contentPadding = PaddingValues(start = side, end = side, bottom = if (wide && !readOnly) FloatingToolbarRoom else 24.dp),
+                                        header = {
+                                            NoteMeta(
+                                                summary = summary,
+                                                folderName = folderName(notes, content.folder),
+                                                canMove = folderPicker != null && !readOnly,
+                                                // A note just made and still empty hasn't been edited yet.
+                                                showEdited = !content.isEmpty(),
+                                                onMove = { picking = true },
+                                                onRestore = { scope.launch { notes.restore(id) } },
+                                            )
+                                        },
+                                        find = FindMarks(matches, matchIndex),
+                                        attachmentPath = notes::attachmentPath,
+                                        onOpenImage = { viewing = it },
+                                        readOnly = readOnly,
+                                        onPickPicture = insertImage,
+                                    )
+                                }
                             }
                             if (!wide && !readOnly) {
                                 DockedEditorToolbar(
@@ -514,7 +527,6 @@ fun NoteEditorScreen(
 
     // The drawing canvas opens over the note (the whole screen on a phone, the note's pane on a large screen), growing
     // out of it on the theme's expressive spring.
-    val drawingId = editor?.drawing?.collectAsState()?.value?.takeIf { !readOnly }
     var lastDrawing by remember(id) { mutableStateOf(drawingId) }
     if (drawingId != null) lastDrawing = drawingId
     LaunchedEffect(drawingId) { if (drawingId != null) hideKeyboard() }

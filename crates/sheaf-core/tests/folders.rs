@@ -127,11 +127,15 @@ fn deleting_a_folder_puts_its_folders_in_its_place() {
     let old = store.create_folder("Old".into(), None).unwrap();
     store.create_folder("Work".into(), None).unwrap();
     // Named so that falling back to the name would put Yak before Zebra.
-    store.create_folder("Yak".into(), Some(old.clone())).unwrap();
+    store
+        .create_folder("Yak".into(), Some(old.clone()))
+        .unwrap();
     let archive = store
         .create_folder("Archive".into(), Some(old.clone()))
         .unwrap();
-    store.place_folder(archive.clone(), Some(old.clone()), 1).unwrap();
+    store
+        .place_folder(archive.clone(), Some(old.clone()), 1)
+        .unwrap();
     store
         .create_folder("Inside".into(), Some(archive.clone()))
         .unwrap();

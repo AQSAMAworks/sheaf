@@ -33,7 +33,8 @@ class ContrastTest {
         )) {
             assertReadable("$label onSurface on $groundName", c.onSurface, ground)
             assertReadable("$label onSurfaceVariant on $groundName", c.onSurfaceVariant, ground)
-            assertReadable("$label primary on $groundName", c.primary, ground, min = 3.0)
+            // Section headings and the date line are small text in the primary colour.
+            assertReadable("$label primary on $groundName", c.primary, ground)
         }
         assertReadable("$label onPrimary on primary", c.onPrimary, c.primary)
         assertReadable("$label onPrimaryContainer", c.onPrimaryContainer, c.primaryContainer)

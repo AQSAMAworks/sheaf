@@ -1283,7 +1283,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_create_note() and 0xFFFF) != 21176) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_delete_folder() and 0xFFFF) != 54438) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_delete_folder() and 0xFFFF) != 54947) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_delete_note() and 0xFFFF) != 21793) {
@@ -2920,7 +2920,8 @@ public interface NoteStoreInterface {
     fun `createNote`(): kotlin.String
     
     /**
-     * Deletes a folder. Its notes and folders move up into its parent; no note is deleted.
+     * Deletes a folder. Its notes and folders move up into its parent; no note is deleted. The folders inside it
+     * take its place among the folders beside it, in their own order, and the whole row is renumbered.
      */
     fun `deleteFolder`(`id`: kotlin.String)
     
@@ -3254,7 +3255,8 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
-     * Deletes a folder. Its notes and folders move up into its parent; no note is deleted.
+     * Deletes a folder. Its notes and folders move up into its parent; no note is deleted. The folders inside it
+     * take its place among the folders beside it, in their own order, and the whole row is renumbered.
      */
     @Throws(SheafException::class)override fun `deleteFolder`(`id`: kotlin.String)
         = 

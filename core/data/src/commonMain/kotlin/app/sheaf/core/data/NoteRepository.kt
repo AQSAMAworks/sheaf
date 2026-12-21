@@ -5,6 +5,7 @@ import app.sheaf.core.engine.EngineException
 import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.model.Block
+import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
@@ -287,7 +288,11 @@ class NoteRepository(
         val canRedo: Boolean = false,
     ) {
         /** No title and no text; a lone divider or picture still counts as content. */
-        fun isEmpty(): Boolean = title.isBlank() && blocks.all { it.kind.hasText && it.text.isBlank() }
+        fun isEmpty(): Boolean = title.isBlank() && blocks.all {
+            // A drawing with nothing on it is as empty as a line with no words.
+            val kind = it.kind
+            if (kind is BlockKind.Drawing) kind.strokes.isEmpty() else kind.hasText && it.text.isBlank()
+        }
     }
 
     /**

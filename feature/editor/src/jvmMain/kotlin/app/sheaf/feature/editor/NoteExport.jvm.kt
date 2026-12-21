@@ -118,7 +118,7 @@ internal actual fun pictureSize(path: String): IntSize? = runCatching {
     Image.makeFromEncoded(File(path).readBytes()).use { IntSize(it.width, it.height) }.takeIf { it.width > 0 && it.height > 0 }
 }.getOrNull()
 
-internal actual fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): ImageBitmap? = runCatching {
+internal actual fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): ImageBitmap? = readPicture {
     Image.makeFromEncoded(File(path).readBytes()).use { full ->
         val fit = minOf(1f, maxWidth.toFloat() / full.width, maxHeight.toFloat() / full.height)
         val w = (full.width * fit).roundToInt().coerceAtLeast(1)
@@ -130,4 +130,4 @@ internal actual fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): Im
         bitmap.setImmutable()
         bitmap.asComposeImageBitmap()
     }
-}.getOrNull()
+}

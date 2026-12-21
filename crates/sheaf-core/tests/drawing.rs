@@ -178,6 +178,27 @@ fn a_drawing_gives_the_note_its_thumbnail() {
 }
 
 #[test]
+fn a_note_with_only_a_blank_drawing_is_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = NoteStore::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    let remote = NoteDoc::new(9).unwrap();
+    let block = drawing(&remote);
+    let id = remote
+        .add_stroke(block.clone(), stroke(&[20, 20, 200, 200]))
+        .unwrap();
+    remote.erase_strokes(block, vec![id]).unwrap();
+    store
+        .merge_remote("blank".into(), remote.export_updates(Vec::new()).unwrap())
+        .unwrap();
+    // No white rectangle stands in for it in the list, and the sweep takes it like any empty note.
+    assert_eq!(store.note("blank".into()).unwrap().unwrap().thumbnail, None);
+    assert_eq!(
+        store.remove_empty_notes(i64::MAX, Vec::new()).unwrap(),
+        ["blank"]
+    );
+}
+
+#[test]
 fn a_drawing_from_another_device_gets_its_picture() {
     let dir = tempfile::tempdir().unwrap();
     let store = NoteStore::open(dir.path().to_string_lossy().into_owned()).unwrap();

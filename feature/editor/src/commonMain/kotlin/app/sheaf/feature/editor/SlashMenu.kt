@@ -90,8 +90,8 @@ internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val
 }
 
 /**
- * The choices matching [query], best first: names in the app's language that start with it, then a word of the
- * name or one of the other words it answers to that starts with it, then names or words that contain it. So "/he"
+ * The choices matching [query], best first: a name in the app's language or a word it answers to that starts with
+ * it, then a later word of the name or a longer phrase, then names or words that contain it. So "/he"
  * puts Heading before Title, which answers to "heading 1" too. The kinds a line can turn into and what can be
  * inserted stay in two runs, the run with the best match first, so the menu's "Insert" heading is shown once.
  * Picture is offered only when the screen can pick one ([pictures]).
@@ -103,7 +103,7 @@ internal fun slashChoices(query: String, strings: SheafStrings, pictures: Boolea
     fun rank(choice: SlashChoice): Int? {
         val label = choice.label(strings).lowercase()
         return when {
-            label.startsWith(q) -> 0
+            label.startsWith(q) || choice.words.any { it.startsWith(q) && (' ' !in it || ' ' in q) } -> 0
             label.split(' ').any { it.startsWith(q) } || choice.words.any { it.startsWith(q) } -> 1
             label.contains(q) || choice.words.any { it.contains(q) } -> 2
             else -> null

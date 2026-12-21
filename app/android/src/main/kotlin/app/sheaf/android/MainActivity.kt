@@ -15,6 +15,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -147,6 +148,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(ready) {
                 repeat(2) { withFrameNanos { } }
                 ready.maintainOnce()
+                clearOldExports()
             }
         }
     }
@@ -301,7 +303,7 @@ class MainActivity : ComponentActivity() {
      * offered through the file provider, readable only by the app it goes to.
      */
     private suspend fun shareFile(file: ExportedFile) {
-        val dir = File(cacheDir, "exports")
+        val dir = exportsDir()
         val written = withContext(Dispatchers.IO) {
             dir.deleteRecursively()
             dir.mkdirs()
@@ -328,8 +330,22 @@ class MainActivity : ComponentActivity() {
     private suspend fun writeTo(uri: Uri, bytes: ByteArray): Boolean {
         val resolver = applicationContext.contentResolver
         return withContext(Dispatchers.IO) {
-            runCatching { resolver.openOutputStream(uri)?.use { it.write(bytes) } != null }.getOrDefault(false)
+            val written = runCatching { resolver.openOutputStream(uri)?.use { it.write(bytes) } != null }.getOrDefault(false)
+            // The picker made the file before anything was in it: a failed export takes it away rather than leave it empty.
+            if (!written) runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+            written
         }
+    }
+
+    private fun exportsDir() = File(cacheDir, "exports")
+
+    /**
+     * Removes notes exported to share earlier, so a copy doesn't linger outside the app's own store. An hour leaves
+     * the app it went to time to read it, even if the system ended this one meanwhile.
+     */
+    private suspend fun clearOldExports() = withContext(Dispatchers.IO) {
+        val before = System.currentTimeMillis() - 60 * 60 * 1000
+        exportsDir().listFiles()?.filter { it.lastModified() < before }?.forEach { it.delete() }
     }
 
     /** A short message in the app's language, for work that finished after its screen went away. */

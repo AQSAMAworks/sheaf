@@ -73,6 +73,16 @@ internal expect fun pictureSize(path: String): IntSize?
  */
 internal expect fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): ImageBitmap?
 
+/**
+ * [read]'s picture, or null when the file can't be read as one, which prints as a frame. Running out of memory is
+ * no such thing: it is passed on, so an export never quietly leaves out a picture the note has.
+ */
+internal inline fun readPicture(read: () -> ImageBitmap?): ImageBitmap? = try {
+    read()
+} catch (_: Exception) {
+    null
+}
+
 /** The page a PDF prints on: the paper of this device's region, with three-quarter-inch margins. */
 private const val PdfMargin = 54f
 

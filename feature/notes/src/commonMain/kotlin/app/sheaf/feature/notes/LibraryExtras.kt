@@ -136,8 +136,17 @@ private fun PinnedCard(
     ) {
         if (picture != null) {
             NoteThumbnail(notes, picture, size = null, modifier = Modifier.fillMaxSize())
-            // A scrim under the words, so the title reads over any picture.
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.62f))))
+            // A scrim under the words, top and bottom, so the folder and the title read over any picture.
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.5f),
+                        0.4f to Color.Black.copy(alpha = 0.08f),
+                        0.55f to Color.Black.copy(alpha = 0.16f),
+                        1f to Color.Black.copy(alpha = 0.68f),
+                    ),
+                ),
+            )
         }
         val ink = if (picture != null) Color.White else colors.onSurface
         val quiet = if (picture != null) Color.White.copy(alpha = 0.86f) else colors.onSurfaceVariant

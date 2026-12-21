@@ -15,6 +15,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** How many steps the drawing canvas can undo ([done]) and redo ([undone]) since it opened. */
+data class CanvasHistory(val done: Int = 0, val undone: Int = 0) {
+    val canUndo: Boolean get() = done > 0
+    val canRedo: Boolean get() = undone > 0
+}
+
 /**
  * The editing rules of a note, kept apart from Compose so they can be tested on their own.
  *
@@ -88,8 +94,13 @@ class EditorController(
     /** The drawing open on the canvas, or null. Set by [insertDrawing] and [openDrawing]. */
     val drawing: StateFlow<BlockId?> = _drawing.asStateFlow()
 
-    /** A drawing just added, closed again before anything was drawn: it goes rather than stay empty. */
+    /** A drawing added since it was opened: closed with nothing ever kept on it, it goes rather than stay empty. */
     private var freshDrawing: BlockId? = null
+
+    private val _canvasHistory = MutableStateFlow(CanvasHistory())
+
+    /** What the open canvas can undo and redo: only what was drawn on it since it opened, never the note under it. */
+    val canvasHistory: StateFlow<CanvasHistory> = _canvasHistory.asStateFlow()
 
     private val _undoFloor = MutableStateFlow(false)
 
@@ -391,8 +402,7 @@ class EditorController(
         }
         _focus.value = Caret(block.id, open.start)
         if (kind is BlockKind.Drawing) {
-            freshDrawing = inserted
-            _drawing.value = inserted
+            openCanvas(inserted, fresh = true)
         }
     }
 
@@ -553,45 +563,73 @@ class EditorController(
     /** An empty drawing where [insertImage] would put a picture, opened on the canvas. */
     fun insertDrawing() {
         val id = insertAfterCaret(BlockKind.Drawing()) ?: return
-        freshDrawing = id
+        openCanvas(id, fresh = true)
+    }
+
+    private fun openCanvas(id: BlockId, fresh: Boolean) {
+        freshDrawing = if (fresh) id else null
+        _canvasHistory.value = CanvasHistory()
         _drawing.value = id
     }
 
     /** Opens drawing [id] on the canvas. A note only being read can't be drawn on. */
     fun openDrawing(id: BlockId) {
         if (readOnly || block(id)?.kind !is BlockKind.Drawing) return
-        freshDrawing = null
-        _drawing.value = id
+        openCanvas(id, fresh = false)
     }
 
-    /** Closes the canvas. A drawing just added and left empty is taken back out, as if it had never been added. */
+    /** Undoes the last thing done on the open canvas; the steps before it opened are out of its reach. */
+    fun undoDrawing(): Boolean {
+        val history = _canvasHistory.value
+        if (!history.canUndo || !undo()) return false
+        _canvasHistory.value = CanvasHistory(history.done - 1, history.undone + 1)
+        return true
+    }
+
+    /** Applies again what [undoDrawing] reverted. */
+    fun redoDrawing(): Boolean {
+        val history = _canvasHistory.value
+        if (!history.canRedo || !redo()) return false
+        _canvasHistory.value = CanvasHistory(history.done + 1, history.undone - 1)
+        return true
+    }
+
+    /**
+     * Closes the canvas. A drawing just added and left empty, or emptied again by undoing every stroke, is taken back
+     * out, as if it had never been added.
+     */
     fun closeDrawing() {
         val id = _drawing.value ?: return
         _drawing.value = null
         val fresh = freshDrawing == id
         freshDrawing = null
         val kind = block(id)?.kind as? BlockKind.Drawing ?: return
-        if (fresh && kind.strokes.isEmpty() && !readOnly) undo()
+        if (fresh && kind.strokes.isEmpty() && !_canvasHistory.value.canUndo && !readOnly) undo()
+    }
+
+    /** [change] on drawing [id]'s ink: one change, one step the canvas can undo. */
+    private fun <R> ink(id: BlockId, change: NoteDocument.() -> R): R {
+        val result = editText(id, change)
+        _canvasHistory.value = CanvasHistory(done = _canvasHistory.value.done + 1)
+        return result
     }
 
     /** Adds [stroke] to drawing [id]: one change and one undo step. Returns the stroke's id, or null when refused. */
     fun addStroke(id: BlockId, stroke: Stroke): String? {
         if (readOnly || block(id)?.kind !is BlockKind.Drawing) return null
-        // Once drawn on, the drawing stays even if every stroke is erased again: closing never undoes ink.
-        if (freshDrawing == id) freshDrawing = null
-        return editText(id) { addStroke(id, stroke) }
+        return ink(id) { addStroke(id, stroke) }
     }
 
     /** Erases the [strokes] of drawing [id], all in one change. */
     fun eraseStrokes(id: BlockId, strokes: Collection<String>) {
         if (readOnly || strokes.isEmpty() || block(id)?.kind !is BlockKind.Drawing) return
-        editText(id) { eraseStrokes(id, strokes) }
+        ink(id) { eraseStrokes(id, strokes) }
     }
 
     /** Erases the whole drawing [id] in one undoable change. */
     fun clearDrawing(id: BlockId) {
         if (readOnly || block(id)?.kind !is BlockKind.Drawing) return
-        editText(id) { clearDrawing(id) }
+        ink(id) { clearDrawing(id) }
     }
 
     /**
