@@ -1,5 +1,6 @@
-use loro::{LoroMap, LoroValue};
+use loro::{LoroList, LoroMap, LoroValue};
 
+use crate::drawing::{self, Stroke};
 use crate::{SheafError, Style};
 
 /// What a block is. Its text lives beside it; these are the kind's own properties.
@@ -25,6 +26,11 @@ pub enum BlockKind {
     /// `attachment` is the content hash of the file in the attachment store.
     Image {
         attachment: String,
+    },
+    /// A sketch. Its strokes live in a list of their own under the block, so strokes added and erased on two
+    /// devices merge; see `drawing`.
+    Drawing {
+        strokes: Vec<Stroke>,
     },
 }
 
@@ -52,6 +58,8 @@ const CHECKED: &str = "checked";
 const LANGUAGE: &str = "language";
 const ATTACHMENT: &str = "attachment";
 const PROPS: [&str; 4] = [LEVEL, CHECKED, LANGUAGE, ATTACHMENT];
+/// A drawing's list of strokes. Left in place when the block becomes another kind, so turning it back keeps them.
+pub(crate) const STROKES: &str = "strokes";
 
 impl BlockKind {
     fn tag(&self) -> &'static str {
@@ -67,6 +75,7 @@ impl BlockKind {
             BlockKind::Callout => "callout",
             BlockKind::Divider => "divider",
             BlockKind::Image { .. } => "image",
+            BlockKind::Drawing { .. } => "drawing",
         }
     }
 
@@ -77,6 +86,12 @@ impl BlockKind {
             )),
             BlockKind::Image { attachment } if attachment.is_empty() => {
                 Err(SheafError::invalid("an image needs an attachment hash"))
+            }
+            BlockKind::Drawing { strokes } => {
+                for stroke in strokes {
+                    stroke.clone().validated()?;
+                }
+                Ok(())
             }
             _ => Ok(()),
         }
@@ -102,6 +117,10 @@ impl BlockKind {
             BlockKind::Image { attachment } => {
                 meta.insert(ATTACHMENT, attachment.as_str())?;
                 &[ATTACHMENT]
+            }
+            BlockKind::Drawing { strokes } => {
+                write_strokes(meta, strokes)?;
+                &[]
             }
             _ => &[],
         };
@@ -143,7 +162,43 @@ impl BlockKind {
             "image" => BlockKind::Image {
                 attachment: string(ATTACHMENT),
             },
+            "drawing" => BlockKind::Drawing {
+                strokes: strokes_of(meta)
+                    .map(|list| drawing::read_list(&list))
+                    .unwrap_or_default(),
+            },
             _ => BlockKind::Paragraph,
         }
     }
+}
+
+/// Makes a drawing's list hold `strokes`: nothing changes when it already does, so turning a drawing into a
+/// drawing again (or copying one) never rewrites what is there. Strokes without an id get one.
+fn write_strokes(meta: &LoroMap, strokes: &[Stroke]) -> Result<(), SheafError> {
+    let list = meta.ensure_mergeable_list(STROKES)?;
+    let mut wanted = Vec::with_capacity(strokes.len());
+    for stroke in strokes {
+        let mut stroke = stroke.clone().validated()?;
+        if stroke.id.is_empty() {
+            stroke.id = drawing::new_stroke_id()?;
+        }
+        wanted.push(stroke);
+    }
+    if drawing::read_list(&list) == wanted && list.len() == wanted.len() {
+        return Ok(());
+    }
+    if !list.is_empty() {
+        list.delete(0, list.len())?;
+    }
+    for stroke in &wanted {
+        list.push(stroke.encode())?;
+    }
+    Ok(())
+}
+
+/// A drawing's list of strokes, without making one: reading a note never changes it.
+pub(crate) fn strokes_of(meta: &LoroMap) -> Option<LoroList> {
+    meta.get(STROKES)
+        .and_then(|v| v.into_container().ok())
+        .and_then(|c| c.into_list().ok())
 }

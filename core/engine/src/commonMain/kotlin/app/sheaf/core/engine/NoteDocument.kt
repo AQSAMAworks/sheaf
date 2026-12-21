@@ -6,6 +6,7 @@ import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.Stroke
 import app.sheaf.core.model.TextStyle
 
 /**
@@ -66,6 +67,18 @@ interface NoteDocument : AutoCloseable {
     fun moveBlock(id: BlockId, parent: BlockId?, index: Int)
 
     fun setKind(id: BlockId, kind: BlockKind)
+
+    /**
+     * Adds [stroke] on top of drawing [id] and returns its id (a new one when the stroke's is empty). Each stroke is
+     * an undo step of its own.
+     */
+    fun addStroke(id: BlockId, stroke: Stroke): String
+
+    /** Erases the strokes of drawing [id] with these [strokes] ids, in one change; returns how many it held. */
+    fun eraseStrokes(id: BlockId, strokes: Collection<String>): Int
+
+    /** Erases every stroke of drawing [id], in one undoable change. */
+    fun clearDrawing(id: BlockId)
 
     fun insertText(id: BlockId, offset: Int, text: String)
 

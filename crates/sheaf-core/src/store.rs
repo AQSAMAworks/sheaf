@@ -16,13 +16,14 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use loro::VersionVector;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
+use crate::drawing;
 use crate::search::{self, Highlight};
 use crate::{BlockKind, NoteDoc, SheafError};
 
@@ -204,7 +205,7 @@ impl NoteStore {
     pub fn save_note(&self, id: String, note: Arc<NoteDoc>) -> Result<bool, SheafError> {
         let mut db = self.db()?;
         let tx = db.transaction()?;
-        let saved = save(&tx, &id, &note)?;
+        let saved = save(&tx, &self.attachments, &id, &note)?;
         tx.commit()?;
         Ok(saved)
     }
@@ -226,7 +227,7 @@ impl NoteStore {
             }
         };
         note.loro().import(&updates)?;
-        let saved = save(&tx, &id, &note)?;
+        let saved = save(&tx, &self.attachments, &id, &note)?;
         tx.commit()?;
         Ok(saved)
     }
@@ -346,7 +347,7 @@ impl NoteStore {
         original.copy_into(&copy)?;
         let copy_id = new_id()?;
         insert_note(&tx, &copy_id)?;
-        save(&tx, &copy_id, &copy)?;
+        save(&tx, &self.attachments, &copy_id, &copy)?;
         tx.commit()?;
         Ok(copy_id)
     }
@@ -449,7 +450,7 @@ impl NoteStore {
         for (rowid, note_id) in notes {
             let note = load(&tx, rowid, random_peer()?)?;
             note.set_folder(parent.clone())?;
-            save(&tx, &note_id, &note)?;
+            save(&tx, &self.attachments, &note_id, &note)?;
         }
         tx.execute("DELETE FROM folders WHERE id = ?1", [&id])?;
         tx.commit()?;
@@ -663,8 +664,10 @@ impl NoteStore {
             };
             let empty = note.title().trim().is_empty()
                 && note.blocks().iter().all(|b| {
-                    !matches!(b.kind, BlockKind::Divider | BlockKind::Image { .. })
-                        && b.spans.iter().all(|s| s.text.trim().is_empty())
+                    !matches!(
+                        b.kind,
+                        BlockKind::Divider | BlockKind::Image { .. } | BlockKind::Drawing { .. }
+                    ) && b.spans.iter().all(|s| s.text.trim().is_empty())
                 });
             if !empty {
                 continue;
@@ -721,13 +724,7 @@ impl NoteStore {
     /// Stores an attachment and returns its hash, which an image block keeps.
     pub fn put_attachment(&self, bytes: Vec<u8>, mime: String) -> Result<String, SheafError> {
         let hash = blake3::hash(&bytes).to_hex().to_string();
-        let path = self.attachment_file(&hash);
-        if !path.exists() {
-            fs::create_dir_all(path.parent().expect("attachment paths have a parent"))?;
-            let tmp = path.with_extension(format!("tmp-{}", new_id()?));
-            fs::write(&tmp, &bytes)?;
-            fs::rename(&tmp, &path)?;
-        }
+        write_attachment(&self.attachment_file(&hash), &bytes)?;
         self.db()?.execute(
             "INSERT OR IGNORE INTO attachments (hash, mime, size, created_at) VALUES (?1, ?2, ?3, ?4)",
             params![hash, mime, bytes.len() as i64, now_ms()],
@@ -775,7 +772,7 @@ impl NoteStore {
     }
 
     fn attachment_file(&self, hash: &str) -> PathBuf {
-        self.attachments.join(&hash[..2]).join(hash)
+        attachment_file(&self.attachments, hash)
     }
 
     /// Loads a note with a fresh peer id, applies `change` and saves, all in one transaction.
@@ -789,7 +786,7 @@ impl NoteStore {
         let rowid = rowid(&tx, id)?;
         let note = load(&tx, rowid, random_peer()?)?;
         change(&note)?;
-        save(&tx, id, &note)?;
+        save(&tx, &self.attachments, id, &note)?;
         tx.commit()?;
         Ok(())
     }
@@ -986,7 +983,12 @@ fn load(db: &Connection, rowid: i64, peer: u64) -> Result<NoteDoc, SheafError> {
     Ok(note)
 }
 
-fn save(tx: &Transaction, id: &str, note: &NoteDoc) -> Result<bool, SheafError> {
+fn save(
+    tx: &Transaction,
+    attachments: &Path,
+    id: &str,
+    note: &NoteDoc,
+) -> Result<bool, SheafError> {
     let (rowid, stored, pending): (i64, Vec<u8>, i64) = tx
         .query_row(
             "SELECT rowid, version, pending_updates FROM notes WHERE id = ?1",
@@ -1029,6 +1031,7 @@ fn save(tx: &Transaction, id: &str, note: &NoteDoc) -> Result<bool, SheafError> 
         "INSERT INTO notes_fts (rowid, title, body) VALUES (?1, ?2, ?3)",
         params![rowid, search::fold(&title), search::fold(&body)],
     )?;
+    keep_drawing_pictures(tx, attachments, current)?;
     tx.execute("DELETE FROM note_attachments WHERE note = ?1", [rowid])?;
     for hash in current.attachments() {
         tx.execute(
@@ -1042,6 +1045,49 @@ fn save(tx: &Transaction, id: &str, note: &NoteDoc) -> Result<bool, SheafError> 
         compact(tx, rowid)?;
     }
     Ok(true)
+}
+
+/// Writes the picture of each of the note's drawings into the attachment store, when it isn't there yet, so the
+/// library's thumbnails and exported Markdown can show it. The pictures follow from the strokes, so a drawing
+/// that arrived from another device gets its picture here too.
+fn keep_drawing_pictures(
+    tx: &Transaction,
+    attachments: &Path,
+    note: &NoteDoc,
+) -> Result<(), SheafError> {
+    for strokes in note.drawings() {
+        let (hash, rendered) = drawing::preview(&strokes);
+        let path = attachment_file(attachments, &hash);
+        let size = if path.exists() {
+            fs::metadata(&path)?.len()
+        } else {
+            let bytes = rendered.unwrap_or_else(|| drawing::render_png(&strokes));
+            write_attachment(&path, &bytes)?;
+            bytes.len() as u64
+        };
+        tx.execute(
+            "INSERT OR IGNORE INTO attachments (hash, mime, size, created_at) VALUES (?1, 'image/png', ?2, ?3)",
+            params![hash, size as i64, now_ms()],
+        )?;
+    }
+    Ok(())
+}
+
+/// Writes an attachment's file unless it is there already, through a temporary file so a crash never leaves half
+/// of one under its hash.
+fn write_attachment(path: &Path, bytes: &[u8]) -> Result<(), SheafError> {
+    if path.exists() {
+        return Ok(());
+    }
+    fs::create_dir_all(path.parent().expect("attachment paths have a parent"))?;
+    let tmp = path.with_extension(format!("tmp-{}", new_id()?));
+    fs::write(&tmp, bytes)?;
+    fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+fn attachment_file(dir: &Path, hash: &str) -> PathBuf {
+    dir.join(&hash[..2]).join(hash)
 }
 
 /// Folds the update log into a new snapshot of everything stored for the note.

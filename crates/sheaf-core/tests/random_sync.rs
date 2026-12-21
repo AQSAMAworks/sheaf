@@ -1,6 +1,6 @@
 //! Three devices make random edits and sync in random pairs; at the end every copy must match.
 
-use sheaf_core::{BlockKind, NoteDoc, Style};
+use sheaf_core::{BlockKind, InkColor, InkTool, NoteDoc, Stroke, Style};
 
 struct Rng(u64);
 impl Rng {
@@ -31,7 +31,7 @@ fn utf16_len(doc: &NoteDoc, id: &str) -> u32 {
 fn random_edit(doc: &NoteDoc, rng: &mut Rng) {
     let blocks = doc.blocks();
     let pick = |rng: &mut Rng| blocks[rng.below(blocks.len())].id.clone();
-    match rng.below(9) {
+    match rng.below(12) {
         _ if blocks.is_empty() => {
             doc.insert_block(None, 0, BlockKind::Paragraph, "start".into())
                 .unwrap();
@@ -81,6 +81,43 @@ fn random_edit(doc: &NoteDoc, rng: &mut Rng) {
         }
         7 => {
             let _ = doc.merge_into_previous(pick(rng));
+        }
+        9 => {
+            let _ = doc.insert_block(
+                None,
+                0,
+                BlockKind::Drawing {
+                    strokes: Vec::new(),
+                },
+                String::new(),
+            );
+        }
+        10 | 11 => {
+            // Draw on a drawing, or erase one of its strokes; other blocks refuse both.
+            let id = pick(rng);
+            let existing = match doc.block(id.clone()).map(|b| b.kind) {
+                Ok(BlockKind::Drawing { strokes }) => strokes,
+                _ => return,
+            };
+            if rng.below(3) == 0 && !existing.is_empty() {
+                let gone = existing[rng.below(existing.len())].id.clone();
+                doc.erase_strokes(id, vec![gone]).unwrap();
+            } else {
+                let x = rng.below(2000) as i32;
+                let y = rng.below(1500) as i32;
+                doc.add_stroke(
+                    id,
+                    Stroke {
+                        id: String::new(),
+                        tool: InkTool::Pen,
+                        color: InkColor::Ink,
+                        width: 6,
+                        points: vec![x, y, x + 5, y + 3],
+                        pressure: Vec::new(),
+                    },
+                )
+                .unwrap();
+            }
         }
         _ => {
             let _ = doc.set_kind(

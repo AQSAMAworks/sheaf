@@ -7,7 +7,8 @@ use loro::{
     UndoManager, VersionVector,
 };
 
-use crate::block::TEXT;
+use crate::block::{STROKES, TEXT};
+use crate::drawing::{self, Stroke};
 use crate::style::style_config;
 use crate::{Block, BlockKind, SheafError, Span, Style};
 use crate::{search, tags};
@@ -299,6 +300,56 @@ impl NoteDoc {
         Ok(())
     }
 
+    /// Adds a stroke on top of drawing `id` and returns the stroke's id (the one given, or a new one when it is
+    /// empty). Each stroke is an undo step of its own, however quickly the next one follows.
+    pub fn add_stroke(&self, id: String, stroke: Stroke) -> Result<String, SheafError> {
+        let list = self.strokes(&id)?;
+        let mut stroke = stroke.validated()?;
+        if stroke.id.is_empty() {
+            stroke.id = drawing::new_stroke_id()?;
+        }
+        self.new_undo_step()?;
+        list.push(stroke.encode())?;
+        self.commit();
+        self.new_undo_step()?;
+        Ok(stroke.id)
+    }
+
+    /// Erases the strokes of drawing `id` whose ids are in `strokes`, in one change and one undo step. Ids it
+    /// doesn't hold (erased already, on another device say) are skipped. Returns how many were erased.
+    pub fn erase_strokes(&self, id: String, strokes: Vec<String>) -> Result<u32, SheafError> {
+        let list = self.strokes(&id)?;
+        let mut erased = 0;
+        self.new_undo_step()?;
+        for i in (0..list.len()).rev() {
+            let Some(Ok(LoroValue::String(s))) = list.get(i).map(|v| v.into_value()) else {
+                continue;
+            };
+            let stroke_id = s.split('|').next().unwrap_or("");
+            if strokes.iter().any(|e| e == stroke_id) {
+                list.delete(i, 1)?;
+                erased += 1;
+            }
+        }
+        if erased > 0 {
+            self.commit();
+        }
+        self.new_undo_step()?;
+        Ok(erased)
+    }
+
+    /// Erases every stroke of drawing `id` in one undoable change.
+    pub fn clear_drawing(&self, id: String) -> Result<(), SheafError> {
+        let list = self.strokes(&id)?;
+        if !list.is_empty() {
+            self.new_undo_step()?;
+            list.delete(0, list.len())?;
+            self.commit();
+            self.new_undo_step()?;
+        }
+        Ok(())
+    }
+
     pub fn set_kind(&self, id: String, kind: BlockKind) -> Result<(), SheafError> {
         let meta = self.meta(&id)?;
         kind.write(&meta)?;
@@ -397,8 +448,8 @@ impl NoteDoc {
     }
 
     /// What Backspace at the start of a block does: joins it onto the block above in reading order and
-    /// returns where the caret goes. Its children move up to take its place. An image or divider above is
-    /// deleted instead. Returns `None` for the first block.
+    /// returns where the caret goes. Its children move up to take its place. An image, drawing or divider above
+    /// is deleted instead. Returns `None` for the first block.
     pub fn merge_into_previous(&self, id: String) -> Result<Option<Caret>, SheafError> {
         let node = self.node(&id)?;
         let order: Vec<TreeID> = self.order();
@@ -413,7 +464,7 @@ impl NoteDoc {
         let prev_meta = tree.get_meta(prev)?;
         if matches!(
             BlockKind::read(&prev_meta),
-            BlockKind::Divider | BlockKind::Image { .. }
+            BlockKind::Divider | BlockKind::Image { .. } | BlockKind::Drawing { .. }
         ) {
             tree.delete(prev)?;
             self.commit();
@@ -470,12 +521,25 @@ impl NoteDoc {
         self.block_lines().join("\n")
     }
 
-    /// Attachment hashes that image blocks point at.
+    /// Attachment hashes the note shows, in reading order: those image blocks point at and the pictures of its
+    /// drawings.
     pub(crate) fn attachments(&self) -> Vec<String> {
         self.blocks()
             .into_iter()
             .filter_map(|b| match b.kind {
                 BlockKind::Image { attachment } if !attachment.is_empty() => Some(attachment),
+                BlockKind::Drawing { strokes } => Some(drawing::preview_hash(&strokes)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The strokes of each drawing, for the store to keep their pictures.
+    pub(crate) fn drawings(&self) -> Vec<Vec<Stroke>> {
+        self.blocks()
+            .into_iter()
+            .filter_map(|b| match b.kind {
+                BlockKind::Drawing { strokes } => Some(strokes),
                 _ => None,
             })
             .collect()
@@ -659,6 +723,15 @@ impl NoteDoc {
 
     fn text(&self, id: &str) -> Result<LoroText, SheafError> {
         text_of(&self.meta(id)?)
+    }
+
+    /// The list of strokes of drawing `id`; an error for a block that isn't a drawing.
+    fn strokes(&self, id: &str) -> Result<loro::LoroList, SheafError> {
+        let meta = self.meta(id)?;
+        if !matches!(BlockKind::read(&meta), BlockKind::Drawing { .. }) {
+            return Err(SheafError::invalid(format!("block {id} is not a drawing")));
+        }
+        Ok(meta.ensure_mergeable_list(STROKES)?)
     }
 
     /// Block ids in reading order.

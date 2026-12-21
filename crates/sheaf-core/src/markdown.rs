@@ -4,13 +4,20 @@
 //! `> [!NOTE]` callouts) so a note reads well anywhere Markdown is shown. Import reads the same dialect back,
 //! line by line: it is made for notes from other apps and for Sheaf's own export, not as a full CommonMark
 //! parser. A note survives a round trip except toggles, which Markdown has no word for and come back as bullets.
+//!
+//! A drawing is written as a picture of it followed by its strokes in an HTML comment, which Markdown viewers
+//! hide: `![Drawing](sheaf:<hash>)<!-- sheaf-drawing <stroke> <stroke> -->`. Reading the comment back restores
+//! the drawing itself, stroke for stroke; the picture's hash follows from the strokes.
 
 use std::collections::HashMap;
 
+use crate::drawing::{self, Stroke};
 use crate::{Block, BlockKind, NoteDoc, SheafError, Span, Style};
 
 /// Scheme of an image block's link, followed by the attachment hash.
 const ATTACHMENT_SCHEME: &str = "sheaf:";
+/// Opens the comment that carries a drawing's strokes.
+const DRAWING_MARK: &str = "<!-- sheaf-drawing";
 /// Indent per nesting level on export; import accepts any consistent indent.
 const INDENT: &str = "    ";
 
@@ -63,6 +70,18 @@ pub(crate) fn write(note: &NoteDoc) -> String {
             BlockKind::Callout => format!("> [!NOTE]\n{indent}> {text}"),
             BlockKind::Divider => "---".to_owned(),
             BlockKind::Image { attachment } => format!("![]({ATTACHMENT_SCHEME}{attachment})"),
+            BlockKind::Drawing { strokes } => {
+                let mut line = format!(
+                    "![Drawing]({ATTACHMENT_SCHEME}{}){DRAWING_MARK}",
+                    drawing::preview_hash(strokes)
+                );
+                for stroke in strokes {
+                    line.push(' ');
+                    line.push_str(&stroke.encode());
+                }
+                line.push_str(" -->");
+                line
+            }
             BlockKind::Code { language } => {
                 let body: String = block.spans.iter().map(|s| s.text.as_str()).collect();
                 let fence = fence_for(&body);
@@ -365,6 +384,14 @@ pub(crate) fn read(note: &NoteDoc, markdown: &str) -> Result<(), SheafError> {
             builder.block(indent, kind, parse_inline(rest))?;
             continue;
         }
+        if let Some(strokes) = drawing_line(line) {
+            builder.block(
+                indent,
+                BlockKind::Drawing { strokes },
+                Inline::plain(String::new()),
+            )?;
+            continue;
+        }
         if let Some(hash) = image(line) {
             builder.block(
                 indent,
@@ -567,6 +594,17 @@ fn list_item(line: &str) -> Option<(BlockKind, &str)> {
         }
     }
     None
+}
+
+/// The strokes of a drawing written as Sheaf writes one: a picture followed by the comment holding its strokes.
+/// Strokes that don't parse are left out.
+fn drawing_line(line: &str) -> Option<Vec<Stroke>> {
+    if !line.starts_with("![") {
+        return None;
+    }
+    let start = line.find(DRAWING_MARK)?;
+    let body = line[start + DRAWING_MARK.len()..].strip_suffix("-->")?;
+    Some(body.split_whitespace().filter_map(Stroke::decode).collect())
 }
 
 fn image(line: &str) -> Option<&str> {

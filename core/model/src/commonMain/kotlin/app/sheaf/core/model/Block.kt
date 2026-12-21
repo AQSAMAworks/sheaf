@@ -39,8 +39,11 @@ sealed interface BlockKind {
     /** [attachment] is the content hash of the file in the attachment store. */
     data class Image(val attachment: String) : BlockKind
 
+    /** A sketch, its [strokes] in drawing order. Strokes are added and erased one at a time through the note. */
+    data class Drawing(val strokes: List<Stroke> = emptyList()) : BlockKind
+
     /** Whether the block shows editable text. */
-    val hasText: Boolean get() = this != Divider && this !is Image
+    val hasText: Boolean get() = this != Divider && this !is Image && this !is Drawing
 }
 
 /** An inline style on a run of text. */

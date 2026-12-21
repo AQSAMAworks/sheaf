@@ -2,6 +2,10 @@
 package app.sheaf.core.engine
 
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.DrawingCanvas
+import app.sheaf.core.model.InkColor
+import app.sheaf.core.model.InkTool
+import app.sheaf.core.model.Stroke
 import app.sheaf.core.model.Span
 import app.sheaf.core.model.TextStyle
 import kotlin.test.Test
@@ -32,6 +36,24 @@ class NoteEngineTest {
         assertEquals(8, merged?.offset)
         assertNull(doc.mergeIntoPrevious(first))
         assertEquals("Ideas\nHello 🙂 world", doc.plainText())
+    }
+
+    @Test
+    fun strokesCrossTheBoundaryIntact() = engine.newNote().use { doc ->
+        val drawing = doc.insertBlock(null, 0, BlockKind.Drawing())
+        val pen = Stroke("", InkTool.Pen, InkColor.Green, 12, intArrayOf(10, 20, 30, 1200), byteArrayOf(30, 90))
+        val penId = doc.addStroke(drawing, pen)
+        val markerId = doc.addStroke(drawing, Stroke("", InkTool.Marker, InkColor.Yellow, 40, intArrayOf(5, 5, 900, 40)))
+        val strokes = (doc.block(drawing).kind as BlockKind.Drawing).strokes
+        assertEquals(listOf(pen.withId(penId), Stroke(markerId, InkTool.Marker, InkColor.Yellow, 40, intArrayOf(5, 5, 900, 40))), strokes)
+        assertEquals(1500, DrawingCanvas.height(strokes))
+        assertEquals(90, strokes[0].pressureAt(1))
+        assertEquals(1, doc.eraseStrokes(drawing, listOf(penId)))
+        assertTrue(doc.undo())
+        assertEquals(2, (doc.block(drawing).kind as BlockKind.Drawing).strokes.size)
+        doc.clearDrawing(drawing)
+        assertEquals(emptyList(), (doc.block(drawing).kind as BlockKind.Drawing).strokes)
+        assertFalse(doc.block(drawing).kind.hasText)
     }
 
     @Test

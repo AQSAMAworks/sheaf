@@ -9,6 +9,7 @@
 
 mod block;
 mod doc;
+mod drawing;
 mod error;
 mod markdown;
 mod search;
@@ -18,6 +19,9 @@ mod tags;
 
 pub use block::{Block, BlockKind, Span};
 pub use doc::{Caret, NoteDoc, UNDO_MERGE_MS};
+pub use drawing::{
+    CANVAS_WIDTH, InkColor, InkTool, MAX_HEIGHT, MIN_HEIGHT, Stroke, drawing_height,
+};
 pub use error::SheafError;
 pub use search::Highlight;
 pub use store::{

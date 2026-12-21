@@ -18,6 +18,9 @@ import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SearchHit
 import app.sheaf.core.model.Tag
 import app.sheaf.core.model.Span
+import app.sheaf.core.model.InkColor
+import app.sheaf.core.model.InkTool
+import app.sheaf.core.model.Stroke
 import app.sheaf.core.model.TextStyle
 import kotlin.random.Random
 import kotlin.random.nextULong
@@ -26,6 +29,9 @@ import app.sheaf.core.engine.ffi.BlockKind as FfiKind
 import app.sheaf.core.engine.ffi.Caret as FfiCaret
 import app.sheaf.core.engine.ffi.Folder as FfiFolder
 import app.sheaf.core.engine.ffi.Highlight as FfiHighlight
+import app.sheaf.core.engine.ffi.InkColor as FfiInkColor
+import app.sheaf.core.engine.ffi.InkTool as FfiInkTool
+import app.sheaf.core.engine.ffi.Stroke as FfiStroke
 import app.sheaf.core.engine.ffi.LibraryCounts as FfiCounts
 import app.sheaf.core.engine.ffi.NoteSort as FfiSort
 import app.sheaf.core.engine.ffi.NoteStore as FfiStore
@@ -165,6 +171,13 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
 
     override fun setKind(id: BlockId, kind: BlockKind) = ffi { doc.setKind(id.value, kind.toFfi()) }
 
+    override fun addStroke(id: BlockId, stroke: Stroke): String = ffi { doc.addStroke(id.value, stroke.toFfi()) }
+
+    override fun eraseStrokes(id: BlockId, strokes: Collection<String>): Int =
+        ffi { doc.eraseStrokes(id.value, strokes.toList()).toInt() }
+
+    override fun clearDrawing(id: BlockId) = ffi { doc.clearDrawing(id.value) }
+
     override fun insertText(id: BlockId, offset: Int, text: String) =
         ffi { doc.insertText(id.value, offset.u(), text) }
 
@@ -293,6 +306,7 @@ private fun FfiKind.toModel(): BlockKind = when (this) {
     FfiKind.Callout -> BlockKind.Callout
     FfiKind.Divider -> BlockKind.Divider
     is FfiKind.Image -> BlockKind.Image(attachment)
+    is FfiKind.Drawing -> BlockKind.Drawing(strokes.map { it.toModel() })
 }
 
 private fun BlockKind.toFfi(): FfiKind = when (this) {
@@ -307,7 +321,32 @@ private fun BlockKind.toFfi(): FfiKind = when (this) {
     BlockKind.Callout -> FfiKind.Callout
     BlockKind.Divider -> FfiKind.Divider
     is BlockKind.Image -> FfiKind.Image(attachment)
+    is BlockKind.Drawing -> FfiKind.Drawing(strokes.map { it.toFfi() })
 }
+
+private fun FfiStroke.toModel() = Stroke(
+    id = id,
+    tool = when (tool) {
+        FfiInkTool.PEN -> InkTool.Pen
+        FfiInkTool.MARKER -> InkTool.Marker
+    },
+    color = InkColor.entries[color.ordinal],
+    width = width.toInt(),
+    points = points.toIntArray(),
+    pressure = pressure.takeIf { it.isNotEmpty() },
+)
+
+private fun Stroke.toFfi() = FfiStroke(
+    id = id,
+    tool = when (tool) {
+        InkTool.Pen -> FfiInkTool.PEN
+        InkTool.Marker -> FfiInkTool.MARKER
+    },
+    color = FfiInkColor.entries[color.ordinal],
+    width = width.coerceIn(1, 400).toUShort(),
+    points = points.toList(),
+    pressure = pressure ?: ByteArray(0),
+)
 
 private fun FfiStyle.toModel(): TextStyle = when (this) {
     FfiStyle.Bold -> TextStyle.Bold

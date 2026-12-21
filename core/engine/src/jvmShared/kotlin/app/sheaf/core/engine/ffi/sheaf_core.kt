@@ -733,6 +733,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_sheaf_core_checksum_method_notedoc_add_stroke(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_add_style(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_append_markdown(
@@ -745,9 +747,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_can_undo(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_clear_drawing(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_delete_block(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_delete_text(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_erase_strokes(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_export_snapshot(
     ): Int
@@ -896,6 +902,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sheaf_core_fn_constructor_notedoc_open(`peer`: Long,`snapshot`: RustBuffer.ByValue,`updates`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sheaf_core_fn_method_notedoc_add_stroke(`ptr`: Long,`id`: RustBuffer.ByValue,`stroke`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_add_style(`ptr`: Long,`id`: RustBuffer.ByValue,`start`: Int,`end`: Int,`style`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_append_markdown(`ptr`: Long,`markdown`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -908,10 +916,14 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sheaf_core_fn_method_notedoc_can_undo(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_sheaf_core_fn_method_notedoc_clear_drawing(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_delete_block(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_delete_text(`ptr`: Long,`id`: RustBuffer.ByValue,`offset`: Int,`length`: Int,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_erase_strokes(`ptr`: Long,`id`: RustBuffer.ByValue,`strokes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_sheaf_core_fn_method_notedoc_export_snapshot(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_export_updates(`ptr`: Long,`since`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1149,6 +1161,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_add_stroke() and 0xFFFF) != 61165) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_add_style() and 0xFFFF) != 35209) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1167,10 +1182,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_can_undo() and 0xFFFF) != 6906) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_clear_drawing() and 0xFFFF) != 34341) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_block() and 0xFFFF) != 61342) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_text() and 0xFFFF) != 18545) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_erase_strokes() and 0xFFFF) != 10014) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_export_snapshot() and 0xFFFF) != 32060) {
@@ -1191,7 +1212,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_text() and 0xFFFF) != 51200) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_merge_into_previous() and 0xFFFF) != 59719) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_merge_into_previous() and 0xFFFF) != 30284) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_move_block() and 0xFFFF) != 6925) {
@@ -1537,6 +1558,33 @@ public object FfiConverterUByte: FfiConverter<UByte, Byte> {
 /**
  * @suppress
  */
+public object FfiConverterUShort: FfiConverter<UShort, Short> {
+    override fun lift(value: Short): UShort {
+        return value.toUShort()
+    }
+
+    fun lift(value: Int): UShort {
+        return value.toUShort()
+    }
+
+    override fun read(buf: ByteBuffer): UShort {
+        return lift(buf.getShort())
+    }
+
+    override fun lower(value: UShort): Short {
+        return value.toShort()
+    }
+
+    override fun allocationSize(value: UShort) = 2UL
+
+    override fun write(value: UShort, buf: ByteBuffer) {
+        buf.putShort(value.toShort())
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterUInt: FfiConverter<UInt, Int> {
     override fun lift(value: Int): UInt {
         return value.toUInt()
@@ -1554,6 +1602,29 @@ public object FfiConverterUInt: FfiConverter<UInt, Int> {
 
     override fun write(value: UInt, buf: ByteBuffer) {
         buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterInt: FfiConverter<Int, Int> {
+    override fun lift(value: Int): Int {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Int {
+        return buf.getInt()
+    }
+
+    override fun lower(value: Int): Int {
+        return value
+    }
+
+    override fun allocationSize(value: Int) = 4UL
+
+    override fun write(value: Int, buf: ByteBuffer) {
+        buf.putInt(value)
     }
 }
 
@@ -1809,6 +1880,12 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 public interface NoteDocInterface {
     
     /**
+     * Adds a stroke on top of drawing `id` and returns the stroke's id (the one given, or a new one when it is
+     * empty). Each stroke is an undo step of its own, however quickly the next one follows.
+     */
+    fun `addStroke`(`id`: kotlin.String, `stroke`: Stroke): kotlin.String
+    
+    /**
      * Applies a style to `[start, end)`.
      */
     fun `addStyle`(`id`: kotlin.String, `start`: kotlin.UInt, `end`: kotlin.UInt, `style`: Style)
@@ -1830,11 +1907,22 @@ public interface NoteDocInterface {
     fun `canUndo`(): kotlin.Boolean
     
     /**
+     * Erases every stroke of drawing `id` in one undoable change.
+     */
+    fun `clearDrawing`(`id`: kotlin.String)
+    
+    /**
      * Deletes a block and everything nested in it.
      */
     fun `deleteBlock`(`id`: kotlin.String)
     
     fun `deleteText`(`id`: kotlin.String, `offset`: kotlin.UInt, `length`: kotlin.UInt)
+    
+    /**
+     * Erases the strokes of drawing `id` whose ids are in `strokes`, in one change and one undo step. Ids it
+     * doesn't hold (erased already, on another device say) are skipped. Returns how many were erased.
+     */
+    fun `eraseStrokes`(`id`: kotlin.String, `strokes`: List<kotlin.String>): kotlin.UInt
     
     /**
      * The whole note, history included.
@@ -1865,8 +1953,8 @@ public interface NoteDocInterface {
     
     /**
      * What Backspace at the start of a block does: joins it onto the block above in reading order and
-     * returns where the caret goes. Its children move up to take its place. An image or divider above is
-     * deleted instead. Returns `None` for the first block.
+     * returns where the caret goes. Its children move up to take its place. An image, drawing or divider above
+     * is deleted instead. Returns `None` for the first block.
      */
     fun `mergeIntoPrevious`(`id`: kotlin.String): Caret?
     
@@ -2073,6 +2161,26 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 
     
     /**
+     * Adds a stroke on top of drawing `id` and returns the stroke's id (the one given, or a new one when it is
+     * empty). Each stroke is an undo step of its own, however quickly the next one follows.
+     */
+    @Throws(SheafException::class)override fun `addStroke`(`id`: kotlin.String, `stroke`: Stroke): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_add_stroke(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterTypeStroke.lower(`stroke`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Applies a style to `[start, end)`.
      */
     @Throws(SheafException::class)override fun `addStyle`(`id`: kotlin.String, `start`: kotlin.UInt, `end`: kotlin.UInt, `style`: Style)
@@ -2167,6 +2275,23 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 
     
     /**
+     * Erases every stroke of drawing `id` in one undoable change.
+     */
+    @Throws(SheafException::class)override fun `clearDrawing`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_clear_drawing(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Deletes a block and everything nested in it.
      */
     @Throws(SheafException::class)override fun `deleteBlock`(`id`: kotlin.String)
@@ -2196,6 +2321,26 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 }
     }
     
+    
+
+    
+    /**
+     * Erases the strokes of drawing `id` whose ids are in `strokes`, in one change and one undo step. Ids it
+     * doesn't hold (erased already, on another device say) are skipped. Returns how many were erased.
+     */
+    @Throws(SheafException::class)override fun `eraseStrokes`(`id`: kotlin.String, `strokes`: List<kotlin.String>): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_erase_strokes(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterSequenceString.lower(`strokes`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -2306,8 +2451,8 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
     
     /**
      * What Backspace at the start of a block does: joins it onto the block above in reading order and
-     * returns where the caret goes. Its children move up to take its place. An image or divider above is
-     * deleted instead. Returns `None` for the first block.
+     * returns where the caret goes. Its children move up to take its place. An image, drawing or divider above
+     * is deleted instead. Returns `None` for the first block.
      */
     @Throws(SheafException::class)override fun `mergeIntoPrevious`(`id`: kotlin.String): Caret? {
             return FfiConverterOptionalTypeCaret.lift(
@@ -4131,6 +4276,79 @@ public object FfiConverterTypeSpan: FfiConverterRustBuffer<Span> {
 
 
 /**
+ * One stroke of a drawing.
+ */
+data class Stroke (
+    /**
+     * Stable across devices; empty when adding a stroke, and the engine gives it one.
+     */
+    var `id`: kotlin.String
+    , 
+    var `tool`: InkTool
+    , 
+    var `color`: InkColor
+    , 
+    /**
+     * In canvas units, 1 to 400.
+     */
+    var `width`: kotlin.UShort
+    , 
+    /**
+     * x and y of each point in turn, in canvas units.
+     */
+    var `points`: List<kotlin.Int>
+    , 
+    /**
+     * Pressure at each point, 0 to 100 (50 is a normal press), or empty when the device gave none.
+     */
+    var `pressure`: kotlin.ByteArray
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStroke: FfiConverterRustBuffer<Stroke> {
+    override fun read(buf: ByteBuffer): Stroke {
+        return Stroke(
+            FfiConverterString.read(buf),
+            FfiConverterTypeInkTool.read(buf),
+            FfiConverterTypeInkColor.read(buf),
+            FfiConverterUShort.read(buf),
+            FfiConverterSequenceInt.read(buf),
+            FfiConverterByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Stroke) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypeInkTool.allocationSize(value.`tool`) +
+            FfiConverterTypeInkColor.allocationSize(value.`color`) +
+            FfiConverterUShort.allocationSize(value.`width`) +
+            FfiConverterSequenceInt.allocationSize(value.`points`) +
+            FfiConverterByteArray.allocationSize(value.`pressure`)
+    )
+
+    override fun write(value: Stroke, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypeInkTool.write(value.`tool`, buf)
+            FfiConverterTypeInkColor.write(value.`color`, buf)
+            FfiConverterUShort.write(value.`width`, buf)
+            FfiConverterSequenceInt.write(value.`points`, buf)
+            FfiConverterByteArray.write(value.`pressure`, buf)
+    }
+}
+
+
+
+/**
  * A hashtag in use, as most often written, with how many notes outside the trash carry it.
  */
 data class Tag (
@@ -4239,6 +4457,19 @@ sealed class BlockKind {
         companion object
     }
     
+    /**
+     * A sketch. Its strokes live in a list of their own under the block, so strokes added and erased on two
+     * devices merge; see `drawing`.
+     */
+    data class Drawing(
+        val `strokes`: List<app.sheaf.core.engine.ffi.Stroke>) : BlockKind()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -4273,6 +4504,9 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
             10 -> BlockKind.Divider
             11 -> BlockKind.Image(
                 FfiConverterString.read(buf),
+                )
+            12 -> BlockKind.Drawing(
+                FfiConverterSequenceTypeStroke.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -4349,6 +4583,13 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 + FfiConverterString.allocationSize(value.`attachment`)
             )
         }
+        is BlockKind.Drawing -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceTypeStroke.allocationSize(value.`strokes`)
+            )
+        }
     }
 
     override fun write(value: BlockKind, buf: ByteBuffer) {
@@ -4401,7 +4642,104 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 FfiConverterString.write(value.`attachment`, buf)
                 Unit
             }
+            is BlockKind.Drawing -> {
+                buf.putInt(12)
+                FfiConverterSequenceTypeStroke.write(value.`strokes`, buf)
+                Unit
+            }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * A stroke's colour, by name: each screen picks the tone of it that reads on its paper.
+ */
+
+enum class InkColor {
+    
+    /**
+     * Black on light paper, near white on dark.
+     */
+    INK,
+    /**
+     * The paper's own colour, to draw over other strokes.
+     */
+    PAPER,
+    RED,
+    ORANGE,
+    YELLOW,
+    GREEN,
+    BLUE,
+    PURPLE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkColor: FfiConverterRustBuffer<InkColor> {
+    override fun read(buf: ByteBuffer) = try {
+        InkColor.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: InkColor) = 4UL
+
+    override fun write(value: InkColor, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What drew a stroke.
+ */
+
+enum class InkTool {
+    
+    /**
+     * Solid ink, thinner or thicker with pressure where the device reports it.
+     */
+    PEN,
+    /**
+     * A translucent highlighter of even width.
+     */
+    MARKER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkTool: FfiConverterRustBuffer<InkTool> {
+    override fun read(buf: ByteBuffer) = try {
+        InkTool.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: InkTool) = 4UL
+
+    override fun write(value: InkTool, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -5051,6 +5389,34 @@ public object FfiConverterOptionalTypeNoteSummary: FfiConverterRustBuffer<NoteSu
 /**
  * @suppress
  */
+public object FfiConverterSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Int> {
+        val len = buf.getInt()
+        return List<kotlin.Int>(len) {
+            FfiConverterInt.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Int>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterInt.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Int>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -5265,6 +5631,34 @@ public object FfiConverterSequenceTypeSpan: FfiConverterRustBuffer<List<Span>> {
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSpan.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeStroke: FfiConverterRustBuffer<List<Stroke>> {
+    override fun read(buf: ByteBuffer): List<Stroke> {
+        val len = buf.getInt()
+        return List<Stroke>(len) {
+            FfiConverterTypeStroke.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Stroke>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStroke.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Stroke>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStroke.write(it, buf)
         }
     }
 }

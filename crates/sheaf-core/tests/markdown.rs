@@ -164,3 +164,83 @@ fn the_store_imports_and_exports_markdown() {
         "# Shared\n\n- [ ] call the garage #car\n"
     );
 }
+
+#[test]
+fn a_drawing_round_trips_through_markdown() {
+    use sheaf_core::{InkColor, InkTool, Stroke};
+    let note = NoteDoc::new(4).unwrap();
+    note.set_title("Sketch".into()).unwrap();
+    let list = note
+        .insert_block(None, 0, BlockKind::Bullet, "Under a list".into())
+        .unwrap();
+    let nested = note
+        .insert_block(
+            Some(list),
+            0,
+            BlockKind::Drawing {
+                strokes: Vec::new(),
+            },
+            String::new(),
+        )
+        .unwrap();
+    note.add_stroke(
+        nested,
+        Stroke {
+            id: "s1".into(),
+            tool: InkTool::Pen,
+            color: InkColor::Blue,
+            width: 8,
+            points: vec![100, 120, 104, 118, 110, 121],
+            pressure: vec![40, 60, 55],
+        },
+    )
+    .unwrap();
+    let top = note
+        .insert_block(
+            None,
+            1,
+            BlockKind::Drawing {
+                strokes: Vec::new(),
+            },
+            String::new(),
+        )
+        .unwrap();
+    note.add_stroke(
+        top,
+        Stroke {
+            id: String::new(),
+            tool: InkTool::Marker,
+            color: InkColor::Yellow,
+            width: 40,
+            points: vec![0, 0, 2000, 900],
+            pressure: Vec::new(),
+        },
+    )
+    .unwrap();
+    note.insert_block(None, 2, BlockKind::Paragraph, "After it".into())
+        .unwrap();
+
+    let markdown = note.to_markdown();
+    let lines: Vec<&str> = markdown.lines().collect();
+    assert!(lines[4].starts_with("    ![Drawing](sheaf:"), "{markdown}");
+    assert!(
+        lines[4].ends_with("<!-- sheaf-drawing s1|pen|blue|8|100,120,4,-2,6,3|40,20,-5 -->"),
+        "{markdown}"
+    );
+
+    let copy = NoteDoc::new(5).unwrap();
+    copy.append_markdown(markdown.clone()).unwrap();
+    assert_eq!(shape(&copy.blocks()), shape(&note.blocks()));
+    assert_eq!(copy.to_markdown(), markdown);
+
+    // A drawing's picture link alone, as another app might keep it, is a picture.
+    let other = NoteDoc::new(6).unwrap();
+    let hash = "ab".repeat(32);
+    other
+        .append_markdown(format!("![Drawing](sheaf:{hash})\n"))
+        .unwrap();
+    assert_eq!(
+        other.blocks()[0].kind,
+        BlockKind::Image { attachment: hash }
+    );
+}
