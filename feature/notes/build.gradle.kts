@@ -26,6 +26,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(projects.core.data)
+            api(projects.core.sync)
             implementation(projects.core.designsystem)
             implementation(libs.lifecycle.viewmodel.compose)
             implementation(libs.coil.compose)

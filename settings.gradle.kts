@@ -35,6 +35,7 @@ include(
     ":core:model",
     ":core:engine",
     ":core:data",
+    ":core:sync",
     ":core:designsystem",
     ":feature:editor",
     ":feature:notes",

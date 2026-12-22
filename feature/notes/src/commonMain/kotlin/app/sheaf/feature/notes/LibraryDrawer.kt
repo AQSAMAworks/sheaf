@@ -124,6 +124,7 @@ import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.Tag
+import app.sheaf.core.sync.SyncControls
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -141,6 +142,7 @@ import kotlinx.coroutines.launch
  * (or, without one, a snackbar of the drawer's own), from [actionScope]. The folders in [folded] keep the folders
  * inside them out of sight; their arrow, or notes held over them, unfolds them through [onFold]. The week starts on
  * [weekStart], and opens the calendar through [onCalendar], on the day picked in it (in days since 1970) or on none.
+ * [sync] adds a quiet mark of how sync goes beside the app's name, once it is on.
  */
 @Composable
 fun LibraryDrawerContent(
@@ -160,6 +162,7 @@ fun LibraryDrawerContent(
     onFold: (FolderId, Boolean) -> Unit = { _, _ -> },
     weekStart: WeekStart = WeekStart.System,
     onCalendar: (Long?) -> Unit = { onSelect(NoteView.Calendar) },
+    sync: SyncControls? = null,
 ) {
     val strings = SheafTheme.strings
     val drag = LocalLibraryDrag.current
@@ -201,12 +204,15 @@ fun LibraryDrawerContent(
         }
         Column(Modifier.fillMaxHeight()) {
             Column(Modifier.weight(1f).fadingBottom(below && footFixed).verticalScroll(scroll)) {
-                Text(
-                    strings.appName,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = Gutter + 4.dp, end = Gutter, top = 16.dp, bottom = 12.dp).semantics { heading() },
-                )
+                Row(Modifier.fillMaxWidth().padding(end = Gutter), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        strings.appName,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f).padding(start = Gutter + 4.dp, end = 8.dp, top = 16.dp, bottom = 12.dp).semantics { heading() },
+                    )
+                    if (sync != null) SyncMark(sync, onSettings)
+                }
                 if (permanent) NewNoteSplitButton(onNewNote, onTemplate, Modifier.padding(start = Gutter, end = Gutter, bottom = 16.dp))
 
                 if (library.isNotEmpty()) WeekStrip(library, onOpen, onCalendar, firstWeekday(weekStart), Modifier.padding(horizontal = Gutter).padding(bottom = 8.dp))

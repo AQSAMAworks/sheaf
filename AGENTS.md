@@ -14,8 +14,12 @@ it through `:core:data`'s `NoteRepository`. `:feature:editor` edits a note: `Edi
 `:app:shared`'s `SheafApp` navigates between them; text fields never own text, they report changes and redraw from the engine. The
 README has the full picture.
 
-- Modules: `:core:model`, `:core:engine`, `:core:data`, `:core:designsystem`, `:feature:*`, `:app:shared`,
+- Modules: `:core:model`, `:core:engine`, `:core:data`, `:core:sync`, `:core:designsystem`, `:feature:*`, `:app:shared`,
   `:app:android`, `:app:desktop`. Packages live under `app.sheaf`.
+- Sync (`:core:sync`): the remote is dumb storage. A device writes only files that carry its own id, reads everyone's, and
+  marks a file seen or a note sent only after the merge or the upload; `SyncEngine` says why its order matters. What comes
+  from the remote is untrusted: names, sizes and rows are checked in `RemoteFormat.kt`. All HTTP goes through
+  `syncHttpClient()`, which follows no redirect and keeps plain http inside private networks.
 - Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
 - Build and test everything: `./gradlew build`. CI runs the same work as four parallel jobs (`ci.yml`), so a new
   module's tests need `jvmTest` to run there. The Rust core alone:

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -82,6 +83,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,7 +117,8 @@ import app.sheaf.core.model.ThemeMode
 /**
  * Every setting on one scrolling page, grouped: appearance, notes, deleted notes, data and about. Each change is
  * stored at once. [onBack] shows a back button (null when the page sits beside the list). [dynamicColorAvailable]
- * shows the wallpaper colour switch; [onImport] and [onExport] start the platform's import and export.
+ * shows the wallpaper colour switch; [onImport] and [onExport] start the platform's import and export. [syncPage] is
+ * the page about sync and [syncSummary] its state in a line; without the page there is no sync here.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,8 +131,13 @@ fun SettingsScreen(
     onExport: (() -> Unit)?,
     version: String,
     modifier: Modifier = Modifier,
+    syncPage: (@Composable (onBack: (() -> Unit)?) -> Unit)? = null,
+    syncSummary: String? = null,
 ) {
     val strings = SheafTheme.strings
+    // Until settings is a hub of pages, sync is the one page inside it.
+    var syncing by rememberSaveable { mutableStateOf(false) }
+    if (syncing && syncPage != null) return syncPage { syncing = false }
     // One small bar, the title beside the back arrow: no empty band above a large title. It tints as the page
     // scrolls under it.
     val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
@@ -165,7 +173,7 @@ fun SettingsScreen(
                     appearance(settings, onChange, dynamicColorAvailable)
                     notesGroup(settings, onChange)
                     deletedGroup(settings, onChange)
-                    dataGroup(onImport, onExport)
+                    dataGroup(onImport, onExport, if (syncPage != null) ({ syncing = true }) else null, syncSummary)
                     aboutGroup(version)
                 }
             }
@@ -301,11 +309,12 @@ private fun LazyListScope.deletedGroup(settings: AppSettings, onChange: ((AppSet
     )
 }
 
-private fun LazyListScope.dataGroup(onImport: () -> Unit, onExport: (() -> Unit)?) {
+private fun LazyListScope.dataGroup(onImport: () -> Unit, onExport: (() -> Unit)?, onSync: (() -> Unit)?, syncSummary: String?) {
     item(key = "h:data") { GroupTitle(SheafTheme.strings.dataSection) }
     groupItems(
         "data",
         listOfNotNull<@Composable (Int, Int) -> Unit>(
+            onSync?.let { open -> { i, n -> ActionRow(i, n, Icons.Outlined.CloudSync, SheafTheme.strings.sync, syncSummary, open) } },
             { i, n -> ActionRow(i, n, Icons.Outlined.FileDownload, SheafTheme.strings.importMarkdownEllipsis, null, onImport) },
             onExport?.let { export -> { i, n -> ActionRow(i, n, Icons.Outlined.FileUpload, SheafTheme.strings.exportAllEllipsis, null, export) } },
         ),
