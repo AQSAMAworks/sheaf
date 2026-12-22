@@ -17,7 +17,8 @@ README has the full picture.
 - Modules: `:core:model`, `:core:engine`, `:core:data`, `:core:designsystem`, `:feature:*`, `:app:shared`,
   `:app:android`, `:app:desktop`. Packages live under `app.sheaf`.
 - Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
-- Build and test everything: `./gradlew build`. CI runs the same command. The Rust core alone:
+- Build and test everything: `./gradlew build`. CI runs the same work as four parallel jobs (`ci.yml`), so a new
+  module's tests need `jvmTest` to run there. The Rust core alone:
   `cargo test --workspace`. After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh`.
 - Design: Android-native **Material 3** (Expressive where the APIs exist). Dynamic colour on Android 12+, Sheaf's
   own seed scheme elsewhere (desktop, older Android); components and tokens come from `MaterialTheme`, set up by

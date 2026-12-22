@@ -1,8 +1,8 @@
 name: CI
 
-# Five jobs that don't wait for each other. The four Gradle ones together compile, lint and test
-# all that `./gradlew build` does, leaving out only the packaging of library files nobody uses. Each keeps its own Gradle build cache, for pull requests as well, so a push redoes only what
-# it touched.
+# Five jobs that don't wait for each other. The four Gradle ones together compile, lint and test all that
+# `./gradlew build` does, leaving out only the packaging of library files nobody uses. Each keeps its own Gradle build
+# cache, for pull requests as well, so a push redoes only what it touched.
 
 on:
   push:
