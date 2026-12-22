@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.notes
+
+import app.sheaf.core.designsystem.ArabicStrings
+import app.sheaf.core.designsystem.EnglishStrings
+import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.model.AccentSeed
+import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.Experiment
+import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.NoteFont
+import app.sheaf.core.model.NoteSort
+import app.sheaf.core.model.SaveFormat
+import app.sheaf.core.model.SaveTo
+import app.sheaf.core.model.ThemeMode
+import app.sheaf.core.model.TimeFormat
+import app.sheaf.core.model.WeekStart
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SettingsCatalogTest {
+    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true)
+
+    private fun first(query: String, s: SheafStrings, offer: SettingsOffer = everything) = searchSettings(query, s, offer).firstOrNull()
+
+    private fun assertFinds(setting: Setting, query: String, s: SheafStrings) =
+        assertTrue(searchSettings(query, s, everything).take(3).any { it.setting == setting }, "“$query” should find $setting, found ${searchSettings(query, s, everything)}")
+
+    @Test
+    fun everySettingIsOnItsPageOnce() {
+        for (page in SettingsPage.entries) {
+            assertEquals(Setting.entries.filter { it.page == page }.toSet(), settingsOn(page, EnglishStrings, everything).toSet(), "$page")
+        }
+        assertEquals(Setting.entries.size, SettingsPage.entries.sumOf { settingsOn(it, EnglishStrings, everything).size })
+    }
+
+    @Test
+    fun everySettingIsFoundByItsOwnName() {
+        for (s in listOf(EnglishStrings, ArabicStrings)) {
+            for (setting in Setting.entries) assertEquals(setting, searchSettings(setting.title(s), s, everything).firstNotNullOfOrNull { it.setting }, "${setting.title(s)} in ${s.language}")
+            for (page in SettingsPage.entries) assertTrue(searchSettings(page.title(s), s, everything).any { it == SettingHit(page, null) }, "$page")
+        }
+    }
+
+    @Test
+    fun wordsPeopleUseFindIt() {
+        val e = EnglishStrings
+        assertFinds(Setting.Theme, "DARK mode", e)
+        assertFinds(Setting.Accent, "color", e)
+        assertFinds(Setting.Accent, "colour", e)
+        assertFinds(Setting.Accent, "verdig", e)
+        assertFinds(Setting.AppLock, "fingerprint", e)
+        assertFinds(Setting.TrashDays, "trash", e)
+        assertFinds(Setting.Export, "backup", e)
+        assertFinds(Setting.TimeFormat, "24", e)
+        assertFinds(Setting.WeekStart, "saturday", e)
+        assertFinds(Setting.CheckedToBottom, "todo", e)
+        assertFinds(Setting.CheckedToBottom, "to-do", e)
+        assertEquals(SettingHit(SettingsPage.Sync, null), first("cloud", e))
+    }
+
+    @Test
+    fun arabicIsFoundWithoutItsMarksHamzasOrArticle() {
+        val a = ArabicStrings
+        assertFinds(Setting.AppLock, "البصمه", a)
+        assertFinds(Setting.AppLock, "بَصمة", a)
+        assertFinds(Setting.AppLock, "امان", a)
+        assertFinds(Setting.Language, "انجليزي", a)
+        assertFinds(Setting.Language, "الإنجليزي", a)
+        assertFinds(Setting.TimeFormat, "ساعه", a)
+        assertFinds(Setting.TimeFormat, "٢٤", a)
+        assertFinds(Setting.Font, "الخط", a)
+        assertFinds(Setting.TrashDays, "سلة المهملات", a)
+        assertFinds(Setting.Accent, "لون", a)
+        // The other language works too, whatever the app is showing.
+        assertFinds(Setting.Theme, "dark", a)
+        assertFinds(Setting.Theme, "داكن", EnglishStrings)
+    }
+
+    @Test
+    fun everyWordCountsAndNonsenseFindsNothing() {
+        assertTrue(searchSettings("text size", EnglishStrings, everything).none { it.setting == Setting.Theme })
+        assertTrue(searchSettings("giraffe", EnglishStrings, everything).isEmpty())
+        assertTrue(searchSettings("dark giraffe", EnglishStrings, everything).isEmpty())
+        assertTrue(searchSettings("  ", EnglishStrings, everything).isEmpty())
+        assertTrue(searchSettings("؟!", ArabicStrings, everything).isEmpty())
+    }
+
+    @Test
+    fun whatTheDeviceLacksIsNeitherFoundNorListed() {
+        val computer = SettingsOffer()
+        assertTrue(searchSettings("fingerprint", EnglishStrings, computer).isEmpty())
+        assertTrue(searchSettings("webdav", EnglishStrings, computer).isEmpty())
+        assertEquals(false, computer.has(SettingsPage.Privacy))
+        assertEquals(false, computer.has(SettingsPage.Sync))
+        assertTrue(computer.has(SettingsPage.Saving))
+    }
+
+    private fun summary(page: SettingsPage, settings: AppSettings, s: SheafStrings, wallpaper: Boolean = false) =
+        pageSummary(page, settings, s, wallpaper, systemWeekStart = 6, version = "0.1.0", folderName = ::lastFolder, syncSummary = null)
+
+    @Test
+    fun eachPageSaysItsState() {
+        val e = EnglishStrings
+        val a = ArabicStrings
+        val chosen = AppSettings(
+            theme = ThemeMode.Dark, accent = AccentSeed.Verdigris, language = AppLanguage.English, weekStart = WeekStart.Monday, timeFormat = TimeFormat.Hours24,
+            defaultView = LibraryLayout.Gallery, sort = NoteSort.Title, saveTo = SaveTo.Folder, saveFolder = "/home/sara/Papers/", quickSaveFormat = SaveFormat.Pdf,
+            appLock = true, experiments = setOf(Experiment.CalendarInDock, Experiment.PaintTicks), font = NoteFont.Serif,
+        )
+        assertEquals("Dark, Verdigris, Serif", summary(SettingsPage.Appearance, chosen, e))
+        assertEquals("داكنة، زنجاري، نسخي", summary(SettingsPage.Appearance, chosen, a))
+        assertEquals("System, Wallpaper colours", summary(SettingsPage.Appearance, AppSettings(), e, wallpaper = true))
+        // The switch means nothing where there is no wallpaper to read.
+        assertEquals("System, Verdigris", summary(SettingsPage.Appearance, AppSettings(), e))
+        assertEquals("Gallery, by title", summary(SettingsPage.Notes, chosen, e))
+        assertEquals("English, week from Monday, 24-hour", summary(SettingsPage.Time, chosen, e))
+        assertEquals("System, week from Saturday", summary(SettingsPage.Time, AppSettings(), e))
+        assertEquals("Papers, PDF", summary(SettingsPage.Saving, chosen, e))
+        assertEquals("Downloads, Image", summary(SettingsPage.Saving, AppSettings(), e))
+        assertEquals("App lock on", summary(SettingsPage.Privacy, chosen, e))
+        assertEquals("2 on", summary(SettingsPage.Experiments, chosen, e))
+        assertEquals("اثنتان مفعّلتان", summary(SettingsPage.Experiments, chosen, a))
+        assertEquals("All off", summary(SettingsPage.Experiments, AppSettings(), e))
+        assertEquals("Version 0.1.0", summary(SettingsPage.About, chosen, e))
+        assertNull(summary(SettingsPage.Sync, chosen, e))
+    }
+}

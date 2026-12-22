@@ -1,9 +1,349 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.designsystem
 
+/** A change on trial: its name, what it changes, and where to try it. */
+data class ExperimentWords(val name: String, val change: String, val tryIt: String)
+
 /** The settings pages, the experiments, the app's lock and reminders. Part of [SheafStrings]. */
-interface SettingsStrings
+interface SettingsStrings {
+    // The hub
+    val searchSettings: String
+    fun noSettingFound(query: String): String
+    val noSettingFoundHint: String
+    val pageNotes: String
+    val pageTime: String
+    val pageSaving: String
+    val pageSync: String
+    val pagePrivacy: String
+    val pageExperiments: String
 
-internal object EnglishSettingsStrings : SettingsStrings
+    /** A page's present state in a few words, one after another: "Dark, Verdigris". */
+    fun listed(parts: List<String>): String
+    val wallpaperColors: String
 
-internal object ArabicSettingsStrings : SettingsStrings
+    /** The order of the notes, after how they are shown: "List, newest edits first". */
+    val byEdited: String
+    val byCreated: String
+    val byTitle: String
+    fun experimentsOn(count: Int): String
+    val lockOn: String
+    val lockOff: String
+
+    // Groups on the pages
+    val groupColors: String
+    val groupPage: String
+    val groupTouch: String
+    val groupLists: String
+    val groupWriting: String
+    val groupCalendar: String
+    val groupSaveFiles: String
+    val groupAllNotes: String
+
+    // Appearance
+    /** What the small sample page is, for a screen reader. */
+    val samplePage: String
+    val sampleTitle: String
+    val sampleDate: String
+    val sampleTodo: String
+    val fontSetting: String
+    val fontSettingHint: String
+
+    /** In the order of `NoteFont`: the default, serif, monospaced, handwriting. */
+    val fontSettingNames: List<String>
+
+    // Notes
+    val showPreviewsHint: String
+    val groupByDateHint: String
+    val checkedToBottomHint: String
+    val showNoteDate: String
+    val showNoteDateHint: String
+
+    // Language and time
+    val weekStart: String
+
+    /** [day] is the system's own first day: "System (Saturday)". */
+    fun systemIs(day: String): String
+
+    /** A weekday's name, 1 (Monday) to 7. */
+    fun weekStartDay(day: Int): String
+    fun weekStarts(day: String): String
+    val timeFormat: String
+    val timeSystem: String
+    val time12: String
+    val time24: String
+
+    // Saving
+    val saveTo: String
+    val saveToDownloads: String
+    val saveToDownloadsHint: String
+    val saveToFolder: String
+    val saveToFolderHint: String
+    val saveToAsk: String
+    val saveToAskHint: String
+    val saveFolder: String
+    val chooseFolder: String
+    val quickSaveFormat: String
+    val quickSaveFormatHint: String
+    val formatImage: String
+    val formatPdf: String
+    val importHint: String
+    val exportHint: String
+
+    // The app's lock
+    val appLock: String
+    val appLockHint: String
+
+    /** The device has no PIN, pattern, fingerprint or face to ask for. */
+    val appLockNeedsScreenLock: String
+
+    /** What the lock does and what it doesn't. */
+    val appLockFacts: List<String>
+    val appLocked: String
+    val unlockApp: String
+    val unlockReason: String
+    val unlockToTurnOn: String
+    val unlockToTurnOff: String
+
+    // Reminders
+    val reminderChannel: String
+    val remindersOffHint: String
+    val reminderChannelHint: String
+
+    /** In place of a locked note's title. */
+    val reminderLockedNote: String
+    val reminderBody: String
+
+    /** What clicking a reminder does, where the system wants a name for it. */
+    val reminderOpen: String
+
+    // Experiments
+    val experimentsIntro: String
+    val experimentsBack: String
+
+    /** Before where to try an experiment. */
+    val experimentTry: String
+    val experimentCalendar: ExperimentWords
+    val experimentColor: ExperimentWords
+    val experimentPaint: ExperimentWords
+}
+
+internal object EnglishSettingsStrings : SettingsStrings {
+    override val searchSettings = "Search settings"
+    override fun noSettingFound(query: String) = "No setting for “$query”"
+    override val noSettingFoundHint = "Try another word, such as colour, clock or trash."
+    override val pageNotes = "Notes and editor"
+    override val pageTime = "Language and time"
+    override val pageSaving = "Saving and export"
+    override val pageSync = "Sync"
+    override val pagePrivacy = "Privacy"
+    override val pageExperiments = "Experiments"
+    override fun listed(parts: List<String>) = parts.joinToString(", ")
+    override val wallpaperColors = "Wallpaper colours"
+    override val byEdited = "by last edit"
+    override val byCreated = "by date made"
+    override val byTitle = "by title"
+    override fun experimentsOn(count: Int) = if (count == 0) "All off" else "$count on"
+    override val lockOn = "App lock on"
+    override val lockOff = "App lock off"
+
+    override val groupColors = "Colours"
+    override val groupPage = "The page"
+    override val groupTouch = "Touch"
+    override val groupLists = "Lists"
+    override val groupWriting = "Writing"
+    override val groupCalendar = "Calendar and clock"
+    override val groupSaveFiles = "From inside a note"
+    override val groupAllNotes = "All your notes"
+
+    override val samplePage = "A sample note in your chosen look"
+    override val sampleTitle = "At the book market"
+    override val sampleDate = "Friday, 9 October"
+    override val sampleTodo = "Return the poems"
+    override val fontSetting = "Typeface"
+    override val fontSettingHint = "For notes that don’t choose their own"
+    override val fontSettingNames = listOf("Plain", "Serif", "Mono", "Hand")
+
+    override val showPreviewsHint = "The first lines of each note under its title"
+    override val groupByDateHint = "Today, yesterday, last week and so on"
+    override val checkedToBottomHint = "What is left stays at the top"
+    override val showNoteDate = "Details under the title"
+    override val showNoteDateHint = "A note’s day, folder and tags"
+
+    override val weekStart = "Week starts on"
+    override fun systemIs(day: String) = "System ($day)"
+    override fun weekStartDay(day: Int) = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")[day - 1]
+    override fun weekStarts(day: String) = "week from $day"
+    override val timeFormat = "Clock"
+    override val timeSystem = "System"
+    override val time12 = "12-hour"
+    override val time24 = "24-hour"
+
+    override val saveTo = "Save files to"
+    override val saveToDownloads = "Downloads"
+    override val saveToDownloadsHint = "In a Sheaf folder, without asking"
+    override val saveToFolder = "A folder you choose"
+    override val saveToFolderHint = "Without asking"
+    override val saveToAsk = "Ask every time"
+    override val saveToAskHint = "Pick the place and the name for each file"
+    override val saveFolder = "Folder"
+    override val chooseFolder = "Choose a folder"
+    override val quickSaveFormat = "Save tables and drawings as"
+    override val quickSaveFormatHint = "What the save button on them makes"
+    override val formatImage = "Image"
+    override val formatPdf = "PDF"
+    override val importHint = "Each file becomes a note"
+    override val exportHint = "One Markdown file for each note"
+
+    override val appLock = "App lock"
+    override val appLockHint = "Ask for your fingerprint, face or PIN when Sheaf opens, and when you come back after a minute away"
+    override val appLockNeedsScreenLock = "Set up a screen lock on this device first"
+    override val appLockFacts = listOf(
+        "It locks the screen. It doesn’t encrypt your notes on the device.",
+        "Sheaf’s picture in recent apps is hidden too. On Android 12 and earlier, that also turns off screenshots of Sheaf.",
+        "A reminder still shows its note’s title. Lock the note itself to hide that.",
+    )
+    override val appLocked = "Sheaf is locked"
+    override val unlockApp = "Unlock"
+    override val unlockReason = "Unlock to see your notes"
+    override val unlockToTurnOn = "Confirm it’s you to turn on the app lock"
+    override val unlockToTurnOff = "Confirm it’s you to turn off the app lock"
+
+    override val reminderChannel = "Reminders"
+    override val remindersOffHint = "Notifications are off for Sheaf. Tap to turn them on."
+    override val reminderChannelHint = "Rings when a note’s reminder is due"
+    override val reminderLockedNote = "A locked note"
+    override val reminderBody = "Reminder"
+    override val reminderOpen = "Open"
+
+    override val experimentsIntro = "Changes we are trying out. Each is off until you turn it on, and it may change or go away."
+    override val experimentsBack = "To go back, turn it off. It takes effect at once, and your notes stay as they are."
+    override val experimentTry = "Try it"
+    override val experimentCalendar = ExperimentWords(
+        "Calendar in the dock",
+        "Adds a calendar to the bar at the bottom, beside Notes and To-dos.",
+        "On a phone, in the bar under your list of notes.",
+    )
+    override val experimentColor = ExperimentWords(
+        "Colour from a picture",
+        "A note without a colour takes one from its first picture.",
+        "Open a note with a photo in it, or look for it in your list.",
+    )
+    override val experimentPaint = ExperimentWords(
+        "Slide to tick",
+        "Slide a finger down the boxes of a checklist to tick several. One undo takes them all back.",
+        "In any note with a checklist, start on a box and slide.",
+    )
+}
+
+internal object ArabicSettingsStrings : SettingsStrings {
+    override val searchSettings = "ابحث في الإعدادات"
+    override fun noSettingFound(query: String) = "لا يوجد إعداد لـ«$query»"
+    override val noSettingFoundHint = "جرّب كلمة أخرى، مثل لون أو ساعة أو محذوفات."
+    override val pageNotes = "الملاحظات والكتابة"
+    override val pageTime = "اللغة والوقت"
+    override val pageSaving = "الحفظ والتصدير"
+    override val pageSync = "المزامنة"
+    override val pagePrivacy = "الخصوصية"
+    override val pageExperiments = "تجارب"
+    override fun listed(parts: List<String>) = parts.joinToString("، ")
+    override val wallpaperColors = "ألوان الخلفية"
+    override val byEdited = "حسب آخر تعديل"
+    override val byCreated = "حسب تاريخ الإنشاء"
+    override val byTitle = "حسب العنوان"
+    override fun experimentsOn(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> "كلها متوقفة"
+        ArabicPlural.One -> "واحدة مفعّلة"
+        ArabicPlural.Two -> "اثنتان مفعّلتان"
+        else -> "$count مفعّلة"
+    }
+    override val lockOn = "قفل التطبيق مفعّل"
+    override val lockOff = "قفل التطبيق متوقف"
+
+    override val groupColors = "الألوان"
+    override val groupPage = "الصفحة"
+    override val groupTouch = "اللمس"
+    override val groupLists = "القوائم"
+    override val groupWriting = "الكتابة"
+    override val groupCalendar = "التقويم والساعة"
+    override val groupSaveFiles = "من داخل الملاحظة"
+    override val groupAllNotes = "كل ملاحظاتك"
+
+    override val samplePage = "ملاحظة نموذجية بالشكل الذي اخترته"
+    override val sampleTitle = "صباح في شارع المتنبي"
+    override val sampleDate = "الجمعة، 9 تشرين الأول"
+    override val sampleTodo = "إعادة ديوان الشعر المستعار"
+    override val fontSetting = "الخط"
+    override val fontSettingHint = "للملاحظات التي لم تختر لها خطًا"
+    override val fontSettingNames = listOf("عادي", "نسخي", "متساوٍ", "يدوي")
+
+    override val showPreviewsHint = "السطور الأولى من كل ملاحظة تحت عنوانها"
+    override val groupByDateHint = "اليوم وأمس والأسبوع الماضي وهكذا"
+    override val checkedToBottomHint = "يبقى ما لم يُنجز في الأعلى"
+    override val showNoteDate = "التفاصيل تحت العنوان"
+    override val showNoteDateHint = "يوم الملاحظة ومجلدها ووسومها"
+
+    override val weekStart = "يبدأ الأسبوع يوم"
+    override fun systemIs(day: String) = "حسب النظام ($day)"
+    override fun weekStartDay(day: Int) = listOf("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")[day - 1]
+    override fun weekStarts(day: String) = "الأسبوع من $day"
+    override val timeFormat = "الساعة"
+    override val timeSystem = "النظام"
+    override val time12 = "12 ساعة"
+    override val time24 = "24 ساعة"
+
+    override val saveTo = "مكان حفظ الملفات"
+    override val saveToDownloads = "التنزيلات"
+    override val saveToDownloadsHint = "في مجلد Sheaf، دون سؤال"
+    override val saveToFolder = "مجلد تختاره"
+    override val saveToFolderHint = "دون سؤال"
+    override val saveToAsk = "السؤال كل مرة"
+    override val saveToAskHint = "تختار المكان والاسم لكل ملف"
+    override val saveFolder = "المجلد"
+    override val chooseFolder = "اختيار مجلد"
+    override val quickSaveFormat = "حفظ الجداول والرسومات بصيغة"
+    override val quickSaveFormatHint = "ما ينتج عن زر الحفظ عليها"
+    override val formatImage = "صورة"
+    override val formatPdf = "PDF"
+    override val importHint = "يصبح كل ملف ملاحظة"
+    override val exportHint = "ملف Markdown لكل ملاحظة"
+
+    override val appLock = "قفل التطبيق"
+    override val appLockHint = "طلب البصمة أو الوجه أو رمز PIN عند فتح Sheaf، وعند العودة إليه بعد دقيقة"
+    override val appLockNeedsScreenLock = "فعّل قفل الشاشة على هذا الجهاز أولًا"
+    override val appLockFacts = listOf(
+        "يقفل الشاشة فقط، ولا يشفّر ملاحظاتك على الجهاز.",
+        "تُخفى صورة Sheaf في التطبيقات الأخيرة أيضًا. في Android 12 وما قبله يمنع ذلك تصوير الشاشة داخل Sheaf.",
+        "يبقى عنوان الملاحظة ظاهرًا في التذكير. اقفل الملاحظة نفسها لإخفائه.",
+    )
+    override val appLocked = "Sheaf مقفل"
+    override val unlockApp = "فتح القفل"
+    override val unlockReason = "افتح القفل لرؤية ملاحظاتك"
+    override val unlockToTurnOn = "أكّد هويتك لتفعيل قفل التطبيق"
+    override val unlockToTurnOff = "أكّد هويتك لإيقاف قفل التطبيق"
+
+    override val reminderChannel = "التذكيرات"
+    override val remindersOffHint = "إشعارات Sheaf متوقفة. انقر لتفعيلها."
+    override val reminderChannelHint = "تنبيه عند حلول موعد تذكير الملاحظة"
+    override val reminderLockedNote = "ملاحظة مقفلة"
+    override val reminderBody = "تذكير"
+    override val reminderOpen = "فتح"
+
+    override val experimentsIntro = "تغييرات نجرّبها. كل واحد منها متوقف حتى تفعّله، وقد يتغير أو يُزال."
+    override val experimentsBack = "للرجوع أوقف التجربة. يعود كل شيء فورًا، وتبقى ملاحظاتك كما هي."
+    override val experimentTry = "أين تجرّبها"
+    override val experimentCalendar = ExperimentWords(
+        "التقويم في الشريط السفلي",
+        "يضيف تقويمًا إلى الشريط أسفل الشاشة، بجانب الملاحظات والمهام.",
+        "على الهاتف، في الشريط تحت قائمة الملاحظات.",
+    )
+    override val experimentColor = ExperimentWords(
+        "لون من الصورة",
+        "الملاحظة التي لا لون لها تأخذ لونها من أول صورة فيها.",
+        "افتح ملاحظة فيها صورة، أو ابحث عنها في القائمة.",
+    )
+    override val experimentPaint = ExperimentWords(
+        "الإنجاز بالسحب",
+        "مرّر إصبعك على مربعات القائمة لتنجز عدة عناصر. تراجع واحد يعيدها كلها.",
+        "في أي ملاحظة فيها قائمة مهام، ابدأ من مربع ثم اسحب.",
+    )
+}
