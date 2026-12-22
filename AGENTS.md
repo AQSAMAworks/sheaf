@@ -10,7 +10,7 @@ SQLite inside the same Rust core (`NoteStore`): an update log, snapshots and a t
 tables that mirror each note's pin, folder, hashtags, to-dos and links to other notes for the app's views. Pins and
 folders live in the note's Loro `props` map so they sync; folders themselves are rows in the store. Kotlin reaches
 it through `:core:data`'s `NoteRepository`. `:feature:editor` edits a note: `EditorController` holds the rules and
-`NoteEditor` is its Compose UI; `:feature:notes` holds the folders, note list, search and trash screens, and
+`NoteEditor` is its Compose UI; `:feature:notes` holds the folders, note list, calendar, search and trash screens, and
 `:app:shared`'s `SheafApp` navigates between them; text fields never own text, they report changes and redraw from the engine. The
 README has the full picture.
 
