@@ -18,6 +18,7 @@ import app.sheaf.feature.notes.LibraryDragState
 import app.sheaf.feature.notes.LocalLibraryDrag
 import app.sheaf.feature.notes.LocalNoteTransition
 import app.sheaf.feature.notes.ManageFoldersScreen
+import app.sheaf.feature.notes.NewNoteKind
 import app.sheaf.feature.notes.NoteDragPayload
 import app.sheaf.feature.notes.NoteTransition
 import app.sheaf.feature.notes.noteContainer
@@ -314,6 +315,8 @@ private fun Shell(
         val layout = ShellLayout.of(width)
         // Notes made here in this run: the editor starts them per "New notes start with" and drops them if left empty.
         var fresh by remember { mutableStateOf(emptySet<String>()) }
+        // The one among them that opens on its canvas, until it has.
+        var sketch by remember { mutableStateOf<String?>(null) }
 
         fun show(view: NoteView) {
             route = route.show(view, layout.twoPane)
@@ -426,10 +429,14 @@ private fun Shell(
             }
         }
 
-        fun newNote(checklist: Boolean) = startNote {
+        fun newNote(kind: NewNoteKind) = startNote {
             notes.createNote().also { id ->
                 fresh = fresh + id.value
-                if (checklist) startChecklist(notes, id)
+                when (kind) {
+                    NewNoteKind.Text -> Unit
+                    NewNoteKind.Checklist -> startChecklist(notes, id)
+                    NewNoteKind.Drawing -> sketch = id.value
+                }
             }
         }
 
@@ -466,8 +473,8 @@ private fun Shell(
 
         val handle by rememberUpdatedState { command: AppCommand ->
             when (command) {
-                AppCommand.NewNote -> newNote(checklist = false)
-                AppCommand.NewChecklist -> newNote(checklist = true)
+                AppCommand.NewNote -> newNote(NewNoteKind.Text)
+                AppCommand.NewChecklist -> newNote(NewNoteKind.Checklist)
                 AppCommand.Search -> search()
                 AppCommand.Settings -> openSettings()
                 AppCommand.ImportMarkdown -> import()
@@ -501,7 +508,7 @@ private fun Shell(
         fun shortcut(event: KeyEvent): Boolean {
             if (!keyShortcuts || event.type != KeyEventType.KeyDown || !(event.isCtrlPressed || event.isMetaPressed)) return false
             when {
-                event.key == Key.N -> newNote(checklist = event.isShiftPressed)
+                event.key == Key.N -> newNote(if (event.isShiftPressed) NewNoteKind.Checklist else NewNoteKind.Text)
                 event.key == Key.K || (event.key == Key.F && event.isShiftPressed) -> search()
                 event.key == Key.Comma -> openSettings()
                 else -> return false
@@ -564,9 +571,11 @@ private fun Shell(
                             onOpenNote = ::follow,
                             settings = settings,
                             isNew = entry.id in fresh,
+                            startDrawing = entry.id == sketch,
+                            onDrawingStarted = { sketch = null },
                             folderPicker = { current, onPick, onDismiss -> FolderPickerSheet(notes, current, onPick, onDismiss) },
                             onShare = onShare,
-                            onNew = if (stacked) ({ newNote(checklist = false) }) else null,
+                            onNew = if (stacked) ({ newNote(NewNoteKind.Text) }) else null,
                             onDuplicated = ::open,
                             pickImage = pickImage,
                             wide = layout != ShellLayout.Compact,
@@ -645,6 +654,7 @@ private fun Shell(
                     onTemplates = { pane.choosingTemplate = true },
                     onOpen = ::open,
                     besideAllNotes = route.view == ViewKey.All,
+                    besideTodos = route.view == ViewKey.Todos,
                     checkedToBottom = settings.checkedToBottom,
                 )
             }

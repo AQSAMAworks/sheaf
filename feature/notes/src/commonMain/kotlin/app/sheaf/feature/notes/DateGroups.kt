@@ -54,12 +54,13 @@ internal fun inPeriod(time: Long, period: SearchPeriod, now: Long, zone: TimeZon
 /** What a list shows beside a note edited at [time]. */
 internal fun stamp(time: Long, now: Long, zone: TimeZone): Stamp {
     val at = Instant.fromEpochMilliseconds(time).toLocalDateTime(zone)
-    val days = at.date.daysUntil(localDate(now, zone))
+    val today = localDate(now, zone)
+    val days = at.date.daysUntil(today)
     return when {
         days <= 0 -> Stamp.Time(at.hour, at.minute)
         days == 1 -> Stamp.Yesterday
         days < 7 -> Stamp.Weekday(at.date.dayOfWeek.isoDayNumber)
-        else -> Stamp.Date(at.date.day, at.date.month.number, at.date.year)
+        else -> Stamp.Date(at.date.day, at.date.month.number, at.date.year, thisYear = at.date.year == today.year)
     }
 }
 

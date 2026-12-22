@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -132,7 +133,7 @@ fun LibraryDrawerContent(
     onSelect: (NoteView) -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    onNewNote: ((checklist: Boolean) -> Unit)? = null,
+    onNewNote: ((NewNoteKind) -> Unit)? = null,
     onTemplate: ((NoteTemplateKind) -> Unit)? = null,
     onManageFolders: (() -> Unit)? = null,
     snackbar: SnackbarHostState? = null,
@@ -308,7 +309,7 @@ private fun Modifier.fadingBottom(on: Boolean, height: Dp = 32.dp): Modifier = i
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NewNoteSplitButton(onNewNote: (checklist: Boolean) -> Unit, onTemplate: (NoteTemplateKind) -> Unit, modifier: Modifier = Modifier) {
+private fun NewNoteSplitButton(onNewNote: (NewNoteKind) -> Unit, onTemplate: (NoteTemplateKind) -> Unit, modifier: Modifier = Modifier) {
     val strings = SheafTheme.strings
     var open by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 180f else 0f, label = "split arrow")
@@ -316,7 +317,7 @@ private fun NewNoteSplitButton(onNewNote: (checklist: Boolean) -> Unit, onTempla
         SplitButtonLayout(
             leadingButton = {
                 SplitButtonDefaults.LeadingButton(
-                    onClick = { onNewNote(false) },
+                    onClick = { onNewNote(NewNoteKind.Text) },
                     modifier = Modifier.heightIn(min = 56.dp),
                     shapes = SplitButtonDefaults.leadingButtonShapesFor(56.dp),
                     contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(56.dp),
@@ -351,7 +352,15 @@ private fun NewNoteSplitButton(onNewNote: (checklist: Boolean) -> Unit, onTempla
                 leadingIcon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
                 onClick = {
                     open = false
-                    onNewNote(true)
+                    onNewNote(NewNoteKind.Checklist)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(strings.drawing) },
+                leadingIcon = { Icon(Icons.Rounded.Draw, contentDescription = null) },
+                onClick = {
+                    open = false
+                    onNewNote(NewNoteKind.Drawing)
                 },
             )
             HorizontalDivider()
@@ -392,7 +401,7 @@ fun LibraryRail(
     onSelect: (NoteView) -> Unit,
     onFolders: () -> Unit,
     onSettings: () -> Unit,
-    onNewNote: (checklist: Boolean) -> Unit,
+    onNewNote: (NewNoteKind) -> Unit,
     onTemplates: () -> Unit,
     modifier: Modifier = Modifier,
     currentFolder: Folder? = null,
@@ -409,11 +418,11 @@ fun LibraryRail(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FloatingActionButton(onClick = { onNewNote(false) }, elevation = FloatingActionButtonDefaults.loweredElevation()) {
+                FloatingActionButton(onClick = { onNewNote(NewNoteKind.Text) }, elevation = FloatingActionButtonDefaults.loweredElevation()) {
                     Icon(Icons.Rounded.Edit, contentDescription = strings.newNote)
                 }
                 // Stacked, not side by side: the collapsed rail's header is only as wide as its FAB.
-                FilledTonalIconButton(onClick = { onNewNote(true) }, modifier = Modifier.size(40.dp)) {
+                FilledTonalIconButton(onClick = { onNewNote(NewNoteKind.Checklist) }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.Checklist, contentDescription = strings.newChecklist, modifier = Modifier.size(20.dp))
                 }
                 FilledTonalIconButton(onClick = onTemplates, modifier = Modifier.size(40.dp)) {

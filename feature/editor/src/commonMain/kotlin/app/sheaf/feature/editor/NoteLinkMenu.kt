@@ -132,7 +132,7 @@ private fun NoteLinkMenu(choices: List<LinkChoice>, highlighted: Int, folders: F
                         Icons.AutoMirrored.Rounded.StickyNote2,
                         choice.title,
                         on = i == highlighted,
-                        supporting = folder + strings.editedAgo(Elapsed.between(note.updatedAt, now)),
+                        supporting = folder + strings.editedAgo(elapsedSince(note.updatedAt, now)),
                     ) { onChoose(choice) }
                 }
             }

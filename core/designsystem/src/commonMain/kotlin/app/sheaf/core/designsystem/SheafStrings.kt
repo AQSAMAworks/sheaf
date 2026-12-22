@@ -378,6 +378,9 @@ interface SheafStrings {
     val exportShare: String
     val exportSaveTo: String
     val exportPreparing: String
+    /** The words of the note as Markdown, beside [exportPdf] and [exportImage] when sharing. */
+    val shareText: String
+    val shareTextDetail: String
     val exportSaved: String
     val exportNoteFailed: String
     /** At the foot of each printed page. */
@@ -524,7 +527,8 @@ sealed interface Stamp {
     data class Time(val hour: Int, val minute: Int) : Stamp
     data object Yesterday : Stamp
     data class Weekday(val day: Int) : Stamp
-    data class Date(val day: Int, val month: Int, val year: Int) : Stamp
+    /** [thisYear] lets a language leave the year out. */
+    data class Date(val day: Int, val month: Int, val year: Int, val thisYear: Boolean = false) : Stamp
 }
 
 /** Time since an edit, in the unit a person would say. */
@@ -539,11 +543,15 @@ sealed interface Elapsed {
     data class Years(val count: Long) : Elapsed
 
     companion object {
-        /** From [then] to [now], both in milliseconds. A time in the future counts as just now. */
-        fun between(then: Long, now: Long): Elapsed {
+        /**
+         * From [then] to [now], both in milliseconds. A time in the future counts as just now. [calendarDays] is how
+         * many midnights lie between them where the reader is: past a day it decides, so "yesterday" is the day before
+         * today, as in the lists, and not anything under 48 hours.
+         */
+        fun between(then: Long, now: Long, calendarDays: Int? = null): Elapsed {
             val minutes = (now - then).coerceAtLeast(0) / 60_000
             val hours = minutes / 60
-            val days = hours / 24
+            val days = calendarDays?.toLong() ?: (hours / 24)
             return when {
                 minutes < 1 -> JustNow
                 minutes < 60 -> Minutes(minutes)
@@ -683,7 +691,7 @@ object EnglishStrings : SheafStrings {
         }
         Stamp.Yesterday -> "Yesterday"
         is Stamp.Weekday -> WEEKDAYS[stamp.day - 1]
-        is Stamp.Date -> "${stamp.month}/${stamp.day}/${stamp.year % 100}"
+        is Stamp.Date -> "${MONTHS[stamp.month - 1].take(3)} ${stamp.day}" + if (stamp.thisYear) "" else ", ${stamp.year}"
     }
 
     override val done = "Done"
@@ -931,6 +939,8 @@ object EnglishStrings : SheafStrings {
     override val exportShare = "Share"
     override val exportSaveTo = "Save to…"
     override val exportPreparing = "Preparing…"
+    override val shareText = "Text"
+    override val shareTextDetail = "The words as Markdown, for a message or another app"
     override val exportSaved = "Saved"
     override val exportNoteFailed = "Couldn’t export this note"
     override fun pageNumber(page: Int, total: Int) = "Page $page of $total"
@@ -988,7 +998,7 @@ object EnglishStrings : SheafStrings {
     override val topLevel = "Top level"
     override val reorderFolder = "Drag to reorder"
     override fun pinnedCount(count: Int) = if (count == 1) "Note pinned" else "$count notes pinned"
-    override val picturesView = "Pictures & drawings"
+    override val picturesView = "Media"
     override val emptyPictures = "Notes with a picture or a drawing show up here."
     override val jumpBackIn = "Jump back in"
     override fun todayHeader(weekday: Int, day: Int, month: Int) = "${WEEKDAYS[weekday - 1]}, ${MONTHS[month - 1]} $day"
@@ -1481,6 +1491,8 @@ object ArabicStrings : SheafStrings {
     override val exportShare = "مشاركة"
     override val exportSaveTo = "حفظ في…"
     override val exportPreparing = "جارٍ التحضير…"
+    override val shareText = "نص"
+    override val shareTextDetail = "الكلمات بصيغة Markdown، لرسالة أو تطبيق آخر"
     override val exportSaved = "حُفظ"
     override val exportNoteFailed = "تعذّر تصدير هذه الملاحظة"
     override fun pageNumber(page: Int, total: Int) = "صفحة $page من $total"
@@ -1545,7 +1557,7 @@ object ArabicStrings : SheafStrings {
         ArabicPlural.Many -> "ثُبّتت $count ملاحظة"
         ArabicPlural.Other -> "ثُبّتت $count ملاحظة"
     }
-    override val picturesView = "الصور والرسومات"
+    override val picturesView = "الوسائط"
     override val emptyPictures = "تظهر هنا الملاحظات التي فيها صورة أو رسم."
     override val jumpBackIn = "تابع من حيث توقفت"
     override fun todayHeader(weekday: Int, day: Int, month: Int) = "${WEEKDAYS[weekday - 1]}، $day ${MONTHS[month - 1]}"

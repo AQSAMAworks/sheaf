@@ -65,14 +65,16 @@ class DateGroupsTest {
         assertEquals(Stamp.Time(14, 5), stamp(at(2026, 12, 11, 14, 5), now, baghdad))
         assertEquals(Stamp.Yesterday, stamp(at(2026, 12, 10, 8), now, baghdad))
         assertEquals(Stamp.Weekday(1), stamp(at(2026, 12, 7), now, baghdad)) // a Monday
-        assertEquals(Stamp.Date(1, 11, 2026), stamp(at(2026, 11, 1), now, baghdad))
+        assertEquals(Stamp.Date(1, 11, 2026, thisYear = true), stamp(at(2026, 11, 1), now, baghdad))
+        assertEquals(Stamp.Date(30, 12, 2025), stamp(at(2025, 12, 30), now, baghdad))
     }
 
     @Test
     fun bothLanguagesSayIt() {
         assertEquals("2:05 PM", EnglishStrings.stamp(Stamp.Time(14, 5)))
         assertEquals("12:00 AM", EnglishStrings.stamp(Stamp.Time(0, 0)))
-        assertEquals("11/1/26", EnglishStrings.stamp(Stamp.Date(1, 11, 2026)))
+        assertEquals("Nov 1", EnglishStrings.stamp(Stamp.Date(1, 11, 2026, thisYear = true)))
+        assertEquals("Nov 1, 2026", EnglishStrings.stamp(Stamp.Date(1, 11, 2026)))
         assertEquals("2:05 م", ArabicStrings.stamp(Stamp.Time(14, 5)))
         assertEquals("1/11/2026", ArabicStrings.stamp(Stamp.Date(1, 11, 2026)))
         assertEquals("الاثنين", ArabicStrings.stamp(Stamp.Weekday(1)))

@@ -117,11 +117,11 @@ abstract class Screenshots(private val shard: Int) {
             ShellRoute().open(it.trip),
             dragging = NoteDragPayload(listOf(it.plan), if (arabicSeed(it)) "خطة الإطلاق" else "Launch plan"),
             dragOver = DropKey.Folder(it.work),
-            dragAt = 0.16f to 0.6f,
+            dragAt = fromStart(it, 0.16f) to 0.6f,
         )
     })
     private val dragRail = Shot("drag-rail", start = {
-        ShellStart(dragging = NoteDragPayload(listOf(it.plan), if (arabicSeed(it)) "خطة الإطلاق" else "Launch plan"), dragOver = DropKey.Pinned, dragAt = 0.08f to 0.42f)
+        ShellStart(dragging = NoteDragPayload(listOf(it.plan), if (arabicSeed(it)) "خطة الإطلاق" else "Launch plan"), dragOver = DropKey.Pinned, dragAt = fromStart(it, 0.08f) to 0.42f)
     })
     private val manageFolders = Shot("manage-folders", start = { ShellStart(ShellRoute(detail = DetailKey.Folders)) })
     private val inFolder = Shot("folder", start = { ShellStart(ShellRoute(ViewKey.Folder(it.work.value))) })
@@ -138,6 +138,9 @@ abstract class Screenshots(private val shard: Int) {
     private val arabicStores = HashSet<NoteStore>()
 
     private fun arabicSeed(seeded: Seeded) = seeded.store in arabicStores
+
+    /** [share] of the width from the start edge, as the distance from the left that a pointer reports. */
+    private fun fromStart(seeded: Seeded, share: Float) = if (arabicSeed(seeded)) 1f - share else share
 
     private val manifest = StringBuilder("file\tsize\tdensity\ttheme\tlocale\tfontScale\tstate\n")
     private val skipped = ArrayList<String>()

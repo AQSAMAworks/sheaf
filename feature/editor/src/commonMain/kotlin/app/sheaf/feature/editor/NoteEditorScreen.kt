@@ -156,6 +156,7 @@ import kotlin.time.Clock
  *
  * @param onBack null when the editor is the detail pane beside the list (no back arrow).
  * @param isNew the note was just made: [AppSettings.newNoteStartsWith] decides where the caret starts.
+ * @param startDrawing opens an empty canvas as the note opens, once: [onDrawingStarted] says it has.
  * @param folderPicker shows a folder chooser for "Move to folder" and the folder chip.
  * @param onShare shares the note's title and Markdown.
  * @param onNew starts another note: the button at the end of the toolbar.
@@ -175,6 +176,8 @@ fun NoteEditorScreen(
     modifier: Modifier = Modifier,
     settings: AppSettings = AppSettings(),
     isNew: Boolean = false,
+    startDrawing: Boolean = false,
+    onDrawingStarted: () -> Unit = {},
     folderPicker: (@Composable (current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) -> Unit)? = null,
     onShare: ((title: String, text: String) -> Unit)? = null,
     onNew: (() -> Unit)? = null,
@@ -408,7 +411,17 @@ fun NoteEditorScreen(
                                 }
                             }
                             if (onShare != null) {
-                                IconButton(onClick = { onShare(content.title, editor.markdown()) }) {
+                                IconButton(
+                                    onClick = {
+                                        // One place to send a note from: as text, a PDF or a picture.
+                                        if (exportDelivery != null) {
+                                            exporting = true
+                                            scope.launch { editor.flush() }
+                                        } else {
+                                            onShare(content.title, editor.markdown())
+                                        }
+                                    },
+                                ) {
                                     Icon(Icons.Rounded.Share, contentDescription = strings.share)
                                 }
                             }
@@ -431,7 +444,7 @@ fun NoteEditorScreen(
                                     info = true
                                     scope.launch { editor.flush() }
                                 },
-                                onExport = if (exportDelivery != null) {
+                                onExport = if (exportDelivery != null && onShare == null) {
                                     {
                                         exporting = true
                                         scope.launch { editor.flush() }
@@ -574,6 +587,13 @@ fun NoteEditorScreen(
     var lastDrawing by remember(id) { mutableStateOf(drawingId) }
     if (drawingId != null) lastDrawing = drawingId
     LaunchedEffect(drawingId) { if (drawingId != null) hideKeyboard() }
+    LaunchedEffect(controller, startDrawing) {
+        val ready = controller ?: return@LaunchedEffect
+        if (startDrawing) {
+            ready.insertDrawing()
+            onDrawingStarted()
+        }
+    }
     val motion = MaterialTheme.motionScheme
     AnimatedVisibility(
         visible = drawingId != null,
@@ -649,6 +669,7 @@ fun NoteEditorScreen(
             },
             onResult = { message -> scope.launch { snackbar.showSnackbar(message) } },
             onDismiss = { exporting = false },
+            onShareText = onShare?.let { share -> { share(open.content.value.title, open.markdown()) } },
         )
     }
     if (info && open != null && known) {
@@ -854,7 +875,7 @@ private fun NoteMeta(
             }
             summary?.takeIf { showEdited }?.let {
                 val now = remember(it.updatedAt) { Clock.System.now().toEpochMilliseconds() }
-                MetaText(strings.editedAgo(Elapsed.between(it.updatedAt, now)), MaterialTheme.colorScheme.onSurfaceVariant, slot)
+                MetaText(strings.editedAgo(elapsedSince(it.updatedAt, now)), MaterialTheme.colorScheme.onSurfaceVariant, slot)
             }
         }
     }

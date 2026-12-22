@@ -2,6 +2,7 @@
 package app.sheaf.feature.notes
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.animation.togetherWith
@@ -226,7 +227,7 @@ fun NotesPane(
     snackbar: SnackbarHostState,
     openNote: NoteId?,
     onOpen: (NoteId) -> Unit,
-    onNewNote: (checklist: Boolean) -> Unit,
+    onNewNote: (NewNoteKind) -> Unit,
     onViewChange: (NoteView) -> Unit,
     modifier: Modifier = Modifier,
     onMenu: (() -> Unit)? = null,
@@ -954,7 +955,7 @@ private fun PaneHeader(
                 modifier = Modifier.semantics { heading() },
             )
             // One quiet line says the rest: the date over All notes, and how many notes there are.
-            val line = listOfNotNull(today, count).joinToString(PREVIEW_SEPARATOR)
+            val line = listOfNotNull(today, count?.replace(' ', '\u00A0')).joinToString(PREVIEW_SEPARATOR)
             if (line.isNotEmpty()) {
                 Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -1262,6 +1263,8 @@ private fun SelectionBar(
         // last resort rather than being cut.
         val titleWidth = with(LocalDensity.current) { measurer.measure(label, titleStyle, maxLines = 1).size.width.toDp() }
         val compact = maxWidth < titleWidth + SelectionBarChrome
+        // Filing is what a selection is most often for: its button comes out of the overflow where there is room.
+        val roomy = maxWidth >= titleWidth + SelectionBarChrome + 48.dp
         // The bar takes the search bar's place and shape, in the colour of the notes it acts on.
         TopAppBar(
             modifier = Modifier.padding(start = Gutter, end = Gutter, top = 8.dp, bottom = 8.dp).clip(CircleShape),
@@ -1277,7 +1280,7 @@ private fun SelectionBar(
             },
             navigationIcon = { IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, contentDescription = strings.clearSelection) } },
             actions = {
-                // Two actions and the overflow, so the count keeps its room beside the list on a large screen.
+                // Two actions (three where they fit) and the overflow, so the count keeps its room beside the list on a large screen.
                 if (trash) {
                     if (!compact) IconButton(onClick = onRestore) { Icon(Icons.Rounded.RestoreFromTrash, contentDescription = strings.restore) }
                     IconButton(onClick = onDeleteForever) { Icon(Icons.Outlined.DeleteForever, contentDescription = strings.deleteForever) }
@@ -1286,6 +1289,9 @@ private fun SelectionBar(
                         IconButton(onClick = { onPin(!allPinned) }) {
                             Icon(if (allPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, contentDescription = if (allPinned) strings.unpin else strings.pin)
                         }
+                    }
+                    if (roomy) {
+                        IconButton(onClick = onMove) { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = strings.moveToFolder) }
                     }
                     IconButton(onClick = onTrash) { Icon(Icons.Outlined.Delete, contentDescription = strings.moveToTrash) }
                 }
@@ -1312,7 +1318,7 @@ private fun SelectionBar(
                                 },
                             )
                         }
-                        if (!trash) {
+                        if (!trash && !roomy) {
                             DropdownMenuItem(
                                 text = { Text(strings.moveToFolder) },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
@@ -1355,7 +1361,7 @@ private fun SelectionBar(
 private val SelectionBarChrome = Gutter * 2 + 52.dp + 16.dp + 48.dp * 3 + 4.dp + 8.dp
 
 /**
- * The one new-note button: it opens a small menu of a note, a checklist or a template, the note nearest the thumb.
+ * The one new-note button: it opens a small menu of a note, a checklist, a drawing or a template, the note nearest the thumb.
  * The button turns into a close mark while the menu is open.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -1363,7 +1369,7 @@ private val SelectionBarChrome = Gutter * 2 + 52.dp + 16.dp + 48.dp * 3 + 4.dp +
 private fun CreateMenu(
     open: Boolean,
     onOpenChange: (Boolean) -> Unit,
-    onNewNote: (checklist: Boolean) -> Unit,
+    onNewNote: (NewNoteKind) -> Unit,
     onTemplates: () -> Unit,
     labelled: Boolean,
 ) {
@@ -1413,7 +1419,16 @@ private fun CreateMenu(
         FloatingActionButtonMenuItem(
             onClick = {
                 onOpenChange(false)
-                onNewNote(true)
+                onNewNote(NewNoteKind.Drawing)
+            },
+            text = { Text(strings.drawing) },
+            icon = { Icon(Icons.Rounded.Draw, contentDescription = null) },
+            modifier = lifted,
+        )
+        FloatingActionButtonMenuItem(
+            onClick = {
+                onOpenChange(false)
+                onNewNote(NewNoteKind.Checklist)
             },
             text = { Text(strings.checklist) },
             icon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
@@ -1422,7 +1437,7 @@ private fun CreateMenu(
         FloatingActionButtonMenuItem(
             onClick = {
                 onOpenChange(false)
-                onNewNote(false)
+                onNewNote(NewNoteKind.Text)
             },
             text = { Text(strings.noteKind) },
             icon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
@@ -1434,7 +1449,7 @@ private fun CreateMenu(
 /** The labelled form of the create button: a split button lifted like a floating one. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CreateSplitButton(open: Boolean, onOpenChange: (Boolean) -> Unit, onNewNote: (checklist: Boolean) -> Unit) {
+private fun CreateSplitButton(open: Boolean, onOpenChange: (Boolean) -> Unit, onNewNote: (NewNoteKind) -> Unit) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
     val height = 56.dp
@@ -1443,7 +1458,7 @@ private fun CreateSplitButton(open: Boolean, onOpenChange: (Boolean) -> Unit, on
     SplitButtonLayout(
         leadingButton = {
             SplitButtonDefaults.LeadingButton(
-                onClick = { onNewNote(false) },
+                onClick = { onNewNote(NewNoteKind.Text) },
                 modifier = Modifier.heightIn(min = height).semantics { traversalIndex = -1f },
                 shapes = SplitButtonDefaults.leadingButtonShapesFor(height),
                 colors = tone,

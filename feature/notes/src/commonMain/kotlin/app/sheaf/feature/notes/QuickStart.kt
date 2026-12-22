@@ -63,18 +63,19 @@ internal const val RECENT_NOTES = 5
 
 /**
  * What sits beside the list when no note is open: the ways to start (a note, a checklist, a template) as large
- * buttons, then what is still to do, ticked right here, and the notes edited last. [besideAllNotes] leaves those out:
- * the list next to it starts with the very same ones.
+ * buttons, then what is still to do, ticked right here, and the notes edited last. [besideAllNotes] leaves those out,
+ * and [besideTodos] the to-dos: the list next to it starts with the very same ones.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun QuickStart(
     notes: NoteRepository,
-    onNewNote: (checklist: Boolean) -> Unit,
+    onNewNote: (NewNoteKind) -> Unit,
     onTemplates: () -> Unit,
     onOpen: (NoteId) -> Unit,
     modifier: Modifier = Modifier,
     besideAllNotes: Boolean = false,
+    besideTodos: Boolean = false,
     checkedToBottom: Boolean = true,
 ) {
     val strings = SheafTheme.strings
@@ -137,27 +138,27 @@ fun QuickStart(
                             buttonGroupContent = {
                                 val press = remember { MutableInteractionSource() }
                                 Button(
-                                    onClick = { onNewNote(false) },
+                                    onClick = { onNewNote(NewNoteKind.Text) },
                                     modifier = tall.animateWidth(press),
                                     interactionSource = press,
                                     shapes = ButtonDefaults.shapes(),
                                     contentPadding = padding,
                                 ) { ButtonLabel(Icons.Rounded.Edit, strings.newNote) }
                             },
-                            menuContent = { menu -> GroupMenuItem(Icons.Rounded.Edit, strings.newNote) { menu.dismiss(); onNewNote(false) } },
+                            menuContent = { menu -> GroupMenuItem(Icons.Rounded.Edit, strings.newNote) { menu.dismiss(); onNewNote(NewNoteKind.Text) } },
                         )
                         customItem(
                             buttonGroupContent = {
                                 val press = remember { MutableInteractionSource() }
                                 FilledTonalButton(
-                                    onClick = { onNewNote(true) },
+                                    onClick = { onNewNote(NewNoteKind.Checklist) },
                                     modifier = tall.animateWidth(press),
                                     interactionSource = press,
                                     shapes = ButtonDefaults.shapes(),
                                     contentPadding = padding,
                                 ) { ButtonLabel(Icons.Rounded.Checklist, strings.newChecklist) }
                             },
-                            menuContent = { menu -> GroupMenuItem(Icons.Rounded.Checklist, strings.newChecklist) { menu.dismiss(); onNewNote(true) } },
+                            menuContent = { menu -> GroupMenuItem(Icons.Rounded.Checklist, strings.newChecklist) { menu.dismiss(); onNewNote(NewNoteKind.Checklist) } },
                         )
                         customItem(
                             buttonGroupContent = {
@@ -175,10 +176,10 @@ fun QuickStart(
                     }
                 } else {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { onNewNote(false) }, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
+                        Button(onClick = { onNewNote(NewNoteKind.Text) }, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
                             ButtonLabel(Icons.Rounded.Edit, strings.newNote)
                         }
-                        FilledTonalButton(onClick = { onNewNote(true) }, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
+                        FilledTonalButton(onClick = { onNewNote(NewNoteKind.Checklist) }, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
                             ButtonLabel(Icons.Rounded.Checklist, strings.newChecklist)
                         }
                         OutlinedButton(onClick = onTemplates, modifier = tall, shapes = ButtonDefaults.shapes(), contentPadding = padding) {
@@ -187,7 +188,7 @@ fun QuickStart(
                     }
                 }
             }
-            if (ticks.shown.isNotEmpty()) {
+            if (ticks.shown.isNotEmpty() && !besideTodos) {
                 SectionHeader(strings.todos, inset = 0.dp, modifier = Modifier.padding(top = 20.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ticks.shown.take(TODO_NOTES).forEach { note ->

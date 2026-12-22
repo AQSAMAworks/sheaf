@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.SaveAlt
@@ -69,6 +70,7 @@ internal fun ExportSheet(
     export: suspend (ExportFormat) -> ExportedFile,
     onResult: (message: String) -> Unit,
     onDismiss: () -> Unit,
+    onShareText: (() -> Unit)? = null,
 ) {
     val strings = SheafTheme.strings
     val scope = rememberCoroutineScope()
@@ -109,7 +111,32 @@ internal fun ExportSheet(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Text(strings.exportNote, style = MaterialTheme.typography.headlineSmall)
+            Text(if (onShareText != null) strings.share else strings.exportNote, style = MaterialTheme.typography.headlineSmall)
+            if (onShareText != null) {
+                // The quickest way out first: a row that sends the words at once, with nothing to prepare.
+                Surface(
+                    onClick = {
+                        onShareText()
+                        onDismiss()
+                    },
+                    enabled = working == null,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.extraLarge,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Notes, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text(strings.shareText, style = MaterialTheme.typography.titleMedium)
+                            Text(strings.shareTextDetail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.Rounded.Share, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FormatCard(ExportFormat.Pdf, Icons.Rounded.PictureAsPdf, strings.exportPdf, strings.exportPdfDetail, format, Modifier.weight(1f)) { format = it }
                 FormatCard(ExportFormat.Image, Icons.Rounded.Image, strings.exportImage, strings.exportImageDetail, format, Modifier.weight(1f)) { format = it }
