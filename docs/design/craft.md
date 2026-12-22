@@ -2,7 +2,7 @@
 
 The app's brief for the `app-craft` skill. Correct it when the code or the owner says otherwise.
 
-Read on 22 December 2026 at `7dbeafb`, the head of PR #15 (`claude/gallant-carson-p3aajk`), which rebuilds the whole interface. Notes app, Compose Multiplatform for Android and desktop. Everything below describes that branch. Until it merges, `main` has the older interface, so base design work on the branch and expect other sessions to push to it.
+Updated 22 December 2026 with PR #19, which rebuilt the phone's structure on top of PR #15. Notes app, Compose Multiplatform for Android and desktop.
 
 **Job:** catch a thought in seconds, find it again without filing it.
 
@@ -12,36 +12,64 @@ Read on 22 December 2026 at `7dbeafb`, the head of PR #15 (`claude/gallant-carso
 
 **Jobs, order assumed (owner to correct):** write a thought now; go back to the note I was in; find an old note by a word in it; tick what is done; file things, occasionally.
 
-**Today, on a phone:** opens on the list, search doubling as the top bar, one create button. It also makes a checklist, a drawing or a template. The drawer holds All notes, Pinned, To-dos, Pictures (once there are any), Not in a folder, folders, tags, Trash and Settings.
+**On a phone (structure B, accepted 22 December 2026).** Why it is so is under Decisions.
 
-**What gets in the way:**
-- The drawer mixes four sorts of thing: views (Pinned, Pictures, Not in a folder), another kind with its own actions (To-dos, ticked in place), contexts (folders, tags) and rare places (Trash, Settings).
-- To-dos is the likeliest daily visit after the list, and it is hidden two touches away at the top corner.
-- Search, a main job, sits at the top of the screen. Pinned appears both in the drawer and at the head of the list.
+- The list runs edge to edge under two round buttons: the menu, and the view's options. The view's name is a large title that moves up between them once it scrolls away; tapping it goes back to the top.
+- **The dock**, under the thumb, holds what is done daily: Notes, To-dos, Search, and create apart from them. It changes the kind of thing. Its first item is also where you are: in a folder it takes that folder's icon and name, and tapping it goes back to all notes.
+- **The drawer** changes the scope, and answers questions before it is a menu: the week as bars (slide along the days for what was written on each), live tiles (to-dos left, what is pinned, what has no folder, the last picture), folders in their colours, tags. Settings, Trash and New note stay at its foot. It pushes the page aside as a card and follows the finger.
+- Picking notes and searching take the dock's place, so their buttons are under the thumb too. Search has its field over the keyboard and its filters over the field.
+- "Jump back in" is no longer a row of chips over the list; it is behind a hold on Notes.
+- A note without a title goes by its first line everywhere (`NoteSummary.headline`); "Untitled" is only for an empty one.
 
-**First guesses, unproven.** From reading code, not from use. They all rearrange tabs, so treat them as a start to argue with, and look for ideas that question more:
-- **A, today's, tidied:** drawer only, with Pinned and Pictures as filters on the list. Right if To-dos is seldom used.
-- **B, small bar plus drawer:** a bar with Notes and To-dos, search and create as buttons beside it; the drawer keeps only folders, tags, Trash and Settings. The bar changes the kind, the drawer changes the scope.
-- **C, no drawer:** Notes, To-dos and Folders in the bar, tags as chips in search, settings behind an icon. Everything visible, but a deep folder tree is slower to jump around.
-
-PR #15 chose the drawer deliberately, so B and C reverse a decision and need the owner. The wide rail and permanent drawer stay in these three.
+The wide rail and the permanent drawer keep their places and have the same tiles and week.
 
 **Only the owner can answer:** whether they keep to-dos in Sheaf, and whether they file into folders or search.
+
+## Decisions
+
+PR #19. The owner had found the drawer "far from creative or smart" and the app "not modern by this month's standards", and left every choice open. After trying the build on their phone (POCO F3), hold speed, haptics and the drawer's drag included, the verdict was (in Arabic): "I tested them all and they are excellent." Treat these as settled; reopen one only for a new reason.
+
+| Decision | Why | Instead of |
+| --- | --- | --- |
+| A dock changes the kind of thing, the drawer changes the scope | To-dos and search are daily and were at the far corner or the top of the screen. One menu mixed views, contexts and rare places | Drawer only, as in PR #15; or no drawer, which makes a deep folder tree slow to cross |
+| The dock's first item takes the open folder's icon and name | It says where you are and is the way back, without a breadcrumb | A fixed Notes item |
+| A tap on create makes a plain note at once; a hold offers the rest | Catching a thought is the first job, so it can't cost a menu | The create button's menu |
+| Holding a dock item shows what is inside, and letting go acts | Reopening a note or ticking a to-do takes one movement and no screen | "Jump back in" chips over the list, which cost space on every visit |
+| The drawer opens with the week and live tiles, then folders | It answers "what did I write, what is left" before it is a menu | A list of names with counts |
+| The drawer pushes the page aside | The page stays in sight and in the hand, so closing is the same movement back | A modal sheet over the page |
+| Selection and search controls take the dock's place | They stay under the thumb, and clear of the status bar | A bar at the top |
+| A title that scrolls away, and no search bar on the phone's list | Search is in the dock, so the notes get the height | The search bar that hid on scroll |
+| The line's handle has a menu on tap, and the typing row's arrows move the line by sliding | The margin is narrow and far from the thumb while typing | A small grip that only dragged |
+| Draw left the typing row, and stays in the reading toolbar and the format panel | The arrows needed the place, and drawing seldom starts mid-sentence | Another scrolling button |
+| A note without a title goes by its first line | A list of "Untitled" tells nothing apart | Asking for titles |
+| Undo follows a release that changes something | A slide can end on the wrong row, so nothing done by letting go may be final | A confirmation |
+
+**The feel that was accepted**, so that later work starts from it: a hold is the system's long press; a card enters with damping 0.78 at medium-low stiffness from 86% of its size; a row under the finger grows with damping 0.62 at medium stiffness; a card shows at most four recent notes; the line moves a step for each 30dp of sliding; the drawer shrinks the page by 6% and rounds it to 32dp; frequent ticks are at least 35 ms apart.
+
+**Lessons for the next gesture:**
+- A card placed from a finger's position uses `absoluteOffset` and absolute alignment. Plain `offset` mirrors in Arabic and opens the card away from the finger.
+- Callbacks read by a long-lived gesture go through `rememberUpdatedState` as a lambda. A reference to a local function (`::openRow`) can keep an old row and act on it.
+- Auto-scroll while dragging needs a slowest speed: near the edge zone's rim it crept by less than a pixel and never arrived.
+- Try a high-contrast wallpaper palette and an English line inside the Arabic interface. Both broke things the default captures looked fine in.
 
 ## Binding facts
 
 - Current Compose with Material 3 Expressive, so nothing in the toolchain limits it.
-- On a phone: a modal drawer, search at the top, one create button at the bottom. No bottom bar. Wide layouts and the desktop have a rail or a permanent drawer and need a mouse and keyboard answer for every gesture.
-- Already there: swipe to pin or trash with a threshold haptic, hold to select that turns into dragging onto folders, a view menu that stays open, recent searches, templates. Build on these. A lift menu would fight the hold on note rows.
-- Haptics are called through Compose directly and have no setting.
+- On a phone: `PhoneChrome.kt` (dock, top buttons, picking, search) and `PushDrawer.kt`. Wide layouts and the desktop have a rail or a permanent drawer and need a mouse and keyboard answer for every gesture.
+- Already there: swipe to pin or trash with a threshold haptic (rows and gallery cards), hold to select that turns into dragging onto folders, a view menu that stays open, recent searches, templates. Build on these. A lift menu would fight the hold on note rows.
+- Every vibration passes through `GatedHaptics` (one setting, at most one frequent tick in 35 ms). New gestures use the named helpers in `Haptics.kt` (`tick`, `hold`, `threshold`, `confirm`); some older calls still name the Compose type directly.
+- Wallpaper colours can make `secondaryContainer` dark in a light theme, so anything on a selected fill goes inside `SelectedInk`.
 - Strings go to both catalogs in `SheafStrings.kt`; counts go through functions.
-- Proof: the `Screenshots` harness and Compose UI tests. The Rust core must be built for anything that opens notes, and the owner's laptop has no Rust installed, so use CI or a cloud session. The Preview APK workflow gives a phone build.
+- Proof: the `Screenshots` harness and Compose UI tests. The Rust core must be built for anything that opens notes; the owner's laptop can do it since 22 December 2026 (rustup, `cargo-ndk`), one heavy job at a time. The Preview APK workflow gives a phone build.
 
-## Moments, best first
+## Moments
 
-1. **Hold a bar item** for the last few things inside it. Needs structure B or C.
-2. **Hold create, slide, release:** note, checklist, drawing or template in one movement. A tap should make a plain note at once.
-3. **Hold Back in a note** to see the notes you came through, and slide to one. Sheaf has links between notes, so the trail is real.
-4. **Paint the checkboxes:** slide down a checklist to tick several, one tick of haptic each, one undo for all.
-5. **Times on demand:** pull the list sideways to see when each note changed; it springs back. Check it against row swipes.
-6. **Haptics setting,** with every existing call going through one named helper.
+Built, and accepted by the owner on a phone:
+1. **Hold a dock item, slide, let go.** Notes: four to pick up again. To-dos: the next ones, and letting go on one ticks it without opening a note (Undo follows). Search: recent words. Create: template, drawing, checklist, note. A tap makes a plain note at once. Tuned in `PeekNavState`.
+2. **Hold and slide a line** (Sheaf's own). The typing row's arrows move the line the caret is in, a step per row's height, so the thumb stays by the keyboard. The handle in the margin is a pill a thumb can hit: drag to move, tap for move, duplicate and delete. It keeps Android's Back gesture off its bit of the edge.
+3. **Slide along the week** in the drawer.
+
+Next, best first:
+1. **Hold Back in a note** to see the notes you came through, and slide to one. Sheaf has links between notes, so the trail is real.
+2. **Paint the checkboxes:** slide down a checklist to tick several, one tick of haptic each, one undo for all.
+3. **Times on demand:** pull the list sideways to see when each note changed; it springs back. Check it against row swipes.

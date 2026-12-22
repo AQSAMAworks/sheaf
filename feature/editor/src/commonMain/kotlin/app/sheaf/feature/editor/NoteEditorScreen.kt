@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.ui.draganddrop.DragAndDropTarget
-import androidx.compose.ui.draganddrop.DragAndDropEvent
-import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -13,6 +8,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +23,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -34,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,11 +50,11 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Output
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Output
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
@@ -64,15 +64,16 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.FloatingToolbarExitDirection
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -80,16 +81,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -97,9 +94,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -111,12 +110,15 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -124,10 +126,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.sheaf.core.designsystem.SheafSnackbarHost
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.NoteTemplate
 import app.sheaf.core.data.createFromTemplate
-import app.sheaf.core.designsystem.Elapsed
 import app.sheaf.core.designsystem.FolderColor
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
@@ -140,9 +142,10 @@ import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
+import kotlin.math.roundToInt
+import kotlin.time.Clock
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 
 /**
  * A note open for editing. Opens the note on entry and saves and closes it when its entry goes (the note stays
@@ -385,81 +388,90 @@ fun NoteEditorScreen(
                     title = {},
                     navigationIcon = {
                         if (onBack != null) {
-                            IconButton(onClick = onBack) {
+                            FilledIconButton(
+                                onClick = onBack,
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = SheafTheme.extras.paperFloat, contentColor = MaterialTheme.colorScheme.onSurface),
+                                modifier = Modifier.padding(horizontal = 8.dp).size(44.dp),
+                            ) {
                                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = if (fromNote) strings.back else strings.backToNotes)
                             }
                         }
                     },
                     actions = {
-                        if (editor != null && content != null && known && !trashedHere) {
-                            // Undo and redo appear once there is history, so a note just opened has a calm bar.
-                            val canUndo = editor.canUndo(content)
-                            if (!readOnly && (canUndo || content.canRedo)) {
-                                IconButton(onClick = { editor.undo() }, enabled = canUndo, modifier = Modifier.keepsTextFocus()) {
-                                    Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.undo)
-                                }
-                                IconButton(onClick = { editor.redo() }, enabled = content.canRedo, modifier = Modifier.keepsTextFocus()) {
-                                    Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.redo)
-                                }
-                            }
-                            if (!readOnly) {
-                                IconToggleButton(checked = content.pinned, onCheckedChange = editor::setPinned) {
-                                    Icon(
-                                        if (content.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                                        contentDescription = strings.pin,
+                        // One pill for what is done with the note, as round as the button across from it.
+                        Surface(shape = CircleShape, color = SheafTheme.extras.paperFloat, modifier = Modifier.padding(end = 8.dp)) {
+                            Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (editor != null && content != null && known && !trashedHere) {
+                                    // Undo and redo appear once there is history, so a note just opened has a calm bar.
+                                    val canUndo = editor.canUndo(content)
+                                    if (!readOnly && (canUndo || content.canRedo)) {
+                                        IconButton(onClick = { editor.undo() }, enabled = canUndo, modifier = Modifier.keepsTextFocus()) {
+                                            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.undo)
+                                        }
+                                        IconButton(onClick = { editor.redo() }, enabled = content.canRedo, modifier = Modifier.keepsTextFocus()) {
+                                            Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.redo)
+                                        }
+                                    }
+                                    if (!readOnly) {
+                                        IconToggleButton(checked = content.pinned, onCheckedChange = editor::setPinned) {
+                                            Icon(
+                                                if (content.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                                contentDescription = strings.pin,
+                                            )
+                                        }
+                                    }
+                                    if (onShare != null) {
+                                        IconButton(
+                                            onClick = {
+                                                // One place to send a note from: as text, a PDF or a picture.
+                                                if (exportDelivery != null) {
+                                                    exporting = true
+                                                    scope.launch { editor.flush() }
+                                                } else {
+                                                    onShare(content.title, editor.markdown())
+                                                }
+                                            },
+                                        ) {
+                                            Icon(Icons.Rounded.Share, contentDescription = strings.share)
+                                        }
+                                    }
+                                    OverflowMenu(
+                                        inTrash = readOnly,
+                                        canMove = folderPicker != null,
+                                        onFind = openFind,
+                                        onDuplicate = {
+                                            scope.launch {
+                                                editor.flush()
+                                                onDuplicated(notes.duplicate(id))
+                                            }
+                                        },
+                                        onMove = { picking = true },
+                                        onCopy = { markdown ->
+                                            markdown(editor.markdown())
+                                            scope.launch { snackbar.showSnackbar(strings.copied) }
+                                        },
+                                        onInfo = {
+                                            info = true
+                                            scope.launch { editor.flush() }
+                                        },
+                                        onExport = if (exportDelivery != null && onShare == null) {
+                                            {
+                                                exporting = true
+                                                scope.launch { editor.flush() }
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onTrash = {
+                                            holder.trash()
+                                            onBack?.invoke()
+                                            onTrashed(id)
+                                        },
+                                        onRestore = { scope.launch { notes.restore(id) } },
+                                        onDeleteForever = { if (settings.confirmDelete) confirmingDelete = true else deleteForever() },
                                     )
                                 }
                             }
-                            if (onShare != null) {
-                                IconButton(
-                                    onClick = {
-                                        // One place to send a note from: as text, a PDF or a picture.
-                                        if (exportDelivery != null) {
-                                            exporting = true
-                                            scope.launch { editor.flush() }
-                                        } else {
-                                            onShare(content.title, editor.markdown())
-                                        }
-                                    },
-                                ) {
-                                    Icon(Icons.Rounded.Share, contentDescription = strings.share)
-                                }
-                            }
-                            OverflowMenu(
-                                inTrash = readOnly,
-                                canMove = folderPicker != null,
-                                onFind = openFind,
-                                onDuplicate = {
-                                    scope.launch {
-                                        editor.flush()
-                                        onDuplicated(notes.duplicate(id))
-                                    }
-                                },
-                                onMove = { picking = true },
-                                onCopy = { markdown ->
-                                    markdown(editor.markdown())
-                                    scope.launch { snackbar.showSnackbar(strings.copied) }
-                                },
-                                onInfo = {
-                                    info = true
-                                    scope.launch { editor.flush() }
-                                },
-                                onExport = if (exportDelivery != null && onShare == null) {
-                                    {
-                                        exporting = true
-                                        scope.launch { editor.flush() }
-                                    }
-                                } else {
-                                    null
-                                },
-                                onTrash = {
-                                    holder.trash()
-                                    onBack?.invoke()
-                                    onTrashed(id)
-                                },
-                                onRestore = { scope.launch { notes.restore(id) } },
-                                onDeleteForever = { if (settings.confirmDelete) confirmingDelete = true else deleteForever() },
-                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -483,7 +495,7 @@ fun NoteEditorScreen(
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SheafSnackbarHost(snackbar) },
         containerColor = SheafTheme.extras.paper,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
@@ -517,6 +529,8 @@ fun NoteEditorScreen(
                                         .then(if (floating && !panelOpen) Modifier.nestedScroll(toolbarScroll) else Modifier),
                                 ) {
                                     val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
+                                    // A phone's end margin has room for a line's handle.
+                                    val sideEnd = if (wide || readOnly) side else maxOf(side, 34.dp)
                                     val listState = rememberLazyListState()
                                     CompositionLocalProvider(LocalPageFloor provides { pageFloor }) {
                                         NoteEditor(
@@ -525,7 +539,7 @@ fun NoteEditorScreen(
                                             settings = settings,
                                             listState = listState,
                                             // The floating toolbar covers the page's foot: keep the last line clear of it.
-                                            contentPadding = PaddingValues(start = side, end = side, bottom = if (floating) FloatingToolbarRoom else 24.dp),
+                                            contentPadding = PaddingValues(start = side, end = sideEnd, bottom = if (floating) FloatingToolbarRoom else 24.dp),
                                             header = {
                                                 NoteMeta(
                                                     summary = summary,

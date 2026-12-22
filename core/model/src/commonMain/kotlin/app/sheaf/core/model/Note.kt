@@ -32,7 +32,17 @@ data class NoteSummary(
     val thumbnail: String? = null,
     /** Words in the title and text. */
     val wordCount: Int = 0,
-)
+) {
+    /**
+     * What to call the note in a list: its title, or for a note without one the first line of its text, so a page of
+     * untitled notes can still be told apart. Blank only for a note with nothing in it.
+     */
+    val headline: String get() = title.ifBlank { preview.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty() }
+
+    /** The text to show under [headline]: all of it, less the line that already stands in for a missing title. */
+    val underHeadline: String
+        get() = if (title.isNotBlank()) preview else preview.trimStart().lineSequence().drop(1).joinToString("\n")
+}
 
 /** The order of a library list. Pinned notes are not lifted to the top by it; screens do that. */
 enum class NoteSort {

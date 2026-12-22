@@ -1,45 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
-import kotlinx.coroutines.delay
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.material.icons.rounded.DragIndicator
-import androidx.compose.material.icons.rounded.Draw
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.pointer.PointerInputChange
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LocalPinnableContainer
-import androidx.compose.ui.layout.PinnableContainer
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.text.style.TextOverflow
-import app.sheaf.core.model.DrawingCanvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,8 +40,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
@@ -68,21 +55,26 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -92,21 +84,30 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.layout.PinnableContainer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -125,9 +126,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.zIndex
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.AppSettings
@@ -135,10 +140,12 @@ import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
+import app.sheaf.core.model.DrawingCanvas
 import app.sheaf.core.model.PaperStyle
 import app.sheaf.core.model.Span
-import coil3.compose.AsyncImage
 import app.sheaf.core.model.TextStyle as InlineStyle
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
 /** What the find bar has found, for the editor to mark and scroll to. */
@@ -220,6 +227,20 @@ fun NoteEditor(
         }
     }
 
+    // A line moved from the toolbar or its menu stays in view, with the caret in it.
+    val caretBlock = controller.selection.collectAsState().value?.block
+    val caretIndex = shown.indexOfFirst { it.id == caretBlock }
+    var placed by remember(controller) { mutableStateOf<Pair<BlockId?, Int>>(null to -1) }
+    LaunchedEffect(caretBlock, caretIndex) {
+        val moved = placed.first == caretBlock && placed.second != caretIndex
+        placed = caretBlock to caretIndex
+        if (!moved || caretIndex < 0) return@LaunchedEffect
+        val info = listState.layoutInfo
+        val row = info.visibleItemsInfo.firstOrNull { it.index == caretIndex + headerItems }
+        val whole = row != null && row.offset >= info.viewportStartOffset && row.offset + row.size <= info.viewportEndOffset
+        if (!whole) listState.animateScrollToItem(caretIndex + headerItems, scrollOffset = -info.viewportSize.height / 3)
+    }
+
     // The find bar's current match: open the toggles hiding it and scroll to it.
     val current = find.currentMatch
     LaunchedEffect(current) {
@@ -259,9 +280,10 @@ fun NoteEditor(
             while (true) {
                 val viewport = listState.layoutInfo.viewportSize.height.toFloat()
                 val edge = viewport * DragScrollEdge
+                // Never so slow at the zone's rim that the note only seems stuck.
                 val speed = when {
-                    y < edge -> -(edge - y) / edge
-                    y > viewport - edge -> (y - (viewport - edge)) / edge
+                    y < edge -> -((edge - y) / edge).coerceAtLeast(DragScrollSlowest)
+                    y > viewport - edge -> ((y - (viewport - edge)) / edge).coerceAtLeast(DragScrollSlowest)
                     else -> 0f
                 }
                 if (speed == 0f) break
@@ -413,6 +435,9 @@ private const val DragScrollEdge = .12f
 /** The most the note scrolls in one frame while a block is dragged to its edge, in pixels. */
 private const val DragScrollStep = 28f
 
+/** The least share of [DragScrollStep] a frame scrolls by. */
+private const val DragScrollSlowest = 0.2f
+
 /**
  * A block being dragged by its handle: which one, where the pointer is (in the note's viewport, from its top) and
  * where it would land. [scrolled] counts what the drag's own scrolling moved the note, so the pointer's place stays
@@ -455,8 +480,9 @@ private fun dropTarget(state: LazyListState, shown: List<Block>, drag: BlockDrag
 }
 
 /**
- * A block row with its handle: a grip on the row's start side, shown while the pointer is over the row, while the
- * caret is in it, or while it is dragged. Drag the grip to move the block (with what is nested in it) elsewhere in the
+ * A block row with its handle: a grip in the row's margin, shown while the pointer is over the row, while the caret
+ * is in it, or while it is dragged. On a phone it is a pill wide enough for a thumb, and it claims its bit of the
+ * screen's edge from Android's Back gesture. Tap it for what can be done with the block; drag it to move the block (with what is nested in it) elsewhere in the
  * note; by touch, a long press on the grip's place works even when it isn't shown. Screen readers get Move up and
  * Move down instead, and a keyboard Alt+Shift+Up and Down.
  */
@@ -505,13 +531,19 @@ private fun DraggableBlock(
             // A wide margin (a large screen) takes the grip before the block, at its depth, where a pointer looks for
             // it. A phone's narrow margin holds it after the block instead, clear of checkboxes and bullets.
             val leading = start >= HandleWidth + 16.dp
-            val width = if (leading) HandleWidth else maxOf(end, HandleWidth)
+            // The touch target reaches a little over the end of the text; what is drawn stays in the margin. A line
+            // that reads the other way has its checkbox there instead, which keeps its own taps.
+            val reach = if (lineDirection(block.text) == direction) 12.dp else 0.dp
+            val width = if (leading) HandleWidth else maxOf(end, HandleWidth) + reach
+            var menu by remember { mutableStateOf(false) }
+            LaunchedEffect(visible) { if (!visible) menu = false }
             Box(
                 Modifier
                     .align(if (leading) Alignment.TopStart else Alignment.TopEnd)
                     .offset(x = if (leading) start + (block.depth * 36).dp - HandleWidth - 4.dp else 0.dp)
                     .size(width = width, height = 48.dp)
                     .graphicsLayer { alpha = handleAlpha }
+                    .then(if (visible) Modifier.claimsEdge().keepsTextFocus().clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = strings.blockActions, role = Role.Button) { menu = true } else Modifier)
                     .pointerInput(block.id, visible) {
                         var handle: PinnableContainer.PinnedHandle? = null
                         val start = { at: Offset ->
@@ -552,16 +584,56 @@ private fun DraggableBlock(
                         }
                     }
                     .semantics { if (visible) contentDescription = strings.dragToMove },
-                contentAlignment = Alignment.Center,
+                contentAlignment = if (leading) Alignment.Center else Alignment.CenterEnd,
             ) {
-                Icon(
-                    Icons.Rounded.DragIndicator,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+                val scheme = MaterialTheme.colorScheme
+                if (leading) {
+                    Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                } else {
+                    Box(
+                        Modifier.padding(end = 3.dp).size(width = 28.dp, height = 42.dp).clip(MaterialTheme.shapes.medium)
+                            .background(if (dragging || menu) scheme.primaryContainer else scheme.secondaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = if (dragging || menu) scheme.onPrimaryContainer else scheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
+                    }
+                }
+                BlockMenu(controller, block, expanded = menu, onDismiss = { menu = false })
             }
         }
+    }
+}
+
+/** The way a line reads, by its first letter; an empty one goes with the page. */
+@Composable
+private fun lineDirection(text: String): LayoutDirection = when (directionOf(text)) {
+    TextDirection.Rtl -> LayoutDirection.Rtl
+    TextDirection.Ltr -> LayoutDirection.Ltr
+    else -> LocalLayoutDirection.current
+}
+
+/** What the handle's tap offers for [block]. It takes no focus, so the caret and the keyboard stay where they are. */
+@Composable
+private fun BlockMenu(controller: EditorController, block: Block, expanded: Boolean, onDismiss: () -> Unit) {
+    EditorBackHandler(enabled = expanded, onBack = onDismiss)
+    val strings = SheafTheme.strings
+    SheafMenu(expanded = expanded, onDismissRequest = onDismiss, offset = DpOffset((-8).dp, 4.dp), properties = PopupProperties(focusable = false)) {
+        val item = @Composable { label: String, icon: ImageVector, danger: Boolean, run: () -> Unit ->
+            val ink = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+            DropdownMenuItem(
+                text = { Text(label, color = ink) },
+                leadingIcon = { Icon(icon, contentDescription = null, tint = ink) },
+                onClick = {
+                    onDismiss()
+                    run()
+                },
+            )
+        }
+        item(strings.moveUp, Icons.Rounded.ArrowUpward, false) { controller.moveUp(block.id) }
+        item(strings.moveDown, Icons.Rounded.ArrowDownward, false) { controller.moveDown(block.id) }
+        HorizontalDivider()
+        if (controller.canDuplicate(block.id)) item(strings.duplicateLine, Icons.Outlined.ContentCopy, false) { controller.duplicate(block.id) }
+        item(strings.deleteLine, Icons.Outlined.Delete, true) { controller.delete(block.id) }
     }
 }
 
@@ -699,11 +771,7 @@ private fun BlockRow(
     }
     // A line's checkbox, bullet, number, chevron or quote bar sits on its own reading start: the right of an Arabic
     // line in an English note, the left of an English line in an Arabic one.
-    val lineDirection = when (directionOf(block.text)) {
-        TextDirection.Rtl -> LayoutDirection.Rtl
-        TextDirection.Ltr -> LayoutDirection.Ltr
-        else -> LocalLayoutDirection.current
-    }
+    val lineDirection = lineDirection(block.text)
     CompositionLocalProvider(LocalLayoutDirection provides lineDirection) {
         when (val kind = block.kind) {
             BlockKind.Divider -> DividerRow(block, controller, readOnly, modifier.padding(start = indent))

@@ -813,6 +813,42 @@ class EditorControllerTest {
         assertEquals(BlockKind.Paragraph, body.blocks.single().kind)
         assertEquals(Caret(body.blocks.single().id, 0), body.focus.value)
     }
+
+    @Test
+    fun aNewChecklistStartsInItsFirstToDo() = runTest {
+        val notes = NoteRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler))
+        val id = notes.createNote()
+        notes.open(id).edit { insertBlock(null, 0, BlockKind.Todo(checked = false)) }
+        val editor = EditorController(notes.open(id), NewNoteStyle.Title)
+        assertEquals(Caret(editor.blocks.single().id, 0), editor.focus.value)
+        assertFalse(editor.titleFocus.value)
+        assertNull(EditorController(notes.open(id)).focus.value, "an old one opens for reading")
+    }
+
+    @Test
+    fun aDuplicateKeepsStylesAndWhatIsNested() = runTest {
+        val editor = editor()
+        editor.insertMarkdown("- [x] Pack **warm** socks\n  - two pairs\n- [ ] Tickets\n")
+        val first = editor.blocks.first { it.text == "Pack warm socks" }
+        val before = editor.markdown()
+        assertTrue(editor.duplicate(first.id))
+        assertEquals(listOf("Pack warm socks", "two pairs", "Pack warm socks", "two pairs", "Tickets"), editor.blocks.map { it.text }.filter { it.isNotEmpty() })
+        val copy = editor.blocks.filter { it.text == "Pack warm socks" }[1]
+        assertEquals(first.kind, copy.kind)
+        assertEquals(first.spans, copy.spans)
+        assertEquals(copy.id, editor.blocks.filter { it.text == "two pairs" }[1].parent)
+        // One step takes the whole copy away.
+        editor.undo()
+        assertEquals(before, editor.markdown())
+    }
+
+    @Test
+    fun aLineMovesByWholeStepsAndTurnsBackAfterTheSameDistance() {
+        val travel = LineTravel(30f)
+        assertEquals(listOf(0, -1, 0, -3), listOf(-20f, -15f, -20f, -70f).map(travel::by))
+        assertEquals(0, travel.by(10f))
+        assertEquals(1, travel.by(45f))
+    }
 }
 
 class NoteQueriesTest {

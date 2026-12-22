@@ -2,24 +2,15 @@
 package app.sheaf.feature.notes
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.material.icons.rounded.Draw
-import androidx.compose.material3.SplitButtonLayout
-import androidx.compose.material3.SplitButtonDefaults
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,6 +20,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -63,13 +55,13 @@ import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -85,7 +77,6 @@ import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -95,6 +86,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,7 +95,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -127,6 +118,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.sheaf.core.designsystem.SheafSnackbarHost
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.DateGroup
 import app.sheaf.core.designsystem.SheafMenu
@@ -140,6 +132,7 @@ import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
+import app.sheaf.core.model.TodoItem
 import app.sheaf.core.model.SearchHit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -156,7 +149,6 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material3.Surface
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.runtime.rememberUpdatedState
@@ -169,17 +161,10 @@ import kotlin.time.Instant
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FloatingActionButtonMenu
-import androidx.compose.material3.FloatingActionButtonMenuItem
-import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.ToggleFloatingActionButtonDefaults
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -199,19 +184,19 @@ import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.AnnotatedString
 
 /**
  * The list of notes in one [view], with everything done to notes from a list.
  *
- * At the top, a search bar that opens in place over the pane (with filter chips for its scope); under it the
- * view's name and count (and, in a folder, chips for the folders inside it), then the pinned notes and the rest
+ * At the top, the view's name and count (and, in a folder, chips for the folders inside it), then the pinned notes and the rest
  * under date headings, as a list or a gallery. The smart views themselves are the drawer's and the rail's. A swipe pins or trashes a note (with Undo), a long press starts picking
  * notes for a bulk action, and in the trash every note counts down to its deletion.
  *
- * [onMenu] shows the menu button that opens the drawer. [showFab] shows the new-note button, a small menu of a
- * note or a checklist (the drawer or the rail has them when it is always there). [onTrashed] runs before notes
+ * On a [phone] the list runs edge to edge behind round buttons at the top (the menu, through [onMenu], and the view's
+ * options) and a dock under the thumb, with the to-dos, search and the new-note button (see [PhoneDock]); picking
+ * notes and searching take the dock's place. Wider windows keep a search bar over the list, and the drawer or the
+ * rail beside it has the rest. [onTrashed] runs before notes
  * go to the trash or are deleted for good, so an editor showing one closes first. The writes that answer with a
  * snackbar and Undo run in [actionScope], so they outlive the pane when a note covers it on a phone.
  * [singleColumnGallery] lays the gallery out as one column of wider cards, for a pane that sits beside a note.
@@ -231,7 +216,6 @@ fun NotesPane(
     onViewChange: (NoteView) -> Unit,
     modifier: Modifier = Modifier,
     onMenu: (() -> Unit)? = null,
-    showFab: Boolean = true,
     onTrashed: (Set<NoteId>) -> Unit = {},
     actionScope: CoroutineScope? = null,
     singleColumnGallery: Boolean = false,
@@ -260,14 +244,6 @@ fun NotesPane(
     val carousel = phone && view == NoteView.All && !state.searching && sections.any { it.title == SectionTitle.Pinned }
     val shownSections = if (carousel) sections.filterNot { it.title == SectionTitle.Pinned } else sections
     val pinnedNotes = if (carousel) sections.first { it.title == SectionTitle.Pinned }.notes else emptyList()
-    // In a long library on a phone, up to three notes to pick up again, one tap away above the rest.
-    val jumpBack = remember(current, phone, view, settings.sort) {
-        if (phone && view == NoteView.All && current.size > JUMP_BACK_MIN) {
-            jumpBackIn(current, byEdit = settings.sort == NoteSort.Edited)
-        } else {
-            emptyList()
-        }
-    }
     // Notes whose to-dos are ticked from here, on a pinned card or in the To-dos view.
     val checkedToBottom by rememberUpdatedState(settings.checkedToBottom)
     val ticks = remember(notes, view) { TodoTicks(notes, scope) { checkedToBottom } }
@@ -284,14 +260,18 @@ fun NotesPane(
     var deleting by remember { mutableStateOf<Set<NoteId>?>(null) }
     val actions = remember(notes, snackbar, strings, scope) { NoteActions(notes, snackbar, strings, scope) }
     val folderWrites = rememberFolderWrites(notes, snackbar, scope)
-    val fab = showFab && !trash && !state.selecting && !state.searching
-    // On a phone the search bar scrolls away with the notes and back on the way up; the new-note button with it.
-    val bar = remember(state, gallery) {
-        ScrollAwayBar { if (gallery) state.gridState.canScrollForward || state.gridState.canScrollBackward else state.listState.canScrollForward || state.listState.canScrollBackward }
+    // On a phone: what the dock needs to know, and whether it is there.
+    val docked = phone && !state.selecting && !state.searching
+    val everything by remember(phone) { if (phone) notes.notes else flowOf(emptyList()) }.collectAsState(initial = emptyList())
+    // In a long library, notes the eye wouldn't land on anyway; elsewhere simply the ones edited last.
+    val resume = remember(everything, view, settings.sort) {
+        if (view == NoteView.All && everything.size > JUMP_BACK_MIN) {
+            jumpBackIn(everything, byEdit = settings.sort == NoteSort.Edited, count = PEEK_ROWS)
+        } else {
+            everything.sortedByDescending { it.updatedAt }.take(PEEK_ROWS)
+        }
     }
-    bar.enabled = onMenu != null && !state.searching && !state.selecting
-    // A different list, or the bar in use (search, picking), starts with the bar back in place.
-    LaunchedEffect(bar.enabled, view) { bar.reset() }
+    val nextTodos = if (phone) rememberNextTodos(notes, everything) else emptyList()
     // While searching, every note in the library, so a result shows its folder, checklist and picture like a row.
     val library by remember(state.searching, trash) { if (state.searching && !trash) notes.notes else flowOf(emptyList()) }
         .collectAsState(initial = emptyList())
@@ -301,7 +281,7 @@ fun NotesPane(
         val ids = list?.mapTo(HashSet()) { it.id } ?: return@LaunchedEffect
         if (state.selection.any { it !in ids }) state.select(state.selection.filter { it in ids })
     }
-    LaunchedEffect(fab) { if (!fab) state.closeMenu() }
+    LaunchedEffect(docked) { if (!docked) state.closeMenu() }
 
     fun trashNotes(ids: Set<NoteId>) {
         onTrashed(ids)
@@ -357,113 +337,128 @@ fun NotesPane(
             target = target,
         )
     }
-    val listTop = if (gallery) state.gridState.firstVisibleItemIndex == 0 else state.listState.firstVisibleItemIndex == 0
+    // The list's name moves up into the top bar once its large title has gone under it.
+    val pastTitle = with(LocalDensity.current) { 44.dp.roundToPx() }
+    val titleGone by remember(state, gallery, pastTitle) {
+        derivedStateOf {
+            if (gallery) {
+                state.gridState.firstVisibleItemIndex > 0 || state.gridState.firstVisibleItemScrollOffset > pastTitle
+            } else {
+                state.listState.firstVisibleItemIndex > 0 || state.listState.firstVisibleItemScrollOffset > pastTitle
+            }
+        }
+    }
+    val toTop: () -> Unit = { paneScope.launch { if (gallery) state.gridState.animateScrollToItem(0) else state.listState.animateScrollToItem(0) } }
+    val pinPicked: (Boolean) -> Unit = { pin ->
+        val ids = state.selection
+        scope.launch { ids.forEach { notes.setPinned(it, pin) } }
+        state.clearSelection()
+    }
+    val duplicatePicked = {
+        val ids = state.selection
+        scope.launch { ids.forEach { notes.duplicate(it) } }
+        state.clearSelection()
+    }
+    val restorePicked = {
+        actions.restore(state.selection)
+        state.clearSelection()
+    }
+    val allPinned = state.selection.all { id -> current.firstOrNull { it.id == id }?.pinned == true }
+    val byId = remember(library, current) { (library + current).associateBy { it.id } }
+    val mark = SheafTheme.extras.mark
+    val onMark = SheafTheme.extras.onMark
+    // A result is the same row as in the list, its matches marked: folder, checklist and picture in
+    // the library, the countdown and Restore in the trash.
+    // Opening a result keeps what was searched for, so it is one tap away next time.
+    val onOpen: (NoteId) -> Unit = { id ->
+        val query = state.query
+        if (query.isNotBlank() && !trash) onSettingsChange { it.withRecentSearch(query) }
+        onOpen(id)
+    }
+    val hitRow: @Composable (SearchHit, Int, Int, Modifier) -> Unit = { hit, index, count, mod ->
+        val note = byId[hit.id]
+        val title = highlighted(hit.title.ifBlank { note?.headline.orEmpty().ifBlank { strings.untitled } }, hit.titleHighlights, mark, onMark)
+        when {
+            note == null -> HitRow(hit, index, count, strings.stamp(stamp(hit.updatedAt, now, zone)), onClick = { onOpen(hit.id) }, modifier = mod)
+            trash -> {
+                val left = daysLeft(note.trashedAt, settings.trashDays, now)
+                TrashRow(
+                    note = note,
+                    index = index,
+                    count = count,
+                    countdown = left?.let(strings::deletesIn) ?: strings.keptUntilDeleted,
+                    soon = left != null && left <= 3,
+                    selecting = false,
+                    selected = false,
+                    active = note.id == openNote,
+                    onClick = { onOpen(note.id) },
+                    onToggle = null,
+                    onRestore = { actions.restore(setOf(note.id)) },
+                    onDeleteForever = { deleteForever(setOf(note.id)) },
+                    modifier = mod,
+                    titleText = title,
+                )
+            }
+            else -> NoteRow(
+                note = note,
+                notes = notes,
+                index = index,
+                count = count,
+                time = noteTime(note, settings.sort == NoteSort.Created, now, zone, strings),
+                folderName = folderLabel(note, folderMap, null),
+                folder = note.folder?.let(folderMap::get),
+                showPreview = true,
+                selecting = false,
+                selected = false,
+                active = note.id == openNote,
+                onClick = { onOpen(note.id) },
+                onLongClick = null,
+                modifier = mod,
+                titleText = title,
+                previewText = hit.snippet.take(snippetEnd(hit.snippet, hit.snippetHighlights, note.tags)).takeIf { it.isNotBlank() }?.let { highlighted(it, hit.snippetHighlights, mark, onMark) },
+            )
+        }
+    }
 
-    // The new-note button and its scrim float over the whole pane, search bar included.
+    // What floats over a phone's list lies over the whole pane.
     Box(modifier) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = SheafTheme.extras.ground,
-            contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
+            // A phone's list draws behind the system bars and keeps clear of them itself.
+            contentWindowInsets = if (phone) WindowInsets(0) else WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
             topBar = {
-                if (state.selecting) {
-                    SelectionBar(
-                        count = state.selection.size,
-                        trash = trash,
-                        allPinned = state.selection.all { id -> current.firstOrNull { it.id == id }?.pinned == true },
-                        onClear = state::clearSelection,
-                        onSelectAll = { state.select(ordered.map { it.id }) },
-                        onPin = { pin ->
-                            val ids = state.selection
-                            scope.launch { ids.forEach { notes.setPinned(it, pin) } }
-                            state.clearSelection()
-                        },
-                        onMove = { moving = state.selection },
-                        onTrash = { trashNotes(state.selection) },
-                        onDuplicate = {
-                            val ids = state.selection
-                            scope.launch { ids.forEach { notes.duplicate(it) } }
-                            state.clearSelection()
-                        },
-                        onRestore = {
-                            actions.restore(state.selection)
-                            state.clearSelection()
-                        },
-                        onDeleteForever = { deleteForever(state.selection) },
-                    )
-                } else {
-                    val byId = remember(library, current) { (library + current).associateBy { it.id } }
-                    val mark = SheafTheme.extras.mark
-                    // A result is the same row as in the list, its matches marked: folder, checklist and picture in
-                    // the library, the countdown and Restore in the trash.
-                    // Opening a result keeps what was searched for, so it is one tap away next time.
-                    val onOpen: (NoteId) -> Unit = { id ->
-                        val query = state.query
-                        if (query.isNotBlank() && !trash) onSettingsChange { it.withRecentSearch(query) }
-                        onOpen(id)
-                    }
-                    val hitRow: @Composable (SearchHit, Int, Int, Modifier) -> Unit = { hit, index, count, mod ->
-                        val note = byId[hit.id]
-                        val title = highlighted(hit.title.ifBlank { strings.untitled }, hit.titleHighlights, mark)
-                        when {
-                            note == null -> HitRow(hit, index, count, strings.stamp(stamp(hit.updatedAt, now, zone)), onClick = { onOpen(hit.id) }, modifier = mod)
-                            trash -> {
-                                val left = daysLeft(note.trashedAt, settings.trashDays, now)
-                                TrashRow(
-                                    note = note,
-                                    index = index,
-                                    count = count,
-                                    countdown = left?.let(strings::deletesIn) ?: strings.keptUntilDeleted,
-                                    soon = left != null && left <= 3,
-                                    selecting = false,
-                                    selected = false,
-                                    active = note.id == openNote,
-                                    onClick = { onOpen(note.id) },
-                                    onToggle = null,
-                                    onRestore = { actions.restore(setOf(note.id)) },
-                                    onDeleteForever = { deleteForever(setOf(note.id)) },
-                                    modifier = mod,
-                                    titleText = title,
-                                )
-                            }
-                            else -> NoteRow(
-                                note = note,
-                                notes = notes,
-                                index = index,
-                                count = count,
-                                time = noteTime(note, settings.sort == NoteSort.Created, now, zone, strings),
-                                folderName = folderLabel(note, folderMap, null),
-                                folder = note.folder?.let(folderMap::get),
-                                showPreview = true,
-                                selecting = false,
-                                selected = false,
-                                active = note.id == openNote,
-                                onClick = { onOpen(note.id) },
-                                onLongClick = null,
-                                modifier = mod,
-                                titleText = title,
-                                previewText = hit.snippet.take(snippetEnd(hit.snippet, hit.snippetHighlights, note.tags)).takeIf { it.isNotBlank() }?.let { highlighted(it, hit.snippetHighlights, mark) },
-                            )
-                        }
-                    }
-                    // The status bar's strip stays put; only the bar itself scrolls away under it.
-                    Box(Modifier.background(SheafTheme.extras.ground).windowInsetsPadding(WindowInsets.statusBars)) {
-                        Box(Modifier.scrollAway(bar)) {
-                            PaneSearchBar(
-                                notes = notes,
-                                view = view,
-                                viewNotes = current,
-                                viewTitle = viewTitle(view, folderMap, strings),
-                                folders = folders,
-                                onViewChange = onViewChange,
-                                state = state,
-                                settings = settings,
-                                onSettingsChange = onSettingsChange,
-                                onMenu = onMenu,
-                                trash = trash,
-                                hitRow = hitRow,
-                            )
-                        }
+                if (phone) return@Scaffold
+                Box(Modifier.background(SheafTheme.extras.ground).windowInsetsPadding(WindowInsets.statusBars)) {
+                    if (state.selecting) {
+                        SelectionBar(
+                            count = state.selection.size,
+                            trash = trash,
+                            allPinned = allPinned,
+                            onClear = state::clearSelection,
+                            onSelectAll = { state.select(ordered.map { it.id }) },
+                            onPin = pinPicked,
+                            onMove = { moving = state.selection },
+                            onTrash = { trashNotes(state.selection) },
+                            onDuplicate = duplicatePicked,
+                            onRestore = restorePicked,
+                            onDeleteForever = { deleteForever(state.selection) },
+                        )
+                    } else {
+                        PaneSearchBar(
+                            notes = notes,
+                            view = view,
+                            viewNotes = current,
+                            viewTitle = viewTitle(view, folderMap, strings),
+                            folders = folders,
+                            onViewChange = onViewChange,
+                            state = state,
+                            settings = settings,
+                            onSettingsChange = onSettingsChange,
+                            onMenu = onMenu,
+                            trash = trash,
+                            hitRow = hitRow,
+                        )
                     }
                 }
             },
@@ -486,9 +481,10 @@ fun NotesPane(
                     else -> false
                 }
             }
-            // The last row scrolls clear of the new-note button: its 56dp, its 16dp margin and a 24dp breath.
-            val bottom = if (fab) FabClearance else 24.dp
-            BoxWithConstraints(Modifier.fillMaxSize().padding(padding).nestedScroll(bar.connection).then(keys).then(importTarget)) {
+            // The first row starts under a phone's top buttons, and the last scrolls clear of its dock.
+            val top = if (phone) phoneTopRoom() else 0.dp
+            val bottom = if (phone) phoneBottomRoom() + 24.dp else 24.dp
+            BoxWithConstraints(Modifier.fillMaxSize().padding(padding).then(keys).then(importTarget)) {
                 // A narrow pane at a large font size: rows keep their title to a line and put a picture under the text.
                 val tight = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f) < 300.dp
                 val header: @Composable (Dp) -> Unit = { inset ->
@@ -505,6 +501,7 @@ fun NotesPane(
                         onFolderAction = { folderDialog = it },
                         onManageFolders = onManageFolders,
                         inset = inset,
+                        large = phone,
                         today = if (view == NoteView.All) todayLine(now, zone, strings) else null,
                     )
                 }
@@ -520,7 +517,7 @@ fun NotesPane(
                     val time = noteTime(note, settings.sort == NoteSort.Created, now, zone, strings)
                     val click = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) }
                     if (gallery) {
-                        GalleryCard(
+                        val card: @Composable (Modifier) -> Unit = { cardModifier -> GalleryCard(
                             note = note,
                             notes = notes,
                             time = time,
@@ -530,10 +527,25 @@ fun NotesPane(
                             active = note.id == openNote && !state.selecting,
                             onClick = click,
                             onLongClick = { state.toggle(note.id) },
-                            modifier = mod.then(carry(note)),
+                            modifier = cardModifier.then(carry(note)),
                             wide = singleColumnGallery,
                             folder = note.folder?.let(folderMap::get),
-                        )
+                        ) }
+                        // A card swipes like a row does: towards the end to pin, towards the start to the trash.
+                        SwipeActionsRow(
+                            pinned = note.pinned,
+                            enabled = phone && !dragging && !state.selecting,
+                            shape = MaterialTheme.shapes.largeIncreased,
+                            onPin = { actions.pin(note.id, !note.pinned) },
+                            onTrash = { trashNotes(setOf(note.id)) },
+                            preview = state.swipePreview?.takeIf { it.first == note.id }?.second,
+                            modifier = mod.semantics {
+                                customActions = listOf(
+                                    CustomAccessibilityAction(if (note.pinned) strings.unpin else strings.pin) { actions.pin(note.id, !note.pinned); true },
+                                    CustomAccessibilityAction(strings.moveToTrash) { trashNotes(setOf(note.id)); true },
+                                )
+                            },
+                        ) { card(Modifier) }
                     } else if (trash) {
                         val left = daysLeft(note.trashedAt, settings.trashDays, now)
                         TrashRow(
@@ -580,18 +592,14 @@ fun NotesPane(
                 // an empty list only says what goes here.
                 // On a phone, where nothing sits beside it, an empty library or folder also offers the templates.
                 val emptyContent: @Composable () -> Unit = {
-                    EmptyList(view, strings, onTemplates = if (showFab) ({ state.choosingTemplate = true }) else null)
+                    EmptyList(view, strings, onTemplates = if (phone) ({ state.choosingTemplate = true }) else null)
                 }
-                // Jump back in and the pinned carousel, over the rest of a phone's All notes.
-                val leadIn: (@Composable () -> Unit)? = if (jumpBack.isEmpty() && !carousel) {
+                // The pinned carousel, over the rest of a phone's All notes.
+                val leadIn: (@Composable () -> Unit)? = if (!carousel) {
                     null
                 } else {
                     {
                         Column {
-                            if (jumpBack.isNotEmpty()) {
-                                JumpBackIn(jumpBack, onOpen, if (gallery) Modifier else Modifier.padding(top = 4.dp))
-                            }
-                            if (carousel) {
                                 PinnedHeader(collapsed = state.pinnedCollapsed, count = pinnedNotes.size, inset = Gutter) {
                                     state.pinnedCollapsed = !state.pinnedCollapsed
                                 }
@@ -607,7 +615,6 @@ fun NotesPane(
                                         onToggle = state::toggle,
                                     )
                                 }
-                            }
                         }
                     }
                 }
@@ -628,12 +635,12 @@ fun NotesPane(
                     LazyVerticalStaggeredGrid(
                         columns = if (singleColumnGallery) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(cardWidth),
                         state = state.gridState,
-                        contentPadding = PaddingValues(start = Gutter, end = Gutter, bottom = bottom),
+                        contentPadding = PaddingValues(start = Gutter, end = Gutter, top = top, bottom = bottom),
                         verticalItemSpacing = 12.dp,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        fullLine("header") { header(0.dp) }
+                        fullLine("header") { Box(Modifier.bleed(Gutter)) { header(Gutter) } }
                         if (chips != null) fullLine("chips") { Box(Modifier.bleed(Gutter)) { chips() } }
                         if (leadIn != null) fullLine("lead-in") { Box(Modifier.bleed(Gutter)) { leadIn() } }
                         if (empty) fullLine("empty") { emptyContent() }
@@ -647,7 +654,7 @@ fun NotesPane(
                 } else {
                     LazyColumn(
                         state = state.listState,
-                        contentPadding = PaddingValues(bottom = bottom),
+                        contentPadding = PaddingValues(top = top, bottom = bottom),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         item(key = "header", contentType = "header") { header(Gutter) }
@@ -692,34 +699,59 @@ fun NotesPane(
                         }
                     }
                 }
-                if (state.searching) Box(Modifier.fillMaxSize().background(SheafTheme.extras.ground))
+                if (state.searching && !phone) Box(Modifier.fillMaxSize().background(SheafTheme.extras.ground))
                 if (importing) DropToImport()
-                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (fab) FabClearance - 16.dp else 0.dp))
+                if (!phone) SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
                 clearFocusOnSelect(state, focusManager)
             }
         }
-        if (state.creating) {
-            // The list fades back into the page under the open menu, so its items stand clear of the notes.
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(SheafTheme.extras.ground.copy(alpha = 0.88f))
-                    .clickable(interactionSource = null, indication = null, onClickLabel = strings.close) { state.closeMenu() },
+        if (phone) {
+            val folder = (view as? NoteView.InFolder)?.let { folderMap[it.id] }
+            val title = viewTitle(view, folderMap, strings)
+            PhoneTopBar(
+                title = title,
+                titleIcon = if (view == NoteView.All) null else ({ Icon(viewIcon(view, folder, selected = true), contentDescription = null, tint = folderTint(folder), modifier = Modifier.size(20.dp)) }),
+                showTitle = titleGone,
+                selected = state.selection.size,
+                onMenu = { onMenu?.invoke() },
+                onTitle = toTop,
+                onClear = state::clearSelection,
+                onSelectAll = { state.select(ordered.map { it.id }) },
+            ) { ViewOptionsButton(settings, onSettingsChange, trash, round = true) }
+            DockFade(Modifier.align(Alignment.BottomCenter))
+            SelectionDock(
+                visible = state.selecting,
+                trash = trash,
+                allPinned = allPinned,
+                onPin = pinPicked,
+                onMove = { moving = state.selection },
+                onDuplicate = { duplicatePicked() },
+                onTrash = { trashNotes(state.selection) },
+                onRestore = { restorePicked() },
+                onDeleteForever = { deleteForever(state.selection) },
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
-        }
-        AnimatedVisibility(
-            // The button stays in reach; reading down the list, its label folds away and comes back at the top.
-            visible = fab,
-            enter = scaleIn() + fadeIn(),
-            exit = scaleOut() + fadeOut(),
-            modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBars),
-        ) {
-            CreateMenu(
-                open = state.creating,
-                onOpenChange = { state.creating = it },
+            PhoneSearch(state, trash, onSubmit = { query -> if (query.isNotBlank() && !trash) onSettingsChange { it.withRecentSearch(query) } }) {
+                SearchResults(notes, view, current, title, folders, state, settings, onSettingsChange, onViewChange, hitRow, filtersLast = true)
+            }
+            // Over the fade and over the results of a search, clear of what is under the thumb.
+            SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = phoneBottomRoom()))
+            PhoneDock(
+                state = state,
+                view = view,
+                title = title,
+                folder = folder,
+                library = everything,
+                resume = resume,
+                nextTodos = nextTodos,
+                recentSearches = settings.recentSearches,
+                visible = docked,
+                onHome = { if (view == NoteView.All) toTop() else onViewChange(NoteView.All) },
+                onTodos = { if (todos) toTop() else onViewChange(NoteView.Todos) },
+                onOpen = onOpen,
+                onTick = { note, item -> actions.tick(note.id, item, checkedToBottom) },
                 onNewNote = onNewNote,
                 onTemplates = { state.choosingTemplate = true },
-                labelled = listTop && !state.creating,
             )
         }
     }
@@ -770,9 +802,6 @@ fun NotesPane(
     }
 }
 
-/** Room under a list for the new-note button: 56dp, its 16dp margin and 24dp more. */
-private val FabClearance = 96.dp
-
 @Composable
 private fun clearFocusOnSelect(state: NotesPaneState, focusManager: FocusManager) {
     LaunchedEffect(state.selecting) { if (state.selecting) focusManager.clearFocus() }
@@ -814,6 +843,13 @@ private class NoteActions(
         notes.setPinned(id, pin)
         val result = snackbar.showSnackbar(if (pin) strings.pinnedCount(1) else strings.unpin, actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
         if (result == SnackbarResult.ActionPerformed) notes.setPinned(id, !pin)
+    }
+
+    /** Ticks a to-do without opening its note, with Undo. */
+    fun tick(id: NoteId, item: TodoItem, toBottom: Boolean) = scope.launch {
+        notes.tick(id, item.block, done = true, toBottom = toBottom)
+        val result = snackbar.showSnackbar(strings.ticked(item.text), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
+        if (result == SnackbarResult.ActionPerformed) notes.tick(id, item.block, done = false, toBottom = toBottom)
     }
 
     fun emptyTrash() = scope.launch { notes.emptyTrash() }
@@ -939,16 +975,17 @@ private fun PaneHeader(
     onManageFolders: (() -> Unit)?,
     inset: Dp,
     today: String?,
+    large: Boolean,
 ) {
     val strings = SheafTheme.strings
     Row(
-        Modifier.fillMaxWidth().padding(start = inset, end = if (folder != null) inset - 12.dp else inset, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(start = inset, end = if (folder != null) (inset - 12.dp).coerceAtLeast(0.dp) else inset, top = 4.dp, bottom = if (large) 8.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = if (large) MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -1204,7 +1241,7 @@ private fun TrashRow(
             {
                 // Each button names its note, so a screen reader moving through the list knows which one it acts on.
                 // Delete forever asks first (unless confirmations are off in settings); Restore offers Undo.
-                val title = note.title.ifBlank { strings.untitled }
+                val title = note.headline.ifBlank { strings.untitled }
                 var more by remember { mutableStateOf(false) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalIconButton(onClick = onRestore) {
@@ -1232,7 +1269,7 @@ private fun TrashRow(
             null
         },
     ) {
-        Text(titleText ?: AnnotatedString(note.title.ifBlank { strings.untitled }), style = rowTitleStyle(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(titleText ?: AnnotatedString(note.headline.ifBlank { strings.untitled }), style = rowTitleStyle(), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1361,141 +1398,6 @@ private fun SelectionBar(
 private val SelectionBarChrome = Gutter * 2 + 52.dp + 16.dp + 48.dp * 3 + 4.dp + 8.dp
 
 /**
- * The one new-note button: it opens a small menu of a note, a checklist, a drawing or a template, the note nearest the thumb.
- * The button turns into a close mark while the menu is open.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun CreateMenu(
-    open: Boolean,
-    onOpenChange: (Boolean) -> Unit,
-    onNewNote: (NewNoteKind) -> Unit,
-    onTemplates: () -> Unit,
-    labelled: Boolean,
-) {
-    val strings = SheafTheme.strings
-    FloatingActionButtonMenu(
-        expanded = open,
-        button = {
-            // At the top of the list the button is a split one, as in the drawer: "New note" one tap from a note,
-            // the other half opening the other ways to start. Reading down, or with the menu open, it folds into the
-            // single round button, which turns into a close mark.
-            AnimatedContent(
-                targetState = labelled && !open,
-                transitionSpec = { (fadeIn() + scaleIn(initialScale = .92f)) togetherWith fadeOut() using SizeTransform(clip = false) },
-                contentAlignment = Alignment.BottomEnd,
-                label = "create button",
-            ) { split ->
-                if (split) {
-                    CreateSplitButton(open, onOpenChange, onNewNote)
-                } else {
-                    ToggleFloatingActionButton(
-                        checked = open,
-                        onCheckedChange = onOpenChange,
-                        modifier = Modifier.semantics {
-                            contentDescription = strings.createMenu
-                            stateDescription = if (open) strings.expanded else strings.collapsed
-                            traversalIndex = -1f
-                        },
-                    ) {
-                        val icon = if (checkedProgress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Add
-                        Icon(icon, contentDescription = null, modifier = with(ToggleFloatingActionButtonDefaults) { Modifier.animateIcon({ checkedProgress }) })
-                    }
-                }
-            }
-        },
-    ) {
-        // Each item is lifted like the button itself, so it reads as a control over the faded list.
-        val lifted = Modifier.shadow(6.dp, CircleShape)
-        FloatingActionButtonMenuItem(
-            onClick = {
-                onOpenChange(false)
-                onTemplates()
-            },
-            text = { Text(strings.fromTemplate) },
-            icon = { Icon(Icons.Outlined.PostAdd, contentDescription = null) },
-            modifier = lifted,
-        )
-        FloatingActionButtonMenuItem(
-            onClick = {
-                onOpenChange(false)
-                onNewNote(NewNoteKind.Drawing)
-            },
-            text = { Text(strings.drawing) },
-            icon = { Icon(Icons.Rounded.Draw, contentDescription = null) },
-            modifier = lifted,
-        )
-        FloatingActionButtonMenuItem(
-            onClick = {
-                onOpenChange(false)
-                onNewNote(NewNoteKind.Checklist)
-            },
-            text = { Text(strings.checklist) },
-            icon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
-            modifier = lifted,
-        )
-        FloatingActionButtonMenuItem(
-            onClick = {
-                onOpenChange(false)
-                onNewNote(NewNoteKind.Text)
-            },
-            text = { Text(strings.noteKind) },
-            icon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-            modifier = lifted,
-        )
-    }
-}
-
-/** The labelled form of the create button: a split button lifted like a floating one. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun CreateSplitButton(open: Boolean, onOpenChange: (Boolean) -> Unit, onNewNote: (NewNoteKind) -> Unit) {
-    val strings = SheafTheme.strings
-    val colors = MaterialTheme.colorScheme
-    val height = 56.dp
-    val tone = ButtonDefaults.buttonColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer)
-    val lift = ButtonDefaults.buttonElevation(defaultElevation = 6.dp, pressedElevation = 6.dp, focusedElevation = 6.dp, hoveredElevation = 8.dp)
-    SplitButtonLayout(
-        leadingButton = {
-            SplitButtonDefaults.LeadingButton(
-                onClick = { onNewNote(NewNoteKind.Text) },
-                modifier = Modifier.heightIn(min = height).semantics { traversalIndex = -1f },
-                shapes = SplitButtonDefaults.leadingButtonShapesFor(height),
-                colors = tone,
-                elevation = lift,
-                contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(height),
-            ) {
-                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(SplitButtonDefaults.leadingButtonIconSizeFor(height)))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(strings.newNote, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-            }
-        },
-        trailingButton = {
-            SplitButtonDefaults.TrailingButton(
-                checked = open,
-                onCheckedChange = onOpenChange,
-                modifier = Modifier.heightIn(min = height).semantics {
-                    contentDescription = strings.moreWaysToStart
-                    stateDescription = if (open) strings.expanded else strings.collapsed
-                },
-                shapes = SplitButtonDefaults.trailingButtonShapesFor(height),
-                colors = tone,
-                elevation = lift,
-                contentPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(height),
-            ) {
-                // The menu opens upwards, so its arrow points up, and turns over while it is open.
-                val turn by animateFloatAsState(if (open) 180f else 0f, label = "create menu arrow")
-                Icon(
-                    Icons.Rounded.KeyboardArrowUp,
-                    contentDescription = null,
-                    modifier = Modifier.size(SplitButtonDefaults.trailingButtonIconSizeFor(height)).graphicsLayer { rotationZ = turn },
-                )
-            }
-        },
-    )
-}
-
-/**
  * The search bar at the top of the pane. Closed, it leads with the menu button and ends with view options;
  * open, it covers the pane with results, which chips narrow to checklists, pinned notes or the current view.
  */
@@ -1617,6 +1519,7 @@ private fun SearchResults(
     onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
     onViewChange: (NoteView) -> Unit,
     hitRow: @Composable (SearchHit, Int, Int, Modifier) -> Unit,
+    filtersLast: Boolean = false,
 ) {
     val strings = SheafTheme.strings
     val hasFolders = folders.isNotEmpty()
@@ -1661,7 +1564,7 @@ private fun SearchResults(
     // The index stopped at its limit, so there may be more than it gave back.
     val capped = !trash && hits.size >= limit
     val ownView = view is NoteView.InFolder || view is NoteView.Tagged
-    Column(Modifier.fillMaxSize()) {
+    val filters: @Composable () -> Unit = {
         // Filter chips scope the search; none chosen looks everywhere, and tapping the chosen one again lets go.
         // One line that scrolls to the edges, so the results start high. The trash has only itself to look in.
         if (!trash) {
@@ -1703,6 +1606,8 @@ private fun SearchResults(
                 }
             }
         }
+    }
+    val found: @Composable () -> Unit = {
         if (!trash && settled.isNotBlank()) {
             SearchSuggestions(notes, settled, folders, onPick = { picked ->
                 onSettingsChange { it.withRecentSearch(settled) }
@@ -1735,6 +1640,12 @@ private fun SearchResults(
             }
         }
     }
+    // With [filtersLast] the chips stand under the results, next to a field at the foot of the page.
+    Column(Modifier.fillMaxSize()) {
+        if (!filtersLast) filters()
+        Column(Modifier.weight(1f)) { found() }
+        if (filtersLast) filters()
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -1753,7 +1664,7 @@ private fun HitRow(hit: SearchHit, index: Int, count: Int, time: String, onClick
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (hit.snippet.isNotBlank()) {
                     Text(
-                        highlighted(hit.snippet, hit.snippetHighlights, extras.mark),
+                        highlighted(hit.snippet, hit.snippetHighlights, extras.mark, extras.onMark),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -1765,7 +1676,7 @@ private fun HitRow(hit: SearchHit, index: Int, count: Int, time: String, onClick
         },
     ) {
         Text(
-            highlighted(hit.title.ifBlank { strings.untitled }, hit.titleHighlights, extras.mark),
+            highlighted(hit.title.ifBlank { strings.untitled }, hit.titleHighlights, extras.mark, extras.onMark),
             style = rowTitleStyle(),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1775,11 +1686,15 @@ private fun HitRow(hit: SearchHit, index: Int, count: Int, time: String, onClick
 
 /** Sort order, date groups, previews, and list or gallery. Every choice is a setting, so it sticks. */
 @Composable
-private fun ViewOptionsButton(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, trash: Boolean) {
+private fun ViewOptionsButton(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, trash: Boolean, round: Boolean = false) {
     val strings = SheafTheme.strings
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = strings.viewOptions) }
+        if (round) {
+            RoundButton(Icons.Rounded.Tune, strings.viewOptions, { open = true })
+        } else {
+            IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = strings.viewOptions) }
+        }
         SheafMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(
                 strings.sortBy,
@@ -1816,7 +1731,7 @@ private fun CheckItem(label: String, checked: Boolean, icon: ImageVector? = null
     )
 }
 
-/** Notes a phone's All notes needs before Jump back in shows over it. */
+/** Notes a library needs before the dock offers the ones further down it to pick up again. */
 private const val JUMP_BACK_MIN = 8
 
 /** Today's date, over All notes. */
@@ -2000,14 +1915,14 @@ private const val MAX_SUGGESTIONS = 5
 /**
  * The notes Jump back in offers: unfinished checklists first, the one edited last leading, then other notes by
  * their last edit. Pinned notes have their own place, and in edit order the notes that already head the list are
- * passed over, so the three are ones the eye wouldn't land on anyway.
+ * passed over, so they are ones the eye wouldn't land on anyway.
  */
-internal fun jumpBackIn(list: List<NoteSummary>, byEdit: Boolean): List<NoteSummary> {
+internal fun jumpBackIn(list: List<NoteSummary>, byEdit: Boolean, count: Int = JUMP_BACK_COUNT): List<NoteSummary> {
     val loose = list.filterNot { it.pinned }
-    val head = if (byEdit) loose.sortedByDescending { it.updatedAt }.take(JUMP_BACK_COUNT).mapTo(HashSet()) { it.id } else emptySet()
+    val head = if (byEdit) loose.sortedByDescending { it.updatedAt }.take(count).mapTo(HashSet()) { it.id } else emptySet()
     val candidates = loose.filter { it.id !in head }.sortedByDescending { it.updatedAt }
     val unfinished = candidates.filter { it.openTodos > 0 }
-    return (unfinished + candidates.filter { it.openTodos == 0 }).take(JUMP_BACK_COUNT)
+    return (unfinished + candidates.filter { it.openTodos == 0 }).take(count)
 }
 
 /** How many notes Jump back in offers. */

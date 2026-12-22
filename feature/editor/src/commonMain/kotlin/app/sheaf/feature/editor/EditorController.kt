@@ -128,6 +128,8 @@ class EditorController(
 
     init {
         ensureFirstLine()
+        // A new checklist comes with its first to-do, and asked for to-dos: the caret starts in it, whatever the setting.
+        content.value.blocks.singleOrNull()?.let { if (newNote != null && !readOnly && it.kind is BlockKind.Todo && it.text.isEmpty()) _focus.value = Caret(it.id, 0) }
     }
 
     /** A note always shows one block to type in: an empty note that may be edited gets an empty first line. */
@@ -640,6 +642,30 @@ class EditorController(
         val block = block(id) ?: return
         step { deleteAlone(block) }
         if (content.value.blocks.isEmpty()) addBlockAfter(null)
+    }
+
+    /** Whether [duplicate] can copy [id]: what holds more than its text (a drawing, a table) it leaves alone. */
+    fun canDuplicate(id: BlockId): Boolean = block(id)?.kind.let { it != null && it !is BlockKind.Drawing && it !is BlockKind.Table }
+
+    /** Puts a copy of [id], with its styles and everything nested in it, just under it, as one undo step. */
+    fun duplicate(id: BlockId): Boolean {
+        if (readOnly || !canDuplicate(id)) return false
+        val blocks = content.value.blocks
+        val block = blocks.find { it.id == id } ?: return false
+        fun NoteDocument.copy(from: Block, parent: BlockId?, index: Int): BlockId {
+            val made = insertBlock(parent, index, from.kind, from.text)
+            var at = 0
+            for (span in from.spans) {
+                for (style in span.styles) addStyle(made, at, at + span.text.length, style)
+                at += span.text.length
+            }
+            blocks.filter { it.parent == from.id && canDuplicate(it.id) }.forEachIndexed { i, child -> copy(child, made, i) }
+            return made
+        }
+        val at = blocks.filter { it.parent == block.parent }.indexOfFirst { it.id == id }
+        val made = step { copy(block, block.parent, at + 1) }
+        if (block.kind.hasText) _focus.value = Caret(made, block.text.length)
+        return true
     }
 
     /** Within a step: takes [block] out and leaves what was nested under it where it stood. */

@@ -11,12 +11,13 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import app.sheaf.core.designsystem.PeekNavState
 import app.sheaf.core.model.NoteId
 
 /**
  * What the notes pane is doing beyond the notes themselves: the search (open or not, and its words), the notes
- * picked for a bulk action, the scroll positions, whether the new-note menu is open ([creating]) and whether it
- * is asking to empty the trash. The app shell holds it, so the pane keeps its place while
+ * picked for a bulk action, the scroll positions, the phone's dock (starting with its create card open when
+ * [creating]) and whether it is asking to empty the trash. The app shell holds it, so the pane keeps its place while
  * the editor covers it on a phone, and so Back and Esc can close search and selection first.
  */
 @Stable
@@ -37,8 +38,11 @@ class NotesPaneState(
     /** A row held part-way through its swipe, for the capture harness only. */
     var swipePreview by mutableStateOf(swipePreview)
 
-    /** The new-note button's menu (note or checklist) is open. Back and Esc close it first. */
-    var creating by mutableStateOf(creating)
+    /** The phone's dock: which of its cards is open, and where the finger is on it. Back and Esc close it first. */
+    val dock = PeekNavState().apply { if (creating) open(DOCK_CREATE) }
+
+    /** A card of the dock is open over the list. */
+    val menuOpen: Boolean get() = dock.isOpen
 
     /** The sheet of templates is open, from any of the ways to start a note. */
     var choosingTemplate by mutableStateOf(choosingTemplate)
@@ -75,8 +79,12 @@ class NotesPaneState(
         selection = emptySet()
     }
 
-    fun closeMenu() {
-        creating = false
+    fun closeMenu() = dock.dismiss()
+
+    /** Opens search on [words]; with none, on an empty field. */
+    fun search(words: String) {
+        query = words
+        searching = true
     }
 
     fun closeSearch() {
@@ -84,11 +92,14 @@ class NotesPaneState(
         query = ""
     }
 
-    /** Forgets the selection and the scroll position, for a different list. */
-    suspend fun reset() {
+    /**
+     * Forgets the selection and the scroll position, for a different list. It asks for the scroll and doesn't wait:
+     * only one of the list and the gallery is on screen, and waiting for the other's first layout would never end.
+     */
+    fun reset() {
         clearSelection()
-        listState.scrollToItem(0)
-        gridState.scrollToItem(0)
+        listState.requestScrollToItem(0)
+        gridState.requestScrollToItem(0)
     }
 
     companion object {
