@@ -47,7 +47,14 @@ kotlin {
     }
 }
 
+val shotFilter = providers.systemProperty("sheaf.shots").orElse("")
+val skipScreenshots = providers.gradleProperty("sheaf.skipScreenshots").map { it.toBoolean() }.orElse(false)
 tasks.withType<Test>().configureEach {
-    // The capture harness is dealt out over several classes; each gets a process.
-    maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 3)
+    // Spread editor capture classes and UI tests across all available CPU cores.
+    maxParallelForks = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+    systemProperty("sheaf.shots", shotFilter.get())
+    if (skipScreenshots.get()) {
+        exclude("**/*Screenshots*.class")
+    }
+    outputs.dir(layout.buildDirectory.dir("hillclimb"))
 }

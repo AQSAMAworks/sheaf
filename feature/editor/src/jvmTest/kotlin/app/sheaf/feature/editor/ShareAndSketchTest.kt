@@ -27,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration
 
 /** Sending a note from its share button, and a new note that opens on its canvas. */
 @OptIn(ExperimentalTestApi::class)
@@ -36,6 +37,7 @@ class ShareAndSketchTest {
         noteEngine().openStore(Files.createTempDirectory("sheaf-share-ui").toString()),
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         io = Dispatchers.IO,
+        saveDelay = Duration.ZERO,
     )
 
     private object Delivery : ExportDelivery {
@@ -46,10 +48,7 @@ class ShareAndSketchTest {
         override suspend fun save(file: ExportedFile) = true
     }
 
-    private fun ComposeUiTest.settle() = repeat(5) {
-        awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
-        waitForIdle()
-    }
+    private fun ComposeUiTest.settle() = settleUi()
 
     @Test
     fun theShareButtonOffersTextBesideTheFilesAndSendsItAtOnce() {

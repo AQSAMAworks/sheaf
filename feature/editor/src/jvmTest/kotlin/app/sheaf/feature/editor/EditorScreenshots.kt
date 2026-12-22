@@ -20,16 +20,21 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.test.requestFocus
+import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.PaperStyle
 import app.sheaf.core.model.TextSize
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
+import java.nio.file.Files
 import kotlin.test.Test
 
 /**
@@ -393,12 +398,23 @@ class EditorScreenshotsMenus : EditorHarness() {
         }
     }
 
+}
+
+/** Note links, sums and backlinks, split by language so Gradle runs both in parallel. */
+@OptIn(ExperimentalTestApi::class)
+abstract class EditorScreenshotsLinks(private val strings: SheafStrings) : EditorHarness() {
     /** A few notes that link to one another, with the one to open. */
-    private fun seedLinked(strings: SheafStrings): Pair<Seeded, NoteId> = runBlocking {
-        val seeded = seed(strings)
-        val notes = seeded.notes
+    private fun seedLinked(): Pair<Seeded, NoteId> = runBlocking {
+        val store = noteEngine().openStore(Files.createTempDirectory("sheaf-editor-links").toString())
+        val notes = NoteRepository(
+            store,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            io = Dispatchers.IO,
+        )
         val arabic = strings.rightToLeft
-        val home = notes.folders.first().single().id
+        val home = notes.createFolder(if (arabic) "المنزل" else "Home")
+        val trip = notes.importMarkdown(if (arabic) "# رحلة نهاية الأسبوع\n" else "# Weekend trip\n")
+        notes.moveNote(trip, home)
         val target = notes.importMarkdown(
             if (arabic) "# ميزانية الرحلة\n\nالإيجار = ٥٠٠\n\nالوقود ٣×٤٥\n" else "# Trip budget\n\nrent = 500\n\nFuel 3×45\n",
         )
@@ -414,59 +430,61 @@ class EditorScreenshotsMenus : EditorHarness() {
         val from = notes.importMarkdown(
             if (arabic) "# أفكار للصيف\n\nكم بقي في [الميزانية]($url)؟\n\nاسأل عن\n" else "# Summer ideas\n\nHow much is left in [the budget]($url)?\n\nAsk about\n",
         )
-        seeded.notes.importMarkdown(if (arabic) "# رحلات سابقة\n\nالبحر\n" else "# Past trips\n\nThe coast\n")
+        notes.importMarkdown(if (arabic) "# رحلات سابقة\n\nالبحر\n" else "# Past trips\n\nThe coast\n")
         Seeded(notes, target) to from
     }
 
     @Test
     fun captureNoteLinksAndSums() {
-        for (strings in listOf(EnglishStrings, ArabicStrings)) {
-            val arabic = strings.rightToLeft
-            val lang = if (arabic) "ar" else "en"
-            val last = if (arabic) "اسأل عن" else "Ask about"
-            fun menu(name: String, typed: String, dark: Boolean = false, widthDp: Int = 390, heightDp: Int = 844, fontScale: Float = 1f, wide: Boolean = false) {
-                val (seeded, from) = seedLinked(strings)
-                shoot(
-                    name, dark, strings, widthDp, heightDp, density = if (wide) 2f else 3f, fontScale = fontScale,
-                    act = {
-                        val item = onAllNodesWithText(last).onFirst()
-                        item.requestFocus()
-                        settle()
-                        item.performTextInputSelection(TextRange(last.length))
-                        item.performTextInput(typed)
-                    },
-                ) {
-                    NoteEditorScreen(
-                        seeded.notes, from, onBack = if (wide) null else ({}), onShare = { _, _ -> }, pickImage = { null },
-                        folderPicker = { _, _, _ -> }, onOpenNote = {}, wide = wide,
-                    )
-                }
+        val arabic = strings.rightToLeft
+        val lang = if (arabic) "ar" else "en"
+        val last = if (arabic) "اسأل عن" else "Ask about"
+        fun menu(name: String, typed: String, dark: Boolean = false, widthDp: Int = 390, heightDp: Int = 844, fontScale: Float = 1f, wide: Boolean = false) {
+            val (seeded, from) = seedLinked()
+            shoot(
+                name, dark, strings, widthDp, heightDp, density = if (wide) 2f else 3f, fontScale = fontScale,
+                act = {
+                    val item = onAllNodesWithText(last).onFirst()
+                    item.requestFocus()
+                    settle()
+                    item.performTextInputSelection(TextRange(last.length))
+                    item.performTextInput(typed)
+                },
+            ) {
+                NoteEditorScreen(
+                    seeded.notes, from, onBack = if (wide) null else ({}), onShare = { _, _ -> }, pickImage = { null },
+                    folderPicker = { _, _, _ -> }, onOpenNote = {}, wide = wide,
+                )
             }
-            menu("notelink-$lang", " [[")
-            menu("notelink-$lang-filtered-dark", if (arabic) " [[رحل" else " [[trip", dark = true)
-            menu("notelink-$lang-small", if (arabic) " [[رحل" else " [[trip", widthDp = 320, heightDp = 690, fontScale = 1.3f)
-            menu("notelink-$lang-wide", if (arabic) " [[رحل" else " [[trip", widthDp = 1280, heightDp = 800, wide = true)
-            menu("sum-$lang", if (arabic) " ٣×(٤٥٫٥+٢)=" else " 3×(45.5+2)=")
-            menu("sum-$lang-dark-negative", if (arabic) " 12-40.5=" else " 12-40.5=", dark = true)
+        }
+        menu("notelink-$lang", " [[")
+        menu("notelink-$lang-filtered-dark", if (arabic) " [[رحل" else " [[trip", dark = true)
+        menu("notelink-$lang-small", if (arabic) " [[رحل" else " [[trip", widthDp = 320, heightDp = 690, fontScale = 1.3f)
+        menu("notelink-$lang-wide", if (arabic) " [[رحل" else " [[trip", widthDp = 1280, heightDp = 800, wide = true)
+        menu("sum-$lang", if (arabic) " ٣×(٤٥٫٥+٢)=" else " 3×(45.5+2)=")
+        menu("sum-$lang-dark-negative", if (arabic) " 12-40.5=" else " 12-40.5=", dark = true)
 
-            val (seeded, from) = seedLinked(strings)
-            val linked = if (arabic) "الميزانية" else "the budget"
-            shoot("notelink-$lang-bar", dark = false, strings = strings, act = {
-                val item = onAllNodesWithText(linked, substring = true).onFirst()
-                item.requestFocus()
-                settle()
-                item.performTextInputSelection(TextRange(if (arabic) 14 else 25))
-            }) {
-                NoteEditorScreen(seeded.notes, from, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
-            }
-            for (dark in listOf(false, true)) {
-                shoot("backlinks-$lang-${if (dark) "dark" else "light"}", dark = dark, strings = strings) {
-                    NoteEditorScreen(
-                        seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, folderPicker = { _, _, _ -> },
-                        onOpenNote = {}, settings = AppSettings(paper = if (dark) PaperStyle.Lines else PaperStyle.Plain),
-                    )
-                }
+        val (seeded, from) = seedLinked()
+        val linked = if (arabic) "الميزانية" else "the budget"
+        shoot("notelink-$lang-bar", dark = false, strings = strings, act = {
+            val item = onAllNodesWithText(linked, substring = true).onFirst()
+            item.requestFocus()
+            settle()
+            item.performTextInputSelection(TextRange(if (arabic) 14 else 25))
+        }) {
+            NoteEditorScreen(seeded.notes, from, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+        }
+        for (dark in listOf(false, true)) {
+            shoot("backlinks-$lang-${if (dark) "dark" else "light"}", dark = dark, strings = strings) {
+                NoteEditorScreen(
+                    seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, folderPicker = { _, _, _ -> },
+                    onOpenNote = {}, settings = AppSettings(paper = if (dark) PaperStyle.Lines else PaperStyle.Plain),
+                )
             }
         }
     }
 }
+
+class EditorScreenshotsLinksEnglish : EditorScreenshotsLinks(EnglishStrings)
+
+class EditorScreenshotsLinksArabic : EditorScreenshotsLinks(ArabicStrings)

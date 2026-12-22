@@ -50,10 +50,14 @@ kotlin {
 
 // `-Dsheaf.shots=<text>` makes the capture harness render only the shots whose names contain the text.
 val shotFilter = providers.systemProperty("sheaf.shots").orElse("")
+val skipScreenshots = providers.gradleProperty("sheaf.skipScreenshots").map { it.toBoolean() }.orElse(false)
 tasks.withType<Test>().configureEach {
-    // The capture harness is dealt out over three classes; each gets a process.
-    maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 3)
+    // Spread screenshot shards and UI tests across all available CPU cores.
+    maxParallelForks = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
     systemProperty("sheaf.shots", shotFilter.get())
+    if (skipScreenshots.get()) {
+        exclude("**/*Screenshots*.class")
+    }
     outputs.dir(layout.buildDirectory.dir("hillclimb"))
     // The capture harness copies the editor's own captures; when both run, let the editor's land first.
     mustRunAfter(":feature:editor:jvmTest")

@@ -66,6 +66,7 @@ android {
 }
 
 /** Builds the Rust core for each Android ABI with cargo-ndk, laid out as jniLibs. */
+@CacheableTask
 abstract class CargoNdkTask : DefaultTask() {
     @get:Inject
     abstract val exec: ExecOperations
@@ -75,6 +76,7 @@ abstract class CargoNdkTask : DefaultTask() {
 
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
+    @get:IgnoreEmptyDirectories
     abstract val sources: ConfigurableFileCollection
 
     @get:Input
@@ -85,6 +87,9 @@ abstract class CargoNdkTask : DefaultTask() {
 
     @get:Input
     abstract val minSdk: Property<Int>
+
+    @get:Input
+    abstract val ndkVersion: Property<String>
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -121,11 +126,15 @@ androidComponents {
             sources.from(
                 rootProject.file("Cargo.toml"),
                 rootProject.file("Cargo.lock"),
+                rootProject.file("rust-toolchain.toml"),
+                rootProject.file("crates/sheaf-core/Cargo.toml"),
+                rootProject.file("crates/sheaf-core/uniffi.toml"),
                 rootProject.fileTree("crates/sheaf-core/src"),
             )
             abis.set(androidAbis)
             release.set(variant.buildType == "release")
             minSdk.set(libs.versions.android.minSdk.get().toInt())
+            ndkVersion.set(android.ndkVersion)
             outputDir.set(layout.buildDirectory.dir("generated/rust/jniLibs/${variant.name}"))
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(task, CargoNdkTask::outputDir)

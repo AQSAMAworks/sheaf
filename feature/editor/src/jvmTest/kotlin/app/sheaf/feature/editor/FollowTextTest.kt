@@ -111,8 +111,5 @@ class FollowTextTest {
         }
     }
 
-    private fun ComposeUiTest.settle() = repeat(5) {
-        awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
-        waitForIdle()
-    }
+    private fun ComposeUiTest.settle() = settleUi()
 }

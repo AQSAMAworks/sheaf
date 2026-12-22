@@ -44,17 +44,21 @@ and [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) for the Android libraries:
 
 ```sh
 cargo install cargo-ndk --locked
-./gradlew build                       # everything: Rust core, Android, desktop, tests
-./gradlew :app:desktop:run            # the desktop app
-cargo test --workspace                # the Rust core alone
+./gradlew build                                  # everything: Rust core, Android, desktop, tests
+./gradlew jvmTest -Psheaf.skipScreenshots=true   # fast unit and UI tests without rendering screenshots
+./gradlew :app:desktop:run                       # the desktop app
+cargo test --workspace                           # the Rust core alone
 ```
 
 After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh` to refresh the Kotlin bindings.
 
 ### Preview APK
 
-To try `main`, a branch or a pull request on a phone without building locally, run the **Preview APK** workflow
-from the Actions tab, or:
+Every green CI run on `main` or a pull request attaches a ready-to-install `arm64-v8a` release APK directly in its
+**Android release (R8)** job summary (kept for three days).
+
+To build a different ABI (`x86_64`, or both) or a debug APK — or to fetch one on demand — run the **Preview APK**
+workflow from the Actions tab, or:
 
 ```sh
 gh workflow run preview-apk.yml -f pr=12          # a pull request
@@ -63,9 +67,10 @@ gh workflow run preview-apk.yml -f pr=12 -f abi=x86_64   # for an emulator
 gh workflow run preview-apk.yml -f build=debug    # a debug build instead of release
 ```
 
-The run's summary links the APK, which downloads as a plain `.apk` and is kept for two days. It is a release
-build unless you ask for debug. Every preview is signed with the public key in `app/android/preview.keystore`, so a
-newer one installs over an older one and the notes stay. That key proves nothing about who built an APK.
+The run's summary links the APK, which downloads as a plain `.apk` and is kept for two days. For the default
+`arm64-v8a` release build, it reuses CI's signed APK in seconds whenever CI already built that commit. Every preview
+is signed with the public key in `app/android/preview.keystore`, so a newer one installs over an older one and the
+notes stay. That key proves nothing about who built an APK.
 
 ## Agent skills
 

@@ -1,17 +1,25 @@
 name: Design screenshots
 
-# Renders the screens in English and Arabic, light and dark, with the desktop capture harness
-# (app/shared/src/jvmTest/.../Screenshots.kt) and publishes the PNGs to the `design-shots` branch, so a reviewer
-# can look at them with plain git. Run it from the Actions tab or with
-# `gh workflow run design-shots.yml -f ref=my-branch`.
+# Renders the screens in English and Arabic, light and dark, with the desktop capture harnesses
+# (`:feature:editor:jvmTest` and `:app:shared:jvmTest`) and publishes the PNGs to the `design-shots` branch,
+# so a reviewer can inspect them with plain git. Run it from the Actions tab or with:
+# `gh workflow run design-shots.yml -f ref=my-branch` or `-f pr=12`.
 
 on:
   workflow_dispatch:
     inputs:
+      pr:
+        description: Pull request number (leave empty to render the ref below)
+        required: false
+        default: ""
       ref:
-        description: Branch, tag or commit to render
+        description: Branch, tag or commit to render when no pull request is given
         required: false
         default: main
+      shots:
+        description: Optional substring filter for shot names (leave empty for all screens)
+        required: false
+        default: ""
 
 concurrency:
   group: design-shots
@@ -24,11 +32,29 @@ jobs:
   shots:
     name: Render the screens
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
+      - name: Work out what to render
+        id: target
+        env:
+          PR: ${{ inputs.pr }}
+          REF: ${{ inputs.ref }}
+        run: |
+          if [ -n "$PR" ]; then
+            if ! [[ "$PR" =~ ^[0-9]+$ ]]; then
+              echo "::error::The pull request input must be a number, like 12."
+              exit 1
+            fi
+            echo "checkout=refs/pull/$PR/head" >> "$GITHUB_OUTPUT"
+            echo "label=PR #$PR" >> "$GITHUB_OUTPUT"
+          else
+            echo "checkout=${REF:-main}" >> "$GITHUB_OUTPUT"
+            echo "label=${REF:-main}" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ steps.target.outputs.checkout }}
 
       - uses: actions/setup-java@v6
         with:
@@ -38,28 +64,46 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
 
+      # Reuses CI's desktop Rust cache so design-shots never cold-builds Rust from scratch.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: desktop
+          save-if: false
+
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: true
 
-      - name: Fonts
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-roboto fonts-noto-core >/dev/null
+      - uses: ./.github/actions/install-fonts
 
       - name: Render
-        run: ./gradlew :app:shared:jvmTest --tests '*Screenshots*' --stacktrace
+        env:
+          SHOTS: ${{ inputs.shots }}
+        run: |
+          args=(:feature:editor:jvmTest --tests '*Screenshots*' :app:shared:jvmTest --tests '*Screenshots*' --stacktrace)
+          if [ -n "$SHOTS" ]; then
+            args+=("-Dsheaf.shots=$SHOTS")
+          fi
+          ./gradlew "${args[@]}"
 
       - name: Publish to the design-shots branch
         env:
-          REF: ${{ inputs.ref }}
+          LABEL: ${{ steps.target.outputs.label }}
         run: |
           sha=$(git rev-parse --short HEAD)
           out=$(mktemp -d)
           cp -r app/shared/build/hillclimb/. "$out/"
+          count=$(find "$out" -maxdepth 1 -name '*.png' | wc -l)
           cd "$out"
           git init -q -b design-shots
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          printf 'Rendered from %s at %s.\n' "$REF" "$sha" > README.md
+          printf 'Rendered %s screenshots from %s at %s.\n' "$count" "$LABEL" "$sha" > README.md
           git add -A
-          git commit -qm "Screens rendered from $REF at $sha"
+          git commit -qm "Screens rendered from $LABEL at $sha"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:design-shots
+          {
+            echo "### Design screenshots published"
+            echo
+            echo "Rendered **$count** PNGs from \`$LABEL\` (\`$sha\`) to the [\`design-shots\`](https://github.com/${{ github.repository }}/tree/design-shots) branch."
+          } >> "$GITHUB_STEP_SUMMARY"
