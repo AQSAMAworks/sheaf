@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.model.WeekStart
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -136,7 +139,8 @@ import kotlinx.coroutines.launch
  * menu (rename, new folder inside, delete) sits in its list's header; here it is offered to screen readers as actions
  * on the folder. A folder dragged to a new place offers Undo, and a move the store refuses says so, in [snackbar]
  * (or, without one, a snackbar of the drawer's own), from [actionScope]. The folders in [folded] keep the folders
- * inside them out of sight; their arrow, or notes held over them, unfolds them through [onFold].
+ * inside them out of sight; their arrow, or notes held over them, unfolds them through [onFold]. The week starts on
+ * [weekStart], and opens the calendar through [onCalendar], on the day picked in it (in days since 1970) or on none.
  */
 @Composable
 fun LibraryDrawerContent(
@@ -154,6 +158,8 @@ fun LibraryDrawerContent(
     actionScope: CoroutineScope? = null,
     folded: Set<FolderId> = emptySet(),
     onFold: (FolderId, Boolean) -> Unit = { _, _ -> },
+    weekStart: WeekStart = WeekStart.System,
+    onCalendar: (Long?) -> Unit = { onSelect(NoteView.Calendar) },
 ) {
     val strings = SheafTheme.strings
     val drag = LocalLibraryDrag.current
@@ -203,7 +209,7 @@ fun LibraryDrawerContent(
                 )
                 if (permanent) NewNoteSplitButton(onNewNote, onTemplate, Modifier.padding(start = Gutter, end = Gutter, bottom = 16.dp))
 
-                if (library.isNotEmpty()) WeekStrip(library, onOpen, Modifier.padding(horizontal = Gutter).padding(bottom = 8.dp))
+                if (library.isNotEmpty()) WeekStrip(library, onOpen, onCalendar, firstWeekday(weekStart), Modifier.padding(horizontal = Gutter).padding(bottom = 8.dp))
                 LibraryTiles(notes, library, counts, current, hasFolders = folders.isNotEmpty(), onSelect = onSelect, modifier = Modifier.padding(horizontal = Gutter))
 
                 DrawerSection(strings.folders) {
@@ -432,7 +438,7 @@ private const val TAGS_FOLDED = 8
 
 /**
  * A medium window's navigation rail, the Material 3 Expressive wide rail in its collapsed form: new note, new
- * checklist and templates at the top, then Notes (all of them), Pinned, To-dos, Folders & tags (which opens the
+ * checklist and templates at the top, then Notes (all of them), Pinned, To-dos, Calendar, Folders & tags (which opens the
  * drawer that holds both), the trash and settings. Labels are the rail's own short names, and may take two lines,
  * so none is cut in either language. [current] is the list's view; [settingsOpen] marks Settings.
  */
@@ -481,6 +487,7 @@ fun LibraryRail(
             onSelect(NoteView.Pinned)
         }
         RailItem(Icons.Outlined.Checklist, Icons.Rounded.Checklist, strings.todos, list && current == NoteView.Todos) { onSelect(NoteView.Todos) }
+        RailItem(Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth, strings.calendar, list && current == NoteView.Calendar) { onSelect(NoteView.Calendar) }
         // In a folder, the item takes that folder's icon and colour, so the rail says where the list is.
         val shown = currentFolder?.takeIf { current == NoteView.InFolder(it.id) }
         RailItem(

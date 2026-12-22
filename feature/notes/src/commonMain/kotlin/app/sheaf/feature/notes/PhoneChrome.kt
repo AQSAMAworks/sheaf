@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -108,10 +111,13 @@ import kotlinx.coroutines.CancellationException
 // What floats over a phone's list: round buttons at the top, and under the thumb a dock that answers a tap, a hold and
 // a slide. The list runs the whole height behind them and fades out at both ends.
 
-/** The dock's items, in order. The create button stands apart, after them. */
-internal const val DOCK_NOTES = 0
-internal const val DOCK_TODOS = 1
-internal const val DOCK_SEARCH = 2
+/** The dock's places. The create button stands apart, after them. */
+internal enum class DockPlace { Notes, Todos, Calendar, Search, Create }
+
+/** The places in order; [calendar] is there while its experiment is on. */
+internal fun dockPlaces(calendar: Boolean): List<DockPlace> = DockPlace.entries.filter { calendar || it != DockPlace.Calendar }
+
+/** Where the create button is without experiments, for a screen that starts with its card open. */
 internal const val DOCK_CREATE = 3
 
 private val DockHeight = 64.dp
@@ -224,6 +230,8 @@ internal fun DockFade(modifier: Modifier = Modifier) {
  * A hold opens what is behind an item without leaving the list, and the same finger slides up onto a row and lets go:
  * notes to pick up again ([resume]), the next to-dos (letting go on one ticks it, with no note opened), recent searches, and the
  * other ways to start. The first item is also where the person is: in a folder it takes that folder's icon and name.
+ * With [calendarPlace] the calendar has a place of its own, whose card holds today's notes and the ones dated after it
+ * ([next], with their days).
  */
 @Composable
 internal fun PhoneDock(
@@ -243,61 +251,78 @@ internal fun PhoneDock(
     onNewNote: (NewNoteKind) -> Unit,
     onTemplates: () -> Unit,
     modifier: Modifier = Modifier,
+    calendarPlace: Boolean = false,
+    next: List<Pair<NoteSummary, String>> = emptyList(),
+    onCalendar: () -> Unit = {},
 ) {
     val strings = SheafTheme.strings
+    val places = remember(calendarPlace) { dockPlaces(calendarPlace) }
     val todos = view == NoteView.Todos
-    val home = view == NoteView.All || todos
+    val calendar = calendarPlace && view == NoteView.Calendar
+    val home = view == NoteView.All || todos || calendar
     val left = remember(library) { library.sumOf { it.openTodos } }
     val tones = folderTones(folder)
     val icon = if (home) Icons.AutoMirrored.Outlined.Notes else viewIcon(view, folder, selected = false)
-    val items = listOf(
-        PeekNavItem(
-            label = if (home) strings.railNotes else title,
-            icon = icon,
-            selectedIcon = if (home) Icons.AutoMirrored.Rounded.Notes else viewIcon(view, folder, selected = true),
-            tag = "dock:notes",
-            tint = tones?.accent ?: Color.Unspecified,
-            peek = {
-                if (resume.isEmpty()) {
-                    null
-                } else {
-                    PeekCard(
-                        strings.jumpBackIn,
-                        resume.map { note ->
-                            PeekRow(note.headline.ifBlank { strings.untitled }, supporting = rowPreview(note.underHeadline, note.tags), icon = if (note.openTodos > 0) Icons.Outlined.Checklist else Icons.AutoMirrored.Outlined.Notes) { onOpen(note.id) }
-                        },
-                        PeekRow(strings.newNote, icon = Icons.Rounded.Edit) { onNewNote(NewNoteKind.Text) },
-                    )
-                }
-            },
-        ),
-        PeekNavItem(
-            label = strings.todos,
-            icon = Icons.Outlined.Checklist,
-            selectedIcon = Icons.Rounded.Checklist,
-            description = if (left > 0) strings.todos + ", " + strings.leftToDo(left) else strings.todos,
-            badge = left.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() },
-            tag = "dock:todos",
-            peek = {
+    val notesItem = PeekNavItem(
+        label = if (home) strings.railNotes else title,
+        icon = icon,
+        selectedIcon = if (home) Icons.AutoMirrored.Rounded.Notes else viewIcon(view, folder, selected = true),
+        tag = "dock:notes",
+        tint = tones?.accent ?: Color.Unspecified,
+        peek = {
+            if (resume.isEmpty()) {
+                null
+            } else {
                 PeekCard(
-                    strings.nextUp,
-                    nextTodos.map { (note, item) ->
-                        PeekRow(item.text, supporting = note.headline, icon = Icons.Rounded.CheckBoxOutlineBlank) { onTick(note, item) }
+                    strings.jumpBackIn,
+                    resume.map { note ->
+                        PeekRow(noteName(note, strings), supporting = if (note.details.locked) strings.lockedPreview else rowPreview(note.underHeadline, note.tags), icon = if (note.details.locked) Icons.Rounded.Lock else if (note.openTodos > 0) Icons.Outlined.Checklist else Icons.AutoMirrored.Outlined.Notes) { onOpen(note.id) }
                     },
-                    PeekRow(strings.newChecklist, icon = Icons.Rounded.Checklist) { onNewNote(NewNoteKind.Checklist) },
+                    PeekRow(strings.newNote, icon = Icons.Rounded.Edit) { onNewNote(NewNoteKind.Text) },
                 )
-            },
-        ),
-        PeekNavItem(
-            label = strings.search,
-            icon = Icons.Rounded.Search,
-            tag = "dock:search",
-            peek = {
-                recentSearches.take(PEEK_ROWS).takeIf { it.isNotEmpty() }?.let { searches ->
-                    PeekCard(strings.recentSearches, searches.map { words -> PeekRow(words, icon = Icons.Rounded.History) { state.search(words) } })
-                }
-            },
-        ),
+            }
+        },
+    )
+    val todosItem = PeekNavItem(
+        label = strings.todos,
+        icon = Icons.Outlined.Checklist,
+        selectedIcon = Icons.Rounded.Checklist,
+        description = if (left > 0) strings.todos + ", " + strings.leftToDo(left) else strings.todos,
+        badge = left.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() },
+        tag = "dock:todos",
+        peek = {
+            PeekCard(
+                strings.nextUp,
+                nextTodos.map { (note, item) ->
+                    PeekRow(item.text, supporting = noteName(note, strings), icon = Icons.Rounded.CheckBoxOutlineBlank) { onTick(note, item) }
+                },
+                PeekRow(strings.newChecklist, icon = Icons.Rounded.Checklist) { onNewNote(NewNoteKind.Checklist) },
+            )
+        },
+    )
+    val calendarItem = PeekNavItem(
+        label = strings.calendar,
+        icon = Icons.Outlined.CalendarMonth,
+        selectedIcon = Icons.Rounded.CalendarMonth,
+        tag = "dock:calendar",
+        peek = {
+            next.takeIf { it.isNotEmpty() }?.let { ahead ->
+                PeekCard(
+                    strings.todayAndNext,
+                    ahead.map { (note, day) -> PeekRow(noteName(note, strings), supporting = day, icon = if (note.details.locked) Icons.Rounded.Lock else Icons.AutoMirrored.Outlined.Notes) { onOpen(note.id) } },
+                )
+            }
+        },
+    )
+    val searchItem = PeekNavItem(
+        label = strings.search,
+        icon = Icons.Rounded.Search,
+        tag = "dock:search",
+        peek = {
+            recentSearches.take(PEEK_ROWS).takeIf { it.isNotEmpty() }?.let { searches ->
+                PeekCard(strings.recentSearches, searches.map { words -> PeekRow(words, icon = Icons.Rounded.History) { state.search(words) } })
+            }
+        },
     )
     val create = PeekNavItem(
         label = strings.newNote,
@@ -323,17 +348,27 @@ internal fun PhoneDock(
     ) {
         PeekNav(
             state = state.dock,
-            items = items,
-            selected = if (todos) DOCK_TODOS else DOCK_NOTES,
-            onSelect = { item ->
-                when (item) {
-                    DOCK_NOTES -> onHome()
-                    DOCK_TODOS -> onTodos()
-                    DOCK_SEARCH -> state.search("")
-                    DOCK_CREATE -> onNewNote(NewNoteKind.Text)
+            items = places.mapNotNull { place ->
+                when (place) {
+                    DockPlace.Notes -> notesItem
+                    DockPlace.Todos -> todosItem
+                    DockPlace.Calendar -> calendarItem
+                    DockPlace.Search -> searchItem
+                    DockPlace.Create -> null // detached
                 }
             },
-            style = dockStyle(),
+            selected = places.indexOf(if (todos) DockPlace.Todos else if (calendar) DockPlace.Calendar else DockPlace.Notes),
+            onSelect = { item ->
+                when (places[item]) {
+                    DockPlace.Notes -> onHome()
+                    DockPlace.Todos -> onTodos()
+                    DockPlace.Calendar -> onCalendar()
+                    DockPlace.Search -> state.search("")
+                    DockPlace.Create -> onNewNote(NewNoteKind.Text)
+                }
+            },
+            // A fourth place fits the narrowest phones once the items stand a little closer.
+            style = dockStyle().let { if (calendarPlace) it.copy(itemPadding = 11.dp) else it },
             holdLabel = strings.peek,
             dismissLabel = strings.close,
             detached = create,
@@ -381,6 +416,7 @@ internal fun viewIcon(view: NoteView, folder: Folder?, selected: Boolean): Image
     NoteView.Todos -> if (selected) Icons.Rounded.Checklist else Icons.Outlined.Checklist
     NoteView.Unfiled -> Icons.Outlined.Inbox
     NoteView.Pictures -> Icons.Outlined.Image
+    NoteView.Calendar -> if (selected) Icons.Rounded.CalendarMonth else Icons.Outlined.CalendarMonth
     NoteView.Trash -> Icons.Outlined.Delete
     is NoteView.InFolder -> folderIcon(folder, selected)
     is NoteView.Tagged -> Icons.Outlined.Tag
@@ -424,7 +460,8 @@ internal fun SelectionDock(
     allPinned: Boolean,
     onPin: (Boolean) -> Unit,
     onMove: () -> Unit,
-    onDuplicate: () -> Unit,
+    /** Null while a locked note is picked: its text isn't copied from a list. */
+    onDuplicate: (() -> Unit)?,
     onTrash: () -> Unit,
     onRestore: () -> Unit,
     onDeleteForever: () -> Unit,
@@ -445,7 +482,7 @@ internal fun SelectionDock(
                 } else {
                     DockAction(if (allPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, if (allPinned) strings.unpin else strings.pin) { onPin(!allPinned) }
                     DockAction(Icons.AutoMirrored.Outlined.DriveFileMove, strings.move, onClick = onMove)
-                    DockAction(Icons.Outlined.ContentCopy, strings.duplicateNotes, onClick = onDuplicate)
+                    if (onDuplicate != null) DockAction(Icons.Outlined.ContentCopy, strings.duplicateNotes, onClick = onDuplicate)
                     DockAction(Icons.Outlined.Delete, strings.delete, description = strings.moveToTrash, danger = true, onClick = onTrash)
                 }
             }

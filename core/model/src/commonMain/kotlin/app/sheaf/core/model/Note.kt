@@ -116,6 +116,9 @@ sealed interface NoteView {
     /** Notes with a picture or a drawing (their list shows a thumbnail). */
     data object Pictures : NoteView
 
+    /** Every note, laid out by [NoteSummary.date] on a calendar. */
+    data object Calendar : NoteView
+
     data object Trash : NoteView
 }
 

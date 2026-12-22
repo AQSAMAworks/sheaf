@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import kotlinx.datetime.yearMonth
+import kotlinx.datetime.LocalDate
+import app.sheaf.core.model.Experiment
+import app.sheaf.core.designsystem.NoteTheme
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
@@ -200,6 +205,9 @@ import androidx.compose.ui.text.AnnotatedString
  * go to the trash or are deleted for good, so an editor showing one closes first. The writes that answer with a
  * snackbar and Undo run in [actionScope], so they outlive the pane when a note covers it on a phone.
  * [singleColumnGallery] lays the gallery out as one column of wider cards, for a pane that sits beside a note.
+ *
+ * The calendar is this same list under a month's days ([CalendarLead]): the notes of the picked day, or of the month, so
+ * they swipe, are picked and dragged as anywhere else. A folder with a colour is shown in it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -226,17 +234,33 @@ fun NotesPane(
     val strings = SheafTheme.strings
     val paneScope = rememberCoroutineScope()
     val scope = actionScope ?: paneScope
-    val list by remember(view, settings.sort) { notes.view(view, settings.sort) }.collectAsState(initial = null)
+    val loaded by remember(view, settings.sort) { notes.view(view, settings.sort) }.collectAsState(initial = null)
     val folders by notes.folders.collectAsState(initial = emptyList())
     val folderMap = remember(folders) { folders.associateBy { it.id } }
     val now by rememberNow()
     val zone = remember { TimeZone.currentSystemDefault() }
     val trash = view == NoteView.Trash
     val todos = view == NoteView.Todos
+    val calendar = view == NoteView.Calendar
+    val today = dayOf(now, zone)
+    val byDay = remember(loaded, calendar, zone) { if (calendar) notesByDay(loaded.orEmpty(), zone) else emptyMap() }
+    val pickedDay = state.calendar.day
+    val month = state.calendar.month(today)
+    val list = remember(loaded, byDay, calendar, pickedDay, month) {
+        when {
+            !calendar || loaded == null -> loaded
+            pickedDay != null -> byDay[pickedDay].orEmpty()
+            else -> byDay.filterKeys { it.yearMonth == month }.values.flatten()
+        }
+    }
     val gallery = settings.defaultView == LibraryLayout.Gallery && !trash && !todos
     val current = list.orEmpty()
     val sections = remember(current, view, settings.sort, settings.groupByDate, now / DAY_MS) {
-        noteSections(current, view, settings.sort, settings.groupByDate, now, zone)
+        if (calendar) {
+            daySections(current, zone, headings = pickedDay == null)
+        } else {
+            noteSections(current, view, settings.sort, settings.groupByDate, now, zone)
+        }
     }
     // Folded pinned notes are out of sight, so the arrow keys and Select all pass them by.
     val ordered = remember(sections, state.pinnedCollapsed) { sections.filterNot { it.folded(state) }.flatMap { it.notes } }
@@ -271,6 +295,10 @@ fun NotesPane(
             everything.sortedByDescending { it.updatedAt }.take(PEEK_ROWS)
         }
     }
+    val calendarPlace = phone && Experiment.CalendarInDock in settings.experiments
+    val ahead = remember(everything, calendarPlace, today, strings) {
+        if (calendarPlace) todayAndNext(everything, now, zone, PEEK_ROWS).map { it to dayName(dayOf(it.date, zone), today, strings) } else emptyList()
+    }
     val nextTodos = if (phone) rememberNextTodos(notes, everything) else emptyList()
     // While searching, every note in the library, so a result shows its folder, checklist and picture like a row.
     val library by remember(state.searching, trash) { if (state.searching && !trash) notes.notes else flowOf(emptyList()) }
@@ -278,10 +306,10 @@ fun NotesPane(
 
     // Notes that leave the list leave the selection too; nothing is dropped before the list has loaded.
     LaunchedEffect(list) {
-        val ids = list?.mapTo(HashSet()) { it.id } ?: return@LaunchedEffect
+        val ids = list?.mapTo(HashSet<NoteId>()) { it.id } ?: return@LaunchedEffect
         if (state.selection.any { it !in ids }) state.select(state.selection.filter { it in ids })
     }
-    LaunchedEffect(docked) { if (!docked) state.closeMenu() }
+    LaunchedEffect(docked) { if (!docked) state.dock.dismiss() }
 
     fun trashNotes(ids: Set<NoteId>) {
         onTrashed(ids)
@@ -363,6 +391,8 @@ fun NotesPane(
         actions.restore(state.selection)
         state.clearSelection()
     }
+    // A locked note's words aren't copied from a list, so neither is a selection holding one.
+    val copyable = current.none { it.details.locked && it.id in state.selection }
     val allPinned = state.selection.all { id -> current.firstOrNull { it.id == id }?.pinned == true }
     val byId = remember(library, current) { (library + current).associateBy { it.id } }
     val mark = SheafTheme.extras.mark
@@ -373,6 +403,8 @@ fun NotesPane(
     val onOpen: (NoteId) -> Unit = { id ->
         val query = state.query
         if (query.isNotBlank() && !trash) onSettingsChange { it.withRecentSearch(query) }
+        // Back from the note closes the note, not months left open under it.
+        state.calendar.choosing = false
         onOpen(id)
     }
     val hitRow: @Composable (SearchHit, Int, Int, Modifier) -> Unit = { hit, index, count, mod ->
@@ -407,6 +439,7 @@ fun NotesPane(
                 time = noteTime(note, settings.sort == NoteSort.Created, now, zone, strings),
                 folderName = folderLabel(note, folderMap, null),
                 folder = note.folder?.let(folderMap::get),
+                day = ownDay(note, now, zone, strings),
                 showPreview = true,
                 selecting = false,
                 selected = false,
@@ -421,7 +454,7 @@ fun NotesPane(
     }
 
     // What floats over a phone's list lies over the whole pane.
-    Box(modifier) {
+    ColoredPane((view as? NoteView.InFolder)?.let { folderMap[it.id]?.color }, modifier) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = SheafTheme.extras.ground,
@@ -440,7 +473,7 @@ fun NotesPane(
                             onPin = pinPicked,
                             onMove = { moving = state.selection },
                             onTrash = { trashNotes(state.selection) },
-                            onDuplicate = duplicatePicked,
+                            onDuplicate = if (copyable) duplicatePicked else null,
                             onRestore = restorePicked,
                             onDeleteForever = { deleteForever(state.selection) },
                         )
@@ -468,6 +501,12 @@ fun NotesPane(
                 if (event.type != KeyEventType.KeyDown || state.searching || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) {
                     return@onPreviewKeyEvent false
                 }
+                if (calendar && (event.key == Key.PageUp || event.key == Key.PageDown)) {
+                    state.calendar.stepMonths(if (event.key == Key.PageUp) -1 else 1, today)
+                    return@onPreviewKeyEvent true
+                }
+                // The calendar's days take the arrows while they have the keyboard.
+                if (calendar && state.calendar.focused && event.key != Key.Delete) return@onPreviewKeyEvent false
                 val at = ordered.indexOfFirst { it.id == openNote }
                 when (event.key) {
                     Key.DirectionDown, Key.J -> ordered.getOrNull(at + 1)?.let { onOpen(it.id); true } ?: false
@@ -487,8 +526,28 @@ fun NotesPane(
             BoxWithConstraints(Modifier.fillMaxSize().padding(padding).then(keys).then(importTarget)) {
                 // A narrow pane at a large font size: rows keep their title to a line and put a picture under the text.
                 val tight = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f) < 300.dp
+                val lead: @Composable () -> Unit = {
+                    CalendarLead(
+                        state = state.calendar,
+                        days = byDay,
+                        folders = folderMap,
+                        weekStart = firstWeekday(settings.weekStart),
+                        today = today,
+                        shown = current.size,
+                        loaded = list != null,
+                        onNewNote = { onNewNote(NewNoteKind.Text) },
+                        wheelTurns = {
+                            if (gallery) {
+                                state.gridState.firstVisibleItemIndex == 0 && state.gridState.firstVisibleItemScrollOffset == 0
+                            } else {
+                                state.listState.firstVisibleItemIndex == 0 && state.listState.firstVisibleItemScrollOffset == 0
+                            }
+                        },
+                        takeFocus = !phone && !state.searching,
+                    )
+                }
                 val header: @Composable (Dp) -> Unit = { inset ->
-                    PaneHeader(
+                    if (calendar) lead() else PaneHeader(
                         title = viewTitle(view, folderMap, strings),
                         // An empty list's own message says it; "0 notes" over it would only repeat it.
                         count = when {
@@ -514,7 +573,9 @@ fun NotesPane(
                         .noteContainer(note.id.takeIf { phone && !state.searching })
                 }
                 val rowFor: @Composable (NoteSummary, Int, Int, Modifier) -> Unit = { note, index, count, mod ->
-                    val time = noteTime(note, settings.sort == NoteSort.Created, now, zone, strings)
+                    val time = if (calendar) timeOfDay(note, zone, strings) else noteTime(note, settings.sort == NoteSort.Created, now, zone, strings)
+                    // The calendar lists a note under its day already.
+                    val day = if (calendar) null else ownDay(note, now, zone, strings)
                     val click = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) }
                     if (gallery) {
                         val card: @Composable (Modifier) -> Unit = { cardModifier -> GalleryCard(
@@ -530,6 +591,7 @@ fun NotesPane(
                             modifier = cardModifier.then(carry(note)),
                             wide = singleColumnGallery,
                             folder = note.folder?.let(folderMap::get),
+                            day = day,
                         ) }
                         // A card swipes like a row does: towards the end to pin, towards the start to the trash.
                         SwipeActionsRow(
@@ -572,6 +634,7 @@ fun NotesPane(
                             time = time,
                             folderName = folderLabel(note, folderMap, (view as? NoteView.InFolder)?.id),
                             folder = note.folder?.let(folderMap::get),
+                            day = day,
                             settings = settings,
                             selecting = state.selecting,
                             selected = note.id in state.selection,
@@ -625,7 +688,7 @@ fun NotesPane(
                         }
                     } else {
                         // The gallery's own 12dp between items already sets a heading off from the cards.
-                        if (gallery) SectionHeader(sectionTitle(title, strings), inset = inset, top = 12.dp, bottom = 0.dp) else SectionHeader(sectionTitle(title, strings), inset = inset)
+                        if (gallery) SectionHeader(sectionTitle(title, strings, today), inset = inset, top = 12.dp, bottom = 0.dp) else SectionHeader(sectionTitle(title, strings, today), inset = inset, top = if (calendar && section == sections.first()) 4.dp else 20.dp)
                     }
                 }
                 // Cards stay at least 156dp wide at the default font size, wider as the font grows: two columns on
@@ -679,6 +742,7 @@ fun NotesPane(
                                 active = note.id == openNote && !state.selecting,
                                 onOpen = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) },
                                 onLongClick = { state.toggle(note.id) },
+                                onPaint = if (Experiment.PaintTicks in settings.experiments) ({ items, done -> actions.paint(note.id, items, done, ticks) }) else null,
                                 modifier = Modifier.animateItem().padding(horizontal = Gutter).padding(top = 12.dp).then(carry(note)),
                             )
                         } else shownSections.forEach { section ->
@@ -709,7 +773,7 @@ fun NotesPane(
             val folder = (view as? NoteView.InFolder)?.let { folderMap[it.id] }
             val title = viewTitle(view, folderMap, strings)
             PhoneTopBar(
-                title = title,
+                title = if (calendar) pickedDay?.let { dayName(it, today, strings) } ?: monthTitle(month, strings) else title,
                 titleIcon = if (view == NoteView.All) null else ({ Icon(viewIcon(view, folder, selected = true), contentDescription = null, tint = folderTint(folder), modifier = Modifier.size(20.dp)) }),
                 showTitle = titleGone,
                 selected = state.selection.size,
@@ -717,7 +781,7 @@ fun NotesPane(
                 onTitle = toTop,
                 onClear = state::clearSelection,
                 onSelectAll = { state.select(ordered.map { it.id }) },
-            ) { ViewOptionsButton(settings, onSettingsChange, trash, round = true) }
+            ) { ViewOptionsButton(settings, onSettingsChange, trash, round = true, ordered = !calendar) }
             DockFade(Modifier.align(Alignment.BottomCenter))
             SelectionDock(
                 visible = state.selecting,
@@ -725,7 +789,7 @@ fun NotesPane(
                 allPinned = allPinned,
                 onPin = pinPicked,
                 onMove = { moving = state.selection },
-                onDuplicate = { duplicatePicked() },
+                onDuplicate = if (copyable) ({ duplicatePicked() }) else null,
                 onTrash = { trashNotes(state.selection) },
                 onRestore = { restorePicked() },
                 onDeleteForever = { deleteForever(state.selection) },
@@ -752,6 +816,9 @@ fun NotesPane(
                 onTick = { note, item -> actions.tick(note.id, item, checkedToBottom) },
                 onNewNote = onNewNote,
                 onTemplates = { state.choosingTemplate = true },
+                calendarPlace = calendarPlace,
+                next = ahead,
+                onCalendar = { if (calendar) toTop() else onViewChange(NoteView.Calendar) },
             )
         }
     }
@@ -852,6 +919,17 @@ private class NoteActions(
         if (result == SnackbarResult.ActionPerformed) notes.tick(id, item.block, done = false, toBottom = toBottom)
     }
 
+    /** Sets the boxes a slide went over, with one Undo for them all; a single one is undone as it was done, by a tap. */
+    fun paint(id: NoteId, items: List<TodoItem>, done: Boolean, ticks: TodoTicks) {
+        ticks.set(id, items, done)
+        if (items.size < 2) return
+        scope.launch {
+            val said = if (done) strings.tickedCount(items.size) else strings.untickedCount(items.size)
+            val result = snackbar.showSnackbar(said, actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) ticks.set(id, items, !done)
+        }
+    }
+
     fun emptyTrash() = scope.launch { notes.emptyTrash() }
 }
 
@@ -862,6 +940,9 @@ internal sealed interface SectionTitle {
     data object Notes : SectionTitle
 
     data class Date(val group: DateGroup) : SectionTitle
+
+    /** A day of the calendar's month. */
+    data class Day(val date: LocalDate) : SectionTitle
 }
 
 internal data class NoteSection(val key: String, val title: SectionTitle?, val notes: List<NoteSummary>)
@@ -936,6 +1017,13 @@ internal fun noteSections(
     return out
 }
 
+/** The calendar's list: its notes, newest first, under their days; or with no [headings], for one day, as a single run. */
+internal fun daySections(list: List<NoteSummary>, zone: TimeZone, headings: Boolean): List<NoteSection> = when {
+    list.isEmpty() -> emptyList()
+    headings -> notesByDay(list, zone).map { (day, notes) -> NoteSection("day:$day", SectionTitle.Day(day), notes) }
+    else -> listOf(NoteSection("day", null, list))
+}
+
 /** Whole days left before a trashed note goes for good, or null when the trash keeps notes until it is emptied. */
 internal fun daysLeft(trashedAt: Long?, trashDays: Int, now: Long): Int? {
     if (trashDays <= 0 || trashedAt == null) return null
@@ -943,10 +1031,11 @@ internal fun daysLeft(trashedAt: Long?, trashDays: Int, now: Long): Int? {
     return ((gone - now).coerceAtLeast(0) / DAY_MS).toInt()
 }
 
-private fun sectionTitle(title: SectionTitle, strings: SheafStrings): String = when (title) {
+private fun sectionTitle(title: SectionTitle, strings: SheafStrings, today: LocalDate): String = when (title) {
     SectionTitle.Pinned -> strings.pinnedSection
     SectionTitle.Notes -> strings.notesSection
     is SectionTitle.Date -> strings.dateGroup(title.group)
+    is SectionTitle.Day -> dayName(title.date, today, strings)
 }
 
 /** The name a view goes by. */
@@ -956,6 +1045,7 @@ fun viewTitle(view: NoteView, folders: Map<FolderId, Folder>, strings: SheafStri
     NoteView.Todos -> strings.todos
     NoteView.Unfiled -> strings.notInFolder
     NoteView.Pictures -> strings.picturesView
+    NoteView.Calendar -> strings.calendar
     NoteView.Trash -> strings.trash
     is NoteView.InFolder -> folders[view.id]?.name ?: strings.folder
     is NoteView.Tagged -> strings.tag(view.tag)
@@ -1040,6 +1130,12 @@ private fun ChipFlow(content: @Composable FlowRowScope.() -> Unit) {
     )
 }
 
+/** The pane in a folder's [color], from the ground up, or in the app's own. */
+@Composable
+private fun ColoredPane(color: String?, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    NoteTheme(color) { Box(modifier, content = content) }
+}
+
 /** Lets the content reach [amount] past both sides of where it is put, out to the pane's edges. */
 private fun Modifier.bleed(amount: Dp): Modifier = layout { measurable, constraints ->
     val extra = amount.roundToPx() * 2
@@ -1103,6 +1199,8 @@ private fun EmptyList(view: NoteView, strings: SheafStrings, onTemplates: (() ->
         is NoteView.Tagged -> EmptyState(Icons.Outlined.Tag, strings.noNotesWithTag, null)
         NoteView.Unfiled -> EmptyState(Icons.AutoMirrored.Outlined.Notes, strings.noNotesHere, null)
         NoteView.Pictures -> EmptyState(Icons.Outlined.Image, strings.noNotesHere, strings.emptyPictures)
+        // The line under its days says it.
+        NoteView.Calendar -> Unit
     }
 }
 
@@ -1139,6 +1237,7 @@ private fun SwipeableNoteRow(
     time: String,
     folderName: String?,
     folder: Folder?,
+    day: String?,
     settings: AppSettings,
     selecting: Boolean,
     selected: Boolean,
@@ -1177,6 +1276,7 @@ private fun SwipeableNoteRow(
             time = time,
             folderName = folderName,
             folder = folder,
+            day = day,
             showPreview = settings.showPreviews,
             selecting = selecting,
             selected = selected,
@@ -1241,7 +1341,7 @@ private fun TrashRow(
             {
                 // Each button names its note, so a screen reader moving through the list knows which one it acts on.
                 // Delete forever asks first (unless confirmations are off in settings); Restore offers Undo.
-                val title = note.headline.ifBlank { strings.untitled }
+                val title = noteName(note, strings)
                 var more by remember { mutableStateOf(false) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalIconButton(onClick = onRestore) {
@@ -1269,7 +1369,7 @@ private fun TrashRow(
             null
         },
     ) {
-        Text(titleText ?: AnnotatedString(note.headline.ifBlank { strings.untitled }), style = rowTitleStyle(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(titleText?.let { withEmoji(note, it) } ?: AnnotatedString(noteName(note, strings)), style = rowTitleStyle(), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1285,7 +1385,7 @@ private fun SelectionBar(
     onPin: (Boolean) -> Unit,
     onMove: () -> Unit,
     onTrash: () -> Unit,
-    onDuplicate: () -> Unit,
+    onDuplicate: (() -> Unit)?,
     onRestore: () -> Unit,
     onDeleteForever: () -> Unit,
 ) {
@@ -1373,7 +1473,7 @@ private fun SelectionBar(
                                 onSelectAll()
                             },
                         )
-                        if (!trash) {
+                        if (!trash && onDuplicate != null) {
                             DropdownMenuItem(
                                 text = { Text(strings.duplicateNotes) },
                                 leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
@@ -1447,7 +1547,7 @@ private fun PaneSearchBar(
                         state.searching && state.query.isNotEmpty() -> IconButton(onClick = { state.query = "" }) {
                             Icon(Icons.Rounded.Close, contentDescription = strings.clear)
                         }
-                        !state.searching -> ViewOptionsButton(settings, onSettingsChange, trash)
+                        !state.searching -> ViewOptionsButton(settings, onSettingsChange, trash, ordered = view != NoteView.Calendar)
                         else -> Unit
                     }
                 },
@@ -1684,9 +1784,12 @@ private fun HitRow(hit: SearchHit, index: Int, count: Int, time: String, onClick
     }
 }
 
-/** Sort order, date groups, previews, and list or gallery. Every choice is a setting, so it sticks. */
+/**
+ * Sort order, date groups, previews, and list or gallery. Every choice is a setting, so it sticks. The calendar has an
+ * order of its own, so without [ordered] the first two are left out.
+ */
 @Composable
-private fun ViewOptionsButton(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, trash: Boolean, round: Boolean = false) {
+private fun ViewOptionsButton(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, trash: Boolean, round: Boolean = false, ordered: Boolean = true) {
     val strings = SheafTheme.strings
     var open by remember { mutableStateOf(false) }
     Box {
@@ -1696,16 +1799,18 @@ private fun ViewOptionsButton(settings: AppSettings, onChange: ((AppSettings) ->
             IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = strings.viewOptions) }
         }
         SheafMenu(expanded = open, onDismissRequest = { open = false }) {
-            Text(
-                strings.sortBy,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            listOf(NoteSort.Edited to strings.sortEdited, NoteSort.Created to strings.sortCreated, NoteSort.Title to strings.sortTitle)
-                .forEach { (sort, label) -> CheckItem(label, settings.sort == sort) { onChange { it.copy(sort = sort) } } }
-            HorizontalDivider()
-            CheckItem(strings.groupByDate, settings.groupByDate) { onChange { it.copy(groupByDate = !it.groupByDate) } }
+            if (ordered) {
+                Text(
+                    strings.sortBy,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                listOf(NoteSort.Edited to strings.sortEdited, NoteSort.Created to strings.sortCreated, NoteSort.Title to strings.sortTitle)
+                    .forEach { (sort, label) -> CheckItem(label, settings.sort == sort) { onChange { it.copy(sort = sort) } } }
+                HorizontalDivider()
+                CheckItem(strings.groupByDate, settings.groupByDate) { onChange { it.copy(groupByDate = !it.groupByDate) } }
+            }
             CheckItem(strings.showPreviews, settings.showPreviews) { onChange { it.copy(showPreviews = !it.showPreviews) } }
             if (!trash) {
                 HorizontalDivider()

@@ -11,7 +11,7 @@ import kotlin.test.assertNull
 
 class ShellStateTest {
     private val views = listOf(
-        NoteView.All, NoteView.Pinned, NoteView.Todos, NoteView.Unfiled, NoteView.Pictures, NoteView.Trash,
+        NoteView.All, NoteView.Pinned, NoteView.Todos, NoteView.Unfiled, NoteView.Pictures, NoteView.Calendar, NoteView.Trash,
         NoteView.InFolder(FolderId("f-1")), NoteView.Tagged("عمل"),
     )
 

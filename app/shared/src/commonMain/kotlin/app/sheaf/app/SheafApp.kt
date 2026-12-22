@@ -99,6 +99,7 @@ import app.sheaf.core.data.SettingsRepository
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.designsystem.LocalDeviceLock
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.dynamicColorAvailable
 import app.sheaf.core.designsystem.sheafStrings
@@ -214,6 +215,10 @@ internal data class ShellStart(
     val dragAt: Pair<Float, Float>? = null,
     /** A row held part-way through its swipe: positive towards pin, negative towards the trash. */
     val swipe: Pair<NoteId, Float>? = null,
+    /** The day picked in the calendar, in days since 1970. */
+    val calendarDay: Long? = null,
+    /** The calendar's months are open. */
+    val choosingMonth: Boolean = false,
 )
 
 @Composable
@@ -284,7 +289,7 @@ private fun Shell(
             choosingTemplate = start.choosingTemplate,
             pinnedCollapsed = start.pinnedCollapsed,
             swipePreview = start.swipe,
-        )
+        ).apply { calendar.start(start.calendarDay, start.choosingMonth) }
     }
     // Notes dragged in the library: what, over which target, and what a drop does (set below).
     val drag = remember { LibraryDragState() }
@@ -418,7 +423,7 @@ private fun Shell(
             scope.launch { drawer.open() }
         }
 
-        // A new note lands in the list on show (its folder, or pinned in Pinned) and opens; from the trash, in All notes.
+        // A new note lands in the list on show (its folder, or pinned in Pinned, or on the calendar's day) and opens; from the trash, in All notes.
         fun startNote(make: suspend () -> NoteId) {
             scope.launch {
                 val view = route.view.toView()
@@ -426,6 +431,8 @@ private fun Shell(
                 when (view) {
                     is NoteView.InFolder -> notes.moveNote(id, view.id)
                     NoteView.Pinned -> notes.setPinned(id, true)
+                    // On the day picked in the calendar; on today, or with none picked, it is simply new.
+                    NoteView.Calendar -> pane.calendar.noteDate()?.let { date -> notes.changeDetails(id) { it.copy(date = date) } }
                     else -> Unit
                 }
                 pane.closeSearch()
@@ -461,12 +468,23 @@ private fun Shell(
             }
         }
 
+        // Locked notes go out only past the device's unlock. A device with none to ask for exports the others.
+        val lock = LocalDeviceLock.current
         val export: (() -> Unit)? = saveExport?.let { save ->
             {
                 scope.launch {
-                    val all = notes.exportAllMarkdown()
+                    val locked = notes.notes.first().count { it.details.locked }
+                    val withLocked = locked > 0 && lock.available
+                    if (withLocked && !lock.unlock(strings.unlockToExport)) return@launch
+                    val all = notes.exportAllMarkdown(locked = withLocked)
                     val saved = runCatching { save(all) }.getOrDefault(false)
-                    snackbar.showSnackbar(if (saved) strings.exportedCount(all.size) else strings.exportFailed)
+                    snackbar.showSnackbar(
+                        when {
+                            !saved -> strings.exportFailed
+                            locked > 0 && !withLocked -> strings.exportedWithoutLocked(all.size, locked)
+                            else -> strings.exportedCount(all.size)
+                        },
+                    )
                 }
             }
         }
@@ -641,6 +659,11 @@ private fun Shell(
                 snackbar = if (permanent) snackbar else null,
                 actionScope = scope,
                 folded = settings.foldedFolders,
+                weekStart = settings.weekStart,
+                onCalendar = { day ->
+                    show(NoteView.Calendar)
+                    if (day != null) pane.calendar.open(day)
+                },
                 onFold = { id, fold -> change { it.copy(foldedFolders = if (fold) it.foldedFolders + id else it.foldedFolders - id) } },
             )
         }

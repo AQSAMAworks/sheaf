@@ -349,9 +349,13 @@ internal fun rememberNoteDrag(notes: NoteRepository, state: NotesPaneState, list
                 payload = {
                     val picked = state.selection
                     val ids = if (note.id in picked) current.filter { it.id in picked }.map { it.id }.ifEmpty { listOf(note.id) } else listOf(note.id)
-                    NoteDragPayload(ids, note.headline.ifBlank { strings.untitled })
+                    NoteDragPayload(ids, noteName(note, strings))
                 },
-                prepare = { ids -> scope.prepareMarkdown(ids) { notes.exportMarkdown(it) } },
+                prepare = { ids ->
+                    // A locked note moves between folders like any other, but its words don't leave with it.
+                    val open = ids.filterNot { id -> current.any { it.id == id && it.details.locked } }
+                    scope.prepareMarkdown(ids) { if (open.isEmpty()) note.headline.ifBlank { strings.untitled } else notes.exportMarkdown(open) }
+                },
                 transfer = { text, label -> noteTransferData(text, label, onEnd = drag::end) },
                 drawChip = { payload, at -> drawDragChip(measurer, look, payload.title, dragMore(payload, strings), at) },
                 onStart = { payload ->

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.noteWash
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -149,7 +150,11 @@ private fun PinnedCard(
         val strings = SheafTheme.strings
         val colors = MaterialTheme.colorScheme
         val picture = note.thumbnail
-        val wash = FolderColor.of(folder?.color)?.let { colors.folderWash(it) } ?: SheafTheme.extras.listContainer
+        // Its own colour before its folder's; one that asked for the app's own keeps a plain card.
+        val wash = when {
+            note.details.color != null -> noteWash(washColor(note))
+            else -> FolderColor.of(folder?.color)?.let { colors.folderWash(it) } ?: SheafTheme.extras.listContainer
+        }
         Box(
             modifier
                 .fillMaxSize()
@@ -177,7 +182,7 @@ private fun PinnedCard(
             val quiet = if (picture != null) Color.White.copy(alpha = 0.86f) else colors.onSurfaceVariant
             val total = note.openTodos + note.doneTodos
             val title: @Composable (Modifier) -> Unit = { mod ->
-                Text(note.headline.ifBlank { strings.untitled }, style = rowTitleStyle(), color = ink, maxLines = if (total > 0) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = mod)
+                Text(noteName(note, strings), style = rowTitleStyle(), color = ink, maxLines = if (total > 0) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = mod)
             }
             Column(Modifier.fillMaxSize().graphicsLayer { alpha = words() }.padding(16.dp)) {
                 Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -198,7 +203,9 @@ private fun PinnedCard(
                     title(Modifier)
                 } else {
                     title(Modifier.padding(top = 6.dp))
-                    if (total > 0) {
+                    if (note.details.locked) {
+                        LockedLine(Modifier.padding(top = 4.dp), ink = quiet)
+                    } else if (total > 0) {
                         val next = rememberTodos(notes, note)?.let { all -> remember(all) { ticks.inPlace(note.id, all) } }?.let { ticks.next(it, PINNED_TODOS) }
                         if (next != null && next.isEmpty()) {
                             Text(strings.noTodosLeft, style = MaterialTheme.typography.bodyMedium, color = quiet, modifier = Modifier.padding(top = 6.dp))

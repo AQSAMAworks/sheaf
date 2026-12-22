@@ -29,6 +29,9 @@ sealed interface ViewKey {
     @Serializable @SerialName("pictures")
     data object Pictures : ViewKey
 
+    @Serializable @SerialName("calendar")
+    data object Calendar : ViewKey
+
     @Serializable @SerialName("trash")
     data object Trash : ViewKey
 
@@ -44,6 +47,7 @@ sealed interface ViewKey {
         Todos -> NoteView.Todos
         Unfiled -> NoteView.Unfiled
         Pictures -> NoteView.Pictures
+        Calendar -> NoteView.Calendar
         Trash -> NoteView.Trash
         is Folder -> NoteView.InFolder(FolderId(id))
         is Tag -> NoteView.Tagged(tag)
@@ -56,6 +60,7 @@ sealed interface ViewKey {
             NoteView.Todos -> Todos
             NoteView.Unfiled -> Unfiled
             NoteView.Pictures -> Pictures
+            NoteView.Calendar -> Calendar
             NoteView.Trash -> Trash
             is NoteView.InFolder -> Folder(view.id.value)
             is NoteView.Tagged -> Tag(view.tag)
