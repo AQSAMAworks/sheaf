@@ -1,6 +1,6 @@
 ---
 name: app-craft
-description: Product structure, screens and interaction design for an app. Use to plan or rework how an app is divided (navigation, screens and their roles, what goes where), to decide whether a feature, section, search, filter or setting should exist, to study a reference app or screen recording, to propose or prototype gestures, motion and haptics, or to act on feedback from a phone test.
+description: Product structure, screens and interaction design for an app. Use to plan or rework how an app is divided (navigation, screens and their roles, what goes where), to decide whether a feature, section, search, filter or setting should exist, to study a reference app or screen recording, to propose or prototype gestures, motion and haptics, to try a big change beside the current design as an opt-in experiment, or to act on feedback from a phone test.
 ---
 
 # App craft
@@ -51,6 +51,13 @@ Enter wherever the request lands. "Rethink the app" starts at the map, a new fea
 Skeletons and touch pages are published as private artifacts, or as a local HTML file where artifacts aren't available, and the owner gets the link for their phone. Skip either when what it would settle is already settled in the brief or `taste.md`. If they said to decide yourself, take your recommendation and keep going.
 
 **Build.** One slice at a time (a structural move, a screen family, or one moment), finished across every state, both languages and both themes. For a structural move, old routes, deep links, notifications and saved state still land somewhere sensible, and nothing is left behind at its old address. For a gesture, put the rules in a plain state holder tested with numbers, apart from the drawing.
+
+**Trial.** When an app is already good and in daily use, a large change can ship beside the present design as an experiment people switch on, so it is judged over days of real use and nobody is moved by force. Offer it when only living with the change will tell; a clear improvement just ships, and an app without users is better served by a preview build. Project rules on feature flags win.
+
+- One switch per whole idea ("New navigation"), made at the highest point where old and new part ways. Many small switches make combinations nobody tests, and a lasting preference is a setting, not an experiment.
+- Old and new share the same data and logic, and switching either way is immediate and loses nothing. A change to how data is stored, or to a safety or access rule, can't be trialled this way.
+- In an app open to everyone, experiments are open to everyone: a place in Settings, off by default, no account or admin needed, kept on the device. Each says what will change, how to go back and where to send an opinion. Limit who sees one only when the app has real roles and a reason.
+- Each has a question and a date to decide, written in the brief when it starts. Accepted: it becomes the design and the old one is deleted. Rejected: it is deleted and the reason recorded. Raise it yourself when the date passes; an experiment without an end is two apps to maintain.
 
 **Tune.** Phone feedback arrives as words. Find the layer before the fix: "I got lost" and "where is it?" are structure, "crowded" is a screen, "slow" is usually hold time or a card's entry, "heavy" is stiffness, "nervous" is damping or too many ticks, "I triggered it by accident" is a threshold. Ask for a short recording with *Show taps* on when words aren't enough. Write the verdict down in the same turn: general taste in `taste.md`, app-specific choices in the brief.
 
