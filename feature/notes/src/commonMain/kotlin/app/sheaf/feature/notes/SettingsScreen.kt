@@ -139,7 +139,7 @@ fun SettingsScreen(
         asked++
         onPauseOrDispose { }
     }
-    val remindersOff = remember(asked, reminders) { reminders.available && !reminders.allowed }
+    val remindersOff = remember(asked, reminders) { reminders != null && reminders.available && !reminders.allowed }
     val offer = SettingsOffer(
         dynamicColor = dynamicColorAvailable,
         lock = LocalDeviceLock.current !== NoDeviceLock,

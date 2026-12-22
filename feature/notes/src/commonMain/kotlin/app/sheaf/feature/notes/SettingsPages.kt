@@ -215,7 +215,7 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
             val reminders = LocalReminders.current
             ActionRow(Icons.Outlined.NotificationsOff, title, hint) {
                 scope.launch {
-                    if (!reminders.allow()) reminders.openSettings()
+                    if (reminders?.allow() == false) reminders.openSettings()
                     actions.onRemindersAsked()
                 }
             }

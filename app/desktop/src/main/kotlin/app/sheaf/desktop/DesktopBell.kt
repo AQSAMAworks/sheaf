@@ -41,12 +41,9 @@ internal class DesktopBell(private val file: File, private val strings: () -> Sh
     }
 
     // A computer asks nothing first; what the person silenced in the system stays their choice.
-    override val allowed get() = available
     override val canShow get() = available
 
     override suspend fun allow() = available
-
-    override fun openSettings() = Unit
 
     /** Follows the notes and wakes for each reminder. It looks at the clock, because a delay stands still in sleep. */
     suspend fun ring(reminding: Reminding) = coroutineScope {

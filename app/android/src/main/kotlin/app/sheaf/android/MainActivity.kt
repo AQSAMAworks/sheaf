@@ -15,8 +15,8 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.provider.DocumentsContract
 import android.os.SystemClock
+import android.provider.DocumentsContract
 import android.util.Log
 import android.view.View
 import android.widget.Toast
@@ -43,10 +43,10 @@ import androidx.compose.ui.semantics.semantics
 import app.sheaf.core.designsystem.SheafTheme
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -65,8 +65,8 @@ import app.sheaf.core.data.SettingsRepository
 import app.sheaf.core.designsystem.LocalDeviceLock
 import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.SheafStrings
-import app.sheaf.core.model.NoteId
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.NoteId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler

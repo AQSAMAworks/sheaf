@@ -129,8 +129,8 @@ data class ShellRoute(
         ShellRoute(ViewKey.of(view), detail = detail.takeIf { twoPane && it is DetailKey.Note })
 
     /**
-     * One step back: the note whose link led to this one, or the settings hub from one of its pages, else close the detail, else return to All notes; null when
-     * there is nowhere left to go.
+     * One step back: the note whose link led to this one, or the settings hub from one of its pages, else close the
+     * detail, else return to All notes; null when there is nowhere left to go.
      */
     fun back(): ShellRoute? = when {
         detail is DetailKey.Note && followed -> copy(detail = DetailKey.Note(detail.trail.last(), detail.trail.dropLast(1)))

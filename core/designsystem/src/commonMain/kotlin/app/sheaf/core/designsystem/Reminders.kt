@@ -12,7 +12,7 @@ interface Reminders {
     val available: Boolean
 
     /** Whether a reminder would be seen now. Read it when it matters: the person can change it in the system any time. */
-    val allowed: Boolean
+    val allowed: Boolean get() = available
 
     /**
      * Asks for the permission, where there is one to ask for; true when reminders will be seen. At once when they already
@@ -21,17 +21,8 @@ interface Reminders {
     suspend fun allow(): Boolean
 
     /** The system's own page for this app's notifications, for when [allow] has nothing left to ask. */
-    fun openSettings()
+    fun openSettings() = Unit
 }
 
-/** A device that can't remind. */
-object NoReminders : Reminders {
-    override val available = false
-    override val allowed = false
-
-    override suspend fun allow() = false
-
-    override fun openSettings() = Unit
-}
-
-val LocalReminders = staticCompositionLocalOf<Reminders> { NoReminders }
+/** This device's reminders, or null where nothing rings them (a preview, a test). */
+val LocalReminders = staticCompositionLocalOf<Reminders?> { null }
