@@ -72,7 +72,7 @@ class NoteLinkUiTest {
     }
 
     private fun ComposeUiTest.settle() = repeat(5) {
-        Thread.sleep(100)
+        awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
         waitForIdle()
     }
 

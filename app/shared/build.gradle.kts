@@ -51,7 +51,7 @@ kotlin {
 val shotFilter = providers.systemProperty("sheaf.shots").orElse("")
 tasks.withType<Test>().configureEach {
     // The capture harness is dealt out over three classes; each gets a process.
-    maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)
+    maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 3)
     systemProperty("sheaf.shots", shotFilter.get())
     outputs.dir(layout.buildDirectory.dir("hillclimb"))
     // The capture harness copies the editor's own captures; when both run, let the editor's land first.

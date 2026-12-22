@@ -68,8 +68,8 @@ class FollowLinkTest {
         }
     }
 
-    private fun ComposeUiTest.settle() = repeat(6) {
-        Thread.sleep(150)
+    private fun ComposeUiTest.settle() = repeat(5) {
+        awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
         waitForIdle()
     }
 }

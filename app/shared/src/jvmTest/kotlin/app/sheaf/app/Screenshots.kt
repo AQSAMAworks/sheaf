@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
@@ -236,13 +243,25 @@ abstract class Screenshots(private val shard: Int) {
                 density = Density(run.size.density, run.fontScale),
             ).runTest {
                 mainClock.autoAdvance = false
+                var drawn by mutableStateOf(true)
                 setContent {
-                    SheafRoot(notes = data.notes, settings = settings, onShare = { _, _ -> }, saveExport = { true }, version = "0.1.0", start = start)
+                    Box(Modifier.fillMaxSize().drawWithContent { if (drawn) drawContent() }) {
+                        SheafRoot(notes = data.notes, settings = settings, onShare = { _, _ -> }, saveExport = { true }, version = "0.1.0", start = start)
+                    }
                 }
                 // Repository flows and pictures load on IO threads; let them land, then let animations settle.
-                repeat(14) {
-                    Thread.sleep(90)
-                    mainClock.advanceTimeBy(250)
+                // At least long enough for the app's own short timers, then until nothing has moved for two steps.
+                var still = 0
+                for (step in 1..14) {
+                    awaitQuietBackground(checks = 2, everyMillis = 10, atMostMillis = 1000)
+                    // Only the last frame of each step is drawn. Drawing all sixteen, at full size in software, took
+                    // nearly all of the harness's time, and nobody sees them.
+                    drawn = false
+                    mainClock.advanceTimeBy(250 - 2 * FRAME)
+                    drawn = true
+                    mainClock.advanceTimeBy(2 * FRAME)
+                    still = if (hasPendingWork()) 0 else still + 1
+                    if (step >= 5 && still >= 2) break
                 }
                 // The whole scene, so dialogs, sheets and menus in their own windows show over the app.
                 val bitmap = captureToImage().asSkiaBitmap()
@@ -261,6 +280,11 @@ abstract class Screenshots(private val shard: Int) {
         } finally {
             pool.shutdownNow()
         }
+    }
+
+    private companion object {
+        /** One frame of the test clock, in milliseconds. */
+        const val FRAME = 16L
     }
 
     private fun repository(): Pair<NoteStore, NoteRepository> {

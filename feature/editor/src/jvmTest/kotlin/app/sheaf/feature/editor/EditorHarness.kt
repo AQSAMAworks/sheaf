@@ -2,7 +2,13 @@
 package app.sheaf.feature.editor
 
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ComposeUiTest
@@ -40,6 +46,12 @@ import java.nio.file.Files
 @OptIn(ExperimentalTestApi::class)
 abstract class EditorHarness {
     internal val out = File("build/hillclimb").apply { mkdirs() }
+
+    /**
+     * Off while a screen settles. Every frame of that would otherwise be drawn at full size in software, which took
+     * most of the harness's time, and nobody sees them; each step ends with one drawn frame.
+     */
+    private var drawn by mutableStateOf(true)
 
     internal class Seeded(val notes: NoteRepository, val note: NoteId)
 
@@ -120,7 +132,9 @@ abstract class EditorHarness {
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                 // The app's own theme, with its seed colours: what a phone without wallpaper colours shows.
-                SheafTheme(darkTheme = dark, strings = strings, content = content)
+                SheafTheme(darkTheme = dark, strings = strings) {
+                    Box(Modifier.drawWithContent { if (drawn) drawContent() }, propagateMinConstraints = true) { content() }
+                }
             }
         }
         settle()
@@ -140,10 +154,32 @@ abstract class EditorHarness {
     }
 
     internal fun ComposeUiTest.settle() {
-        // Repository flows and picture loading run on IO threads; give them a moment, then let composition settle.
-        repeat(8) {
-            Thread.sleep(150)
+        // Repository flows and picture loading run on IO threads; let them land, then let composition settle. What
+        // lands can ask for more (a note's blocks, then their pictures), so a few rounds.
+        repeat(5) {
+            drawn = false
+            awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
+            waitForIdle()
+            drawn = true
             waitForIdle()
         }
+    }
+}
+
+/**
+ * Waits until nothing runs in the background: no coroutine worker (repository flows, pictures being decoded) is
+ * busy at [checks] looks in a row, [everyMillis] apart, or [atMostMillis] have passed. Quicker than a fixed sleep on
+ * a fast machine and surer on a slow one, where the work takes longer than any sleep that seemed enough.
+ */
+internal fun awaitQuietBackground(checks: Int, everyMillis: Long, atMostMillis: Long) {
+    val workers = arrayOfNulls<Thread>(1024)
+    val end = System.nanoTime() + atMostMillis * 1_000_000
+    var quiet = 0
+    while (quiet < checks && System.nanoTime() < end) {
+        Thread.sleep(everyMillis)
+        val busy = workers.take(Thread.enumerate(workers)).any {
+            it != null && it.name.startsWith("DefaultDispatcher-worker") && it.state in setOf(Thread.State.RUNNABLE, Thread.State.BLOCKED)
+        }
+        quiet = if (busy) 0 else quiet + 1
     }
 }

@@ -587,9 +587,12 @@ fun NoteEditorScreen(
     var lastDrawing by remember(id) { mutableStateOf(drawingId) }
     if (drawingId != null) lastDrawing = drawingId
     LaunchedEffect(drawingId) { if (drawingId != null) hideKeyboard() }
-    LaunchedEffect(controller, startDrawing) {
+    // Not before the note may be edited: until its state has loaded it is only read, and would refuse the drawing.
+    LaunchedEffect(controller, startDrawing, readOnly) {
         val ready = controller ?: return@LaunchedEffect
-        if (startDrawing) {
+        if (startDrawing && !readOnly) {
+            // This can run before the SideEffect that tells the controller the same.
+            ready.readOnly = false
             ready.insertDrawing()
             onDrawingStarted()
         }

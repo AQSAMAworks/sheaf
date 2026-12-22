@@ -230,7 +230,7 @@ class EditorScreenshotsEnglish : EditorScreenshots(EnglishStrings) {
 
 class EditorScreenshotsArabic : EditorScreenshots(ArabicStrings)
 
-/** The states around the note: a drawing and its canvas, a block being dragged, export, the slash menu, links. */
+/** The states around the note: a drawing and its canvas, and a block being dragged. */
 @OptIn(ExperimentalTestApi::class)
 class EditorScreenshotsStates : EditorHarness() {
     private fun drawingIndex(seeded: Seeded): Int = runBlocking {
@@ -316,7 +316,11 @@ class EditorScreenshotsStates : EditorHarness() {
             }
         }
     }
+}
 
+/** What opens over a note: export, the slash menu, links and the list of notes to link to. */
+@OptIn(ExperimentalTestApi::class)
+class EditorScreenshotsMenus : EditorHarness() {
     private class FakeDelivery(override val canShare: Boolean) : ExportDelivery {
         override suspend fun share(file: ExportedFile) = Unit
 

@@ -1,5 +1,9 @@
 name: CI
 
+# Five jobs that don't wait for each other. The four Gradle ones together compile, lint and test
+# all that `./gradlew build` does, leaving out only the packaging of library files nobody uses. Each keeps its own Gradle build cache, for pull requests as well, so a push redoes only what
+# it touched.
+
 on:
   push:
     branches: [main]
@@ -16,7 +20,7 @@ jobs:
   rust:
     name: Rust core
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -40,9 +44,29 @@ jobs:
           git diff --exit-code -- core/engine/src/jvmShared/kotlin
 
   gradle:
-    name: Build and test (Android + desktop)
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: android-debug
+            name: Android debug and lint
+            android: true
+            tasks: :app:android:assembleDebug :app:android:lint :app:android:test
+          - id: android-release
+            name: Android release (R8)
+            android: true
+            # Also compiles the shared code on its own, so it can't lean on something only one platform has.
+            tasks: :app:android:assembleRelease compileCommonMainKotlinMetadata
+          # The core, the notes and editor screens and the desktop app.
+          - id: core-editor
+            name: Tests (core, editor, desktop)
+            tasks: jvmTest allTests :app:desktop:build -x :app:shared:jvmTest -x :app:shared:allTests
+          - id: app-screens
+            name: Tests (app screens)
+            tasks: :app:shared:jvmTest :app:shared:allTests
     steps:
       - uses: actions/checkout@v7
 
@@ -56,26 +80,40 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: android
+          shared-key: ${{ matrix.android && 'android' || 'desktop' }}
 
       - name: Install cargo-ndk
+        if: matrix.android
         run: command -v cargo-ndk || cargo install cargo-ndk --version 4.1.2 --locked
 
       - uses: gradle/actions/setup-gradle@v6
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          # Pull requests save their build cache too: without it every push would compile everything again.
+          cache-read-only: false
 
       - name: Fonts for the screenshot harness
+        if: ${{ !matrix.android }}
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-roboto fonts-noto-core >/dev/null
 
-      - name: Build, unit tests and lint
-        run: ./gradlew build --continue --stacktrace -Psheaf.androidAbis=arm64-v8a
+      - name: Build and test
+        run: ./gradlew ${{ matrix.tasks }} --continue --stacktrace -Psheaf.androidAbis=arm64-v8a
 
-      - name: Upload design screenshots
-        if: always()
+      - name: Upload test reports
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: hillclimb-screenshots
-          path: app/shared/build/hillclimb/
+          name: test-reports-${{ matrix.id }}
+          path: '**/build/reports/tests/'
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload design screenshots
+        if: ${{ always() && !matrix.android }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: hillclimb-screenshots-${{ matrix.id }}
+          path: |
+            app/shared/build/hillclimb/
+            feature/editor/build/hillclimb/
           if-no-files-found: ignore
           retention-days: 7

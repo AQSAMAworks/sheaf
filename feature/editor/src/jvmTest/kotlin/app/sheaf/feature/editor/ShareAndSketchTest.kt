@@ -15,8 +15,11 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,7 +47,7 @@ class ShareAndSketchTest {
     }
 
     private fun ComposeUiTest.settle() = repeat(5) {
-        Thread.sleep(100)
+        awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
         waitForIdle()
     }
 
@@ -89,5 +92,30 @@ class ShareAndSketchTest {
         val session = runBlocking { notes.open(id) }
         assertEquals(0, session.content.value.blocks.count { it.kind is BlockKind.Drawing })
         runBlocking { session.close() }
+    }
+
+    /** On a slow phone the note opens before its state is known, and is only read until then. */
+    @Test
+    fun aSketchWaitsForANoteWhoseStateLoadsLate() {
+        val store = noteEngine().openStore(Files.createTempDirectory("sheaf-slow-ui").toString())
+        val slow = object : NoteStore by store {
+            override fun note(id: NoteId): NoteSummary? {
+                Thread.sleep(700)
+                return store.note(id)
+            }
+        }
+        val late = NoteRepository(slow, scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
+        val id = runBlocking { late.createNote() }
+        runDesktopComposeUiTest(width = 800, height = 900) {
+            var sketch by mutableStateOf(true)
+            setContent {
+                SheafTheme(strings = strings) {
+                    NoteEditorScreen(late, id, onBack = {}, isNew = true, startDrawing = sketch, onDrawingStarted = { sketch = false })
+                }
+            }
+            waitUntil(timeoutMillis = 10_000) { !sketch }
+            settle()
+            onNodeWithContentDescription(strings.drawingCanvas, substring = true).assertExists()
+        }
     }
 }

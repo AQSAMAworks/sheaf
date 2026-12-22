@@ -49,5 +49,5 @@ kotlin {
 
 tasks.withType<Test>().configureEach {
     // The capture harness is dealt out over several classes; each gets a process.
-    maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)
+    maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 3)
 }
