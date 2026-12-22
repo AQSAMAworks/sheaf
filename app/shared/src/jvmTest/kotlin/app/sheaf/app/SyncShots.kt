@@ -5,14 +5,12 @@ import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import app.sheaf.core.data.NoteRepository
@@ -153,11 +151,9 @@ class SyncShots {
             }
             val atSettings = ShellStart(ShellRoute(detail = DetailKey.Settings))
             app("settings-row", refused, atSettings) {
-                onNode(hasScrollToNodeAction()).performScrollToNode(hasText(strings.sync))
                 onNodeWithText(strings.syncWrongPasswordTitle).assertIsDisplayed()
             }
             app("from-settings", refused, atSettings) {
-                onNode(hasScrollToNodeAction()).performScrollToNode(hasText(strings.sync))
                 onNodeWithText(strings.sync).performClick()
                 waitForIdle()
                 onNodeWithText(strings.syncSignInAgain).assertIsDisplayed()
