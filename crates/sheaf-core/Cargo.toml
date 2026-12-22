@@ -19,6 +19,7 @@ rusqlite.workspace = true
 blake3.workspace = true
 unicode-normalization.workspace = true
 getrandom.workspace = true
+tiny-skia.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -25,3 +25,4 @@ captures/
 *.keystore
 !app/android/preview.keystore
 !debug.keystore
+.claude/worktrees/

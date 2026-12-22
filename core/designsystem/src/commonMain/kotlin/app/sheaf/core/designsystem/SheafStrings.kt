@@ -29,7 +29,6 @@ interface SheafStrings {
 
     // Home and the dock
     val allNotes: String
-    val homeEmpty: String
     val filterAll: String
     val todos: String
     val noTodosLeft: String
@@ -59,11 +58,7 @@ interface SheafStrings {
     val renameFolder: String
     val newFolderInside: String
     val notes: String
-    val onThisPhone: String
     val close: String
-    val recentlyDeleted: String
-    val viewAsGallery: String
-    val viewAsList: String
     val move: String
 
     /** When a note was last edited, at the top of the note: "December 11, 2026 at 10:31 PM". Months are 1 to 12. */
@@ -71,7 +66,6 @@ interface SheafStrings {
     val folders: String
     val foldersEmpty: String
     val notInFolder: String
-    val folderActions: String
     val folder: String
     val folderEmpty: String
     val deleteFolderBody: String
@@ -84,7 +78,6 @@ interface SheafStrings {
 
     // Trash
     val trash: String
-    val emptyTrashAction: String
     val trashEmpty: String
     val emptyTrashTitle: String
     val emptyTrashBody: String
@@ -142,7 +135,382 @@ interface SheafStrings {
     val strikethrough: String
     val indent: String
     val outdent: String
+
+    // Editor (M3)
+    val undo: String
+    val redo: String
+    val findInNote: String
+    val findPrevious: String
+    val findNext: String
+    val closeFind: String
+    val noMatches: String
+    val duplicate: String
+    val noteInfo: String
+    val created: String
+    val lastEdited: String
+    val words: String
+    val characters: String
+    val readingTime: String
+
+    /** A short reading time: "3 min", or "Under 1 min" for 0. */
+    fun minutesShort(minutes: Int): String
+    val noTags: String
+    val hideKeyboard: String
+    val insertImage: String
+    val highlight: String
+    val callout: String
+    val toggleList: String
+    val divider: String
+    val expand: String
+    val collapse: String
+    val expanded: String
+    val collapsed: String
+    val openPicture: String
+    val deletePicture: String
+    val pictureMissing: String
+    val inTrash: String
+    val movedToTrash: String
+    val paragraphStyles: String
+    val textStyles: String
+    val listsAndIndents: String
+    val insertBlocks: String
+    /** Which match of how many the find bar is on: "2 of 7". */
+    fun matchOf(current: Int, total: Int): String
+    // Library, shell and settings (M3)
+    val appName: String
+    val openMenu: String
+    val newChecklist: String
+    val closeSearch: String
+    val scopeChecklists: String
+    fun scopeIn(name: String): String
+    val viewOptions: String
+    val sortBy: String
+    val sortEdited: String
+    val sortCreated: String
+    val sortTitle: String
+    val groupByDate: String
+    val showPreviews: String
+    val layoutList: String
+    val layoutGallery: String
+    fun selectedCount(count: Int): String
+    val clearSelection: String
+    val selectAll: String
+    val duplicateNotes: String
+    val selected: String
+    val notSelected: String
+    fun movedToTrash(count: Int): String
+    fun movedToFolder(name: String): String
+    val undoAction: String
+    fun restoredCount(count: Int): String
+    /** A trashed note's countdown; [days] is 0 on its last day. */
+    fun deletesIn(days: Int): String
+    val keptUntilDeleted: String
+    /** The line above the trash; [days] is 0 when notes stay until the trash is emptied. */
+    fun trashRetention(days: Int): String
+    val emptyTrash: String
+    val deleteForever: String
+    fun deleteForeverQuestion(count: Int): String
+    val emptyAllTitle: String
+    val emptyAllBody: String
+    val emptyPinned: String
+    val noResultsHint: String
+    /** Ticked to-dos of all to-dos, shown beside a small checkbox: "1/4". */
+    fun todoProgress(done: Int, total: Int): String
+    val settings: String
+    val appearance: String
+    val theme: String
+    val themeSystem: String
+    val themeLight: String
+    val themeDark: String
+    val dynamicColor: String
+    val dynamicColorHint: String
+    val accentColor: String
+    val accentColorHint: String
+    /** Names of the accent seeds, in the order of `AccentSeed`: verdigris, ink, plum, clay, saffron, slate. */
+    val accentNames: List<String>
+    val pureBlack: String
+    val pureBlackHint: String
+    val textSize: String
+    /** Names of the text sizes, smallest first: small, default, large, extra large. */
+    val textSizeNames: List<String>
+    val textSample: String
+    val paper: String
+    val paperPlain: String
+    val paperLines: String
+    val paperGrid: String
+    val languageSetting: String
+    val languageSystem: String
+    val newNotesStartWith: String
+    val startWithTitle: String
+    val startWithHeading: String
+    val startWithBody: String
+    val defaultView: String
+    val checkedToBottom: String
+    val deletedNotes: String
+    val keepDeletedFor: String
+    fun keepDays(days: Int): String
+    val keepForever: String
+    val confirmDelete: String
+    val confirmDeleteHint: String
+    val dataSection: String
+    val importMarkdownEllipsis: String
+    val exportAllEllipsis: String
+    fun exportedCount(count: Int): String
+    val exportFailed: String
+    fun importedCount(count: Int): String
+    val about: String
+    fun version(name: String): String
+    val aboutTagline: String
+    val licence: String
+    val menuFile: String
+    val menuView: String
+    val quit: String
+    val folderOptions: String
+
+    // Round 2: editor and data
+    /** Under a note's title, in full words: "Edited 5 minutes ago". The library keeps the shorter [edited]. */
+    fun editedAgo(elapsed: Elapsed): String
+    /** Where an editor stood when its note was deleted meanwhile (emptied from the trash, say). */
+    val noteGone: String
+    // Round 2: library and shell
+    /** The new-note button that opens a small menu of what to make. */
+    val createMenu: String
+    /** The plain note in that menu, beside [checklist]. */
+    val noteKind: String
+    /** The small and large letter at the ends of the text size slider. */
+    val textSizeGlyph: String
+    val showAll: String
+    val showFewer: String
+    // Round 3: editor and data
+    /** A picked or shared file was over the size the app takes in. */
+    val fileTooLarge: String
+    // Round 3: library and shell
+    /** The search bar's short placeholder, short enough for a 320dp phone at a large font size. */
+    val searchNotes: String
+    /** The search bar's placeholder in the trash, where it looks only through deleted notes. */
+    val searchDeleted: String
+    /** After the tags that fit under a note, how many more it has: "+2". */
+    fun moreTags(count: Int): String
+    /** [moreTags] read aloud: "2 more tags". */
+    fun moreTagsDescription(count: Int): String
+    /** A search that stopped at its limit, so there may be more: "50+ results for “plan”". */
+    fun resultsAtLeast(count: Int, query: String): String
+    /** A trashed note's own Restore button, read aloud with its title. */
+    fun restoreNamed(title: String): String
+    /** A trashed note's own Delete forever button, read aloud with its title. */
+    fun deleteForeverNamed(title: String): String
+    // Round 4: editor and data
+    /** The desktop app started a second time, while the first still has the notes open. */
+    val alreadyOpenTitle: String
+    val alreadyOpenBody: String
+    // Round 4: library and shell
+    /** All notes' short name on the navigation rail. */
+    val railNotes: String
+    /** The rail's way to the drawer that holds the folders and the tags. */
+    val railFoldersAndTags: String
+    // Round 5: editor and platform
+    /** Read aloud for the loading indicator shown while the notes open. */
+    val openingNotes: String
+    // Round 5: library and shell
+    /** The new-note menu's way to the built-in templates. */
+    val fromTemplate: String
+    /** The heading of the sheet that lists the templates. */
+    val templatesTitle: String
+    /** The built-in templates: each one's name and line in the sheet, its note's title and section headings. */
+    val templateChecklist: TemplateWords
+    val templateMeeting: TemplateWords
+    val templateShopping: TemplateWords
+    val templateJournal: TemplateWords
+    val templateRecipe: TemplateWords
+    /** A template note's title with today's date: "Meeting notes, December 20". Months are 1 to 12. */
+    fun datedTitle(title: String, day: Int, month: Int, year: Int): String
+    /** Beside the list when no note is open: ways to start, and the notes edited last. */
+    val quickStartTitle: String
+    val quickStartHint: String
+    val recentlyEdited: String
+    /** Beside the trash when no deleted note is open. */
+    val trashNothingOpen: String
+    val trashNothingOpenHint: String
+    /** What tapping the Pinned heading does, read aloud. */
+    val showPinned: String
+    val hidePinned: String
+    /** The new-note split button's menu of the other ways to start a note. */
+    val moreWaysToStart: String
+    // Wave 5: drawing and export
+    /** A drawing in a note. */
+    val drawing: String
+    /** A drawing read aloud, with how many strokes it holds. */
+    fun drawingDescription(strokes: Int): String
+    /** The toolbar's and the format panel's way to add a drawing. */
+    val insertDrawing: String
+    /** What a tap on a drawing does, read aloud. */
+    val editDrawing: String
+    /** The surface drawn on, read aloud. */
+    val drawingCanvas: String
+    val pen: String
+    val marker: String
+    /** The tool that erases whole strokes. */
+    val eraser: String
+    /** Ink colours: black on white paper (white on dark), the paper's own colour, then the colours. */
+    val colorInk: String
+    val colorPaper: String
+    val colorRed: String
+    val colorOrange: String
+    val colorYellow: String
+    val colorGreen: String
+    val colorBlue: String
+    val colorPurple: String
+    /** Stroke widths. */
+    val strokeFine: String
+    val strokeMedium: String
+    val strokeBold: String
+    val clearDrawing: String
+    val clearDrawingQuestion: String
+    /** Closes the drawing canvas; every stroke is already saved. */
+    val doneDrawing: String
+    /** The note menu's way to a PDF or a picture of the note. */
+    val exportNote: String
+    val exportPdf: String
+    val exportImage: String
+    /** One line under each export format, saying what it makes. */
+    val exportPdfDetail: String
+    val exportImageDetail: String
+    val exportShare: String
+    val exportSaveTo: String
+    val exportPreparing: String
+    /** The words of the note as Markdown, beside [exportPdf] and [exportImage] when sharing. */
+    val shareText: String
+    val shareTextDetail: String
+    val exportSaved: String
+    val exportNoteFailed: String
+    /** At the foot of each printed page. */
+    fun pageNumber(page: Int, total: Int): String
+    /** At the foot of a picture of a note too long for one picture. */
+    val imageContinues: String
+    /** A block's handle, read aloud, and what it does. */
+    val dragToMove: String
+    val moveUp: String
+    val moveDown: String
+    val dropToAdd: String
+    val blockMenu: String
+    val noBlocksMatch: String
+    val openLink: String
+    val copyLink: String
+    val linkCopied: String
+    // Wave 5: library
+    /** The screen and menu item for ordering, nesting, colouring and deleting folders. */
+    val manageFolders: String
+    val manageFoldersHint: String
+    /** A folder's colour and icon, and the sheet that picks them. */
+    val folderLook: String
+    val folderColor: String
+    val folderIcon: String
+    /** No colour or icon: the plain folder. */
+    val plainFolder: String
+    /** A folder colour's name, read aloud on its swatch; keys are FolderColor's. */
+    fun folderColorName(key: String): String
+    /** A folder icon's name, read aloud on its button. */
+    fun folderIconName(key: String): String
+    val moveInto: String
+    /** The heading of the sheet that picks where a folder goes. */
+    fun moveFolderInto(name: String): String
+    /** The top of the folder tree, as a place to move a folder to. */
+    val topLevel: String
+    /** A folder's drag handle, read aloud. */
+    val reorderFolder: String
+    /** Notes dropped on Pinned: "Note pinned", "3 notes pinned". */
+    fun pinnedCount(count: Int): String
+    /** The smart view of notes with a picture or a drawing, and what it says while empty. */
+    val picturesView: String
+    val emptyPictures: String
+    /** A few notes to pick up again, over the list on a phone. */
+    val jumpBackIn: String
+    /** Today's date over All notes: "Monday, December 21". Weekdays 1 (Monday) to 7, months 1 to 12. */
+    fun todayHeader(weekday: Int, day: Int, month: Int): String
+    val recentSearches: String
+    val clearRecentSearches: String
+    fun removeRecentSearch(query: String): String
+    /** Tags, folders and notes that match what is typed, while searching. */
+    val suggestions: String
+    /** Search filters, as chips. */
+    val hasTodos: String
+    val hasPictures: String
+    val inFolderFilter: String
+    val anyDateFilter: String
+    val last7Days: String
+    val last30Days: String
+    val thisYear: String
+    val beforeThisYear: String
+    /** Over the list while files or text from another app are dragged over it. */
+    val dropToAddNotes: String
+    /** Under To-dos: "7 left in 3 notes". */
+    fun todosLeft(todos: Int, notes: Int): String
+    /** Shows the rest of a long checklist, or says how many more a card has: "3 more". */
+    fun moreTodos(count: Int): String
+    /** Unfolds or folds the folders inside a folder in the drawer. */
+    fun showInside(folder: String): String
+    fun hideInside(folder: String): String
+    // Round 6: library
+    /** After a folder is dragged to a new place, with Undo. */
+    fun folderMoved(name: String): String
+    /** When the store refuses a folder's move or its colour and icon. */
+    val folderMoveFailed: String
+    val folderLookFailed: String
+    // Links between notes and sums
+    /** In the "/" menu, and over the notes to choose from after "[[". */
+    val linkToNote: String
+    val noNotesToLink: String
+    /** In the menu after "[[", when no note has that title: makes the note and links to it. */
+    fun createNoteTitled(title: String): String
+    /** Opens the note a link leads to. */
+    val openNote: String
+    /** Under the title of a linked note that is in the trash. */
+    val linkedNoteTrashed: String
+    val linkedNoteGone: String
+    /** Over the notes that link to this one, at its end. */
+    val linkedFrom: String
+    /** Reads out the result offered after a sum's "=". */
+    fun insertResult(result: String): String
+    val workOutSums: String
+    val workOutSumsHint: String
+    // Tables
+    /** A table in a note, and the way to add one. */
+    val table: String
+    val insertTable: String
+    /** A table read aloud, before its cells. */
+    fun tableDescription(rows: Int, columns: Int): String
+    /** A cell read aloud: its [column] (the header's words, or [tableColumn]), its row counted from the header, its words. */
+    fun tableCell(column: String, row: Int, text: String): String
+    /** A cell of the header row read aloud. */
+    fun tableHeader(text: String): String
+    /** A column whose header is blank, by its number. */
+    fun tableColumn(number: Int): String
+    /** What a tap on a cell does, read aloud. */
+    val editCell: String
+    /** The menus on the focused cell's row and column. */
+    val tableRow: String
+    val tableColumn: String
+    val insertRowAbove: String
+    val insertRowBelow: String
+    val moveRowUp: String
+    val moveRowDown: String
+    val deleteRow: String
+    val insertColumnBefore: String
+    val insertColumnAfter: String
+    val moveColumnBack: String
+    val moveColumnForward: String
+    val deleteColumn: String
+    /** The buttons at a table's end that add a row or a column there. */
+    val addRow: String
+    val addColumn: String
+    val deleteTable: String
 }
+
+/**
+ * The words of one built-in template: its [name] and one-line [description] in the template sheet, the [title] its
+ * note starts with, and the headings of the note's [sections], in order.
+ */
+data class TemplateWords(val name: String, val description: String, val title: String, val sections: List<String>)
 
 /** A heading in a date-grouped list. Months are 1 to 12. */
 sealed interface DateGroup {
@@ -159,7 +527,8 @@ sealed interface Stamp {
     data class Time(val hour: Int, val minute: Int) : Stamp
     data object Yesterday : Stamp
     data class Weekday(val day: Int) : Stamp
-    data class Date(val day: Int, val month: Int, val year: Int) : Stamp
+    /** [thisYear] lets a language leave the year out. */
+    data class Date(val day: Int, val month: Int, val year: Int, val thisYear: Boolean = false) : Stamp
 }
 
 /** Time since an edit, in the unit a person would say. */
@@ -174,11 +543,15 @@ sealed interface Elapsed {
     data class Years(val count: Long) : Elapsed
 
     companion object {
-        /** From [then] to [now], both in milliseconds. A time in the future counts as just now. */
-        fun between(then: Long, now: Long): Elapsed {
+        /**
+         * From [then] to [now], both in milliseconds. A time in the future counts as just now. [calendarDays] is how
+         * many midnights lie between them where the reader is: past a day it decides, so "yesterday" is the day before
+         * today, as in the lists, and not anything under 48 hours.
+         */
+        fun between(then: Long, now: Long, calendarDays: Int? = null): Elapsed {
             val minutes = (now - then).coerceAtLeast(0) / 60_000
             val hours = minutes / 60
-            val days = hours / 24
+            val days = calendarDays?.toLong() ?: (hours / 24)
             return when {
                 minutes < 1 -> JustNow
                 minutes < 60 -> Minutes(minutes)
@@ -213,7 +586,6 @@ object EnglishStrings : SheafStrings {
     override val current = "Current"
 
     override val allNotes = "All notes"
-    override val homeEmpty = "Nothing here yet. Tap + to write your first note."
     override val filterAll = "All"
     override val todos = "To-dos"
     override val noTodosLeft = "No to-dos left."
@@ -238,11 +610,7 @@ object EnglishStrings : SheafStrings {
     override val renameFolder = "Rename folder"
     override val newFolderInside = "New folder inside"
     override val notes = "Notes"
-    override val onThisPhone = "On this phone"
     override val close = "Close"
-    override val recentlyDeleted = "Recently deleted"
-    override val viewAsGallery = "View as gallery"
-    override val viewAsList = "View as list"
     override val move = "Move"
 
     override fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int) =
@@ -250,7 +618,6 @@ object EnglishStrings : SheafStrings {
     override val folders = "Folders"
     override val foldersEmpty = "Folders you make show here."
     override val notInFolder = "Not in a folder"
-    override val folderActions = "Folder actions"
     override val folder = "Folder"
     override val folderEmpty = "This folder is empty. Long-press a note to move it here."
     override val deleteFolderBody = "The notes and folders inside it move up a level. No note is deleted."
@@ -261,7 +628,6 @@ object EnglishStrings : SheafStrings {
     override val noNotesHere = "No notes here."
 
     override val trash = "Trash"
-    override val emptyTrashAction = "Empty"
     override val trashEmpty = "The trash is empty."
     override val emptyTrashTitle = "Empty the trash?"
     override val emptyTrashBody = "Every note in the trash is deleted for good. This can’t be undone."
@@ -275,8 +641,11 @@ object EnglishStrings : SheafStrings {
     override val search = "Search"
     override val clear = "Clear"
     override val searchHint = "Words in titles and text. Accents, case and Arabic diacritics don’t matter."
-    override fun results(count: Int, query: String) =
-        if (count == 1) "1 result for “$query”" else "$count results for “$query”"
+    override fun results(count: Int, query: String) = when (count) {
+        0 -> "No results for “$query”"
+        1 -> "1 result for “$query”"
+        else -> "$count results for “$query”"
+    }
 
     override val backToNotes = "Back to notes"
     override val moreActions = "More actions"
@@ -322,7 +691,7 @@ object EnglishStrings : SheafStrings {
         }
         Stamp.Yesterday -> "Yesterday"
         is Stamp.Weekday -> WEEKDAYS[stamp.day - 1]
-        is Stamp.Date -> "${stamp.month}/${stamp.day}/${stamp.year % 100}"
+        is Stamp.Date -> "${MONTHS[stamp.month - 1].take(3)} ${stamp.day}" + if (stamp.thisYear) "" else ", ${stamp.year}"
     }
 
     override val done = "Done"
@@ -348,6 +717,347 @@ object EnglishStrings : SheafStrings {
         "July", "August", "September", "October", "November", "December",
     )
     private val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+    // Editor (M3)
+    override val undo = "Undo"
+    override val redo = "Redo"
+    override val findInNote = "Find in note"
+    override val findPrevious = "Previous match"
+    override val findNext = "Next match"
+    override val closeFind = "Close find"
+    override val noMatches = "No matches"
+    override val duplicate = "Duplicate"
+    override val noteInfo = "Note info"
+    override val created = "Created"
+    override val lastEdited = "Edited"
+    override val words = "Words"
+    override val characters = "Characters"
+    override val readingTime = "Reading time"
+    override fun minutesShort(minutes: Int) = if (minutes == 0) "< 1 min" else "$minutes min"
+    override val noTags = "No tags"
+    override val hideKeyboard = "Hide keyboard"
+    override val insertImage = "Insert picture"
+    override val highlight = "Highlight"
+    override val callout = "Callout"
+    override val toggleList = "Toggle list"
+    override val divider = "Divider"
+    override val expand = "Expand"
+    override val collapse = "Collapse"
+    override val expanded = "Expanded"
+    override val collapsed = "Collapsed"
+    override val openPicture = "Open picture"
+    override val deletePicture = "Delete picture"
+    override val pictureMissing = "This picture isn’t on this device yet"
+    override val inTrash = "This note is in the trash"
+    override val movedToTrash = "Moved to trash"
+    override val paragraphStyles = "Paragraph styles"
+    override val textStyles = "Text styles"
+    override val listsAndIndents = "Lists and indents"
+    override val insertBlocks = "Insert"
+    override fun matchOf(current: Int, total: Int) = "$current of $total"
+    // Library, shell and settings (M3)
+    override val appName = "Sheaf"
+    override val openMenu = "Open menu"
+    override val newChecklist = "New checklist"
+    override val closeSearch = "Close search"
+    override val scopeChecklists = "Checklists"
+    override fun scopeIn(name: String) = "In “$name”"
+    override val viewOptions = "View options"
+    override val sortBy = "Sort by"
+    override val sortEdited = "Date edited"
+    override val sortCreated = "Date created"
+    override val sortTitle = "Title"
+    override val groupByDate = "Group by date"
+    override val showPreviews = "Show previews"
+    override val layoutList = "List"
+    override val layoutGallery = "Gallery"
+    override fun selectedCount(count: Int) = "$count selected"
+    override val clearSelection = "Clear selection"
+    override val selectAll = "Select all"
+    override val duplicateNotes = "Duplicate"
+    override val selected = "Selected"
+    override val notSelected = "Not selected"
+    override fun movedToTrash(count: Int) = if (count == 1) "Note moved to trash" else "$count notes moved to trash"
+    override fun movedToFolder(name: String) = "Moved to “$name”"
+    override val undoAction = "Undo"
+    override fun restoredCount(count: Int) = if (count == 1) "Note restored" else "$count notes restored"
+    override fun deletesIn(days: Int) = when (days) {
+        0 -> "Deleted for good today"
+        1 -> "Deleted for good tomorrow"
+        else -> "Deleted for good in $days days"
+    }
+    override val keptUntilDeleted = "Kept until you delete it"
+    override fun trashRetention(days: Int) =
+        if (days == 0) "Notes stay here until you delete them." else "Notes here are deleted for good after ${keepDays(days)}."
+    override val emptyTrash = "Empty trash"
+    override val deleteForever = "Delete forever"
+    override fun deleteForeverQuestion(count: Int) = if (count == 1) "Delete 1 note forever?" else "Delete $count notes forever?"
+    override val emptyAllTitle = "No notes yet"
+    override val emptyAllBody = "Notes you write show up here."
+    override val emptyPinned = "Pin the notes you come back to and they stay at the top."
+    override val noResultsHint = "Try fewer words, or a different spelling."
+    override fun todoProgress(done: Int, total: Int) = "$done/$total"
+    override val settings = "Settings"
+    override val appearance = "Appearance"
+    override val theme = "Theme"
+    override val themeSystem = "System"
+    override val themeLight = "Light"
+    override val themeDark = "Dark"
+    override val dynamicColor = "Dynamic colour"
+    override val dynamicColorHint = "Colours from your wallpaper"
+    override val accentColor = "Accent colour"
+    override val accentColorHint = "Used when dynamic colour is off"
+    override val accentNames = listOf("Verdigris", "Ink", "Plum", "Clay", "Saffron", "Slate")
+    override val pureBlack = "Pure black"
+    override val pureBlackHint = "A black background in the dark theme"
+    override val textSize = "Text size"
+    override val textSizeNames = listOf("Small", "Default", "Large", "Extra large")
+    override val textSample = "Your notes live on this device, and they are yours."
+    override val paper = "Paper"
+    override val paperPlain = "Plain"
+    override val paperLines = "Lines"
+    override val paperGrid = "Grid"
+    override val languageSetting = "Language"
+    override val languageSystem = "System"
+    override val newNotesStartWith = "New notes start with"
+    override val startWithTitle = "Title"
+    override val startWithHeading = "Heading"
+    override val startWithBody = "Body"
+    override val defaultView = "Default view"
+    override val checkedToBottom = "Move ticked items to the bottom"
+    override val deletedNotes = "Deleted notes"
+    override val keepDeletedFor = "Keep deleted notes for"
+    override fun keepDays(days: Int) = if (days == 1) "1 day" else "$days days"
+    override val keepForever = "Forever"
+    override val confirmDelete = "Ask before deleting"
+    override val confirmDeleteHint = "Before a note is deleted for good"
+    override val dataSection = "Data"
+    override val importMarkdownEllipsis = "Import Markdown…"
+    override val exportAllEllipsis = "Export all as Markdown…"
+    override fun exportedCount(count: Int) = if (count == 1) "Exported 1 note" else "Exported $count notes"
+    override val exportFailed = "Couldn’t export the notes"
+    override fun importedCount(count: Int) = if (count == 1) "Imported 1 note" else "Imported $count notes"
+    override val about = "About"
+    override fun version(name: String) = "Version $name"
+    override val aboutTagline = "Local-first notes. Nothing leaves this device unless you send it."
+    override val licence = "Free software under the GNU GPL, version 3 or later"
+    override val menuFile = "File"
+    override val menuView = "View"
+    override val quit = "Quit"
+    override val folderOptions = "Folder options"
+
+    // Round 2: editor and data
+    override fun editedAgo(elapsed: Elapsed): String {
+        fun counted(n: Long, unit: String) = if (n == 1L) "1 $unit" else "$n ${unit}s"
+        return when (elapsed) {
+            Elapsed.JustNow -> "Edited just now"
+            Elapsed.Yesterday -> "Edited yesterday"
+            is Elapsed.Minutes -> "Edited ${counted(elapsed.count, "minute")} ago"
+            is Elapsed.Hours -> "Edited ${counted(elapsed.count, "hour")} ago"
+            is Elapsed.Days -> "Edited ${counted(elapsed.count, "day")} ago"
+            is Elapsed.Weeks -> "Edited ${counted(elapsed.count, "week")} ago"
+            is Elapsed.Months -> "Edited ${counted(elapsed.count, "month")} ago"
+            is Elapsed.Years -> "Edited ${counted(elapsed.count, "year")} ago"
+        }
+    }
+    override val noteGone = "This note is no longer here."
+    // Round 2: library and shell
+    override val createMenu = "Create a note or checklist"
+    override val noteKind = "Note"
+    override val textSizeGlyph = "A"
+    override val showAll = "Show all"
+    override val showFewer = "Show fewer"
+    // Round 3: editor and data
+    override val fileTooLarge = "That file is too large to add"
+    // Round 3: library and shell
+    override val searchNotes = "Search notes"
+    override val searchDeleted = "Search deleted notes"
+    override fun moreTags(count: Int) = "+$count"
+    override fun moreTagsDescription(count: Int) = if (count == 1) "1 more tag" else "$count more tags"
+    override fun resultsAtLeast(count: Int, query: String) = "$count+ results for “$query”"
+    override fun restoreNamed(title: String) = "Restore “$title”"
+    override fun deleteForeverNamed(title: String) = "Delete “$title” forever"
+    // Round 4: editor and data
+    override val alreadyOpenTitle = "Sheaf is already open"
+    override val alreadyOpenBody = "Sheaf is already running in another window. Switch to that window to keep writing: only one can hold your notes at a time."
+    // Round 4: library and shell
+    override val railNotes = "Notes"
+    override val railFoldersAndTags = "Folders & tags"
+    // Round 5: editor and platform
+    override val openingNotes = "Opening your notes"
+    // Round 5: library and shell
+    override val fromTemplate = "From a template"
+    override val templatesTitle = "Start from a template"
+    override val templateChecklist = TemplateWords("Checklist", "What must happen today, then what can wait", "To do", listOf("Must do", "If there’s time"))
+    override val templateMeeting =
+        TemplateWords("Meeting notes", "Who came, what was said, what happens next", "Meeting notes", listOf("Attendees", "Agenda", "Decisions", "Action items"))
+    override val templateShopping =
+        TemplateWords("Shopping list", "Grouped by aisle, ticked off as you go", "Shopping list", listOf("Fruit and vegetables", "Pantry", "Household"))
+    override val templateJournal = TemplateWords("Journal entry", "A few lines about today", "Journal", listOf("Grateful for", "What happened", "For tomorrow"))
+    override val templateRecipe = TemplateWords("Recipe", "Ingredients to tick off, then the steps", "Recipe", listOf("Ingredients", "Steps", "Notes"))
+    override fun datedTitle(title: String, day: Int, month: Int, year: Int) = "$title, ${MONTHS[month - 1]} $day"
+    override val quickStartTitle = "Start something new"
+    override val quickStartHint = "Or pick a note from the list."
+    override val recentlyEdited = "Recently edited"
+    override val trashNothingOpen = "Nothing open"
+    override val trashNothingOpenHint = "Open a deleted note to read it before you restore it or delete it for good."
+    override val showPinned = "Show pinned notes"
+    override val hidePinned = "Hide pinned notes"
+    override val moreWaysToStart = "More ways to start"
+    // Wave 5: drawing and export
+    override val drawing = "Drawing"
+    override fun drawingDescription(strokes: Int) = when (strokes) {
+        0 -> "Empty drawing"
+        1 -> "Drawing, 1 stroke"
+        else -> "Drawing, $strokes strokes"
+    }
+    override val insertDrawing = "Add a drawing"
+    override val editDrawing = "Edit drawing"
+    override val drawingCanvas = "Drawing canvas"
+    override val pen = "Pen"
+    override val marker = "Marker"
+    override val eraser = "Eraser"
+    override val colorInk = "Ink"
+    override val colorPaper = "Paper"
+    override val colorRed = "Red"
+    override val colorOrange = "Orange"
+    override val colorYellow = "Yellow"
+    override val colorGreen = "Green"
+    override val colorBlue = "Blue"
+    override val colorPurple = "Purple"
+    override val strokeFine = "Fine"
+    override val strokeMedium = "Medium"
+    override val strokeBold = "Bold"
+    override val clearDrawing = "Clear drawing"
+    override val clearDrawingQuestion = "Clear the whole drawing? You can undo this."
+    override val doneDrawing = "Done"
+    override val exportNote = "Export"
+    override val exportPdf = "PDF"
+    override val exportImage = "Image"
+    override val exportPdfDetail = "Pages to print or send"
+    override val exportImageDetail = "One picture of the whole note, for a chat or a post"
+    override val exportShare = "Share"
+    override val exportSaveTo = "Save to…"
+    override val exportPreparing = "Preparing…"
+    override val shareText = "Text"
+    override val shareTextDetail = "The words as Markdown, for a message or another app"
+    override val exportSaved = "Saved"
+    override val exportNoteFailed = "Couldn’t export this note"
+    override fun pageNumber(page: Int, total: Int) = "Page $page of $total"
+    override val imageContinues = "The note continues: export it as a PDF to see all of it"
+    override val dragToMove = "Drag to move"
+    override val moveUp = "Move up"
+    override val moveDown = "Move down"
+    override val dropToAdd = "Drop to add to the note"
+    override val blockMenu = "Turn into"
+    override val noBlocksMatch = "No block by that name"
+    override val openLink = "Open link"
+    override val copyLink = "Copy link"
+    override val linkCopied = "Link copied"
+    // Wave 5: library
+    override val manageFolders = "Manage folders"
+    override val manageFoldersHint = "Drag a folder to reorder it, or onto another folder to put it inside."
+    override val folderLook = "Colour and icon"
+    override val folderColor = "Colour"
+    override val folderIcon = "Icon"
+    override val plainFolder = "Plain"
+    override fun folderColorName(key: String) = when (key) {
+        "rose" -> "Rose"
+        "tangerine" -> "Tangerine"
+        "amber" -> "Amber"
+        "lime" -> "Lime"
+        "green" -> "Green"
+        "teal" -> "Teal"
+        "sky" -> "Sky"
+        "indigo" -> "Indigo"
+        "violet" -> "Violet"
+        "berry" -> "Berry"
+        else -> plainFolder
+    }
+    override fun folderIconName(key: String) = when (key) {
+        "work" -> "Work"
+        "home" -> "Home"
+        "school" -> "School"
+        "travel" -> "Travel"
+        "restaurant" -> "Food"
+        "shopping" -> "Shopping"
+        "favorite" -> "Favourites"
+        "star" -> "Star"
+        "lightbulb" -> "Ideas"
+        "book" -> "Reading"
+        "music" -> "Music"
+        "fitness" -> "Fitness"
+        "savings" -> "Money"
+        "code" -> "Code"
+        "palette" -> "Art"
+        "pets" -> "Pets"
+        else -> folder
+    }
+    override val moveInto = "Move into…"
+    override fun moveFolderInto(name: String) = "Move “$name” into"
+    override val topLevel = "Top level"
+    override val reorderFolder = "Drag to reorder"
+    override fun pinnedCount(count: Int) = if (count == 1) "Note pinned" else "$count notes pinned"
+    override val picturesView = "Media"
+    override val emptyPictures = "Notes with a picture or a drawing show up here."
+    override val jumpBackIn = "Jump back in"
+    override fun todayHeader(weekday: Int, day: Int, month: Int) = "${WEEKDAYS[weekday - 1]}, ${MONTHS[month - 1]} $day"
+    override val recentSearches = "Recent searches"
+    override val clearRecentSearches = "Clear recent searches"
+    override fun removeRecentSearch(query: String) = "Remove “$query”"
+    override val suggestions = "Suggestions"
+    override val hasTodos = "Has to-dos"
+    override val hasPictures = "Has pictures"
+    override val inFolderFilter = "In folder"
+    override val anyDateFilter = "Edited"
+    override val last7Days = "Last 7 days"
+    override val last30Days = "Last 30 days"
+    override val thisYear = "This year"
+    override val beforeThisYear = "Before this year"
+    override val dropToAddNotes = "Drop to add as notes"
+    override fun todosLeft(todos: Int, notes: Int) = "$todos left in ${noteCount(notes)}"
+    override fun moreTodos(count: Int) = "$count more"
+    override fun showInside(folder: String) = "Show folders in “$folder”"
+    override fun hideInside(folder: String) = "Hide folders in “$folder”"
+    // Round 6: library
+    override fun folderMoved(name: String) = "Moved “$name”"
+    override val folderMoveFailed = "Couldn’t move the folder"
+    override val folderLookFailed = "Couldn’t change the folder’s colour and icon"
+    // Links between notes and sums
+    override val linkToNote = "Link to a note"
+    override val noNotesToLink = "No other notes yet. Type a title to make one."
+    override fun createNoteTitled(title: String) = "Create “$title”"
+    override val openNote = "Open"
+    override val linkedNoteTrashed = "In the trash"
+    override val linkedNoteGone = "The linked note is no longer here"
+    override val linkedFrom = "Linked from"
+    override fun insertResult(result: String) = "Insert the result, $result"
+    override val workOutSums = "Work out sums as you type"
+    override val workOutSumsHint = "Type = after a sum to see its result"
+    // Tables
+    override val table = "Table"
+    override val insertTable = "Add a table"
+    override fun tableDescription(rows: Int, columns: Int) =
+        "Table, ${if (rows == 1) "1 row" else "$rows rows"}, ${if (columns == 1) "1 column" else "$columns columns"}"
+    override fun tableCell(column: String, row: Int, text: String) = "$column, row $row: ${text.ifBlank { "blank" }}"
+    override fun tableHeader(text: String) = if (text.isBlank()) "Blank column header" else "Column header: $text"
+    override fun tableColumn(number: Int) = "Column $number"
+    override val editCell = "Edit cell"
+    override val tableRow = "Row"
+    override val tableColumn = "Column"
+    override val insertRowAbove = "Insert row above"
+    override val insertRowBelow = "Insert row below"
+    override val moveRowUp = "Move row up"
+    override val moveRowDown = "Move row down"
+    override val deleteRow = "Delete row"
+    override val insertColumnBefore = "Insert column before"
+    override val insertColumnAfter = "Insert column after"
+    override val moveColumnBack = "Move column back"
+    override val moveColumnForward = "Move column forward"
+    override val deleteColumn = "Delete column"
+    override val addRow = "Add row"
+    override val addColumn = "Add column"
+    override val deleteTable = "Delete table"
 }
 
 object ArabicStrings : SheafStrings {
@@ -366,7 +1076,6 @@ object ArabicStrings : SheafStrings {
     override val current = "الحالي"
 
     override val allNotes = "كل الملاحظات"
-    override val homeEmpty = "لا شيء هنا بعد. اضغط + لتكتب أول ملاحظة."
     override val filterAll = "الكل"
     override val todos = "المهام"
     override val noTodosLeft = "لا مهام متبقية."
@@ -391,11 +1100,7 @@ object ArabicStrings : SheafStrings {
     override val renameFolder = "إعادة تسمية المجلد"
     override val newFolderInside = "مجلد جديد بداخله"
     override val notes = "الملاحظات"
-    override val onThisPhone = "على هذا الهاتف"
     override val close = "إغلاق"
-    override val recentlyDeleted = "المحذوفة مؤخرًا"
-    override val viewAsGallery = "عرض كمعرض"
-    override val viewAsList = "عرض كقائمة"
     override val move = "نقل"
 
     override fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int) =
@@ -403,7 +1108,6 @@ object ArabicStrings : SheafStrings {
     override val folders = "المجلدات"
     override val foldersEmpty = "تظهر هنا المجلدات التي تنشئها."
     override val notInFolder = "خارج المجلدات"
-    override val folderActions = "إجراءات المجلد"
     override val folder = "مجلد"
     override val folderEmpty = "هذا المجلد فارغ. اضغط مطولًا على ملاحظة لنقلها إليه."
     override val deleteFolderBody = "تنتقل الملاحظات والمجلدات التي بداخله مستوى إلى الأعلى، ولا تُحذف أي ملاحظة."
@@ -414,7 +1118,6 @@ object ArabicStrings : SheafStrings {
     override val noNotesHere = "لا ملاحظات هنا."
 
     override val trash = "المحذوفات"
-    override val emptyTrashAction = "إفراغ"
     override val trashEmpty = "لا شيء في المحذوفات."
     override val emptyTrashTitle = "إفراغ المحذوفات؟"
     override val emptyTrashBody = "تُحذف كل الملاحظات هنا نهائيًا، ولا يمكن التراجع عن ذلك."
@@ -491,8 +1194,8 @@ object ArabicStrings : SheafStrings {
 
     override val done = "تم"
     override val format = "تنسيق"
-    override val styleTitle = "عنوان"
-    override val styleHeading = "عنوان رئيسي"
+    override val styleTitle = "عنوان كبير"
+    override val styleHeading = "عنوان"
     override val styleSubheading = "عنوان فرعي"
     override val styleBody = "نص"
     override val styleMonospaced = "أحادي المسافة"
@@ -523,6 +1226,429 @@ object ArabicStrings : SheafStrings {
         ArabicPlural.Many -> "$n $many"
         ArabicPlural.Other -> "$n $one"
     }
+
+    // Editor (M3)
+    override val undo = "تراجع"
+    override val redo = "إعادة"
+    override val findInNote = "البحث في الملاحظة"
+    override val findPrevious = "النتيجة السابقة"
+    override val findNext = "النتيجة التالية"
+    override val closeFind = "إغلاق البحث"
+    override val noMatches = "لا نتائج"
+    override val duplicate = "إنشاء نسخة"
+    override val noteInfo = "معلومات الملاحظة"
+    override val created = "تاريخ الإنشاء"
+    override val lastEdited = "آخر تعديل"
+    override val words = "الكلمات"
+    override val characters = "الأحرف"
+    override val readingTime = "مدة القراءة"
+    override fun minutesShort(minutes: Int) = if (minutes == 0) "< 1 د" else "$minutes د"
+    override val noTags = "بلا وسوم"
+    override val hideKeyboard = "إخفاء لوحة المفاتيح"
+    override val insertImage = "إدراج صورة"
+    override val highlight = "تظليل"
+    override val callout = "ملاحظة بارزة"
+    override val toggleList = "قائمة قابلة للطي"
+    override val divider = "فاصل"
+    override val expand = "توسيع"
+    override val collapse = "طي"
+    override val expanded = "موسّعة"
+    override val collapsed = "مطويّة"
+    override val openPicture = "فتح الصورة"
+    override val deletePicture = "حذف الصورة"
+    override val pictureMissing = "هذه الصورة ليست على هذا الجهاز بعد"
+    override val inTrash = "هذه الملاحظة في المحذوفات"
+    override val movedToTrash = "نُقلت إلى المحذوفات"
+    override val paragraphStyles = "أنماط الفقرة"
+    override val textStyles = "أنماط النص"
+    override val listsAndIndents = "القوائم والمسافات البادئة"
+    override val insertBlocks = "إدراج"
+    override fun matchOf(current: Int, total: Int) = "$current من $total"
+    // Library, shell and settings (M3)
+    override val appName = "Sheaf"
+    override val openMenu = "فتح القائمة"
+    override val newChecklist = "قائمة مهام جديدة"
+    override val closeSearch = "إغلاق البحث"
+    override val scopeChecklists = "قوائم المهام"
+    override fun scopeIn(name: String) = "في «$name»"
+    override val viewOptions = "خيارات العرض"
+    override val sortBy = "الترتيب حسب"
+    override val sortEdited = "تاريخ التعديل"
+    override val sortCreated = "تاريخ الإنشاء"
+    override val sortTitle = "العنوان"
+    override val groupByDate = "التجميع حسب التاريخ"
+    override val showPreviews = "إظهار المعاينات"
+    override val layoutList = "قائمة"
+    override val layoutGallery = "معرض"
+    // Short enough for a top bar beside four actions; the verbal noun takes any number without changing form.
+    override fun selectedCount(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> "لا تحديد"
+        else -> "تم تحديد $count"
+    }
+    override val clearSelection = "إلغاء التحديد"
+    override val selectAll = "تحديد الكل"
+    override val duplicateNotes = "إنشاء نسخة"
+    override val selected = "محددة"
+    override val notSelected = "غير محددة"
+    override fun movedToTrash(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero, ArabicPlural.One -> "نُقلت الملاحظة إلى المحذوفات"
+        ArabicPlural.Two -> "نُقلت ملاحظتان إلى المحذوفات"
+        ArabicPlural.Few -> "نُقلت $count ملاحظات إلى المحذوفات"
+        ArabicPlural.Many, ArabicPlural.Other -> "نُقلت $count ملاحظة إلى المحذوفات"
+    }
+    override fun movedToFolder(name: String) = "نُقلت إلى «$name»"
+    override val undoAction = "تراجع"
+    override fun restoredCount(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero, ArabicPlural.One -> "استُعيدت الملاحظة"
+        ArabicPlural.Two -> "استُعيدت ملاحظتان"
+        ArabicPlural.Few -> "استُعيدت $count ملاحظات"
+        ArabicPlural.Many, ArabicPlural.Other -> "استُعيدت $count ملاحظة"
+    }
+    override fun deletesIn(days: Int) = when (days) {
+        0 -> "تُحذف نهائيًا اليوم"
+        1 -> "تُحذف نهائيًا غدًا"
+        else -> "تُحذف نهائيًا بعد " + counted(days.toLong(), "يوم", "يومين", "أيام", "يومًا")
+    }
+    override val keptUntilDeleted = "تبقى حتى تحذفها"
+    override fun trashRetention(days: Int) =
+        if (days == 0) "تبقى الملاحظات هنا حتى تحذفها." else "تُحذف الملاحظات هنا نهائيًا بعد ${keepDays(days)}."
+    override val emptyTrash = "إفراغ المحذوفات"
+    override val deleteForever = "حذف نهائي"
+    override fun deleteForeverQuestion(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero, ArabicPlural.One -> "حذف الملاحظة نهائيًا؟"
+        ArabicPlural.Two -> "حذف الملاحظتين نهائيًا؟"
+        ArabicPlural.Few -> "حذف $count ملاحظات نهائيًا؟"
+        ArabicPlural.Many, ArabicPlural.Other -> "حذف $count ملاحظة نهائيًا؟"
+    }
+    override val emptyAllTitle = "لا ملاحظات بعد"
+    override val emptyAllBody = "تظهر هنا الملاحظات التي تكتبها."
+    override val emptyPinned = "ثبّت الملاحظات التي تعود إليها لتبقى في الأعلى."
+    override val noResultsHint = "جرّب كلمات أقل أو تهجئة أخرى."
+    // Isolated left to right, so the count reads 1/4 inside Arabic text whatever comes before or after it.
+    override fun todoProgress(done: Int, total: Int) = "\u2066$done/$total\u2069"
+    override val settings = "الإعدادات"
+    override val appearance = "المظهر"
+    override val theme = "السمة"
+    override val themeSystem = "النظام"
+    override val themeLight = "فاتحة"
+    override val themeDark = "داكنة"
+    override val dynamicColor = "ألوان ديناميكية"
+    override val dynamicColorHint = "ألوان مأخوذة من خلفية الشاشة"
+    override val accentColor = "لون التمييز"
+    override val accentColorHint = "يُستعمل حين تكون الألوان الديناميكية متوقفة"
+    override val accentNames = listOf("زنجاري", "حبري", "برقوقي", "طيني", "زعفراني", "أردوازي")
+    override val pureBlack = "أسود خالص"
+    override val pureBlackHint = "خلفية سوداء في السمة الداكنة"
+    override val textSize = "حجم النص"
+    override val textSizeNames = listOf("صغير", "افتراضي", "كبير", "كبير جدًا")
+    override val textSample = "ملاحظاتك تعيش على هذا الجهاز، وهي ملكك."
+    override val paper = "الورق"
+    override val paperPlain = "سادة"
+    override val paperLines = "مسطّر"
+    override val paperGrid = "مربعات"
+    override val languageSetting = "اللغة"
+    override val languageSystem = "لغة النظام"
+    override val newNotesStartWith = "تبدأ الملاحظة الجديدة بـ"
+    override val startWithTitle = "عنوان كبير"
+    override val startWithHeading = "عنوان"
+    override val startWithBody = "نص"
+    override val defaultView = "طريقة العرض"
+    override val checkedToBottom = "نقل العناصر المنجزة إلى الأسفل"
+    override val deletedNotes = "الملاحظات المحذوفة"
+    override val keepDeletedFor = "الاحتفاظ بالمحذوفات لمدة"
+    override fun keepDays(days: Int) = counted(days.toLong(), "يوم", "يومين", "أيام", "يومًا")
+    override val keepForever = "دائمًا"
+    override val confirmDelete = "السؤال قبل الحذف"
+    override val confirmDeleteHint = "قبل حذف أي ملاحظة نهائيًا"
+    override val dataSection = "البيانات"
+    override val importMarkdownEllipsis = "استيراد Markdown…"
+    override val exportAllEllipsis = "تصدير الكل بصيغة Markdown…"
+    override fun exportedCount(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> "لم تُصدَّر أي ملاحظة"
+        ArabicPlural.One -> "صُدّرت ملاحظة واحدة"
+        ArabicPlural.Two -> "صُدّرت ملاحظتان"
+        ArabicPlural.Few -> "صُدّرت $count ملاحظات"
+        ArabicPlural.Many, ArabicPlural.Other -> "صُدّرت $count ملاحظة"
+    }
+    override val exportFailed = "تعذّر تصدير الملاحظات"
+    override fun importedCount(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> "لم تُستورد أي ملاحظة"
+        ArabicPlural.One -> "استُوردت ملاحظة واحدة"
+        ArabicPlural.Two -> "استُوردت ملاحظتان"
+        ArabicPlural.Few -> "استُوردت $count ملاحظات"
+        ArabicPlural.Many, ArabicPlural.Other -> "استُوردت $count ملاحظة"
+    }
+    override val about = "حول التطبيق"
+    override fun version(name: String) = "الإصدار $name"
+    override val aboutTagline = "ملاحظات محلية أولًا. لا يغادر شيء هذا الجهاز إلا إذا أرسلته."
+    override val licence = "برنامج حر بموجب رخصة GNU GPL، الإصدار 3 أو أحدث"
+    override val menuFile = "ملف"
+    override val menuView = "عرض"
+    override val quit = "إنهاء"
+    override val folderOptions = "خيارات المجلد"
+
+    // Round 2: editor and data
+    override fun editedAgo(elapsed: Elapsed) = "عُدّلت " + when (elapsed) {
+        Elapsed.JustNow -> "الآن"
+        Elapsed.Yesterday -> "أمس"
+        is Elapsed.Minutes -> "قبل " + counted(elapsed.count, "دقيقة", "دقيقتين", "دقائق", "دقيقة")
+        is Elapsed.Hours -> "قبل " + counted(elapsed.count, "ساعة", "ساعتين", "ساعات", "ساعة")
+        is Elapsed.Days -> "قبل " + counted(elapsed.count, "يوم", "يومين", "أيام", "يومًا")
+        is Elapsed.Weeks -> "قبل " + counted(elapsed.count, "أسبوع", "أسبوعين", "أسابيع", "أسبوعًا")
+        is Elapsed.Months -> "قبل " + counted(elapsed.count, "شهر", "شهرين", "أشهر", "شهرًا")
+        is Elapsed.Years -> "قبل " + counted(elapsed.count, "سنة", "سنتين", "سنوات", "سنة")
+    }
+    override val noteGone = "لم تعد هذه الملاحظة موجودة."
+    // Round 2: library and shell
+    override val createMenu = "إنشاء ملاحظة أو قائمة مهام"
+    override val noteKind = "ملاحظة"
+    override val textSizeGlyph = "أ"
+    override val showAll = "عرض الكل"
+    override val showFewer = "عرض أقل"
+    // Round 3: editor and data
+    override val fileTooLarge = "الملف أكبر من أن يُضاف"
+    // Round 3: library and shell
+    override val searchNotes = "ابحث في الملاحظات"
+    override val searchDeleted = "ابحث في المحذوفات"
+    // Isolated left to right, or the plus sign would trail the number ("1+") in a right-to-left line.
+    override fun moreTags(count: Int) = "\u2066+$count\u2069"
+    override fun moreTagsDescription(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> "لا وسوم أخرى"
+        ArabicPlural.One -> "وسم آخر"
+        ArabicPlural.Two -> "وسمان آخران"
+        ArabicPlural.Few -> "$count وسوم أخرى"
+        ArabicPlural.Many -> "$count وسمًا آخر"
+        ArabicPlural.Other -> "$count وسم آخر"
+    }
+    override fun resultsAtLeast(count: Int, query: String) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Few -> "$count نتائج أو أكثر لـ«$query»"
+        else -> "$count نتيجة أو أكثر لـ«$query»"
+    }
+    override fun restoreNamed(title: String) = "استعادة «$title»"
+    override fun deleteForeverNamed(title: String) = "حذف «$title» نهائيًا"
+    // Round 4: editor and data
+    override val alreadyOpenTitle = "Sheaf مفتوح بالفعل"
+    override val alreadyOpenBody = "يعمل Sheaf في نافذة أخرى. انتقل إلى تلك النافذة لمتابعة الكتابة، فلا يمكن إلا لنافذة واحدة أن تحفظ ملاحظاتك في الوقت نفسه."
+    // Round 4: library and shell
+    override val railNotes = "الملاحظات"
+    override val railFoldersAndTags = "المجلدات والوسوم"
+    // Round 5: editor and platform
+    override val openingNotes = "جارٍ فتح ملاحظاتك"
+    // Round 5: library and shell
+    override val fromTemplate = "من قالب"
+    override val templatesTitle = "ابدأ من قالب"
+    override val templateChecklist = TemplateWords("قائمة مهام", "ما يجب إنجازه اليوم، ثم ما يمكن تأجيله", "مهام", listOf("ضروري", "إن سمح الوقت"))
+    override val templateMeeting =
+        TemplateWords("ملاحظات اجتماع", "من حضر، وما قيل، وما الخطوة التالية", "ملاحظات اجتماع", listOf("الحضور", "جدول الأعمال", "القرارات", "المهام المطلوبة"))
+    override val templateShopping =
+        TemplateWords("قائمة تسوق", "مرتّبة حسب الأقسام، تشطب عناصرها أثناء التسوق", "قائمة تسوق", listOf("خضار وفواكه", "مؤونة", "مستلزمات المنزل"))
+    override val templateJournal = TemplateWords("يوميات", "بضعة أسطر عن يومك", "يوميات", listOf("أشياء أمتنّ لها", "ما حدث اليوم", "للغد"))
+    override val templateRecipe = TemplateWords("وصفة", "مكوّنات تشطبها، ثم خطوات التحضير", "وصفة", listOf("المكوّنات", "الخطوات", "ملاحظات"))
+    override fun datedTitle(title: String, day: Int, month: Int, year: Int) = "$title، $day ${MONTHS[month - 1]}"
+    override val quickStartTitle = "ابدأ شيئًا جديدًا"
+    override val quickStartHint = "أو اختر ملاحظة من القائمة."
+    override val recentlyEdited = "عُدّلت مؤخرًا"
+    override val trashNothingOpen = "لا شيء مفتوح"
+    override val trashNothingOpenHint = "افتح ملاحظة محذوفة لتقرأها قبل أن تستعيدها أو تحذفها نهائيًا."
+    override val showPinned = "إظهار الملاحظات المثبّتة"
+    override val hidePinned = "إخفاء الملاحظات المثبّتة"
+    override val moreWaysToStart = "طرق أخرى للبدء"
+    // Wave 5: drawing and export
+    override val drawing = "رسم"
+    override fun drawingDescription(strokes: Int) = when (arabicPlural(strokes.toLong())) {
+        ArabicPlural.Zero -> "رسم فارغ"
+        ArabicPlural.One -> "رسم، خط واحد"
+        ArabicPlural.Two -> "رسم، خطّان"
+        ArabicPlural.Few -> "رسم، $strokes خطوط"
+        ArabicPlural.Many -> "رسم، $strokes خطًا"
+        ArabicPlural.Other -> "رسم، $strokes خط"
+    }
+    override val insertDrawing = "إضافة رسم"
+    override val editDrawing = "تعديل الرسم"
+    override val drawingCanvas = "لوحة الرسم"
+    override val pen = "قلم"
+    override val marker = "قلم تحديد"
+    override val eraser = "ممحاة"
+    override val colorInk = "حبر"
+    override val colorPaper = "لون الورق"
+    override val colorRed = "أحمر"
+    override val colorOrange = "برتقالي"
+    override val colorYellow = "أصفر"
+    override val colorGreen = "أخضر"
+    override val colorBlue = "أزرق"
+    override val colorPurple = "بنفسجي"
+    override val strokeFine = "رفيع"
+    override val strokeMedium = "متوسط"
+    override val strokeBold = "عريض"
+    override val clearDrawing = "مسح الرسم"
+    override val clearDrawingQuestion = "أتمسح الرسم كله؟ يمكنك التراجع عن ذلك."
+    override val doneDrawing = "تم"
+    override val exportNote = "تصدير"
+    override val exportPdf = "PDF"
+    override val exportImage = "صورة"
+    override val exportPdfDetail = "صفحات للطباعة أو الإرسال"
+    override val exportImageDetail = "صورة واحدة للملاحظة كلها، لمحادثة أو منشور"
+    override val exportShare = "مشاركة"
+    override val exportSaveTo = "حفظ في…"
+    override val exportPreparing = "جارٍ التحضير…"
+    override val shareText = "نص"
+    override val shareTextDetail = "الكلمات بصيغة Markdown، لرسالة أو تطبيق آخر"
+    override val exportSaved = "حُفظ"
+    override val exportNoteFailed = "تعذّر تصدير هذه الملاحظة"
+    override fun pageNumber(page: Int, total: Int) = "صفحة $page من $total"
+    override val imageContinues = "للملاحظة بقية: صدّرها PDF لترى كل ما فيها"
+    override val dragToMove = "اسحب للنقل"
+    override val moveUp = "نقل لأعلى"
+    override val moveDown = "نقل لأسفل"
+    override val dropToAdd = "أفلِت لإضافته إلى الملاحظة"
+    override val blockMenu = "تحويل إلى"
+    override val noBlocksMatch = "لا كتلة بهذا الاسم"
+    override val openLink = "فتح الرابط"
+    override val copyLink = "نسخ الرابط"
+    override val linkCopied = "نُسخ الرابط"
+    // Wave 5: library
+    override val manageFolders = "إدارة المجلدات"
+    override val manageFoldersHint = "اسحب مجلدًا لتغيير ترتيبه، أو أفلته على مجلد آخر ليصبح داخله."
+    override val folderLook = "اللون والأيقونة"
+    override val folderColor = "اللون"
+    override val folderIcon = "الأيقونة"
+    override val plainFolder = "عادي"
+    override fun folderColorName(key: String) = when (key) {
+        "rose" -> "وردي"
+        "tangerine" -> "برتقالي"
+        "amber" -> "كهرماني"
+        "lime" -> "ليموني"
+        "green" -> "أخضر"
+        "teal" -> "فيروزي"
+        "sky" -> "سماوي"
+        "indigo" -> "نيلي"
+        "violet" -> "بنفسجي"
+        "berry" -> "توتي"
+        else -> plainFolder
+    }
+    override fun folderIconName(key: String) = when (key) {
+        "work" -> "عمل"
+        "home" -> "منزل"
+        "school" -> "دراسة"
+        "travel" -> "سفر"
+        "restaurant" -> "طعام"
+        "shopping" -> "تسوق"
+        "favorite" -> "مفضلة"
+        "star" -> "نجمة"
+        "lightbulb" -> "أفكار"
+        "book" -> "قراءة"
+        "music" -> "موسيقى"
+        "fitness" -> "رياضة"
+        "savings" -> "مال"
+        "code" -> "برمجة"
+        "palette" -> "فن"
+        "pets" -> "حيوانات أليفة"
+        else -> folder
+    }
+    override val moveInto = "نقل إلى داخل…"
+    override fun moveFolderInto(name: String) = "نقل «$name» إلى"
+    override val topLevel = "المستوى الأعلى"
+    override val reorderFolder = "اسحب لإعادة الترتيب"
+    override fun pinnedCount(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> "لم تُثبَّت أي ملاحظة"
+        ArabicPlural.One -> "ثُبّتت الملاحظة"
+        ArabicPlural.Two -> "ثُبّتت ملاحظتان"
+        ArabicPlural.Few -> "ثُبّتت $count ملاحظات"
+        ArabicPlural.Many -> "ثُبّتت $count ملاحظة"
+        ArabicPlural.Other -> "ثُبّتت $count ملاحظة"
+    }
+    override val picturesView = "الوسائط"
+    override val emptyPictures = "تظهر هنا الملاحظات التي فيها صورة أو رسم."
+    override val jumpBackIn = "تابع من حيث توقفت"
+    override fun todayHeader(weekday: Int, day: Int, month: Int) = "${WEEKDAYS[weekday - 1]}، $day ${MONTHS[month - 1]}"
+    override val recentSearches = "عمليات البحث الأخيرة"
+    override val clearRecentSearches = "مسح عمليات البحث الأخيرة"
+    override fun removeRecentSearch(query: String) = "إزالة «$query»"
+    override val suggestions = "اقتراحات"
+    override val hasTodos = "فيها مهام"
+    override val hasPictures = "فيها صور"
+    override val inFolderFilter = "في مجلد"
+    override val anyDateFilter = "وقت التعديل"
+    override val last7Days = "آخر 7 أيام"
+    override val last30Days = "آخر 30 يومًا"
+    override val thisYear = "هذه السنة"
+    override val beforeThisYear = "قبل هذه السنة"
+    override val dropToAddNotes = "أفلت لإضافتها كملاحظات"
+    override fun todosLeft(todos: Int, notes: Int): String {
+        val left = when (arabicPlural(todos.toLong())) {
+            ArabicPlural.Zero -> return noTodosLeft
+            ArabicPlural.One -> "بقيت مهمة واحدة"
+            ArabicPlural.Two -> "بقيت مهمتان"
+            ArabicPlural.Few -> "بقيت $todos مهام"
+            ArabicPlural.Many, ArabicPlural.Other -> "بقيت $todos مهمة"
+        }
+        // After "in", a dual takes its other form.
+        return "$left في " + if (notes == 2) "ملاحظتين" else noteCount(notes)
+    }
+    override fun moreTodos(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero, ArabicPlural.One -> "مهمة أخرى"
+        ArabicPlural.Two -> "مهمتان أخريان"
+        ArabicPlural.Few -> "$count مهام أخرى"
+        ArabicPlural.Many, ArabicPlural.Other -> "$count مهمة أخرى"
+    }
+    override fun showInside(folder: String) = "إظهار المجلدات داخل «$folder»"
+    override fun hideInside(folder: String) = "إخفاء المجلدات داخل «$folder»"
+    // Round 6: library
+    override fun folderMoved(name: String) = "نُقل «$name»"
+    override val folderMoveFailed = "تعذّر نقل المجلد"
+    override val folderLookFailed = "تعذّر تغيير لون المجلد وأيقونته"
+    // Links between notes and sums
+    override val linkToNote = "رابط إلى ملاحظة"
+    override val noNotesToLink = "لا توجد ملاحظات أخرى بعد. اكتب عنوانًا لإنشاء واحدة."
+    override fun createNoteTitled(title: String) = "إنشاء «$title»"
+    override val openNote = "فتح"
+    override val linkedNoteTrashed = "في المحذوفات"
+    override val linkedNoteGone = "لم تعد الملاحظة المرتبطة موجودة"
+    override val linkedFrom = "ملاحظات تشير إلى هذه"
+    override fun insertResult(result: String) = "إدراج الناتج $result"
+    override val workOutSums = "حساب العمليات أثناء الكتابة"
+    override val workOutSumsHint = "اكتب = بعد العملية ليظهر ناتجها"
+    // Tables
+    override val table = "جدول"
+    override val insertTable = "إضافة جدول"
+    override fun tableDescription(rows: Int, columns: Int): String {
+        val r = when (arabicPlural(rows.toLong())) {
+            ArabicPlural.Zero -> "بلا صفوف"
+            ArabicPlural.One -> "صف واحد"
+            ArabicPlural.Two -> "صفان"
+            ArabicPlural.Few -> "$rows صفوف"
+            ArabicPlural.Many -> "$rows صفًا"
+            ArabicPlural.Other -> "$rows صف"
+        }
+        val c = when (arabicPlural(columns.toLong())) {
+            ArabicPlural.Zero -> "بلا أعمدة"
+            ArabicPlural.One -> "عمود واحد"
+            ArabicPlural.Two -> "عمودان"
+            ArabicPlural.Few -> "$columns أعمدة"
+            ArabicPlural.Many -> "$columns عمودًا"
+            ArabicPlural.Other -> "$columns عمود"
+        }
+        return "جدول، $r، $c"
+    }
+    override fun tableCell(column: String, row: Int, text: String) = "$column، الصف $row: ${text.ifBlank { "فارغة" }}"
+    override fun tableHeader(text: String) = if (text.isBlank()) "عنوان عمود فارغ" else "عنوان العمود: $text"
+    override fun tableColumn(number: Int) = "العمود $number"
+    override val editCell = "تعديل الخلية"
+    override val tableRow = "الصف"
+    override val tableColumn = "العمود"
+    override val insertRowAbove = "إدراج صف أعلاه"
+    override val insertRowBelow = "إدراج صف أسفله"
+    override val moveRowUp = "نقل الصف لأعلى"
+    override val moveRowDown = "نقل الصف لأسفل"
+    override val deleteRow = "حذف الصف"
+    override val insertColumnBefore = "إدراج عمود قبله"
+    override val insertColumnAfter = "إدراج عمود بعده"
+    override val moveColumnBack = "تقديم العمود"
+    override val moveColumnForward = "تأخير العمود"
+    override val deleteColumn = "حذف العمود"
+    override val addRow = "إضافة صف"
+    override val addColumn = "إضافة عمود"
+    override val deleteTable = "حذف الجدول"
 }
 
 /** The CLDR plural categories of Arabic. */

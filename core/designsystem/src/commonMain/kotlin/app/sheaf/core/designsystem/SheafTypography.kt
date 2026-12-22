@@ -1,52 +1,79 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.designsystem
 
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
 /**
- * A short type scale. Notes are read more than they are scanned, so body text is generous (16sp,
- * 1.6 line height) and UI chrome is small and quiet. One family everywhere; weight does the work.
+ * The Material 3 type scale on the system font. Arabic gets its own tuning: no letter spacing (it breaks the
+ * joins between letters) and about a fifth more line height for the marks above and below the line.
+ */
+fun sheafMaterialTypography(arabic: Boolean): Typography {
+    val base = Typography()
+    if (!arabic) return base
+    fun TextStyle.arabic() = copy(letterSpacing = 0.sp, lineHeight = lineHeight.scaled(1.2f))
+    // At the small sizes Arabic letters sit visibly lower and narrower than Latin ones at the same size, so a
+    // preview or a label would read a step smaller than its English twin; these go up one point.
+    fun TextStyle.arabicSmall() = copy(fontSize = fontSize.plus(1f), letterSpacing = 0.sp, lineHeight = lineHeight.plus(1f).scaled(1.2f))
+    return base.copy(
+        displayLarge = base.displayLarge.arabic(),
+        displayMedium = base.displayMedium.arabic(),
+        displaySmall = base.displaySmall.arabic(),
+        headlineLarge = base.headlineLarge.arabic(),
+        headlineMedium = base.headlineMedium.arabic(),
+        headlineSmall = base.headlineSmall.arabic(),
+        titleLarge = base.titleLarge.arabic(),
+        titleMedium = base.titleMedium.arabic(),
+        titleSmall = base.titleSmall.arabic(),
+        bodyLarge = base.bodyLarge.arabic(),
+        bodyMedium = base.bodyMedium.arabicSmall(),
+        bodySmall = base.bodySmall.arabicSmall(),
+        labelLarge = base.labelLarge.arabic(),
+        labelMedium = base.labelMedium.arabicSmall(),
+        labelSmall = base.labelSmall.arabicSmall(),
+    )
+}
+
+private fun TextUnit.scaled(by: Float): TextUnit = if (this == TextUnit.Unspecified) this else (value * by).sp
+
+private fun TextUnit.plus(points: Float): TextUnit = if (this == TextUnit.Unspecified) this else (value + points).sp
+
+/**
+ * The older names of Sheaf's text styles, mapped onto the Material scale. New code reads
+ * `MaterialTheme.typography`.
  */
 @Immutable
 data class SheafTypography(
-    /** Screen title: "All notes". Large, under the top bar. */
     val title: TextStyle,
-    /** A group heading in a list: "Today", "Folders". */
     val section: TextStyle,
-    /** A note's own title inside the editor. */
     val noteTitle: TextStyle,
     val heading1: TextStyle,
     val heading2: TextStyle,
     val heading3: TextStyle,
-    /** Note body text in the editor. */
     val body: TextStyle,
-    /** Row and card titles. */
     val itemTitle: TextStyle,
-    /** Previews and subtitles. */
     val preview: TextStyle,
-    /** Section labels, timestamps, counts. */
     val label: TextStyle,
-    /** Pills and buttons. */
     val control: TextStyle,
     val code: TextStyle,
 )
 
-fun sheafTypography(family: FontFamily = FontFamily.Default): SheafTypography = SheafTypography(
-    title = TextStyle(fontFamily = family, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em),
-    section = TextStyle(fontFamily = family, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
-    noteTitle = TextStyle(fontFamily = family, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold),
-    heading1 = TextStyle(fontFamily = family, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
-    heading2 = TextStyle(fontFamily = family, fontSize = 19.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold),
-    heading3 = TextStyle(fontFamily = family, fontSize = 17.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
-    body = TextStyle(fontFamily = family, fontSize = 16.sp, lineHeight = 25.6.sp),
-    itemTitle = TextStyle(fontFamily = family, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-    preview = TextStyle(fontFamily = family, fontSize = 14.sp, lineHeight = 20.sp),
-    label = TextStyle(fontFamily = family, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-    control = TextStyle(fontFamily = family, fontSize = 16.sp, lineHeight = 22.sp),
-    code = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 21.sp),
+fun Typography.toSheafTypography(): SheafTypography = SheafTypography(
+    title = headlineMedium,
+    section = titleMedium,
+    noteTitle = headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+    heading1 = titleLarge.copy(fontWeight = FontWeight.Bold),
+    heading2 = titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+    heading3 = titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    body = bodyLarge,
+    itemTitle = titleMedium,
+    preview = bodyMedium,
+    label = labelMedium,
+    control = bodyLarge,
+    code = bodyMedium.copy(fontFamily = FontFamily.Monospace),
 )

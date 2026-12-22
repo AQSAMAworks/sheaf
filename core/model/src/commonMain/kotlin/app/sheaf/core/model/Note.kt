@@ -26,10 +26,56 @@ data class NoteSummary(
     val tags: List<String> = emptyList(),
     val openTodos: Int = 0,
     val doneTodos: Int = 0,
+    /** When the note went to the trash; null outside it. */
+    val trashedAt: Long? = null,
+    /** The attachment hash of the note's first picture, for a thumbnail in the list. */
+    val thumbnail: String? = null,
+    /** Words in the title and text. */
+    val wordCount: Int = 0,
 )
 
-/** A folder. Folders nest; [parent] is null at the top. */
-data class Folder(val id: FolderId, val name: String, val parent: FolderId?, val noteCount: Int)
+/** The order of a library list. Pinned notes are not lifted to the top by it; screens do that. */
+enum class NoteSort {
+    /** Most recently changed first; in the trash, most recently trashed first. */
+    Edited,
+
+    /** Newest first. */
+    Created,
+
+    /** By title, ignoring case, accents and Arabic spelling variants; notes without a title last. */
+    Title,
+}
+
+/** How many notes each smart view of the library holds. */
+data class LibraryCounts(
+    /** Every note outside the trash. */
+    val all: Int = 0,
+    val pinned: Int = 0,
+    /** Notes with to-dos left to tick. */
+    val todos: Int = 0,
+    /** Notes in no folder. */
+    val unfiled: Int = 0,
+    val trash: Int = 0,
+    /** Notes with a picture or a drawing. */
+    val pictures: Int = 0,
+)
+
+/**
+ * A folder. Folders nest; [parent] is null at the top. [position] orders it among the folders beside it; [color]
+ * and [icon] name an entry of the app's folder palette and icon set (null for the plain folder).
+ */
+data class Folder(
+    val id: FolderId,
+    val name: String,
+    val parent: FolderId?,
+    val noteCount: Int,
+    val position: Int = 0,
+    val color: String? = null,
+    val icon: String? = null,
+)
+
+/** One to-do written in a note, for ticking it without opening the note. [depth] is how far it is nested. */
+data class TodoItem(val block: BlockId, val text: String, val checked: Boolean, val depth: Int = 0)
 
 /** A hashtag in use, as most often written, and how many notes outside the trash carry it. */
 data class Tag(val label: String, val noteCount: Int)
@@ -52,8 +98,17 @@ sealed interface NoteView {
     /** Notes with to-dos left to tick. */
     data object Todos : NoteView
 
+    /** Notes with a picture or a drawing (their list shows a thumbnail). */
+    data object Pictures : NoteView
+
     data object Trash : NoteView
 }
+
+/**
+ * A note that links to another: its [title] and the sentence around the link, with the link's own text at [link]
+ * (UTF-16, end exclusive) in it.
+ */
+data class Backlink(val id: NoteId, val title: String, val snippet: String, val link: IntRange)
 
 /** One search result. Highlights are UTF-16 ranges (end exclusive) in [title] and [snippet]. */
 data class SearchHit(

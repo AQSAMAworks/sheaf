@@ -6,6 +6,7 @@ import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.Stroke
 import app.sheaf.core.model.TextStyle
 
 /**
@@ -14,6 +15,10 @@ import app.sheaf.core.model.TextStyle
  *
  * Calls fail with [EngineException] on bad input (an unknown block, an offset past the end or inside an
  * emoji); the note is unchanged when they do.
+ *
+ * A note opened for editing keeps an undo history of this session's own edits. Changes merged in from other
+ * copies are never undone, edits close together in time undo as one step, and pins and folders are not part
+ * of it.
  */
 interface NoteDocument : AutoCloseable {
     val title: String
@@ -29,6 +34,21 @@ interface NoteDocument : AutoCloseable {
     val folder: FolderId?
 
     fun setFolder(folder: FolderId?)
+
+    /** Whether [undo] has a step to revert. */
+    val canUndo: Boolean
+
+    /** Whether [redo] has a step to apply again. */
+    val canRedo: Boolean
+
+    /** Reverts this session's latest undo step. Returns false when there was nothing to undo. */
+    fun undo(): Boolean
+
+    /** Applies again what the last [undo] reverted. Returns false when there was nothing to redo. */
+    fun redo(): Boolean
+
+    /** Makes the next edit an undo step of its own, even if it follows quickly (after Enter or a paste, say). */
+    fun newUndoStep()
 
     /** Hashtags written in the title and text (not in code), each once, as first written, without the `#`. */
     fun tags(): List<String>
@@ -47,6 +67,49 @@ interface NoteDocument : AutoCloseable {
     fun moveBlock(id: BlockId, parent: BlockId?, index: Int)
 
     fun setKind(id: BlockId, kind: BlockKind)
+
+    /**
+     * Adds [stroke] on top of drawing [id] and returns its id (a new one when the stroke's is empty). Each stroke is
+     * an undo step of its own.
+     */
+    fun addStroke(id: BlockId, stroke: Stroke): String
+
+    /** Erases the strokes of drawing [id] with these [strokes] ids, in one change; returns how many it held. */
+    fun eraseStrokes(id: BlockId, strokes: Collection<String>): Int
+
+    /** Erases every stroke of drawing [id], in one undoable change. */
+    fun clearDrawing(id: BlockId)
+
+    /**
+     * Makes the cell of table [id] at [row] and [column] (their ids) hold [text], with the smallest edit. Typing in a
+     * cell undoes like typing in a block.
+     */
+    fun setTableCell(id: BlockId, row: String, column: String, text: String)
+
+    /**
+     * Puts [values], rows of cells, into table [id] from the cell at [row] and [column] on, over what is there, adding
+     * the rows and columns they need, in one undo step. Fails with nothing changed when the table would grow too big.
+     */
+    fun fillTable(id: BlockId, row: String, column: String, values: List<List<String>>)
+
+    /**
+     * Adds a blank row to table [id] at [index] and returns its id. This and the other changes to a table's rows and
+     * columns are each one undo step. A table keeps 1 to [BlockKind.Table.MAX_ROWS] rows and
+     * [BlockKind.Table.MAX_COLUMNS] columns; an edit past that fails.
+     */
+    fun insertTableRow(id: BlockId, index: Int): String
+
+    fun deleteTableRow(id: BlockId, row: String)
+
+    /** Moves [row] with its cells so it ends up at [index]. */
+    fun moveTableRow(id: BlockId, row: String, index: Int)
+
+    fun insertTableColumn(id: BlockId, index: Int): String
+
+    fun deleteTableColumn(id: BlockId, column: String)
+
+    /** Moves [column] with its cells so it ends up at [index]. */
+    fun moveTableColumn(id: BlockId, column: String, index: Int)
 
     fun insertText(id: BlockId, offset: Int, text: String)
 

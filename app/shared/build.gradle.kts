@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 kotlin {
@@ -28,6 +29,8 @@ kotlin {
             api(projects.core.designsystem)
             api(projects.feature.editor)
             implementation(projects.feature.notes)
+            implementation(libs.lifecycle.viewmodel.compose)
+            implementation(libs.kotlinx.serialization.json)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
@@ -42,4 +45,15 @@ kotlin {
             implementation(libs.kotlinx.coroutines.swing)
         }
     }
+}
+
+// `-Dsheaf.shots=<text>` makes the capture harness render only the shots whose names contain the text.
+val shotFilter = providers.systemProperty("sheaf.shots").orElse("")
+tasks.withType<Test>().configureEach {
+    // The capture harness is dealt out over three classes; each gets a process.
+    maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 3)
+    systemProperty("sheaf.shots", shotFilter.get())
+    outputs.dir(layout.buildDirectory.dir("hillclimb"))
+    // The capture harness copies the editor's own captures; when both run, let the editor's land first.
+    mustRunAfter(":feature:editor:jvmTest")
 }

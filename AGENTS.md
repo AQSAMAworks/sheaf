@@ -7,8 +7,8 @@ Guidance for coding agents (Claude Code, Codex, Cursor, Gemini CLI and others). 
 Sheaf is a local-first notes app: Kotlin Multiplatform with Compose Multiplatform, Android first, desktop from the
 same code. Each note is a Loro CRDT document held by a Rust core and bound to Kotlin with UniFFI. Storage is
 SQLite inside the same Rust core (`NoteStore`): an update log, snapshots and a trigram FTS5 index, plus columns and
-tables that mirror each note's pin, folder, hashtags and to-dos for the library's views. Pins and folders live in the
-note's Loro `props` map so they sync; folders themselves are rows in the store. Kotlin reaches
+tables that mirror each note's pin, folder, hashtags, to-dos and links to other notes for the app's views. Pins and
+folders live in the note's Loro `props` map so they sync; folders themselves are rows in the store. Kotlin reaches
 it through `:core:data`'s `NoteRepository`. `:feature:editor` edits a note: `EditorController` holds the rules and
 `NoteEditor` is its Compose UI; `:feature:notes` holds the folders, note list, search and trash screens, and
 `:app:shared`'s `SheafApp` navigates between them; text fields never own text, they report changes and redraw from the engine. The
@@ -17,11 +17,16 @@ README has the full picture.
 - Modules: `:core:model`, `:core:engine`, `:core:data`, `:core:designsystem`, `:feature:*`, `:app:shared`,
   `:app:android`, `:app:desktop`. Packages live under `app.sheaf`.
 - Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
-- Build and test everything: `./gradlew build`. CI runs the same command. The Rust core alone:
+- Build and test everything: `./gradlew build`. CI runs the same work as four parallel jobs (`ci.yml`), so a new
+  module's tests need `jvmTest` to run there. The Rust core alone:
   `cargo test --workspace`. After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh`.
-- Design: a grouped list layout (large titles, rounded card groups, hairline dividers, one gold accent). Colours, type,
-  shapes and the shared pieces in `Grouped.kt` come from `:core:designsystem` and `:feature:notes`; don't hard-code them
-  in features. Never copy another app's icons, fonts, names or artwork; use Lucide icons and the system font.
+- Design: Android-native **Material 3** (Expressive where the APIs exist). Dynamic colour on Android 12+, Sheaf's
+  own seed scheme elsewhere (desktop, older Android); components and tokens come from `MaterialTheme`, set up by
+  `SheafTheme` in `:core:designsystem` with a small `SheafExtras` for roles Material lacks. Adaptive layouts by
+  window width (`ShellLayout`): under 600dp the list then the editor, with a modal drawer; 600 to 1200dp a
+  navigation rail | list | editor; from 1200dp a permanent drawer | list | editor.
+  Icons are Material icons (`material-icons-extended`, Apache-2.0); the font is the system font. Sheaf matches the
+  feature depth of a mature notes app, but never copy another app's look, icons, fonts, names or artwork.
 - Markdown: `crates/sheaf-core/src/markdown.rs` is the one converter both ways; change it with a test in
   `tests/markdown.rs` that keeps the round trip (blocks in, same blocks and same Markdown out).
 - Words: every string a person sees comes from `SheafTheme.strings` (`SheafStrings.kt`), in both `EnglishStrings` and

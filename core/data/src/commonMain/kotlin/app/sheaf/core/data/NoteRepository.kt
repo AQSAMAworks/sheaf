@@ -1,68 +1,121 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.data
 
+import app.sheaf.core.engine.EngineException
 import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.engine.NoteStore
+import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Block
+import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SearchHit
 import app.sheaf.core.model.Tag
+import app.sheaf.core.model.TodoItem
+import app.sheaf.core.model.tickedPlace
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The app's way into its notes. Lists and searches are flows that refresh after every write, and an open note
  * is a [NoteSession] that saves itself shortly after each edit.
  *
- * @param scope outlives the screens; pending saves run in it.
+ * Every flow queries on [io], skips results equal to the last one, and drops results a slow collector has
+ * not taken yet in favour of the newest. The library-wide flows ([notes], [trash], [folders], [tags],
+ * [counts]) are shared: however many screens collect one, it runs one query per change, and it stops five
+ * seconds after the last collector leaves.
+ *
+ * @param scope outlives the screens; pending saves and shared queries run in it.
  * @param io where disk work runs (Dispatchers.IO in the app).
+ * @param now the time in milliseconds since the Unix epoch, for the trash's retention.
+ * @param lingerDelay how long a note stays open after its last handle lets go.
  */
 class NoteRepository(
     private val store: NoteStore,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
     private val saveDelay: Duration = 400.milliseconds,
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /** How long a note stays open after its last handle lets go, in case a screen opens it again. */
+    private val lingerDelay: Duration = 1.seconds,
 ) {
+    /** Goes up after every write, so the flows know to query again. */
     private val revision = MutableStateFlow(0L)
 
     /** Every note outside the trash, most recently changed first. */
-    val notes: Flow<List<NoteSummary>> = revision.map { store.listNotes(trashed = false) }.flowOn(io)
+    val notes: Flow<List<NoteSummary>> = shared { store.listNotes(trashed = false) }
 
     /** The trash, most recently trashed first. */
-    val trash: Flow<List<NoteSummary>> = revision.map { store.listNotes(trashed = true) }.flowOn(io)
+    val trash: Flow<List<NoteSummary>> = shared { store.listNotes(trashed = true) }
 
-    /** The notes one library view shows, kept fresh as notes change. */
-    fun view(view: NoteView): Flow<List<NoteSummary>> = revision.map { store.listView(view) }.flowOn(io)
-
-    /** Every folder, sorted by name, with note counts. */
-    val folders: Flow<List<Folder>> = revision.map { store.listFolders() }.flowOn(io)
+    /** Every folder, in its placed order among the folders beside it, with note counts. */
+    val folders: Flow<List<Folder>> = shared { store.listFolders() }
 
     /** Hashtags in use, most used first. */
-    val tags: Flow<List<Tag>> = revision.map { store.listTags() }.flowOn(io)
+    val tags: Flow<List<Tag>> = shared { store.listTags() }
+
+    /** How many notes each smart view holds. */
+    val counts: Flow<LibraryCounts> = shared { store.libraryCounts() }
+
+    /**
+     * One note's summary (times, words, folder, tags, whether it is in the trash), fresh after every save; null
+     * once the note is deleted. For a screen that shows one note, so it doesn't list them all to read one.
+     */
+    fun summary(id: NoteId): Flow<NoteSummary?> = live { store.note(id) }
+
+    /** The notes one library view shows, in [sort] order, kept fresh as notes change. */
+    fun view(view: NoteView, sort: NoteSort = NoteSort.Edited): Flow<List<NoteSummary>> =
+        live { store.listView(view, sort) }
 
     /** Results for [query], kept fresh as notes change. Empty for a blank query. */
     fun search(query: String, limit: Int = 50): Flow<List<SearchHit>> =
-        revision.map { if (query.isBlank()) emptyList() else store.search(query, limit) }.flowOn(io)
+        if (query.isBlank()) live { emptyList() } else live { store.search(query, limit) }
 
-    suspend fun createNote(): NoteId = withContext(io) { store.createNote() }.also { changed() }
+    /** The live notes that link to [id], each with the sentence around its link, kept fresh as notes change. */
+    fun backlinks(id: NoteId): Flow<List<Backlink>> = live { store.backlinks(id) }
+
+    /** Notes to offer as links in [from] while [query] is typed, closest titles first; the most recent when it is empty. */
+    fun linkTargets(query: String, from: NoteId, limit: Int): Flow<List<NoteSummary>> = live { store.linkTargets(query, from, limit) }
+
+    suspend fun createNote(): NoteId =
+        withContext(io) { store.createNote() }.also { id -> registry.withLock { createdHere += id }; changed() }
 
     /** A new note made from Markdown, such as text shared into the app. */
     suspend fun importMarkdown(markdown: String): NoteId = withContext(io) { store.importMarkdown(markdown) }.also { changed() }
@@ -70,18 +123,112 @@ class NoteRepository(
     /** A saved note as Markdown. An open editor has its own, which includes edits not saved yet. */
     suspend fun exportMarkdown(id: NoteId): String = withContext(io) { store.exportMarkdown(id) }
 
-    /** Opens a note for editing. Close the session when its screen goes away. */
-    suspend fun open(id: NoteId): NoteSession = withContext(io) { NoteSession(id, store.openNote(id)) }
+    /**
+     * Opens a note for editing: a new handle on it when it is open already (or closing after its last handle let
+     * go), otherwise loaded from the store. Close or release the handle when its screen goes away.
+     */
+    suspend fun open(id: NoteId): NoteSession {
+        // Noted before anything waits, so a sweep that starts while this note is still opening leaves it alone.
+        askedToOpen.update { it + id }
+        // Once the note is held, the handle must reach the caller or be let go again, even if the caller left.
+        // Work under the registry lock stays off the main thread, so a main thread blocked on [closeAll] (quitting
+        // the desktop app) never waits for itself.
+        val session = withContext(NonCancellable + io) {
+            registry.withLock {
+                val note = live[id] ?: LiveNote(id, withContext(io) { store.openNote(id) }).also { live[id] = it }
+                note.lingering?.cancel()
+                note.lingering = null
+                note.holders++
+                NoteSession(note)
+            }
+        }
+        try {
+            currentCoroutineContext().ensureActive()
+        } catch (e: CancellationException) {
+            session.release()
+            throw e
+        }
+        return session
+    }
+
+    /**
+     * The to-dos written in a note, in reading order, without the empty ones. An open note answers with what its
+     * editor shows, saved or not. Empty when the note is gone.
+     */
+    suspend fun todos(id: NoteId): List<TodoItem> = withContext(io) {
+        val open = registry.withLock { live[id]?.takeUnless { it.closed }?.content?.value?.blocks }
+        val blocks = open ?: try {
+            val document = store.openNote(id)
+            try { document.blocks() } finally { document.close() }
+        } catch (e: EngineException) {
+            if (store.note(id) != null) throw e
+            emptyList()
+        }
+        blocks.mapNotNull { block ->
+            val kind = block.kind as? BlockKind.Todo ?: return@mapNotNull null
+            if (block.text.isBlank()) null else TodoItem(block.id, block.text, kind.checked, block.depth)
+        }
+    }
+
+    /**
+     * Ticks or unticks one to-do from outside its note, and saves at once; an open editor shows it too. Nothing
+     * happens when the to-do has gone or become something else meanwhile. With [toBottom] (the "checked items move to
+     * the bottom" setting) it moves within its list just as it does when ticked in the editor.
+     */
+    suspend fun tick(id: NoteId, block: BlockId, done: Boolean, toBottom: Boolean = false) {
+        val session = open(id)
+        try {
+            val blocks = session.content.value.blocks
+            val now = blocks.firstOrNull { it.id == block } ?: return
+            if ((now.kind as? BlockKind.Todo ?: return).checked == done) return
+            val place = if (toBottom) blocks.tickedPlace(now, done) else null
+            // An undo step of its own: undoing it in the editor must not take typing with it.
+            session.newUndoStep()
+            session.edit {
+                setKind(block, BlockKind.Todo(done))
+                if (place != null) moveBlock(block, now.parent, place)
+            }
+            session.newUndoStep()
+            session.flush()
+        } finally {
+            session.release()
+        }
+    }
 
     suspend fun trash(id: NoteId) = write { store.trashNote(id) }
 
-    suspend fun restore(id: NoteId) = write { store.restoreNote(id) }
+    /** Takes a note out of the trash; one an editor is still sending there ([NoteSession.release]) arrives first. */
+    suspend fun restore(id: NoteId) {
+        trashing.value[id]?.join()
+        write { store.restoreNote(id) }
+    }
 
-    suspend fun deleteForever(id: NoteId) = write { store.deleteNote(id) }
+    /** Deletes a note for good; an editor that has it open stops taking edits ([NoteSession.gone]). */
+    suspend fun deleteForever(id: NoteId) {
+        write { store.deleteNote(id) }
+        markGone()
+    }
 
-    suspend fun setPinned(id: NoteId, pinned: Boolean) = write { store.setPinned(id, pinned) }
+    /** Pins or unpins a note; an open note changes in its editor too, so every screen shows the same pin. */
+    suspend fun setPinned(id: NoteId, pinned: Boolean) {
+        if (!editIfOpen(id) { setPinned(pinned) }) write { store.setPinned(id, pinned) }
+    }
 
-    suspend fun moveNote(id: NoteId, folder: FolderId?) = write { store.moveNote(id, folder) }
+    /** Moves a note into [folder] (null for none); an open note changes in its editor too. */
+    suspend fun moveNote(id: NoteId, folder: FolderId?) {
+        if (!editIfOpen(id) { setFolder(folder) }) write { store.moveNote(id, folder) }
+    }
+
+    /**
+     * Applies [change] to [id] through its open editor and saves at once, so the editor shows it and its next
+     * save doesn't carry a stale copy. Returns false when the note isn't open.
+     */
+    private suspend fun editIfOpen(id: NoteId, change: NoteDocument.() -> Unit): Boolean {
+        // Under the registry, so the note can't close between the look and the edit.
+        val note = registry.withLock { live[id]?.takeUnless { it.closed || it.gone.value }?.also { it.edit(change) } } ?: return false
+        note.flush()
+        return true
+    }
 
     suspend fun createFolder(name: String, parent: FolderId? = null): FolderId =
         withContext(io) { store.createFolder(name, parent) }.also { changed() }
@@ -90,10 +237,56 @@ class NoteRepository(
 
     suspend fun moveFolder(id: FolderId, parent: FolderId?) = write { store.moveFolder(id, parent) }
 
+    /**
+     * Puts a folder inside [parent] (null for the top) at [index] among the folders there, counted without it: how a
+     * folder dragged in the drawer lands. A folder can't go inside itself or one of its own folders.
+     */
+    suspend fun placeFolder(id: FolderId, parent: FolderId?, index: Int) = write { store.placeFolder(id, parent, index) }
+
+    /** Gives a folder a colour and an icon from the app's set, by name; null puts back the plain one. */
+    suspend fun setFolderLook(id: FolderId, color: String?, icon: String?) = write { store.setFolderLook(id, color, icon) }
+
+    /** Moves each of [ids] into [folder] (null for none), as one drop or one pick does. */
+    suspend fun moveNotes(ids: Collection<NoteId>, folder: FolderId?) = ids.forEach { moveNote(it, folder) }
+
+    /** Pins or unpins each of [ids]. */
+    suspend fun setPinned(ids: Collection<NoteId>, pinned: Boolean) = ids.forEach { setPinned(it, pinned) }
+
+    /** The saved notes [ids] as one Markdown text, each after a blank line, for a note dragged out of the app. */
+    suspend fun exportMarkdown(ids: List<NoteId>): String = withContext(io) { ids.joinToString("\n\n") { store.exportMarkdown(it) } }
+
     /** Deletes the folder; what it held moves up a level. */
     suspend fun deleteFolder(id: FolderId) = write { store.deleteFolder(id) }
 
-    suspend fun emptyTrash() = write { store.listNotes(trashed = true).forEach { store.deleteNote(it.id) } }
+    /** A copy of the note with the same title, blocks and folder, not pinned. Returns the copy's id. */
+    suspend fun duplicate(id: NoteId): NoteId = withContext(io) { store.duplicateNote(id) }.also { changed() }
+
+    /** Deletes everything in the trash for good. */
+    suspend fun emptyTrash() {
+        withContext(io) { store.purgeTrash(Long.MAX_VALUE) }
+        changed()
+        markGone()
+    }
+
+    /**
+     * Deletes for good the notes that have been in the trash for more than [days] days. Nothing happens for 0
+     * (keep forever). Returns how many notes went.
+     */
+    suspend fun purgeTrash(days: Int): Int {
+        if (days <= 0) return 0
+        val cutoff = now() - days.days.inWholeMilliseconds
+        val purged = withContext(io) { store.purgeTrash(cutoff) }
+        if (purged > 0) {
+            changed()
+            markGone()
+        }
+        return purged
+    }
+
+    /** Every note outside the trash as (title, Markdown), most recently changed first, to export them all. */
+    suspend fun exportAllMarkdown(): List<Pair<String, String>> = withContext(io) {
+        store.listNotes(trashed = false).map { it.title to store.exportMarkdown(it.id) }
+    }
 
     /** Stores picture bytes once and returns the hash an image block keeps. */
     suspend fun putAttachment(bytes: ByteArray, mimeType: String): String =
@@ -101,13 +294,39 @@ class NoteRepository(
 
     suspend fun attachmentPath(hash: String): String? = withContext(io) { store.attachmentPath(hash) }
 
+    /** Tells every open note that is no longer in the store that it is gone, so its editor stops taking edits. */
+    private suspend fun markGone() {
+        val open = registry.withLock { live.values.toList() }
+        open.forEach { it.goneIfDeleted() }
+    }
+
     private suspend fun write(block: () -> Unit) {
         withContext(io) { block() }
         changed()
     }
 
     private fun changed() {
-        revision.value++
+        revision.update { it + 1 }
+    }
+
+    /** [query] after every change, off the main thread, without repeats; a slow collector gets the newest. */
+    private fun <T> live(query: () -> T): Flow<T> =
+        revision.map { query() }.flowOn(io).conflate().distinctUntilChanged()
+
+    /**
+     * [live], shared by every collector. A collector never sees a result older than its own start, so a read
+     * right after a write reflects it. Failures reach the collectors, as with [live], and the sharing goes on.
+     */
+    private fun <T> shared(query: () -> T): Flow<T> {
+        val results = revision
+            .map { it to runCatching(query) }
+            .flowOn(io)
+            .conflate()
+            .shareIn(scope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
+        return flow {
+            val since = revision.value
+            emitAll(results.dropWhile { (at, _) -> at < since })
+        }.map { (_, result) -> result.getOrThrow() }.distinctUntilChanged()
     }
 
     /** What an open note shows. */
@@ -116,28 +335,77 @@ class NoteRepository(
         val blocks: List<Block>,
         val pinned: Boolean = false,
         val folder: FolderId? = null,
+        /** Whether [NoteSession.undo] has something to revert. */
+        val canUndo: Boolean = false,
+        /** Whether [NoteSession.redo] has something to apply again. */
+        val canRedo: Boolean = false,
     ) {
         /** No title and no text; a lone divider or picture still counts as content. */
-        fun isEmpty(): Boolean = title.isBlank() && blocks.all { it.kind.hasText && it.text.isBlank() }
+        fun isEmpty(): Boolean = title.isBlank() && blocks.all {
+            // A drawing with nothing on it and a table of blank cells are as empty as a line with no words.
+            when (val kind = it.kind) {
+                is BlockKind.Drawing -> kind.strokes.isEmpty()
+                is BlockKind.Table -> kind.isBlank
+                else -> kind.hasText && it.text.isBlank()
+            }
+        }
     }
 
     /**
-     * One open note. Edits apply at once (the engine works in memory); saving happens on [io] a moment after
-     * the last edit, and [close] saves whatever is left.
+     * One open note, shared by every [NoteSession] handle on it. Edits apply at once (the engine works in memory);
+     * saving happens on [io] a moment after the last edit. It stays open while any handle holds it, and a moment
+     * longer ([lingerDelay]) after the last one lets go, so a screen made again for the same note (rotation, a
+     * layout change, a quick reopen) finds it still open instead of racing its close.
      */
-    inner class NoteSession internal constructor(val id: NoteId, private val document: NoteDocument) {
+    internal inner class LiveNote(val id: NoteId, private val document: NoteDocument) {
         private val saving = Mutex()
         private var pendingSave: Job? = null
-        private var closed = false
-        private val _content = MutableStateFlow(read())
 
+        /** Closed for good: the document is gone, and edits are refused. */
+        var closed = false
+            private set
+
+        private val _gone = MutableStateFlow(false)
+
+        /**
+         * The note was deleted while open (delete forever, emptying the trash); there is nothing left to save to, and
+         * an editor showing it must stop taking edits, which would be lost. Set under [saving].
+         */
+        val gone: StateFlow<Boolean> = _gone.asStateFlow()
+
+        /** Handles holding the note. Changed only under [registry]. */
+        var holders = 0
+
+        /** The close that waits out [lingerDelay] after the last handle let go. */
+        var lingering: Job? = null
+
+        /** A handle asked for the note to go if it is left empty (only a note made this run ever does). */
+        var discardIfEmpty = false
+
+        private val _content = MutableStateFlow(read())
         val content: StateFlow<NoteContent> = _content.asStateFlow()
 
-        /** Applies [change] to the note and schedules a save. Returns what [change] returns. */
-        fun <R> edit(change: NoteDocument.() -> R): R {
+        fun <R> edit(change: NoteDocument.() -> R): R = apply(change) { read() }
+
+        /** [edit] for a change to the text and styles of [block] alone: only that block is read back. */
+        fun <R> editText(block: BlockId, change: NoteDocument.() -> R): R = apply(change) { before ->
+            val fresh = document.block(block)
+            val at = before.blocks.indexOfFirst { it.id == block }
+            if (at < 0) {
+                read()
+            } else {
+                before.copy(
+                    blocks = before.blocks.toMutableList().also { it[at] = fresh },
+                    canUndo = document.canUndo,
+                    canRedo = document.canRedo,
+                )
+            }
+        }
+
+        private inline fun <R> apply(change: NoteDocument.() -> R, reread: (NoteContent) -> NoteContent): R {
             check(!closed) { "the note is closed" }
             val result = document.change()
-            _content.value = read()
+            _content.value = reread(_content.value)
             pendingSave?.cancel()
             pendingSave = scope.launch(io) {
                 delay(saveDelay)
@@ -146,50 +414,269 @@ class NoteRepository(
             return result
         }
 
-        /** The note as Markdown, for copying or sharing. */
+        fun newUndoStep() {
+            check(!closed) { "the note is closed" }
+            document.newUndoStep()
+        }
+
         fun markdown(): String {
             check(!closed) { "the note is closed" }
             return document.toMarkdown()
         }
 
-        /** Saves now instead of waiting. */
+        /** Saves now. A note deleted meanwhile counts as closed: nothing is saved, and nothing fails. */
         suspend fun flush() {
             val saved = withContext(io) {
-                saving.withLock { !closed && store.saveNote(id, document) }
+                saving.withLock {
+                    if (closed || _gone.value) return@withLock false
+                    try {
+                        store.saveNote(id, document)
+                    } catch (e: EngineException) {
+                        if (store.note(id) != null) throw e
+                        _gone.value = true
+                        false
+                    }
+                }
             }
             if (saved) changed()
         }
 
-        suspend fun close() {
-            if (closed) return
+        /** Saves, then moves the note to the trash, unless it was deleted meanwhile. */
+        suspend fun trash() {
+            flush()
+            val trashed = withContext(io) {
+                saving.withLock { !_gone.value && store.note(id) != null && run { store.trashNote(id); true } }
+            }
+            if (trashed) changed()
+        }
+
+        /**
+         * Saves what is left and closes the document; a note made this run, left empty and asked to be discarded
+         * ([discard]) is deleted. Runs under [registry], after the note has left [live].
+         */
+        suspend fun finish(discard: Boolean) {
             pendingSave?.cancel()
             flush()
-            withContext(io) {
+            val empty = _content.value.isEmpty()
+            val deleted = withContext(io) {
                 saving.withLock {
                     closed = true
                     document.close()
+                    val delete = discard && empty && !_gone.value && id in createdHere
+                    if (delete) store.deleteNote(id)
+                    delete
+                }
+            }
+            if (deleted) changed()
+        }
+
+        /** Marks the note [gone] if the store no longer has it. */
+        suspend fun goneIfDeleted() {
+            withContext(io) {
+                saving.withLock { if (!closed && !_gone.value && store.note(id) == null) _gone.value = true }
+            }
+        }
+
+        private fun read() = NoteContent(
+            title = document.title,
+            blocks = document.blocks(),
+            pinned = document.pinned,
+            folder = document.folder,
+            canUndo = document.canUndo,
+            canRedo = document.canRedo,
+        )
+    }
+
+    /**
+     * A hold on one open note. Every handle on the same note shares one document and one [content]: opening a
+     * note that is already open (or still closing) gives another handle rather than a second copy. The note
+     * closes once the last handle lets go with [close] or [release].
+     */
+    inner class NoteSession internal constructor(private val note: LiveNote) {
+        val id: NoteId get() = note.id
+
+        /** Still holding the note; touched only under [registry]. */
+        private var held = true
+
+        val content: StateFlow<NoteContent> get() = note.content
+
+        /**
+         * True once the note was deleted for good while open (from the list, or by emptying the trash). Edits made
+         * after that would be lost, so an editor refuses them and says the note is gone.
+         */
+        val gone: StateFlow<Boolean> get() = note.gone
+
+        /** Applies [change] to the note and schedules a save. Returns what [change] returns. */
+        fun <R> edit(change: NoteDocument.() -> R): R = note.edit(change)
+
+        /**
+         * [edit] for a change that touches only the text or inline styles of [block] (typing): only that block is
+         * read back from the engine, not the whole note. Anything else (kinds, splits, moves) goes through [edit].
+         */
+        fun <R> editText(block: BlockId, change: NoteDocument.() -> R): R = note.editText(block, change)
+
+        /**
+         * Reverts this session's latest undo step (typing undoes in word-sized chunks) and saves like any
+         * edit. Changes that came from other devices stay. Returns false when there was nothing to undo.
+         */
+        fun undo(): Boolean = edit(NoteDocument::undo)
+
+        /** Applies again what the last [undo] reverted. Returns false when there was nothing to redo. */
+        fun redo(): Boolean = edit(NoteDocument::redo)
+
+        /** Makes the next edit an undo step of its own, such as after Enter or a paste. */
+        fun newUndoStep() = note.newUndoStep()
+
+        /** The note as Markdown, for copying or sharing. */
+        fun markdown(): String = note.markdown()
+
+        /** Saves now instead of waiting. */
+        suspend fun flush() = note.flush()
+
+        /** Saves and lets go of the note; it closes at once when this was the last handle. Safe to call twice. */
+        suspend fun close() {
+            withContext(NonCancellable + io) {
+                registry.withLock {
+                    if (!held) return@withLock
+                    held = false
+                    note.holders--
+                    if (note.holders == 0 && live[note.id] === note) {
+                        live.remove(note.id)
+                        note.finish(discard = false)
+                    }
                 }
             }
         }
 
         /**
-         * [close] without waiting, for a screen that is going away. Runs in the repository's scope. With
-         * [discardIfEmpty], a note left with no title and no text is deleted, so opening + and backing out
-         * leaves nothing behind. With [thenTrash], the note goes to the trash once it is saved.
+         * Lets go of the note without waiting, for a screen that is going away; runs in the repository's scope.
+         * The note saves at once and closes a moment after its last handle goes (see [NoteRepository.lingerDelay]).
+         *
+         * With [discardIfEmpty], a note made this run (by [createNote]) and still empty when it closes is deleted,
+         * so opening + and backing out leaves nothing behind; a note that existed before is never deleted this way.
+         * With [thenTrash], the note is saved and moved to the trash now (even when empty, so Undo can restore it).
+         * Safe to call more than once; only the first call counts.
          */
         fun release(discardIfEmpty: Boolean = false, thenTrash: Boolean = false) {
-            val empty = discardIfEmpty && _content.value.isEmpty()
-            scope.launch {
-                close()
-                when {
-                    empty -> withContext(io) { store.deleteNote(id) }
-                    thenTrash -> withContext(io) { store.trashNote(id) }
-                    else -> return@launch
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    val first = registry.withLock { held.also { held = false } }
+                    if (!first) return@launch
+                    if (thenTrash) note.trash()
+                    registry.withLock {
+                        if (discardIfEmpty) note.discardIfEmpty = true
+                        note.holders--
+                        if (note.holders == 0 && live[note.id] === note) linger(note)
+                    }
+                } finally {
+                    val self = currentCoroutineContext()[Job]
+                    trashing.update { if (it[note.id] === self) it - note.id else it }
                 }
-                changed()
+            }
+            // An Undo right after "Move to trash" waits for the trash to happen, so it can't be overtaken.
+            if (thenTrash) trashing.update { it + (note.id to job) }
+            job.start()
+        }
+    }
+
+    /** Open notes are shared through here: one [LiveNote] per id. Guards [live] and every [LiveNote.holders]. */
+    private val registry = Mutex()
+    private val live = HashMap<NoteId, LiveNote>()
+
+    /** Notes on their way to the trash from an editor that let them go, for [restore] to wait for. */
+    private val trashing = MutableStateFlow<Map<NoteId, Job>>(emptyMap())
+
+    /**
+     * Notes a screen asked to open while this repository ran, noted before the open waits for anything: the
+     * empty-note sweep leaves them alone, so a note reopened as the app comes back (after the system ended the
+     * process) is never swept from under its editor, even when the sweep and the open race.
+     */
+    private val askedToOpen = MutableStateFlow<Set<NoteId>>(emptySet())
+
+    /** Notes [createNote] made while this repository ran: the only ones an empty close may delete. */
+    private val createdHere = HashSet<NoteId>()
+
+    /** Saves at once, then closes [note] after [lingerDelay] unless a handle takes it again. Under [registry]. */
+    private fun linger(note: LiveNote) {
+        note.lingering?.cancel()
+        note.lingering = scope.launch {
+            note.flush()
+            delay(lingerDelay)
+            registry.withLock {
+                if (note.holders == 0 && live[note.id] === note) {
+                    live.remove(note.id)
+                    note.finish(discard = note.discardIfEmpty)
+                }
             }
         }
+    }
 
-        private fun read() = NoteContent(document.title, document.blocks(), document.pinned, document.folder)
+    /**
+     * Saves every open note now, without waiting, for an app going to the background. Edits stay open.
+     */
+    fun flushAll(): Job = scope.launch {
+        val open = registry.withLock { live.values.toList() }
+        open.forEach { runCatching { it.flush() } }
+    }
+
+    /**
+     * Saves and closes every open note, for an app about to quit; a note made this run and left empty is deleted,
+     * as leaving it would. Handles still held are closed too, and refuse edits afterwards. Safe to call again.
+     */
+    suspend fun closeAll() {
+        withContext(NonCancellable + io) {
+            registry.withLock {
+                val open = live.values.toList()
+                live.clear()
+                open.forEach { note ->
+                    note.lingering?.cancel()
+                    runCatching { note.finish(discard = true) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Deletes stored pictures that no note uses any more (notes in the trash still count; the store also keeps
+     * any picture added in the last day). Does nothing while a note is open, since an open note may use a
+     * picture it hasn't saved yet. Returns how many went.
+     */
+    suspend fun removeUnusedAttachments(): Int = withContext(io) {
+        registry.withLock { if (live.isNotEmpty()) 0 else store.removeUnusedAttachments() }
+    }
+
+    /**
+     * Deletes notes left with nothing in them (see [NoteStore.removeEmptyNotes]) that were made more than a minute
+     * ago and that no screen has asked to open this run: the ones an editor never got to discard because the app
+     * was stopped first. A note with any title, text, divider or picture and one in the trash always stay; a pin
+     * alone doesn't keep a note. Returns how many went.
+     */
+    suspend fun removeEmptyNotes(): Int {
+        val removed = withContext(io) {
+            registry.withLock {
+                store.removeEmptyNotes(now() - EmptyNoteAge.inWholeMilliseconds, keep = live.keys + askedToOpen.value)
+            }
+        }
+        if (removed.isNotEmpty()) changed()
+        return removed.size
+    }
+
+    /**
+     * The housekeeping for app start: deletes notes kept in the trash longer than [trashDays] (none for 0, and
+     * none for null: the settings couldn't be read, so how long to keep them isn't known), notes left empty, then
+     * pictures no note uses. Failures are left to the scope's handler, so housekeeping never stops the app.
+     *
+     * Run it once the first screen has been shown, so a note the app reopens as it comes back has already asked
+     * to open and the sweep leaves it alone.
+     */
+    suspend fun startupMaintenance(trashDays: Int?) {
+        if (trashDays != null) purgeTrash(trashDays)
+        removeEmptyNotes()
+        removeUnusedAttachments()
+    }
+
+    private companion object {
+        /** How old an empty note must be before housekeeping removes it; a newer one may be about to be written in. */
+        val EmptyNoteAge = 1.minutes
     }
 }

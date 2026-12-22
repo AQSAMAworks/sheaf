@@ -65,14 +65,16 @@ class DateGroupsTest {
         assertEquals(Stamp.Time(14, 5), stamp(at(2026, 12, 11, 14, 5), now, baghdad))
         assertEquals(Stamp.Yesterday, stamp(at(2026, 12, 10, 8), now, baghdad))
         assertEquals(Stamp.Weekday(1), stamp(at(2026, 12, 7), now, baghdad)) // a Monday
-        assertEquals(Stamp.Date(1, 11, 2026), stamp(at(2026, 11, 1), now, baghdad))
+        assertEquals(Stamp.Date(1, 11, 2026, thisYear = true), stamp(at(2026, 11, 1), now, baghdad))
+        assertEquals(Stamp.Date(30, 12, 2025), stamp(at(2025, 12, 30), now, baghdad))
     }
 
     @Test
     fun bothLanguagesSayIt() {
         assertEquals("2:05 PM", EnglishStrings.stamp(Stamp.Time(14, 5)))
         assertEquals("12:00 AM", EnglishStrings.stamp(Stamp.Time(0, 0)))
-        assertEquals("11/1/26", EnglishStrings.stamp(Stamp.Date(1, 11, 2026)))
+        assertEquals("Nov 1", EnglishStrings.stamp(Stamp.Date(1, 11, 2026, thisYear = true)))
+        assertEquals("Nov 1, 2026", EnglishStrings.stamp(Stamp.Date(1, 11, 2026)))
         assertEquals("2:05 م", ArabicStrings.stamp(Stamp.Time(14, 5)))
         assertEquals("1/11/2026", ArabicStrings.stamp(Stamp.Date(1, 11, 2026)))
         assertEquals("الاثنين", ArabicStrings.stamp(Stamp.Weekday(1)))
@@ -81,5 +83,20 @@ class DateGroupsTest {
         assertEquals("ملاحظتان", ArabicStrings.noteCount(2))
         assertEquals("11 ملاحظة", ArabicStrings.noteCount(11))
         assertEquals("1 note", EnglishStrings.noteCount(1))
+    }
+
+    @Test
+    fun aSearchPeriodCountsCalendarDays() {
+        fun periods(time: Long) = SearchPeriod.entries.filter { inPeriod(time, it, now, baghdad) }
+        val recent = listOf(SearchPeriod.Last7Days, SearchPeriod.Last30Days, SearchPeriod.ThisYear)
+        assertEquals(listOf(SearchPeriod.Today) + recent, periods(at(2026, 12, 11, 0, 5)))
+        assertEquals(listOf(SearchPeriod.Today) + recent, periods(at(2026, 12, 12, 1)), "an edit from a clock ahead is today's")
+        assertEquals(recent, periods(at(2026, 12, 10, 23, 55)), "minutes ago, but yesterday")
+        assertEquals(recent, periods(at(2026, 12, 5)))
+        assertEquals(recent.drop(1), periods(at(2026, 12, 4)))
+        assertEquals(recent.drop(1), periods(at(2026, 11, 12)))
+        assertEquals(listOf(SearchPeriod.ThisYear), periods(at(2026, 11, 11)))
+        assertEquals(listOf(SearchPeriod.ThisYear), periods(at(2026, 1, 1, 0, 0)))
+        assertEquals(listOf(SearchPeriod.Older), periods(at(2025, 12, 31, 23, 59)))
     }
 }

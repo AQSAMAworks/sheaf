@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.core.model
+
+/**
+ * This device's preferences. They stay on the device and don't sync. Every field has a default, so a setting
+ * that was never stored (or can't be read) is simply the default.
+ */
+data class AppSettings(
+    val theme: ThemeMode = ThemeMode.System,
+    val language: AppLanguage = AppLanguage.System,
+    /** The order of note lists. */
+    val sort: NoteSort = NoteSort.Edited,
+    /** Group note lists under Today, Yesterday, Previous 7 days and so on. */
+    val groupByDate: Boolean = true,
+    /** Show each note's first line under its title in lists. */
+    val showPreviews: Boolean = true,
+    /** Move ticked to-dos to the bottom of their list. */
+    val checkedToBottom: Boolean = true,
+    /** Offer the result of a sum such as `12*3=` as it is typed in a note. */
+    val workOutSums: Boolean = true,
+    /** What the first line of a new note is. */
+    val newNoteStartsWith: NewNoteStyle = NewNoteStyle.Title,
+    val textSize: TextSize = TextSize.Default,
+    /** The background drawn behind a note's text. */
+    val paper: PaperStyle = PaperStyle.Plain,
+    /** Days a note stays in the trash before it is deleted for good; 0 keeps it until the trash is emptied. */
+    val trashDays: Int = 30,
+    /** Ask before deleting a note for good. */
+    val confirmDelete: Boolean = true,
+    /** How the library shows notes. */
+    val defaultView: LibraryLayout = LibraryLayout.List,
+    /** Take the colours from the wallpaper where the system offers them (Android 12 and later). */
+    val dynamicColor: Boolean = true,
+    /** The seed of the colour scheme when dynamic colour is off or not offered. */
+    val accent: AccentSeed = AccentSeed.Verdigris,
+    /** A true black background in the dark theme. */
+    val pureBlack: Boolean = false,
+    /** Words searched for lately, newest first, at most [MAX_RECENT_SEARCHES]; kept on this device only. */
+    val recentSearches: List<String> = emptyList(),
+    /** Folders whose inner folders are folded away in the drawer. */
+    val foldedFolders: Set<FolderId> = emptySet(),
+) {
+    /** These settings with [query] remembered as the newest search: trimmed, once, the oldest dropped past the limit. */
+    fun withRecentSearch(query: String): AppSettings {
+        val q = query.trim().take(MAX_RECENT_SEARCH_CHARS)
+        if (q.isEmpty()) return this
+        val rest = recentSearches.filterNot { it.equals(q, ignoreCase = true) }
+        return copy(recentSearches = (listOf(q) + rest).take(MAX_RECENT_SEARCHES))
+    }
+
+    companion object {
+        const val MAX_RECENT_SEARCHES = 8
+        const val MAX_RECENT_SEARCH_CHARS = 100
+    }
+}
+
+enum class ThemeMode { System, Light, Dark }
+
+enum class AppLanguage { System, English, Arabic }
+
+/** The first line of a new note. */
+enum class NewNoteStyle { Title, Heading, Body }
+
+enum class TextSize(
+    /** How much bigger or smaller than the default note text. */
+    val scale: Float,
+) {
+    Small(0.875f),
+    Default(1f),
+    Large(1.15f),
+    ExtraLarge(1.3f),
+}
+
+/** The background behind a note's text. */
+enum class PaperStyle { Plain, Lines, Grid }
+
+enum class LibraryLayout { List, Gallery }
+
+/** The colour a scheme grows from when it doesn't come from the wallpaper. [argb] is 0xAARRGGBB. */
+enum class AccentSeed(val argb: Long) {
+    Verdigris(0xFF3B6B5A),
+    Ink(0xFF35618E),
+    Plum(0xFF7A4E7E),
+    Clay(0xFF9A4A2F),
+    Saffron(0xFF7D5800),
+    Slate(0xFF4F5B62),
+}

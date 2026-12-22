@@ -1,4 +1,4 @@
-use sheaf_core::{BlockKind, COMPACT_AFTER, NoteDoc, NoteStore, NoteView, Style};
+use sheaf_core::{BlockKind, COMPACT_AFTER, NoteDoc, NoteSort, NoteStore, NoteView, Style};
 use std::sync::Arc;
 
 fn store() -> (tempfile::TempDir, Arc<NoteStore>) {
@@ -113,7 +113,10 @@ fn listing_trash_restore_and_delete() {
     let listed = store.list_notes(false).unwrap();
     assert_eq!(listed.len(), 2);
     assert_eq!(listed[0].id, keep, "most recently changed first");
-    assert_eq!(listed[0].preview, "a long body");
+    assert_eq!(
+        listed[0].preview, "a long\nbody",
+        "lines stay apart, spaces inside them are squeezed"
+    );
 
     store.trash_note(gone.clone()).unwrap();
     assert_eq!(store.list_notes(false).unwrap().len(), 1);
@@ -179,6 +182,24 @@ fn search_finds_arabic_and_english_substrings_regardless_of_spelling() {
     let shopping = store.search("milk".into(), 10).unwrap()[0].id.clone();
     store.trash_note(shopping).unwrap();
     assert!(store.search("milk".into(), 10).unwrap().is_empty());
+}
+
+#[test]
+fn title_highlights_mark_the_match_in_the_whole_title() {
+    let (_dir, store) = store();
+    let id = store.create_note().unwrap();
+    let note = store.load_note(id.clone(), 1).unwrap();
+    write(&note, "Launch plan", &["Beta on Sunday"]);
+    store.save_note(id, note).unwrap();
+
+    let hit = &store.search("plan".into(), 10).unwrap()[0];
+    let units: Vec<u16> = hit.title.encode_utf16().collect();
+    let shown: Vec<String> = hit
+        .title_highlights
+        .iter()
+        .map(|h| String::from_utf16(&units[h.start as usize..h.end as usize]).unwrap())
+        .collect();
+    assert_eq!(shown, ["plan"]);
 }
 
 #[test]
@@ -256,7 +277,7 @@ fn hashtags_and_todos_are_indexed_and_filterable() {
 
     let ids = |view| -> Vec<String> {
         store
-            .list_view(view)
+            .list_view(view, NoteSort::Edited)
             .unwrap()
             .into_iter()
             .map(|n| n.id)
@@ -316,7 +337,13 @@ fn pins_and_folders_live_in_the_note_and_sync() {
         folders.iter().find(|f| f.id == work).unwrap().name,
         "Work stuff"
     );
-    assert_eq!(store.list_view(NoteView::Pinned).unwrap().len(), 1);
+    assert_eq!(
+        store
+            .list_view(NoteView::Pinned, NoteSort::Edited)
+            .unwrap()
+            .len(),
+        1
+    );
 
     // The pin and folder travel with the note.
     let (_dir2, phone) = store_pair();
@@ -327,7 +354,13 @@ fn pins_and_folders_live_in_the_note_and_sync() {
     assert!(copy.pinned());
     assert_eq!(copy.folder(), Some(projects.clone()));
     // The phone doesn't know the folder, so it lists the note as unfiled.
-    assert_eq!(phone.list_view(NoteView::Unfiled).unwrap().len(), 1);
+    assert_eq!(
+        phone
+            .list_view(NoteView::Unfiled, NoteSort::Edited)
+            .unwrap()
+            .len(),
+        1
+    );
 
     // A folder can't move inside its own child.
     assert!(

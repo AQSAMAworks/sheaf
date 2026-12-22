@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window background matches the Compose ground so cold start shows no flash. -->
+    <!-- Window background near the Material surface of Sheaf's own seed, so cold start shows no flash. -->
     <style name="Theme.Sheaf" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#FFFAFAF9</item>
+        <item name="android:windowBackground">#FFF5FBF7</item>
     </style>
 </resources>

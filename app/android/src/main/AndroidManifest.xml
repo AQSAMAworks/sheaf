@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Notes live on this device: no cloud backup ever copies them.
+         Android 12 and later: allowBackup="false" turns off cloud backup only, and the data extraction rules keep
+         everything out of it as well; a cable or Wi-Fi move to a new phone, which the person starts, still carries
+         the notes and settings.
+         Android 11 and earlier: allowBackup="false" turns off backup and device-to-device moves alike. Those
+         versions can't let a move in while keeping cloud backup out on every device (the flag that tells them apart
+         arrived in Android 9), so there the notes stay put; export them to Markdown to bring them along. -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
@@ -25,7 +33,21 @@
                 <data android:mimeType="text/markdown" />
                 <data android:mimeType="text/x-markdown" />
             </intent-filter>
+            <!-- Launcher shortcuts: new note, new checklist, search. -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+        <!-- Hands an exported note (a PDF or a picture) to the app it is shared with, read-only, for that share. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.exports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/export_paths" />
+        </provider>
     </application>
 
 </manifest>

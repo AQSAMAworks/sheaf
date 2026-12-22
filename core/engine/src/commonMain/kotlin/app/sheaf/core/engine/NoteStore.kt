@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.engine
 
+import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SearchHit
@@ -37,8 +40,14 @@ interface NoteStore : AutoCloseable {
     /** Most recently changed first: the trash when [trashed] is true, everything else otherwise. */
     fun listNotes(trashed: Boolean = false): List<NoteSummary>
 
-    /** The notes one library view shows, most recently changed first (the trash: most recently trashed). */
-    fun listView(view: NoteView): List<NoteSummary>
+    /** The notes one library view shows, in [sort] order. Pinned notes are not lifted to the top. */
+    fun listView(view: NoteView, sort: NoteSort = NoteSort.Edited): List<NoteSummary>
+
+    /** How many notes each smart view holds, in one query. */
+    fun libraryCounts(): LibraryCounts
+
+    /** A copy of a note with the same title, blocks and folder, not pinned, with a history of its own. */
+    fun duplicateNote(id: NoteId): NoteId
 
     /** A new note made from Markdown, such as text shared into the app or a file from another one. */
     fun importMarkdown(markdown: String): NoteId
@@ -57,13 +66,22 @@ interface NoteStore : AutoCloseable {
 
     fun renameFolder(id: FolderId, name: String)
 
-    /** Moves a folder into another, or to the top with null. A folder can't go inside itself. */
+    /** Moves a folder into another, or to the top with null, after the folders there. A folder can't go inside itself. */
     fun moveFolder(id: FolderId, parent: FolderId?)
+
+    /**
+     * Puts a folder inside [parent] (or at the top with null) at [index] among the folders there, counted without
+     * it; past the end puts it last. A folder can't go inside itself or a folder within it.
+     */
+    fun placeFolder(id: FolderId, parent: FolderId?, index: Int)
+
+    /** Sets a folder's colour and icon by name (null or blank for none). */
+    fun setFolderLook(id: FolderId, color: String?, icon: String?)
 
     /** Deletes a folder; its notes and folders move up into its parent. No note is deleted. */
     fun deleteFolder(id: FolderId)
 
-    /** Every folder, sorted by name, with how many notes each holds directly. */
+    /** Every folder, in the order placed among the folders beside it, with how many notes each holds directly. */
     fun listFolders(): List<Folder>
 
     /** Hashtags in use outside the trash, most used first. */
@@ -75,12 +93,43 @@ interface NoteStore : AutoCloseable {
      */
     fun search(query: String, limit: Int = 50): List<SearchHit>
 
+    /** The notes outside the trash that link to [id], most recently changed first; its links to itself don't count. */
+    fun backlinks(id: NoteId): List<Backlink>
+
+    /**
+     * Notes to link to while [query] is typed: titles holding every word of it, the closest first, or the most
+     * recently changed for an empty query. Trashed and untitled notes and [exclude] are left out.
+     */
+    fun linkTargets(query: String, exclude: NoteId, limit: Int): List<NoteSummary>
+
+    /** Moves a note to the trash. One already there keeps the time it went, so its retention doesn't restart. */
     fun trashNote(id: NoteId)
 
     fun restoreNote(id: NoteId)
 
+    /**
+     * Deletes for good the notes with nothing in them (no title, no text, no divider or picture; a pin alone is not
+     * content) that are outside the trash and made before [createdBeforeMillis], except those in [keep] and any
+     * that can't be read. Returns their ids.
+     */
+    fun removeEmptyNotes(createdBeforeMillis: Long, keep: Set<NoteId> = emptySet()): List<NoteId>
+
     /** Removes the note and its history for good. */
     fun deleteNote(id: NoteId)
+
+    /** Deletes for good the notes trashed before [olderThanMillis] (since the Unix epoch). Returns how many. */
+    fun purgeTrash(olderThanMillis: Long): Int
+
+    /** One of this device's settings, or null when it was never set. Settings don't sync. */
+    fun setting(key: String): String?
+
+    fun setSetting(key: String, value: String)
+
+    /** Stores several settings at once: all of them, or none. */
+    fun setSettings(values: Map<String, String>)
+
+    /** Every setting stored on this device. */
+    fun allSettings(): Map<String, String>
 
     /** Stores an attachment once per content and returns its hash, for an image block. */
     fun putAttachment(bytes: ByteArray, mimeType: String): String

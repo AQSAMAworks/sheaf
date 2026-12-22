@@ -39,9 +39,34 @@ sealed interface BlockKind {
     /** [attachment] is the content hash of the file in the attachment store. */
     data class Image(val attachment: String) : BlockKind
 
-    /** Whether the block shows editable text. */
-    val hasText: Boolean get() = this != Divider && this !is Image
+    /** A sketch, its [strokes] in drawing order. Strokes are added and erased one at a time through the note. */
+    data class Drawing(val strokes: List<Stroke> = emptyList()) : BlockKind
+
+    /**
+     * A grid of plain-text cells, its first row the header. [columns] are the columns' ids and every row has a cell
+     * for each. `Table()`, with neither, makes a new blank table (or brings back the one the block held before it
+     * was turned into another kind). Cells, rows and columns change one at a time through the note.
+     */
+    data class Table(val columns: List<String> = emptyList(), val rows: List<TableRow> = emptyList()) : BlockKind {
+        /** Whether no cell has a word in it. */
+        val isBlank: Boolean get() = rows.all { row -> row.cells.all { it.isBlank() } }
+
+        /** The text of [row] in [column] (their ids), or null when the table has no such cell. */
+        fun cell(row: String, column: String): String? = rows.find { it.id == row }?.cells?.getOrNull(columns.indexOf(column))
+
+        companion object {
+            /** The engine's limits: past them it refuses another row or column. */
+            const val MAX_ROWS = 200
+            const val MAX_COLUMNS = 20
+        }
+    }
+
+    /** Whether the block shows editable text of its own. A table's is in its cells. */
+    val hasText: Boolean get() = this != Divider && this !is Image && this !is Drawing && this !is Table
 }
+
+/** One row of a [BlockKind.Table]: its [id], stable across devices, and the text of each cell in column order. */
+data class TableRow(val id: String, val cells: List<String>)
 
 /** An inline style on a run of text. */
 sealed interface TextStyle {
@@ -72,6 +97,31 @@ data class Block(
     val spans: List<Span>,
 ) {
     val text: String get() = spans.joinToString(separator = "") { it.text }
+}
+
+/**
+ * Where the to-do [block] goes among its siblings once ticked ([checked]) or unticked, when checked items move to the
+ * bottom: the index to move it to, counted without the block itself, or null to stay. A ticked item goes to the end
+ * of its run of to-dos, and an unticked one to just after the last item still open. Nothing outside the run moves.
+ */
+fun List<Block>.tickedPlace(block: Block, checked: Boolean): Int? {
+    val siblings = filter { it.parent == block.parent }
+    val at = siblings.indexOfFirst { it.id == block.id }
+    if (at < 0) return null
+    var first = at
+    while (first > 0 && siblings[first - 1].kind is BlockKind.Todo) first--
+    var last = at
+    while (last < siblings.lastIndex && siblings[last + 1].kind is BlockKind.Todo) last++
+    val others = (first..last).filter { it != at }
+    if (others.isEmpty()) return null
+    val target = if (checked) {
+        last // the end of the run, counted without the block
+    } else {
+        val open = others.lastOrNull { !(siblings[it].kind as BlockKind.Todo).checked }
+        // Just after the last open item, or the start of the run when none is open.
+        if (open == null) first else if (open < at) open + 1 else open
+    }
+    return target.takeIf { it != at }
 }
 
 /** Where the caret goes after an edit. [offset] counts UTF-16 units, like [String.length]. */

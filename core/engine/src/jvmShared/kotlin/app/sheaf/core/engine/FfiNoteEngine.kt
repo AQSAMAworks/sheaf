@@ -4,18 +4,25 @@ package app.sheaf.core.engine
 
 import app.sheaf.core.engine.ffi.NoteDoc
 import app.sheaf.core.engine.ffi.SheafException
+import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SearchHit
 import app.sheaf.core.model.Tag
 import app.sheaf.core.model.Span
+import app.sheaf.core.model.InkColor
+import app.sheaf.core.model.InkTool
+import app.sheaf.core.model.Stroke
+import app.sheaf.core.model.TableRow
 import app.sheaf.core.model.TextStyle
 import kotlin.random.Random
 import kotlin.random.nextULong
@@ -24,11 +31,17 @@ import app.sheaf.core.engine.ffi.BlockKind as FfiKind
 import app.sheaf.core.engine.ffi.Caret as FfiCaret
 import app.sheaf.core.engine.ffi.Folder as FfiFolder
 import app.sheaf.core.engine.ffi.Highlight as FfiHighlight
+import app.sheaf.core.engine.ffi.InkColor as FfiInkColor
+import app.sheaf.core.engine.ffi.InkTool as FfiInkTool
+import app.sheaf.core.engine.ffi.Stroke as FfiStroke
+import app.sheaf.core.engine.ffi.LibraryCounts as FfiCounts
+import app.sheaf.core.engine.ffi.NoteSort as FfiSort
 import app.sheaf.core.engine.ffi.NoteStore as FfiStore
 import app.sheaf.core.engine.ffi.NoteSummary as FfiSummary
 import app.sheaf.core.engine.ffi.NoteView as FfiView
 import app.sheaf.core.engine.ffi.SearchHit as FfiHit
 import app.sheaf.core.engine.ffi.Style as FfiStyle
+import app.sheaf.core.engine.ffi.TableRow as FfiTableRow
 
 actual fun noteEngine(): NoteEngine = FfiNoteEngine
 
@@ -63,7 +76,21 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun listNotes(trashed: Boolean): List<NoteSummary> = ffi { store.listNotes(trashed).map { it.toModel() } }
 
-    override fun listView(view: NoteView): List<NoteSummary> = ffi { store.listView(view.toFfi()).map { it.toModel() } }
+    override fun listView(view: NoteView, sort: NoteSort): List<NoteSummary> = ffi {
+        // Notes with a picture are the ones whose list shows a thumbnail; the core keeps that column already.
+        if (view == NoteView.Pictures) {
+            store.listView(FfiView.All, sort.toFfi()).filter { it.thumbnail != null }.map { it.toModel() }
+        } else {
+            store.listView(view.toFfi(), sort.toFfi()).map { it.toModel() }
+        }
+    }
+
+    override fun libraryCounts(): LibraryCounts = ffi {
+        val pictures = store.listView(FfiView.All, FfiSort.EDITED).count { it.thumbnail != null }
+        store.libraryCounts().toModel().copy(pictures = pictures)
+    }
+
+    override fun duplicateNote(id: NoteId): NoteId = ffi { NoteId(store.duplicateNote(id.value)) }
 
     override fun importMarkdown(markdown: String): NoteId = ffi { NoteId(store.importMarkdown(markdown)) }
 
@@ -80,6 +107,11 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun moveFolder(id: FolderId, parent: FolderId?) = ffi { store.moveFolder(id.value, parent?.value) }
 
+    override fun placeFolder(id: FolderId, parent: FolderId?, index: Int) =
+        ffi { store.placeFolder(id.value, parent?.value, index.coerceAtLeast(0).u()) }
+
+    override fun setFolderLook(id: FolderId, color: String?, icon: String?) = ffi { store.setFolderLook(id.value, color, icon) }
+
     override fun deleteFolder(id: FolderId) = ffi { store.deleteFolder(id.value) }
 
     override fun listFolders(): List<Folder> = ffi { store.listFolders().map { it.toModel() } }
@@ -89,11 +121,30 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
     override fun search(query: String, limit: Int): List<SearchHit> =
         ffi { store.search(query, limit.coerceAtLeast(1).u()).map { it.toModel() } }
 
+    override fun backlinks(id: NoteId): List<Backlink> =
+        ffi { store.backlinks(id.value).map { Backlink(NoteId(it.id), it.title, it.snippet, it.link.toRange()) } }
+
+    override fun linkTargets(query: String, exclude: NoteId, limit: Int): List<NoteSummary> =
+        ffi { store.linkTargets(query, exclude.value, limit.u()).map { it.toModel() } }
+
     override fun trashNote(id: NoteId) = ffi { store.trashNote(id.value) }
 
     override fun restoreNote(id: NoteId) = ffi { store.restoreNote(id.value) }
 
     override fun deleteNote(id: NoteId) = ffi { store.deleteNote(id.value) }
+
+    override fun purgeTrash(olderThanMillis: Long): Int = ffi { store.purgeTrash(olderThanMillis).toInt() }
+
+    override fun removeEmptyNotes(createdBeforeMillis: Long, keep: Set<NoteId>): List<NoteId> =
+        ffi { store.removeEmptyNotes(createdBeforeMillis, keep.map { it.value }).map(::NoteId) }
+
+    override fun setting(key: String): String? = ffi { store.getSetting(key) }
+
+    override fun setSetting(key: String, value: String) = ffi { store.setSetting(key, value) }
+
+    override fun setSettings(values: Map<String, String>) = ffi { store.setSettings(values) }
+
+    override fun allSettings(): Map<String, String> = ffi { store.allSettings() }
 
     override fun putAttachment(bytes: ByteArray, mimeType: String): String = ffi { store.putAttachment(bytes, mimeType) }
 
@@ -117,6 +168,16 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
 
     override fun setFolder(folder: FolderId?) = ffi { doc.setFolder(folder?.value) }
 
+    override val canUndo: Boolean get() = ffi { doc.canUndo() }
+
+    override val canRedo: Boolean get() = ffi { doc.canRedo() }
+
+    override fun undo(): Boolean = ffi { doc.undo() }
+
+    override fun redo(): Boolean = ffi { doc.redo() }
+
+    override fun newUndoStep() = ffi { doc.newUndoStep() }
+
     override fun tags(): List<String> = ffi { doc.tags() }
 
     override fun blocks(): List<Block> = ffi { doc.blocks().map { it.toModel() } }
@@ -132,6 +193,31 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
         ffi { doc.moveBlock(id.value, parent?.value, index.u()) }
 
     override fun setKind(id: BlockId, kind: BlockKind) = ffi { doc.setKind(id.value, kind.toFfi()) }
+
+    override fun addStroke(id: BlockId, stroke: Stroke): String = ffi { doc.addStroke(id.value, stroke.toFfi()) }
+
+    override fun eraseStrokes(id: BlockId, strokes: Collection<String>): Int =
+        ffi { doc.eraseStrokes(id.value, strokes.toList()).toInt() }
+
+    override fun clearDrawing(id: BlockId) = ffi { doc.clearDrawing(id.value) }
+
+    override fun setTableCell(id: BlockId, row: String, column: String, text: String) =
+        ffi { doc.setTableCell(id.value, row, column, text) }
+
+    override fun fillTable(id: BlockId, row: String, column: String, values: List<List<String>>) = ffi { doc.fillTable(id.value, row, column, values) }
+
+    override fun insertTableRow(id: BlockId, index: Int): String = ffi { doc.insertTableRow(id.value, index.u()) }
+
+    override fun deleteTableRow(id: BlockId, row: String) = ffi { doc.deleteTableRow(id.value, row) }
+
+    override fun moveTableRow(id: BlockId, row: String, index: Int) = ffi { doc.moveTableRow(id.value, row, index.u()) }
+
+    override fun insertTableColumn(id: BlockId, index: Int): String = ffi { doc.insertTableColumn(id.value, index.u()) }
+
+    override fun deleteTableColumn(id: BlockId, column: String) = ffi { doc.deleteTableColumn(id.value, column) }
+
+    override fun moveTableColumn(id: BlockId, column: String, index: Int) =
+        ffi { doc.moveTableColumn(id.value, column, index.u()) }
 
     override fun insertText(id: BlockId, offset: Int, text: String) =
         ffi { doc.insertText(id.value, offset.u(), text) }
@@ -207,9 +293,27 @@ private fun FfiSummary.toModel() = NoteSummary(
     tags = tags,
     openTodos = openTodos.toInt(),
     doneTodos = doneTodos.toInt(),
+    trashedAt = trashedAt,
+    thumbnail = thumbnail,
+    wordCount = wordCount.toInt(),
 )
 
-private fun FfiFolder.toModel() = Folder(FolderId(id), name, parent?.let(::FolderId), noteCount.toInt())
+private fun FfiCounts.toModel() = LibraryCounts(
+    all = all.toInt(),
+    pinned = pinned.toInt(),
+    todos = todos.toInt(),
+    unfiled = unfiled.toInt(),
+    trash = trash.toInt(),
+)
+
+private fun NoteSort.toFfi(): FfiSort = when (this) {
+    NoteSort.Edited -> FfiSort.EDITED
+    NoteSort.Created -> FfiSort.CREATED
+    NoteSort.Title -> FfiSort.TITLE
+}
+
+private fun FfiFolder.toModel() =
+    Folder(FolderId(id), name, parent?.let(::FolderId), noteCount.toInt(), position = position.toInt(), color = color, icon = icon)
 
 private fun NoteView.toFfi(): FfiView = when (this) {
     NoteView.All -> FfiView.All
@@ -219,6 +323,8 @@ private fun NoteView.toFfi(): FfiView = when (this) {
     is NoteView.Tagged -> FfiView.Tagged(tag)
     NoteView.Todos -> FfiView.Todos
     NoteView.Trash -> FfiView.Trash
+    // Listed as All and narrowed in [FfiNoteEngine]'s listView.
+    NoteView.Pictures -> FfiView.All
 }
 
 private fun FfiHighlight.toRange() = start.toInt() until end.toInt()
@@ -244,6 +350,8 @@ private fun FfiKind.toModel(): BlockKind = when (this) {
     FfiKind.Callout -> BlockKind.Callout
     FfiKind.Divider -> BlockKind.Divider
     is FfiKind.Image -> BlockKind.Image(attachment)
+    is FfiKind.Drawing -> BlockKind.Drawing(strokes.map { it.toModel() })
+    is FfiKind.Table -> BlockKind.Table(columns, rows.map { TableRow(it.id, it.cells) })
 }
 
 private fun BlockKind.toFfi(): FfiKind = when (this) {
@@ -258,7 +366,33 @@ private fun BlockKind.toFfi(): FfiKind = when (this) {
     BlockKind.Callout -> FfiKind.Callout
     BlockKind.Divider -> FfiKind.Divider
     is BlockKind.Image -> FfiKind.Image(attachment)
+    is BlockKind.Drawing -> FfiKind.Drawing(strokes.map { it.toFfi() })
+    is BlockKind.Table -> FfiKind.Table(columns, rows.map { FfiTableRow(it.id, it.cells) })
 }
+
+private fun FfiStroke.toModel() = Stroke(
+    id = id,
+    tool = when (tool) {
+        FfiInkTool.PEN -> InkTool.Pen
+        FfiInkTool.MARKER -> InkTool.Marker
+    },
+    color = InkColor.entries[color.ordinal],
+    width = width.toInt(),
+    points = points.toIntArray(),
+    pressure = pressure.takeIf { it.isNotEmpty() },
+)
+
+private fun Stroke.toFfi() = FfiStroke(
+    id = id,
+    tool = when (tool) {
+        InkTool.Pen -> FfiInkTool.PEN
+        InkTool.Marker -> FfiInkTool.MARKER
+    },
+    color = FfiInkColor.entries[color.ordinal],
+    width = width.coerceIn(1, 400).toUShort(),
+    points = points.toList(),
+    pressure = pressure ?: ByteArray(0),
+)
 
 private fun FfiStyle.toModel(): TextStyle = when (this) {
     FfiStyle.Bold -> TextStyle.Bold

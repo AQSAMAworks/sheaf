@@ -733,6 +733,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_sheaf_core_checksum_method_notedoc_add_stroke(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_add_style(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_append_markdown(
@@ -741,9 +743,17 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_blocks(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_can_redo(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_can_undo(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_clear_drawing(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_delete_block(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_delete_text(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_erase_strokes(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_export_snapshot(
     ): Int
@@ -761,9 +771,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_move_block(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_new_undo_step(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_pinned(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_plain_text(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_redo(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_remove_style(
     ): Int
@@ -783,7 +797,31 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_to_markdown(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_undo(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_version(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_delete_table_column(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_delete_table_row(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_fill_table(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_insert_table_column(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_insert_table_row(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_move_table_column(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_move_table_row(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_set_table_cell(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_backlinks(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_link_targets(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_all_settings(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_attachment_path(
     ): Int
@@ -795,11 +833,17 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_delete_note(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_duplicate_note(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_export_markdown(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_export_note(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_get_setting(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_import_markdown(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_library_counts(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_list_folders(
     ): Int
@@ -819,7 +863,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_note(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_place_folder(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_purge_trash(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_put_attachment(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_remove_empty_notes(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_remove_unused_attachments(
     ): Int
@@ -831,7 +881,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_search(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_set_folder_look(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_set_pinned(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_set_setting(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_set_settings(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_trash_note(
     ): Int
@@ -870,6 +926,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sheaf_core_fn_constructor_notedoc_open(`peer`: Long,`snapshot`: RustBuffer.ByValue,`updates`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sheaf_core_fn_method_notedoc_add_stroke(`ptr`: Long,`id`: RustBuffer.ByValue,`stroke`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_add_style(`ptr`: Long,`id`: RustBuffer.ByValue,`start`: Int,`end`: Int,`style`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_append_markdown(`ptr`: Long,`markdown`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -878,10 +936,18 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_blocks(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_can_redo(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sheaf_core_fn_method_notedoc_can_undo(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sheaf_core_fn_method_notedoc_clear_drawing(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_delete_block(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_delete_text(`ptr`: Long,`id`: RustBuffer.ByValue,`offset`: Int,`length`: Int,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_erase_strokes(`ptr`: Long,`id`: RustBuffer.ByValue,`strokes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_sheaf_core_fn_method_notedoc_export_snapshot(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_export_updates(`ptr`: Long,`since`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -898,10 +964,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_move_block(`ptr`: Long,`id`: RustBuffer.ByValue,`parent`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_new_undo_step(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_pinned(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_sheaf_core_fn_method_notedoc_plain_text(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_redo(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_sheaf_core_fn_method_notedoc_remove_style(`ptr`: Long,`id`: RustBuffer.ByValue,`start`: Int,`end`: Int,`style`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_set_folder(`ptr`: Long,`folder`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -920,14 +990,38 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_to_markdown(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_undo(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_sheaf_core_fn_method_notedoc_version(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_delete_table_column(`ptr`: Long,`id`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_delete_table_row(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_fill_table(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,`values`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_insert_table_column(`ptr`: Long,`id`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_insert_table_row(`ptr`: Long,`id`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_move_table_column(`ptr`: Long,`id`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_move_table_row(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_set_table_cell(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sheaf_core_fn_clone_notestore(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sheaf_core_fn_free_notestore(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_constructor_notestore_open(`directory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sheaf_core_fn_method_notestore_backlinks(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_link_targets(`ptr`: Long,`query`: RustBuffer.ByValue,`exclude`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_all_settings(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_attachment_path(`ptr`: Long,`hash`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_create_folder(`ptr`: Long,`name`: RustBuffer.ByValue,`parent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -938,11 +1032,17 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_delete_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_duplicate_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_export_markdown(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_export_note(`ptr`: Long,`id`: RustBuffer.ByValue,`since`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_get_setting(`ptr`: Long,`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_import_markdown(`ptr`: Long,`markdown`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_library_counts(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_list_folders(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -950,7 +1050,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_list_tags(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sheaf_core_fn_method_notestore_list_view(`ptr`: Long,`view`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_sheaf_core_fn_method_notestore_list_view(`ptr`: Long,`view`: RustBuffer.ByValue,`sort`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_load_note(`ptr`: Long,`id`: RustBuffer.ByValue,`peer`: Long,uniffi_out_err: Pointer, 
     ): Long
@@ -962,7 +1062,13 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_place_folder(`ptr`: Long,`id`: RustBuffer.ByValue,`parent`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_purge_trash(`ptr`: Long,`olderThanMs`: Long,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_sheaf_core_fn_method_notestore_put_attachment(`ptr`: Long,`bytes`: RustBuffer.ByValue,`mime`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_remove_empty_notes(`ptr`: Long,`createdBeforeMs`: Long,`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_remove_unused_attachments(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
@@ -974,7 +1080,13 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sheaf_core_fn_method_notestore_search(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_set_folder_look(`ptr`: Long,`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`icon`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_set_pinned(`ptr`: Long,`id`: RustBuffer.ByValue,`pinned`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_set_setting(`ptr`: Long,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_set_settings(`ptr`: Long,`values`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_trash_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1097,6 +1209,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_add_stroke() and 0xFFFF) != 61165) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_add_style() and 0xFFFF) != 35209) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1109,10 +1224,22 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_blocks() and 0xFFFF) != 30553) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_can_redo() and 0xFFFF) != 44603) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_can_undo() and 0xFFFF) != 6906) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_clear_drawing() and 0xFFFF) != 34341) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_block() and 0xFFFF) != 61342) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_text() and 0xFFFF) != 18545) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_erase_strokes() and 0xFFFF) != 10014) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_export_snapshot() and 0xFFFF) != 32060) {
@@ -1133,16 +1260,22 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_text() and 0xFFFF) != 51200) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_merge_into_previous() and 0xFFFF) != 59719) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_merge_into_previous() and 0xFFFF) != 36345) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_move_block() and 0xFFFF) != 6925) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_new_undo_step() and 0xFFFF) != 12167) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_pinned() and 0xFFFF) != 41915) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_plain_text() and 0xFFFF) != 3275) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_redo() and 0xFFFF) != 16116) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_remove_style() and 0xFFFF) != 24456) {
@@ -1172,7 +1305,43 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_to_markdown() and 0xFFFF) != 57650) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_undo() and 0xFFFF) != 57180) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_version() and 0xFFFF) != 12134) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_table_column() and 0xFFFF) != 22651) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_table_row() and 0xFFFF) != 15162) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_fill_table() and 0xFFFF) != 38701) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_table_column() and 0xFFFF) != 63342) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_table_row() and 0xFFFF) != 40670) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_move_table_column() and 0xFFFF) != 40606) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_move_table_row() and 0xFFFF) != 29124) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_set_table_cell() and 0xFFFF) != 45265) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_backlinks() and 0xFFFF) != 34641) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_link_targets() and 0xFFFF) != 2243) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_all_settings() and 0xFFFF) != 40345) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_attachment_path() and 0xFFFF) != 33569) {
@@ -1184,10 +1353,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_create_note() and 0xFFFF) != 21176) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_delete_folder() and 0xFFFF) != 54438) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_delete_folder() and 0xFFFF) != 54947) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_delete_note() and 0xFFFF) != 21793) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_duplicate_note() and 0xFFFF) != 18472) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_export_markdown() and 0xFFFF) != 32423) {
@@ -1196,10 +1368,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_export_note() and 0xFFFF) != 49457) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_get_setting() and 0xFFFF) != 37984) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_import_markdown() and 0xFFFF) != 27183) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_folders() and 0xFFFF) != 19213) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_library_counts() and 0xFFFF) != 46015) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_folders() and 0xFFFF) != 51291) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_notes() and 0xFFFF) != 29856) {
@@ -1208,7 +1386,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_tags() and 0xFFFF) != 44809) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_view() and 0xFFFF) != 58374) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_view() and 0xFFFF) != 62598) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_load_note() and 0xFFFF) != 7003) {
@@ -1217,7 +1395,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_merge_remote() and 0xFFFF) != 32851) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_move_folder() and 0xFFFF) != 1989) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_move_folder() and 0xFFFF) != 61340) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_move_note() and 0xFFFF) != 46715) {
@@ -1226,7 +1404,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_note() and 0xFFFF) != 23401) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_place_folder() and 0xFFFF) != 6989) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_purge_trash() and 0xFFFF) != 17044) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_put_attachment() and 0xFFFF) != 27670) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_empty_notes() and 0xFFFF) != 16791) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_unused_attachments() and 0xFFFF) != 3231) {
@@ -1244,10 +1431,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_search() and 0xFFFF) != 37052) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_folder_look() and 0xFFFF) != 35717) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_pinned() and 0xFFFF) != 25313) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_trash_note() and 0xFFFF) != 53512) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_setting() and 0xFFFF) != 47251) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_settings() and 0xFFFF) != 35060) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_trash_note() and 0xFFFF) != 42992) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_constructor_notedoc_new() and 0xFFFF) != 1230) {
@@ -1446,6 +1642,33 @@ public object FfiConverterUByte: FfiConverter<UByte, Byte> {
 /**
  * @suppress
  */
+public object FfiConverterUShort: FfiConverter<UShort, Short> {
+    override fun lift(value: Short): UShort {
+        return value.toUShort()
+    }
+
+    fun lift(value: Int): UShort {
+        return value.toUShort()
+    }
+
+    override fun read(buf: ByteBuffer): UShort {
+        return lift(buf.getShort())
+    }
+
+    override fun lower(value: UShort): Short {
+        return value.toShort()
+    }
+
+    override fun allocationSize(value: UShort) = 2UL
+
+    override fun write(value: UShort, buf: ByteBuffer) {
+        buf.putShort(value.toShort())
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterUInt: FfiConverter<UInt, Int> {
     override fun lift(value: Int): UInt {
         return value.toUInt()
@@ -1463,6 +1686,29 @@ public object FfiConverterUInt: FfiConverter<UInt, Int> {
 
     override fun write(value: UInt, buf: ByteBuffer) {
         buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterInt: FfiConverter<Int, Int> {
+    override fun lift(value: Int): Int {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Int {
+        return buf.getInt()
+    }
+
+    override fun lower(value: Int): Int {
+        return value
+    }
+
+    override fun allocationSize(value: Int) = 4UL
+
+    override fun write(value: Int, buf: ByteBuffer) {
+        buf.putInt(value)
     }
 }
 
@@ -1708,10 +1954,20 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 
 
 /**
- * One note. Every method that changes the note commits, so one call is one undoable change that syncs.
+ * One note. Every method that changes the note commits, so one call is one change that syncs.
  * All text offsets are UTF-16 code units.
+ *
+ * A note opened for editing (by [`NoteDoc::new`], [`NoteDoc::open`] or `NoteStore::load_note`) keeps an undo
+ * history of this session's own edits: changes merged from other copies are never undone, and edits within
+ * [`UNDO_MERGE_MS`] of each other undo together. Pins and folders are not part of it.
  */
 public interface NoteDocInterface {
+    
+    /**
+     * Adds a stroke on top of drawing `id` and returns the stroke's id (the one given, or a new one when it is
+     * empty). Each stroke is an undo step of its own, however quickly the next one follows.
+     */
+    fun `addStroke`(`id`: kotlin.String, `stroke`: Stroke): kotlin.String
     
     /**
      * Applies a style to `[start, end)`.
@@ -1730,12 +1986,27 @@ public interface NoteDocInterface {
      */
     fun `blocks`(): List<Block>
     
+    fun `canRedo`(): kotlin.Boolean
+    
+    fun `canUndo`(): kotlin.Boolean
+    
+    /**
+     * Erases every stroke of drawing `id` in one undoable change.
+     */
+    fun `clearDrawing`(`id`: kotlin.String)
+    
     /**
      * Deletes a block and everything nested in it.
      */
     fun `deleteBlock`(`id`: kotlin.String)
     
     fun `deleteText`(`id`: kotlin.String, `offset`: kotlin.UInt, `length`: kotlin.UInt)
+    
+    /**
+     * Erases the strokes of drawing `id` whose ids are in `strokes`, in one change and one undo step. Ids it
+     * doesn't hold (erased already, on another device say) are skipped. Returns how many were erased.
+     */
+    fun `eraseStrokes`(`id`: kotlin.String, `strokes`: List<kotlin.String>): kotlin.UInt
     
     /**
      * The whole note, history included.
@@ -1766,8 +2037,9 @@ public interface NoteDocInterface {
     
     /**
      * What Backspace at the start of a block does: joins it onto the block above in reading order and
-     * returns where the caret goes. Its children move up to take its place. An image or divider above is
-     * deleted instead. Returns `None` for the first block.
+     * returns where the caret goes. Its children move up to take its place. An image, drawing, divider or blank
+     * table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
+     * first block.
      */
     fun `mergeIntoPrevious`(`id`: kotlin.String): Caret?
     
@@ -1775,6 +2047,12 @@ public interface NoteDocInterface {
      * Moves a block, with its children, under `parent` at `index`.
      */
     fun `moveBlock`(`id`: kotlin.String, `parent`: kotlin.String?, `index`: kotlin.UInt)
+    
+    /**
+     * Ends the current undo step, so the next edit undoes on its own even if it comes quickly (after Enter,
+     * a style change or a paste, say).
+     */
+    fun `newUndoStep`()
     
     /**
      * Whether the note is pinned to the top of the library.
@@ -1785,6 +2063,12 @@ public interface NoteDocInterface {
      * Title and block text, one block per line, for the search index.
      */
     fun `plainText`(): kotlin.String
+    
+    /**
+     * Applies again the step the last [`NoteDoc::undo`] reverted. Returns false when there was nothing to redo.
+     * Any new edit clears what can be redone.
+     */
+    fun `redo`(): kotlin.Boolean
     
     /**
      * Removes a style from `[start, end)`. For links the url is ignored.
@@ -1822,16 +2106,69 @@ public interface NoteDocInterface {
     fun `toMarkdown`(): kotlin.String
     
     /**
+     * Reverts this session's most recent undo step. Returns false when there was nothing to undo.
+     */
+    fun `undo`(): kotlin.Boolean
+    
+    /**
      * An opaque marker of which changes this copy has.
      */
     fun `version`(): kotlin.ByteArray
+    
+    /**
+     * Deletes a column of table `id` with its cells. A table keeps at least one column.
+     */
+    fun `deleteTableColumn`(`id`: kotlin.String, `column`: kotlin.String)
+    
+    /**
+     * Deletes a row of table `id` with its cells. A table keeps at least one row.
+     */
+    fun `deleteTableRow`(`id`: kotlin.String, `row`: kotlin.String)
+    
+    /**
+     * Puts `values`, rows of cells, into table `id` from the cell at `row` and `column` (their ids) on, over what is
+     * there, adding the rows and columns they need at the end: a paste from a spreadsheet, in one undo step. Fails
+     * with nothing changed when the table would grow past its limits.
+     */
+    fun `fillTable`(`id`: kotlin.String, `row`: kotlin.String, `column`: kotlin.String, `values`: List<List<kotlin.String>>)
+    
+    /**
+     * Adds a blank column to table `id` at `index` among its columns and returns the column's id.
+     */
+    fun `insertTableColumn`(`id`: kotlin.String, `index`: kotlin.UInt): kotlin.String
+    
+    /**
+     * Adds a blank row to table `id` at `index` among its rows and returns the row's id. One undo step, like every
+     * change to a table's rows and columns.
+     */
+    fun `insertTableRow`(`id`: kotlin.String, `index`: kotlin.UInt): kotlin.String
+    
+    /**
+     * Moves a column of table `id`, with its cells, so it ends up at `index` among the columns.
+     */
+    fun `moveTableColumn`(`id`: kotlin.String, `column`: kotlin.String, `index`: kotlin.UInt)
+    
+    /**
+     * Moves a row of table `id`, with its cells, so it ends up at `index` among the rows.
+     */
+    fun `moveTableRow`(`id`: kotlin.String, `row`: kotlin.String, `index`: kotlin.UInt)
+    
+    /**
+     * Makes the cell of table `id` at `row` and `column` (their ids) hold `text`, with the smallest edit, so typing
+     * in one cell on two devices merges. Edits close together in time undo as one step, as typing in a block does.
+     */
+    fun `setTableCell`(`id`: kotlin.String, `row`: kotlin.String, `column`: kotlin.String, `text`: kotlin.String)
     
     companion object
 }
 
 /**
- * One note. Every method that changes the note commits, so one call is one undoable change that syncs.
+ * One note. Every method that changes the note commits, so one call is one change that syncs.
  * All text offsets are UTF-16 code units.
+ *
+ * A note opened for editing (by [`NoteDoc::new`], [`NoteDoc::open`] or `NoteStore::load_note`) keeps an undo
+ * history of this session's own edits: changes merged from other copies are never undone, and edits within
+ * [`UNDO_MERGE_MS`] of each other undo together. Pins and folders are not part of it.
  */
 open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 {
@@ -1953,6 +2290,26 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 
     
     /**
+     * Adds a stroke on top of drawing `id` and returns the stroke's id (the one given, or a new one when it is
+     * empty). Each stroke is an undo step of its own, however quickly the next one follows.
+     */
+    @Throws(SheafException::class)override fun `addStroke`(`id`: kotlin.String, `stroke`: Stroke): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_add_stroke(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterTypeStroke.lower(`stroke`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Applies a style to `[start, end)`.
      */
     @Throws(SheafException::class)override fun `addStyle`(`id`: kotlin.String, `start`: kotlin.UInt, `end`: kotlin.UInt, `style`: Style)
@@ -2019,6 +2376,49 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
     }
     
 
+    override fun `canRedo`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_can_redo(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `canUndo`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_can_undo(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Erases every stroke of drawing `id` in one undoable change.
+     */
+    @Throws(SheafException::class)override fun `clearDrawing`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_clear_drawing(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
     
     /**
      * Deletes a block and everything nested in it.
@@ -2050,6 +2450,26 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 }
     }
     
+    
+
+    
+    /**
+     * Erases the strokes of drawing `id` whose ids are in `strokes`, in one change and one undo step. Ids it
+     * doesn't hold (erased already, on another device say) are skipped. Returns how many were erased.
+     */
+    @Throws(SheafException::class)override fun `eraseStrokes`(`id`: kotlin.String, `strokes`: List<kotlin.String>): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_erase_strokes(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterSequenceString.lower(`strokes`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -2160,8 +2580,9 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
     
     /**
      * What Backspace at the start of a block does: joins it onto the block above in reading order and
-     * returns where the caret goes. Its children move up to take its place. An image or divider above is
-     * deleted instead. Returns `None` for the first block.
+     * returns where the caret goes. Its children move up to take its place. An image, drawing, divider or blank
+     * table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
+     * first block.
      */
     @Throws(SheafException::class)override fun `mergeIntoPrevious`(`id`: kotlin.String): Caret? {
             return FfiConverterOptionalTypeCaret.lift(
@@ -2198,6 +2619,23 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 
     
     /**
+     * Ends the current undo step, so the next edit undoes on its own even if it comes quickly (after Enter,
+     * a style change or a paste, say).
+     */
+    @Throws(SheafException::class)override fun `newUndoStep`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_new_undo_step(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
      * Whether the note is pinned to the top of the library.
      */override fun `pinned`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
@@ -2220,6 +2658,24 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_sheaf_core_fn_method_notedoc_plain_text(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Applies again the step the last [`NoteDoc::undo`] reverted. Returns false when there was nothing to redo.
+     * Any new edit clears what can be redone.
+     */
+    @Throws(SheafException::class)override fun `redo`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_redo(
         it,
         _status)
 }
@@ -2376,6 +2832,23 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 
     
     /**
+     * Reverts this session's most recent undo step. Returns false when there was nothing to undo.
+     */
+    @Throws(SheafException::class)override fun `undo`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_undo(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * An opaque marker of which changes this copy has.
      */override fun `version`(): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
@@ -2388,6 +2861,162 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Deletes a column of table `id` with its cells. A table keeps at least one column.
+     */
+    @Throws(SheafException::class)override fun `deleteTableColumn`(`id`: kotlin.String, `column`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_delete_table_column(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`column`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Deletes a row of table `id` with its cells. A table keeps at least one row.
+     */
+    @Throws(SheafException::class)override fun `deleteTableRow`(`id`: kotlin.String, `row`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_delete_table_row(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`row`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Puts `values`, rows of cells, into table `id` from the cell at `row` and `column` (their ids) on, over what is
+     * there, adding the rows and columns they need at the end: a paste from a spreadsheet, in one undo step. Fails
+     * with nothing changed when the table would grow past its limits.
+     */
+    @Throws(SheafException::class)override fun `fillTable`(`id`: kotlin.String, `row`: kotlin.String, `column`: kotlin.String, `values`: List<List<kotlin.String>>)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_fill_table(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`row`),
+        FfiConverterString.lower(`column`),
+        FfiConverterSequenceSequenceString.lower(`values`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Adds a blank column to table `id` at `index` among its columns and returns the column's id.
+     */
+    @Throws(SheafException::class)override fun `insertTableColumn`(`id`: kotlin.String, `index`: kotlin.UInt): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_insert_table_column(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Adds a blank row to table `id` at `index` among its rows and returns the row's id. One undo step, like every
+     * change to a table's rows and columns.
+     */
+    @Throws(SheafException::class)override fun `insertTableRow`(`id`: kotlin.String, `index`: kotlin.UInt): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_insert_table_row(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Moves a column of table `id`, with its cells, so it ends up at `index` among the columns.
+     */
+    @Throws(SheafException::class)override fun `moveTableColumn`(`id`: kotlin.String, `column`: kotlin.String, `index`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_move_table_column(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`column`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Moves a row of table `id`, with its cells, so it ends up at `index` among the rows.
+     */
+    @Throws(SheafException::class)override fun `moveTableRow`(`id`: kotlin.String, `row`: kotlin.String, `index`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_move_table_row(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`row`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Makes the cell of table `id` at `row` and `column` (their ids) hold `text`, with the smallest edit, so typing
+     * in one cell on two devices merges. Edits close together in time undo as one step, as typing in a block does.
+     */
+    @Throws(SheafException::class)override fun `setTableCell`(`id`: kotlin.String, `row`: kotlin.String, `column`: kotlin.String, `text`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_set_table_cell(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`row`),
+        FfiConverterString.lower(`column`),
+        FfiConverterString.lower(`text`),_status)
+}
+    }
+    
     
 
     
@@ -2543,6 +3172,24 @@ public object FfiConverterTypeNoteDoc: FfiConverter<NoteDoc, Long> {
 public interface NoteStoreInterface {
     
     /**
+     * The notes outside the trash that link to note `id`, most recently changed first. Its links to itself don't
+     * count.
+     */
+    fun `backlinks`(`id`: kotlin.String): List<Backlink>
+    
+    /**
+     * Notes to link to while `query` is typed: those outside the trash whose title holds every word of it, the
+     * closest titles first, matched the way search matches. An empty query gives the most recently changed.
+     * Notes without a title, and `exclude` (the note being written), are left out.
+     */
+    fun `linkTargets`(`query`: kotlin.String, `exclude`: kotlin.String, `limit`: kotlin.UInt): List<NoteSummary>
+    
+    /**
+     * Every setting stored on this device.
+     */
+    fun `allSettings`(): Map<kotlin.String, kotlin.String>
+    
+    /**
      * The file holding an attachment, if this device has it.
      */
     fun `attachmentPath`(`hash`: kotlin.String): kotlin.String?
@@ -2558,7 +3205,8 @@ public interface NoteStoreInterface {
     fun `createNote`(): kotlin.String
     
     /**
-     * Deletes a folder. Its notes and folders move up into its parent; no note is deleted.
+     * Deletes a folder. Its notes and folders move up into its parent; no note is deleted. The folders inside it
+     * take its place among the folders beside it, in their own order, and the whole row is renumbered.
      */
     fun `deleteFolder`(`id`: kotlin.String)
     
@@ -2566,6 +3214,12 @@ public interface NoteStoreInterface {
      * Removes a note and its history for good.
      */
     fun `deleteNote`(`id`: kotlin.String)
+    
+    /**
+     * A copy of a note: the same title, blocks and folder, not pinned, with a history of its own. Returns the
+     * copy's id.
+     */
+    fun `duplicateNote`(`id`: kotlin.String): kotlin.String
     
     /**
      * A note as Markdown.
@@ -2578,12 +3232,23 @@ public interface NoteStoreInterface {
     fun `exportNote`(`id`: kotlin.String, `since`: kotlin.ByteArray): kotlin.ByteArray
     
     /**
+     * One of this device's settings, or `None` when it was never set.
+     */
+    fun `getSetting`(`key`: kotlin.String): kotlin.String?
+    
+    /**
      * A new note made from Markdown, such as a file from another app or text shared into Sheaf. Returns its id.
      */
     fun `importMarkdown`(`markdown`: kotlin.String): kotlin.String
     
     /**
-     * Every folder, sorted by name, with how many notes each holds directly.
+     * How many notes each smart view holds, in one query.
+     */
+    fun `libraryCounts`(): LibraryCounts
+    
+    /**
+     * Every folder, in the order it was placed among the folders beside it (then by name), with how many
+     * notes each holds directly.
      */
     fun `listFolders`(): List<Folder>
     
@@ -2598,9 +3263,9 @@ public interface NoteStoreInterface {
     fun `listTags`(): List<Tag>
     
     /**
-     * The notes one view of the library shows, most recently changed first (the trash: most recently trashed).
+     * The notes one view of the library shows, in `sort` order. Pinned notes are not lifted to the top here.
      */
-    fun `listView`(`view`: NoteView): List<NoteSummary>
+    fun `listView`(`view`: NoteView, `sort`: NoteSort): List<NoteSummary>
     
     /**
      * Loads a note for editing. `peer` must be unique to this device and session.
@@ -2613,7 +3278,8 @@ public interface NoteStoreInterface {
     fun `mergeRemote`(`id`: kotlin.String, `updates`: kotlin.ByteArray): kotlin.Boolean
     
     /**
-     * Moves a folder into another one, or to the top with `None`. A folder can't go inside itself.
+     * Moves a folder into another one, or to the top with `None`, after the folders already there. A folder
+     * can't go inside itself.
      */
     fun `moveFolder`(`id`: kotlin.String, `parent`: kotlin.String?)
     
@@ -2625,9 +3291,31 @@ public interface NoteStoreInterface {
     fun `note`(`id`: kotlin.String): NoteSummary?
     
     /**
+     * Puts a folder inside `parent` (or at the top with `None`) at `index` among the folders there, counted
+     * without it; an index past the end puts it last. The folders beside it are renumbered so their order stays
+     * as it was. A folder can't go inside itself or inside a folder within it.
+     */
+    fun `placeFolder`(`id`: kotlin.String, `parent`: kotlin.String?, `index`: kotlin.UInt)
+    
+    /**
+     * Deletes for good every note trashed before `older_than_ms` (milliseconds since the Unix epoch), as
+     * [`NoteStore::delete_note`] does. Returns how many.
+     */
+    fun `purgeTrash`(`olderThanMs`: kotlin.Long): kotlin.UInt
+    
+    /**
      * Stores an attachment and returns its hash, which an image block keeps.
      */
     fun `putAttachment`(`bytes`: kotlin.ByteArray, `mime`: kotlin.String): kotlin.String
+    
+    /**
+     * Deletes for good the notes left with nothing in them, such as one made with + just before the app was
+     * stopped: no title, no text in any block, no divider or picture, outside the trash, and made before
+     * `created_before_ms`. A pin alone is not content: a note made with + in the pinned view and never written
+     * in goes too. Notes in `keep` (open in an editor) stay, and so does a note that can't be read. Returns the
+     * ids deleted.
+     */
+    fun `removeEmptyNotes`(`createdBeforeMs`: kotlin.Long, `keep`: List<kotlin.String>): List<kotlin.String>
     
     /**
      * Deletes attachments no note uses any more (notes in the trash still count). Returns how many.
@@ -2649,10 +3337,26 @@ public interface NoteStoreInterface {
     fun `search`(`query`: kotlin.String, `limit`: kotlin.UInt): List<SearchHit>
     
     /**
+     * Sets a folder's colour and icon, each by its name in the app's own set; `None` clears it.
+     */
+    fun `setFolderLook`(`id`: kotlin.String, `color`: kotlin.String?, `icon`: kotlin.String?)
+    
+    /**
      * Pins or unpins a note.
      */
     fun `setPinned`(`id`: kotlin.String, `pinned`: kotlin.Boolean)
     
+    fun `setSetting`(`key`: kotlin.String, `value`: kotlin.String)
+    
+    /**
+     * Sets several settings at once: all of them are stored, or none.
+     */
+    fun `setSettings`(`values`: Map<kotlin.String, kotlin.String>)
+    
+    /**
+     * Moves a note to the trash. A note already there keeps the time it went, so trashing it again (an editor
+     * and the list both sending it) never restarts its retention.
+     */
     fun `trashNote`(`id`: kotlin.String)
     
     companion object
@@ -2766,6 +3470,64 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
+     * The notes outside the trash that link to note `id`, most recently changed first. Its links to itself don't
+     * count.
+     */
+    @Throws(SheafException::class)override fun `backlinks`(`id`: kotlin.String): List<Backlink> {
+            return FfiConverterSequenceTypeBacklink.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_backlinks(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Notes to link to while `query` is typed: those outside the trash whose title holds every word of it, the
+     * closest titles first, matched the way search matches. An empty query gives the most recently changed.
+     * Notes without a title, and `exclude` (the note being written), are left out.
+     */
+    @Throws(SheafException::class)override fun `linkTargets`(`query`: kotlin.String, `exclude`: kotlin.String, `limit`: kotlin.UInt): List<NoteSummary> {
+            return FfiConverterSequenceTypeNoteSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_link_targets(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterString.lower(`exclude`),
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Every setting stored on this device.
+     */
+    @Throws(SheafException::class)override fun `allSettings`(): Map<kotlin.String, kotlin.String> {
+            return FfiConverterMapStringString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_all_settings(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * The file holding an attachment, if this device has it.
      */override fun `attachmentPath`(`hash`: kotlin.String): kotlin.String? {
             return FfiConverterOptionalString.lift(
@@ -2819,7 +3581,8 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
-     * Deletes a folder. Its notes and folders move up into its parent; no note is deleted.
+     * Deletes a folder. Its notes and folders move up into its parent; no note is deleted. The folders inside it
+     * take its place among the folders beside it, in their own order, and the whole row is renumbered.
      */
     @Throws(SheafException::class)override fun `deleteFolder`(`id`: kotlin.String)
         = 
@@ -2849,6 +3612,25 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 }
     }
     
+    
+
+    
+    /**
+     * A copy of a note: the same title, blocks and folder, not pinned, with a history of its own. Returns the
+     * copy's id.
+     */
+    @Throws(SheafException::class)override fun `duplicateNote`(`id`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_duplicate_note(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -2890,6 +3672,24 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
+     * One of this device's settings, or `None` when it was never set.
+     */
+    @Throws(SheafException::class)override fun `getSetting`(`key`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_get_setting(
+        it,
+        
+        FfiConverterString.lower(`key`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * A new note made from Markdown, such as a file from another app or text shared into Sheaf. Returns its id.
      */
     @Throws(SheafException::class)override fun `importMarkdown`(`markdown`: kotlin.String): kotlin.String {
@@ -2908,7 +3708,25 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
-     * Every folder, sorted by name, with how many notes each holds directly.
+     * How many notes each smart view holds, in one query.
+     */
+    @Throws(SheafException::class)override fun `libraryCounts`(): LibraryCounts {
+            return FfiConverterTypeLibraryCounts.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_library_counts(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Every folder, in the order it was placed among the folders beside it (then by name), with how many
+     * notes each holds directly.
      */
     @Throws(SheafException::class)override fun `listFolders`(): List<Folder> {
             return FfiConverterSequenceTypeFolder.lift(
@@ -2960,16 +3778,17 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
-     * The notes one view of the library shows, most recently changed first (the trash: most recently trashed).
+     * The notes one view of the library shows, in `sort` order. Pinned notes are not lifted to the top here.
      */
-    @Throws(SheafException::class)override fun `listView`(`view`: NoteView): List<NoteSummary> {
+    @Throws(SheafException::class)override fun `listView`(`view`: NoteView, `sort`: NoteSort): List<NoteSummary> {
             return FfiConverterSequenceTypeNoteSummary.lift(
     callWithHandle {
     uniffiRustCallWithError(SheafException) { _status ->
     UniffiLib.uniffi_sheaf_core_fn_method_notestore_list_view(
         it,
         
-        FfiConverterTypeNoteView.lower(`view`),_status)
+        FfiConverterTypeNoteView.lower(`view`),
+        FfiConverterTypeNoteSort.lower(`sort`),_status)
 }
     }
     )
@@ -3016,7 +3835,8 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
-     * Moves a folder into another one, or to the top with `None`. A folder can't go inside itself.
+     * Moves a folder into another one, or to the top with `None`, after the folders already there. A folder
+     * can't go inside itself.
      */
     @Throws(SheafException::class)override fun `moveFolder`(`id`: kotlin.String, `parent`: kotlin.String?)
         = 
@@ -3067,6 +3887,46 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
+     * Puts a folder inside `parent` (or at the top with `None`) at `index` among the folders there, counted
+     * without it; an index past the end puts it last. The folders beside it are renumbered so their order stays
+     * as it was. A folder can't go inside itself or inside a folder within it.
+     */
+    @Throws(SheafException::class)override fun `placeFolder`(`id`: kotlin.String, `parent`: kotlin.String?, `index`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_place_folder(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterOptionalString.lower(`parent`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Deletes for good every note trashed before `older_than_ms` (milliseconds since the Unix epoch), as
+     * [`NoteStore::delete_note`] does. Returns how many.
+     */
+    @Throws(SheafException::class)override fun `purgeTrash`(`olderThanMs`: kotlin.Long): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_purge_trash(
+        it,
+        
+        FfiConverterLong.lower(`olderThanMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Stores an attachment and returns its hash, which an image block keeps.
      */
     @Throws(SheafException::class)override fun `putAttachment`(`bytes`: kotlin.ByteArray, `mime`: kotlin.String): kotlin.String {
@@ -3078,6 +3938,29 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
         
         FfiConverterByteArray.lower(`bytes`),
         FfiConverterString.lower(`mime`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Deletes for good the notes left with nothing in them, such as one made with + just before the app was
+     * stopped: no title, no text in any block, no divider or picture, outside the trash, and made before
+     * `created_before_ms`. A pin alone is not content: a note made with + in the pinned view and never written
+     * in goes too. Notes in `keep` (open in an editor) stay, and so does a note that can't be read. Returns the
+     * ids deleted.
+     */
+    @Throws(SheafException::class)override fun `removeEmptyNotes`(`createdBeforeMs`: kotlin.Long, `keep`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_remove_empty_notes(
+        it,
+        
+        FfiConverterLong.lower(`createdBeforeMs`),
+        FfiConverterSequenceString.lower(`keep`),_status)
 }
     }
     )
@@ -3170,6 +4053,25 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
+     * Sets a folder's colour and icon, each by its name in the app's own set; `None` clears it.
+     */
+    @Throws(SheafException::class)override fun `setFolderLook`(`id`: kotlin.String, `color`: kotlin.String?, `icon`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_set_folder_look(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterOptionalString.lower(`color`),
+        FfiConverterOptionalString.lower(`icon`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Pins or unpins a note.
      */
     @Throws(SheafException::class)override fun `setPinned`(`id`: kotlin.String, `pinned`: kotlin.Boolean)
@@ -3187,6 +4089,42 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
     
 
     
+    @Throws(SheafException::class)override fun `setSetting`(`key`: kotlin.String, `value`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_set_setting(
+        it,
+        
+        FfiConverterString.lower(`key`),
+        FfiConverterString.lower(`value`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Sets several settings at once: all of them are stored, or none.
+     */
+    @Throws(SheafException::class)override fun `setSettings`(`values`: Map<kotlin.String, kotlin.String>)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_set_settings(
+        it,
+        
+        FfiConverterMapStringString.lower(`values`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Moves a note to the trash. A note already there keeps the time it went, so trashing it again (an editor
+     * and the list both sending it) never restarts its retention.
+     */
     @Throws(SheafException::class)override fun `trashNote`(`id`: kotlin.String)
         = 
     callWithHandle {
@@ -3249,6 +4187,60 @@ public object FfiConverterTypeNoteStore: FfiConverter<NoteStore, Long> {
 
     override fun write(value: NoteStore, buf: ByteBuffer) {
         buf.putLong(lower(value))
+    }
+}
+
+
+
+/**
+ * A note that links to another, with the sentence around its first link there.
+ */
+data class Backlink (
+    var `id`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `snippet`: kotlin.String
+    , 
+    /**
+     * The link's own text inside `snippet`.
+     */
+    var `link`: Highlight
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBacklink: FfiConverterRustBuffer<Backlink> {
+    override fun read(buf: ByteBuffer): Backlink {
+        return Backlink(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeHighlight.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Backlink) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`snippet`) +
+            FfiConverterTypeHighlight.allocationSize(value.`link`)
+    )
+
+    override fun write(value: Backlink, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`snippet`, buf)
+            FfiConverterTypeHighlight.write(value.`link`, buf)
     }
 }
 
@@ -3368,6 +4360,21 @@ data class Folder (
      * Notes directly in it, outside the trash.
      */
     var `noteCount`: kotlin.UInt
+    , 
+    /**
+     * Where it sits among the folders beside it (the same parent), from 0 at the top.
+     */
+    var `position`: kotlin.UInt
+    , 
+    /**
+     * A colour from the app's folder palette, by name; `None` for the plain folder colour.
+     */
+    var `color`: kotlin.String?
+    , 
+    /**
+     * An icon from the app's folder icons, by name; `None` for the plain folder.
+     */
+    var `icon`: kotlin.String?
     
 ){
     
@@ -3388,6 +4395,9 @@ public object FfiConverterTypeFolder: FfiConverterRustBuffer<Folder> {
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -3395,7 +4405,10 @@ public object FfiConverterTypeFolder: FfiConverterRustBuffer<Folder> {
             FfiConverterString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterOptionalString.allocationSize(value.`parent`) +
-            FfiConverterUInt.allocationSize(value.`noteCount`)
+            FfiConverterUInt.allocationSize(value.`noteCount`) +
+            FfiConverterUInt.allocationSize(value.`position`) +
+            FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterOptionalString.allocationSize(value.`icon`)
     )
 
     override fun write(value: Folder, buf: ByteBuffer) {
@@ -3403,6 +4416,9 @@ public object FfiConverterTypeFolder: FfiConverterRustBuffer<Folder> {
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`parent`, buf)
             FfiConverterUInt.write(value.`noteCount`, buf)
+            FfiConverterUInt.write(value.`position`, buf)
+            FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterOptionalString.write(value.`icon`, buf)
     }
 }
 
@@ -3450,6 +4466,71 @@ public object FfiConverterTypeHighlight: FfiConverterRustBuffer<Highlight> {
 
 
 /**
+ * How many notes each smart view of the library holds.
+ */
+data class LibraryCounts (
+    /**
+     * Every note outside the trash.
+     */
+    var `all`: kotlin.UInt
+    , 
+    var `pinned`: kotlin.UInt
+    , 
+    /**
+     * Notes with to-dos left to tick.
+     */
+    var `todos`: kotlin.UInt
+    , 
+    /**
+     * Notes in no folder this device knows.
+     */
+    var `unfiled`: kotlin.UInt
+    , 
+    var `trash`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLibraryCounts: FfiConverterRustBuffer<LibraryCounts> {
+    override fun read(buf: ByteBuffer): LibraryCounts {
+        return LibraryCounts(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LibraryCounts) = (
+            FfiConverterUInt.allocationSize(value.`all`) +
+            FfiConverterUInt.allocationSize(value.`pinned`) +
+            FfiConverterUInt.allocationSize(value.`todos`) +
+            FfiConverterUInt.allocationSize(value.`unfiled`) +
+            FfiConverterUInt.allocationSize(value.`trash`)
+    )
+
+    override fun write(value: LibraryCounts, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`all`, buf)
+            FfiConverterUInt.write(value.`pinned`, buf)
+            FfiConverterUInt.write(value.`todos`, buf)
+            FfiConverterUInt.write(value.`unfiled`, buf)
+            FfiConverterUInt.write(value.`trash`, buf)
+    }
+}
+
+
+
+/**
  * A note as the library lists it.
  */
 data class NoteSummary (
@@ -3468,6 +4549,11 @@ data class NoteSummary (
     , 
     var `trashed`: kotlin.Boolean
     , 
+    /**
+     * When the note went to the trash, or `None` outside it.
+     */
+    var `trashedAt`: kotlin.Long?
+    , 
     var `pinned`: kotlin.Boolean
     , 
     /**
@@ -3483,6 +4569,16 @@ data class NoteSummary (
     var `openTodos`: kotlin.UInt
     , 
     var `doneTodos`: kotlin.UInt
+    , 
+    /**
+     * The attachment hash of the note's first picture, for a thumbnail in the list.
+     */
+    var `thumbnail`: kotlin.String?
+    , 
+    /**
+     * Words in the title and text.
+     */
+    var `wordCount`: kotlin.UInt
     
 ){
     
@@ -3505,10 +4601,13 @@ public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
             FfiConverterLong.read(buf),
             FfiConverterLong.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalLong.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterUInt.read(buf),
         )
     }
@@ -3520,11 +4619,14 @@ public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
             FfiConverterLong.allocationSize(value.`createdAt`) +
             FfiConverterLong.allocationSize(value.`updatedAt`) +
             FfiConverterBoolean.allocationSize(value.`trashed`) +
+            FfiConverterOptionalLong.allocationSize(value.`trashedAt`) +
             FfiConverterBoolean.allocationSize(value.`pinned`) +
             FfiConverterOptionalString.allocationSize(value.`folder`) +
             FfiConverterSequenceString.allocationSize(value.`tags`) +
             FfiConverterUInt.allocationSize(value.`openTodos`) +
-            FfiConverterUInt.allocationSize(value.`doneTodos`)
+            FfiConverterUInt.allocationSize(value.`doneTodos`) +
+            FfiConverterOptionalString.allocationSize(value.`thumbnail`) +
+            FfiConverterUInt.allocationSize(value.`wordCount`)
     )
 
     override fun write(value: NoteSummary, buf: ByteBuffer) {
@@ -3534,11 +4636,14 @@ public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
             FfiConverterLong.write(value.`createdAt`, buf)
             FfiConverterLong.write(value.`updatedAt`, buf)
             FfiConverterBoolean.write(value.`trashed`, buf)
+            FfiConverterOptionalLong.write(value.`trashedAt`, buf)
             FfiConverterBoolean.write(value.`pinned`, buf)
             FfiConverterOptionalString.write(value.`folder`, buf)
             FfiConverterSequenceString.write(value.`tags`, buf)
             FfiConverterUInt.write(value.`openTodos`, buf)
             FfiConverterUInt.write(value.`doneTodos`, buf)
+            FfiConverterOptionalString.write(value.`thumbnail`, buf)
+            FfiConverterUInt.write(value.`wordCount`, buf)
     }
 }
 
@@ -3641,6 +4746,126 @@ public object FfiConverterTypeSpan: FfiConverterRustBuffer<Span> {
     override fun write(value: Span, buf: ByteBuffer) {
             FfiConverterString.write(value.`text`, buf)
             FfiConverterSequenceTypeStyle.write(value.`styles`, buf)
+    }
+}
+
+
+
+/**
+ * One stroke of a drawing.
+ */
+data class Stroke (
+    /**
+     * Stable across devices; empty when adding a stroke, and the engine gives it one.
+     */
+    var `id`: kotlin.String
+    , 
+    var `tool`: InkTool
+    , 
+    var `color`: InkColor
+    , 
+    /**
+     * In canvas units, 1 to 400.
+     */
+    var `width`: kotlin.UShort
+    , 
+    /**
+     * x and y of each point in turn, in canvas units.
+     */
+    var `points`: List<kotlin.Int>
+    , 
+    /**
+     * Pressure at each point, 0 to 100 (50 is a normal press), or empty when the device gave none.
+     */
+    var `pressure`: kotlin.ByteArray
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStroke: FfiConverterRustBuffer<Stroke> {
+    override fun read(buf: ByteBuffer): Stroke {
+        return Stroke(
+            FfiConverterString.read(buf),
+            FfiConverterTypeInkTool.read(buf),
+            FfiConverterTypeInkColor.read(buf),
+            FfiConverterUShort.read(buf),
+            FfiConverterSequenceInt.read(buf),
+            FfiConverterByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Stroke) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypeInkTool.allocationSize(value.`tool`) +
+            FfiConverterTypeInkColor.allocationSize(value.`color`) +
+            FfiConverterUShort.allocationSize(value.`width`) +
+            FfiConverterSequenceInt.allocationSize(value.`points`) +
+            FfiConverterByteArray.allocationSize(value.`pressure`)
+    )
+
+    override fun write(value: Stroke, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypeInkTool.write(value.`tool`, buf)
+            FfiConverterTypeInkColor.write(value.`color`, buf)
+            FfiConverterUShort.write(value.`width`, buf)
+            FfiConverterSequenceInt.write(value.`points`, buf)
+            FfiConverterByteArray.write(value.`pressure`, buf)
+    }
+}
+
+
+
+/**
+ * One row of a table.
+ */
+data class TableRow (
+    /**
+     * Stable across devices; empty when making a table, and the engine gives it one.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * The text of each cell, one per column in the table's order.
+     */
+    var `cells`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTableRow: FfiConverterRustBuffer<TableRow> {
+    override fun read(buf: ByteBuffer): TableRow {
+        return TableRow(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TableRow) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterSequenceString.allocationSize(value.`cells`)
+    )
+
+    override fun write(value: TableRow, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterSequenceString.write(value.`cells`, buf)
     }
 }
 
@@ -3755,6 +4980,33 @@ sealed class BlockKind {
         companion object
     }
     
+    /**
+     * A sketch. Its strokes live in a list of their own under the block, so strokes added and erased on two
+     * devices merge; see `drawing`.
+     */
+    data class Drawing(
+        val `strokes`: List<app.sheaf.core.engine.ffi.Stroke>) : BlockKind()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A grid of plain-text cells, the first row its header; see `table`. `columns` are the columns' ids, in order.
+     * Given with neither columns nor rows, the block keeps the table it held before, or gets a new blank one.
+     */
+    data class Table(
+        val `columns`: List<kotlin.String>, 
+        val `rows`: List<app.sheaf.core.engine.ffi.TableRow>) : BlockKind()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -3789,6 +5041,13 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
             10 -> BlockKind.Divider
             11 -> BlockKind.Image(
                 FfiConverterString.read(buf),
+                )
+            12 -> BlockKind.Drawing(
+                FfiConverterSequenceTypeStroke.read(buf),
+                )
+            13 -> BlockKind.Table(
+                FfiConverterSequenceString.read(buf),
+                FfiConverterSequenceTypeTableRow.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -3865,6 +5124,21 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 + FfiConverterString.allocationSize(value.`attachment`)
             )
         }
+        is BlockKind.Drawing -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceTypeStroke.allocationSize(value.`strokes`)
+            )
+        }
+        is BlockKind.Table -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceString.allocationSize(value.`columns`)
+                + FfiConverterSequenceTypeTableRow.allocationSize(value.`rows`)
+            )
+        }
     }
 
     override fun write(value: BlockKind, buf: ByteBuffer) {
@@ -3917,7 +5191,157 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 FfiConverterString.write(value.`attachment`, buf)
                 Unit
             }
+            is BlockKind.Drawing -> {
+                buf.putInt(12)
+                FfiConverterSequenceTypeStroke.write(value.`strokes`, buf)
+                Unit
+            }
+            is BlockKind.Table -> {
+                buf.putInt(13)
+                FfiConverterSequenceString.write(value.`columns`, buf)
+                FfiConverterSequenceTypeTableRow.write(value.`rows`, buf)
+                Unit
+            }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * A stroke's colour, by name: each screen picks the tone of it that reads on its paper.
+ */
+
+enum class InkColor {
+    
+    /**
+     * Black on light paper, near white on dark.
+     */
+    INK,
+    /**
+     * The paper's own colour, to draw over other strokes.
+     */
+    PAPER,
+    RED,
+    ORANGE,
+    YELLOW,
+    GREEN,
+    BLUE,
+    PURPLE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkColor: FfiConverterRustBuffer<InkColor> {
+    override fun read(buf: ByteBuffer) = try {
+        InkColor.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: InkColor) = 4UL
+
+    override fun write(value: InkColor, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What drew a stroke.
+ */
+
+enum class InkTool {
+    
+    /**
+     * Solid ink, thinner or thicker with pressure where the device reports it.
+     */
+    PEN,
+    /**
+     * A translucent highlighter of even width.
+     */
+    MARKER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkTool: FfiConverterRustBuffer<InkTool> {
+    override fun read(buf: ByteBuffer) = try {
+        InkTool.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: InkTool) = 4UL
+
+    override fun write(value: InkTool, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * The order of a library list.
+ */
+
+enum class NoteSort {
+    
+    /**
+     * Most recently changed first; in the trash, most recently trashed first.
+     */
+    EDITED,
+    /**
+     * Newest first.
+     */
+    CREATED,
+    /**
+     * By title, ignoring case, accents and Arabic spelling variants; notes without a title last.
+     */
+    TITLE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNoteSort: FfiConverterRustBuffer<NoteSort> {
+    override fun read(buf: ByteBuffer) = try {
+        NoteSort.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: NoteSort) = 4UL
+
+    override fun write(value: NoteSort, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -4392,6 +5816,38 @@ public object FfiConverterTypeStyle : FfiConverterRustBuffer<Style>{
 /**
  * @suppress
  */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -4488,6 +5944,34 @@ public object FfiConverterOptionalTypeNoteSummary: FfiConverterRustBuffer<NoteSu
 /**
  * @suppress
  */
+public object FfiConverterSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Int> {
+        val len = buf.getInt()
+        return List<kotlin.Int>(len) {
+            FfiConverterInt.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Int>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterInt.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Int>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -4534,6 +6018,34 @@ public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterByteArray.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeBacklink: FfiConverterRustBuffer<List<Backlink>> {
+    override fun read(buf: ByteBuffer): List<Backlink> {
+        val len = buf.getInt()
+        return List<Backlink>(len) {
+            FfiConverterTypeBacklink.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Backlink>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeBacklink.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Backlink>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeBacklink.write(it, buf)
         }
     }
 }
@@ -4712,6 +6224,62 @@ public object FfiConverterSequenceTypeSpan: FfiConverterRustBuffer<List<Span>> {
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeStroke: FfiConverterRustBuffer<List<Stroke>> {
+    override fun read(buf: ByteBuffer): List<Stroke> {
+        val len = buf.getInt()
+        return List<Stroke>(len) {
+            FfiConverterTypeStroke.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Stroke>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStroke.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Stroke>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStroke.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTableRow: FfiConverterRustBuffer<List<TableRow>> {
+    override fun read(buf: ByteBuffer): List<TableRow> {
+        val len = buf.getInt()
+        return List<TableRow>(len) {
+            FfiConverterTypeTableRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TableRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTableRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TableRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTableRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeTag: FfiConverterRustBuffer<List<Tag>> {
     override fun read(buf: ByteBuffer): List<Tag> {
         val len = buf.getInt()
@@ -4758,6 +6326,73 @@ public object FfiConverterSequenceTypeStyle: FfiConverterRustBuffer<List<Style>>
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeStyle.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<List<kotlin.String>>> {
+    override fun read(buf: ByteBuffer): List<List<kotlin.String>> {
+        val len = buf.getInt()
+        return List<List<kotlin.String>>(len) {
+            FfiConverterSequenceString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<List<kotlin.String>>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterSequenceString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<List<kotlin.String>>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterSequenceString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.String, kotlin.String>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, kotlin.String>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterString.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, kotlin.String>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterString.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterString.write(v, buf)
         }
     }
 }

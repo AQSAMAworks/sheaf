@@ -2,6 +2,9 @@
 package app.sheaf.core.engine
 
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.LibraryCounts
+import app.sheaf.core.model.NoteSort
+import app.sheaf.core.model.NoteView
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -87,6 +90,48 @@ class NoteStoreTest {
             store.deleteFolder(child)
             assertEquals(parent, store.note(id)?.folder)
             assertFailsWith<EngineException> { store.createFolder(" ") }
+        }
+    }
+
+    @Test
+    fun sortDuplicateCountAndPurge() = noteEngine().openStore(dir).use { store ->
+        fun note(title: String) = store.createNote().also { id ->
+            store.openNote(id).use { doc ->
+                doc.setTitle(title)
+                doc.insertBlock(null, 0, BlockKind.Todo(checked = false), "كَتَبَ أحمدُ")
+                store.saveNote(id, doc)
+            }
+            Thread.sleep(3)
+        }
+        val zebra = note("zebra")
+        val apple = note("Apple")
+        assertEquals(listOf("Apple", "zebra"), store.listView(NoteView.All, NoteSort.Title).map { it.title })
+        assertEquals(listOf(apple, zebra), store.listView(NoteView.All).map { it.id })
+        assertEquals(3, store.note(apple)?.wordCount)
+
+        val copy = store.duplicateNote(zebra)
+        assertEquals(listOf("zebra", "zebra"), store.listView(NoteView.All, NoteSort.Title).map { it.title }.drop(1))
+        assertEquals(copy, store.listView(NoteView.All, NoteSort.Created).first().id)
+
+        store.trashNote(zebra)
+        val trashedAt = assertNotNull(store.note(zebra)?.trashedAt)
+        assertEquals(LibraryCounts(all = 2, pinned = 0, todos = 2, unfiled = 2, trash = 1), store.libraryCounts())
+        assertEquals(0, store.purgeTrash(trashedAt))
+        assertEquals(1, store.purgeTrash(trashedAt + 1))
+        assertNull(store.note(zebra))
+    }
+
+    @Test
+    fun settingsPersist() {
+        noteEngine().openStore(dir).use { store ->
+            assertNull(store.setting("theme"))
+            store.setSetting("theme", "Dark")
+            store.setSettings(mapOf("sort" to "Title", "trashDays" to "7"))
+        }
+        noteEngine().openStore(dir).use { store ->
+            assertEquals("Dark", store.setting("theme"))
+            assertEquals(mapOf("theme" to "Dark", "sort" to "Title", "trashDays" to "7"), store.allSettings())
+            assertFailsWith<EngineException> { store.setSetting("", "x") }
         }
     }
 }

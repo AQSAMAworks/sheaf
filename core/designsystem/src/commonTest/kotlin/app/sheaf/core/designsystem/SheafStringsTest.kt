@@ -37,13 +37,40 @@ class SheafStringsTest {
         assertEquals("نتيجتان لـ«قهوة»", a.results(2, "قهوة"))
         assertEquals("لا نتائج لـ«x»", a.results(0, "x"))
         assertEquals("عُدّلت قبل أسبوعين", a.edited(Elapsed.Weeks(2)))
+        // The library's counts and the trash's countdown.
+        assertEquals("تم تحديد 2", a.selectedCount(2))
+        assertEquals("نُقلت ملاحظتان إلى المحذوفات", a.movedToTrash(2))
+        assertEquals("تُحذف نهائيًا بعد يومين", a.deletesIn(2))
+        assertEquals("تُحذف نهائيًا بعد 29 يومًا", a.deletesIn(29))
+        assertEquals("100 يوم", a.keepDays(100))
+        // The tags a row has no room for, and a search that hit its limit.
+        assertEquals("وسم آخر", a.moreTagsDescription(1))
+        assertEquals("وسمان آخران", a.moreTagsDescription(2))
+        assertEquals("3 وسوم أخرى", a.moreTagsDescription(3))
+        assertEquals("11 وسمًا آخر", a.moreTagsDescription(11))
+        // Technical tokens in a row's meta line keep their left-to-right order inside Arabic: "+2", "1/4".
+        assertEquals("\u2066+2\u2069", a.moreTags(2))
+        assertEquals("\u20661/4\u2069", a.todoProgress(1, 4))
+        assertEquals("50 نتيجة أو أكثر لـ«خطة»", a.resultsAtLeast(50, "خطة"))
+    }
+
+    @Test
+    fun cappedCountsSayThereMayBeMore() {
+        val e = EnglishStrings
+        assertEquals("50+ results for “plan”", e.resultsAtLeast(50, "plan"))
+        assertEquals("+2", e.moreTags(2))
+        assertEquals("Deleted for good in 29 days", e.deletesIn(29))
+        assertEquals("1 more tag", e.moreTagsDescription(1))
+        assertEquals("3 more tags", e.moreTagsDescription(3))
     }
 
     @Test
     fun englishReadsNaturally() {
         val e = EnglishStrings
         assertEquals("1 result for “tea”", e.results(1, "tea"))
-        assertEquals("0 results for “tea”", e.results(0, "tea"))
+        assertEquals("No results for “tea”", e.results(0, "tea"))
+        assertEquals("Meeting notes, December 20", e.datedTitle("Meeting notes", 20, 12, 2026))
+        assertEquals("يوميات، 20 كانون الأول", ArabicStrings.datedTitle("يوميات", 20, 12, 2026))
         assertEquals("Edited 3 h ago", e.edited(Elapsed.Hours(3)))
         assertEquals("Edited yesterday", e.edited(Elapsed.Yesterday))
     }

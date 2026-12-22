@@ -1,6 +1,6 @@
 //! Three devices make random edits and sync in random pairs; at the end every copy must match.
 
-use sheaf_core::{BlockKind, NoteDoc, Style};
+use sheaf_core::{BlockKind, InkColor, InkTool, NoteDoc, Stroke, Style};
 
 struct Rng(u64);
 impl Rng {
@@ -31,7 +31,7 @@ fn utf16_len(doc: &NoteDoc, id: &str) -> u32 {
 fn random_edit(doc: &NoteDoc, rng: &mut Rng) {
     let blocks = doc.blocks();
     let pick = |rng: &mut Rng| blocks[rng.below(blocks.len())].id.clone();
-    match rng.below(9) {
+    match rng.below(18) {
         _ if blocks.is_empty() => {
             doc.insert_block(None, 0, BlockKind::Paragraph, "start".into())
                 .unwrap();
@@ -82,6 +82,56 @@ fn random_edit(doc: &NoteDoc, rng: &mut Rng) {
         7 => {
             let _ = doc.merge_into_previous(pick(rng));
         }
+        9 => {
+            let _ = doc.insert_block(
+                None,
+                0,
+                BlockKind::Drawing {
+                    strokes: Vec::new(),
+                },
+                String::new(),
+            );
+        }
+        10 | 11 => {
+            // Draw on a drawing, or erase one of its strokes; other blocks refuse both.
+            let id = pick(rng);
+            let existing = match doc.block(id.clone()).map(|b| b.kind) {
+                Ok(BlockKind::Drawing { strokes }) => strokes,
+                _ => return,
+            };
+            if rng.below(3) == 0 && !existing.is_empty() {
+                let gone = existing[rng.below(existing.len())].id.clone();
+                doc.erase_strokes(id, vec![gone]).unwrap();
+            } else {
+                let x = rng.below(2000) as i32;
+                let y = rng.below(1500) as i32;
+                doc.add_stroke(
+                    id,
+                    Stroke {
+                        id: String::new(),
+                        tool: InkTool::Pen,
+                        color: InkColor::Ink,
+                        width: 6,
+                        points: vec![x, y, x + 5, y + 3],
+                        pressure: Vec::new(),
+                    },
+                )
+                .unwrap();
+            }
+        }
+        12 => {
+            let kind = BlockKind::Table {
+                columns: Vec::new(),
+                rows: Vec::new(),
+            };
+            // A new table, or a block made one (again).
+            if rng.below(2) == 0 {
+                let _ = doc.insert_block(None, 0, kind, String::new());
+            } else {
+                doc.set_kind(pick(rng), kind).unwrap();
+            }
+        }
+        13..=17 => edit_table(doc, rng),
         _ => {
             let _ = doc.set_kind(
                 pick(rng),
@@ -90,6 +140,74 @@ fn random_edit(doc: &NoteDoc, rng: &mut Rng) {
                 },
             );
         }
+    }
+}
+
+/// Changes a table's cell, rows or columns, or undoes this device's last step.
+fn edit_table(doc: &NoteDoc, rng: &mut Rng) {
+    if rng.below(8) == 0 {
+        let _ = if rng.below(3) == 0 {
+            doc.redo()
+        } else {
+            doc.undo()
+        };
+        return;
+    }
+    let tables: Vec<_> = doc
+        .blocks()
+        .into_iter()
+        .filter_map(|b| match b.kind {
+            BlockKind::Table { columns, rows } => Some((b.id, columns, rows)),
+            _ => None,
+        })
+        .collect();
+    if tables.is_empty() {
+        return;
+    }
+    let (id, columns, rows) = tables[rng.below(tables.len())].clone();
+    let row = rows[rng.below(rows.len())].id.clone();
+    let column = columns[rng.below(columns.len())].clone();
+    let (to_row, to_column) = (rng.below(rows.len()), rng.below(columns.len()));
+    match rng.below(9) {
+        0 => drop(doc.insert_table_row(id, to_row as u32).unwrap()),
+        1 => drop(doc.insert_table_column(id, to_column as u32).unwrap()),
+        // Refused for the last one.
+        2 | 3 => assert_eq!(doc.delete_table_row(id, row).is_ok(), rows.len() > 1),
+        4 => assert_eq!(
+            doc.delete_table_column(id, column).is_ok(),
+            columns.len() > 1
+        ),
+        5 => doc.move_table_row(id, row, to_row as u32).unwrap(),
+        6 => doc.move_table_column(id, column, to_column as u32).unwrap(),
+        _ => {
+            let words = ["tent", "", "é 🙂", "a longer line"];
+            let text = words[rng.below(words.len())].to_owned();
+            doc.set_table_cell(id.clone(), row.clone(), column.clone(), text.clone())
+                .unwrap();
+            let BlockKind::Table { columns, rows } = doc.block(id).unwrap().kind else {
+                panic!("still a table");
+            };
+            let at = columns.iter().position(|c| *c == column).unwrap();
+            let held = rows.iter().find(|r| r.id == row).unwrap();
+            assert_eq!(held.cells[at], text);
+        }
+    }
+}
+
+/// Whatever merged, a table is a full grid: a row, a column, no id twice and a cell for every column.
+fn check_tables(doc: &NoteDoc) {
+    for block in doc.blocks() {
+        let BlockKind::Table { columns, rows } = block.kind else {
+            continue;
+        };
+        assert!(!columns.is_empty() && !rows.is_empty());
+        assert!(rows.iter().all(|r| r.cells.len() == columns.len()));
+        let mut ids: Vec<&String> = columns.iter().chain(rows.iter().map(|r| &r.id)).collect();
+        ids.sort();
+        let count = ids.len();
+        ids.dedup();
+        // The row and the column an empty table stands on may share a number.
+        assert!(ids.len() + 1 >= count);
     }
 }
 
@@ -114,13 +232,14 @@ fn random_edits_on_three_devices_converge() {
             NoteDoc::open(seed * 10 + 1, snapshot.clone(), vec![]).unwrap(),
             NoteDoc::open(seed * 10 + 2, snapshot, vec![]).unwrap(),
         ];
-        for _ in 0..60 {
+        for _ in 0..120 {
             let i = rng.below(3);
             random_edit(&docs[i], &mut rng);
             if rng.below(4) == 0 {
                 let j = rng.below(3);
                 if i != j {
                     sync(&docs[i], &docs[j]);
+                    check_tables(&docs[i]);
                 }
             }
         }

@@ -27,11 +27,27 @@ kotlin {
         commonMain.dependencies {
             api(projects.core.data)
             implementation(projects.core.designsystem)
+            implementation(libs.lifecycle.viewmodel.compose)
+            implementation(libs.coil.compose)
             implementation(libs.kotlinx.datetime)
+        }
+        androidMain.dependencies {
+            implementation(libs.androidx.activity.compose)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }
+        // EditorScreenshots.kt renders the editor on the desktop JVM for design review.
+        jvmTest.dependencies {
+            implementation(libs.compose.ui.test)
+            implementation(compose.desktop.currentOs)
+            implementation(libs.kotlinx.coroutines.swing)
+        }
     }
+}
+
+tasks.withType<Test>().configureEach {
+    // The capture harness is dealt out over several classes; each gets a process.
+    maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 3)
 }

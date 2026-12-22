@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.core.data
+
+import app.sheaf.core.engine.NoteStore
+import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.AccentSeed
+import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.NewNoteStyle
+import app.sheaf.core.model.NoteSort
+import app.sheaf.core.model.PaperStyle
+import app.sheaf.core.model.TextSize
+import app.sheaf.core.model.ThemeMode
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class SettingsRepositoryTest {
+    private val dir = Files.createTempDirectory("sheaf-settings").toString()
+
+    private fun TestScope.settings(store: NoteStore) =
+        SettingsRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler))
+
+    private val everythingChanged = AppSettings(
+        theme = ThemeMode.Dark,
+        language = AppLanguage.Arabic,
+        sort = NoteSort.Title,
+        groupByDate = false,
+        showPreviews = false,
+        checkedToBottom = false,
+        workOutSums = false,
+        newNoteStartsWith = NewNoteStyle.Body,
+        textSize = TextSize.ExtraLarge,
+        paper = PaperStyle.Grid,
+        trashDays = 0,
+        confirmDelete = false,
+        defaultView = LibraryLayout.Gallery,
+        dynamicColor = false,
+        accent = AccentSeed.Plum,
+        pureBlack = true,
+        recentSearches = listOf("launch plan", "عدس"),
+        foldedFolders = setOf(FolderId("one"), FolderId("two")),
+    )
+
+    @Test
+    fun recentSearchesKeepTheNewestOnceAndForgetTheOldest() {
+        var settings = AppSettings()
+        listOf("one", "two", "  ", "One ").forEach { settings = settings.withRecentSearch(it) }
+        assertEquals(listOf("One", "two"), settings.recentSearches)
+        (1..12).forEach { settings = settings.withRecentSearch("q$it") }
+        assertEquals(AppSettings.MAX_RECENT_SEARCHES, settings.recentSearches.size)
+        assertEquals("q12", settings.recentSearches.first())
+        assertEquals(emptyList(), settings.copy(recentSearches = emptyList()).recentSearches)
+    }
+
+    @Test
+    fun aNewDeviceHasTheDefaults() = runTest {
+        noteEngine().openStore(dir).use { store -> assertEquals(AppSettings(), settings(store).settings.value) }
+    }
+
+    @Test
+    fun settingsSurviveReopeningTheStore() = runTest {
+        noteEngine().openStore(dir).use { store ->
+            val settings = settings(store)
+            settings.update { everythingChanged }
+            assertEquals(everythingChanged, settings.settings.value)
+            settings.change { it.copy(trashDays = 7) }.join()
+        }
+        noteEngine().openStore(dir).use { store ->
+            assertEquals(everythingChanged.copy(trashDays = 7), settings(store).settings.value)
+        }
+    }
+
+    @Test
+    fun unknownValuesFallBackToTheirDefaults() = runTest {
+        noteEngine().openStore(dir).use { store ->
+            store.setSettings(
+                mapOf(
+                    "theme" to "Purple",
+                    "sort" to "Title",
+                    "trashDays" to "-3",
+                    "groupByDate" to "maybe",
+                    "textSize" to "",
+                    "someFutureSetting" to "on",
+                    "accent" to "Magenta",
+                    "dynamicColor" to "sometimes",
+                    "pureBlack" to "true",
+                ),
+            )
+            assertEquals(AppSettings(sort = NoteSort.Title, pureBlack = true), settings(store).settings.value)
+        }
+    }
+
+    /** A store whose settings can't be read once, as after a passing disk error. */
+    private class FlakyStore(private val inner: NoteStore) : NoteStore by inner {
+        var failReads = 1
+
+        override fun allSettings(): Map<String, String> {
+            if (failReads > 0) {
+                failReads--
+                error("disk busy")
+            }
+            return inner.allSettings()
+        }
+    }
+
+    @Test
+    fun aFailedReadRunsOnTheDefaultsWithoutLosingWhatWasStored() = runTest {
+        noteEngine().openStore(dir).use { store ->
+            store.setSettings(SettingsCodec.encode(AppSettings(trashDays = 0, theme = ThemeMode.Dark)))
+            assertTrue(settings(store).loaded)
+
+            val flaky = settings(FlakyStore(store))
+            assertFalse(flaky.loaded, "the trash's retention must not be trusted")
+            assertEquals(AppSettings(), flaky.settings.value)
+            flaky.update { it.copy(accent = AccentSeed.Plum) }
+
+            val stored = settings(store).settings.value
+            assertEquals(AccentSeed.Plum, stored.accent)
+            assertEquals(0, stored.trashDays, "a change stores only what changed")
+            assertEquals(ThemeMode.Dark, stored.theme)
+        }
+    }
+
+    @Test
+    fun colourSettingsAreStoredByName() {
+        val stored = SettingsCodec.encode(AppSettings(dynamicColor = false, accent = AccentSeed.Saffron, pureBlack = true))
+        assertEquals("false", stored["dynamicColor"])
+        assertEquals("Saffron", stored["accent"])
+        assertEquals("true", stored["pureBlack"])
+        for (seed in AccentSeed.entries) {
+            assertEquals(seed, SettingsCodec.decode(mapOf("accent" to seed.name)).accent)
+        }
+    }
+
+    @Test
+    fun everySettingRoundTripsThroughStorage() {
+        for (settings in listOf(AppSettings(), everythingChanged)) {
+            assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
+        }
+        assertEquals(AppSettings(), SettingsCodec.decode(emptyMap()))
+    }
+}
