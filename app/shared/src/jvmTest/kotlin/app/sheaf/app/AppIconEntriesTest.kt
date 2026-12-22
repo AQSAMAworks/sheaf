@@ -2,12 +2,14 @@
 package app.sheaf.app
 
 import app.sheaf.core.model.AppIcon
+import app.sheaf.core.model.AppIconCollection
 import app.sheaf.core.model.AppSettings
 import org.w3c.dom.Element
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -32,6 +34,7 @@ class AppIconEntriesTest {
         assertEquals(AppIcon.entries.map { ".Icon${it.name}" }, entries.map { it.android("name") })
         for ((icon, entry) in AppIcon.entries.zip(entries)) {
             assertEquals("@mipmap/icon_${icon.name.lowercase()}", entry.android("icon"))
+            assertEquals("@mipmap/icon_${icon.name.lowercase()}", entry.android("roundIcon"))
             assertEquals((icon == AppSettings().appIcon).toString(), entry.android("enabled"))
             assertEquals(".MainActivity", entry.android("targetActivity"))
             assertEquals(listOf("android.intent.category.LAUNCHER"), entry.all("category").map { it.android("name") })
@@ -52,6 +55,16 @@ class AppIconEntriesTest {
                 assertEquals("@drawable/${name}_$layer", adaptive.all(tag).single().android("drawable"))
                 assertTrue(File(layers, "${name}_$layer.xml").isFile, "${name}_$layer.xml")
             }
+        }
+    }
+
+    @Test
+    fun studioIconsCarryTheirSkillTag() {
+        assertEquals(10, AppIcon.entries.count { it.collection == AppIconCollection.Classic })
+        assertEquals(10, AppIcon.entries.count { it.collection == AppIconCollection.Signature })
+        assertEquals(20, AppIcon.entries.count { it.collection == AppIconCollection.Studio })
+        for (icon in AppIcon.entries.filter { it.collection == AppIconCollection.Studio }) {
+            assertNotNull(icon.skillTag, "${icon.name} should name the skill that crafted it")
         }
     }
 }

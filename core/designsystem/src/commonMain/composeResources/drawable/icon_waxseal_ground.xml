@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wax Seal: ground. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="12" android:startY="12"
+                android:endX="96" android:endY="96"
+                android:type="linear">
+                <item android:color="#FFFFF8EC" android:offset="0" />
+                <item android:color="#FFF5E6CC" android:offset="0.55" />
+                <item android:color="#FFE3CCA8" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M12,30H96M12,42H96M12,54H96M12,66H96M12,78H96"
+        android:strokeColor="#1F8A6238"
+        android:strokeWidth="0.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M26,12V96"
+        android:strokeColor="#29C2412D"
+        android:strokeWidth="1.1"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

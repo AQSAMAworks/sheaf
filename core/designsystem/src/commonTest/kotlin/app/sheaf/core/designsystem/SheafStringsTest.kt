@@ -2,6 +2,7 @@
 package app.sheaf.core.designsystem
 
 import app.sheaf.core.model.AppIcon
+import app.sheaf.core.model.AppIconAnimation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -10,8 +11,12 @@ class SheafStringsTest {
     @Test
     fun everyAppIconHasANameAndAnIdea() {
         for (strings in listOf(EnglishStrings, ArabicStrings)) {
+            assertEquals(AppIcon.entries.size, strings.appIconNames.size)
             assertEquals(AppIcon.entries.size, strings.appIconNames.toSet().size)
+            assertEquals(AppIcon.entries.size, strings.appIconIdeas.size)
             assertEquals(AppIcon.entries.size, strings.appIconIdeas.toSet().size)
+            assertEquals(AppIconAnimation.entries.size, strings.appIconAnimationNames.size)
+            assertEquals(AppIconAnimation.entries.size, strings.appIconAnimationNames.toSet().size)
         }
     }
 

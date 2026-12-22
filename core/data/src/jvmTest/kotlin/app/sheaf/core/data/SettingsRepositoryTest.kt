@@ -48,7 +48,8 @@ class SettingsRepositoryTest {
         pureBlack = true,
         recentSearches = listOf("launch plan", "عدس"),
         foldedFolders = setOf(FolderId("one"), FolderId("two")),
-        appIcon = AppIcon.Khatam,
+        appIcon = AppIcon.Pulse,
+        launchAnimation = false,
     )
 
     @Test

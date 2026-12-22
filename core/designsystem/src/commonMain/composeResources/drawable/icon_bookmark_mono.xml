@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bookmark (icon-design): monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M36,27.5H72Q75.5,27.5 75.5,31V78.5Q75.5,81 73,79.5L54,67.5L35,79.5Q32.5,81 32.5,78.5V31Q32.5,27.5 36,27.5Z M54.00,37.30L56.83,45.67L65.20,48.50L56.83,51.33L54.00,59.70L51.17,51.33L42.80,48.50L51.17,45.67Z"
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd" />
+</vector>

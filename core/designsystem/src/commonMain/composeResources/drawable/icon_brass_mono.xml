@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brass (macos-app-icon-designer): monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M42.50,30.00H65.50Q78.00,30.00 78.00,42.50V65.50Q78.00,78.00 65.50,78.00H42.50Q30.00,78.00 30.00,65.50V42.50Q30.00,30.00 42.50,30.00Z M54,40.5L64,53L54,67.5L44,53Z M45,56.5H63V60H45Z"
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd" />
+</vector>

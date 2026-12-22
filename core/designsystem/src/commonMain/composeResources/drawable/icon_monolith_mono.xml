@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monolith (icon-draw): monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M34,27H60L74,41V81H34Z M58.5,27V42.5H74V40L61,27Z M42,49.5H66V54.5H42Z M42,59.5H66V64.5H42Z M42,69.5H57V74.5H42Z"
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd" />
+</vector>

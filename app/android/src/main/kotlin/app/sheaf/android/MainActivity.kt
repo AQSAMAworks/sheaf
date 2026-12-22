@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
                 saveExport = { exportZip(it, settings) },
                 commands = commands.receiveAsFlow(),
                 version = version,
+                playLaunchAnimation = true,
             )
             }
             // Housekeeping waits for the first screen to be laid out (two frames, wherever in a frame this starts): by

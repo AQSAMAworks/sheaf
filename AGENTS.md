@@ -55,6 +55,9 @@ for Claude Code.
   `agent-skills/android`, an unmodified copy of Google's [android/skills](https://github.com/android/skills). To update
   it, copy the new files from upstream, read every changed file, and update its `SOURCE.md`. `r8-analyzer` asks to
   `pip install protobuf` and runs its own Python scripts.
+- **Icon design skills** (`logo-design`, `icon-design`, `icon-draw`, `icon-critique`, `macos-app-icon-designer`,
+  `iconfever`) are MIT-licensed icon and brand-mark skills installed in `.agents/skills/` (each carrying its own
+  `LICENSE`) and linked in `.claude/skills/`.
 - **`ui-hillclimb`** runs a UI/UX overhaul in `skin` or `skeleton` mode with blind review rounds. Each subagent spends
   the owner's quota.
 

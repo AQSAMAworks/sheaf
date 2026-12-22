@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Owl (iconfever): monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M36,37L32,27.5L44.5,33.5Q54,31 63.5,33.5L76,27.5L72,37Q77.5,45 77.5,55.5C77.5,71 67.5,79.5 54,79.5C40.5,79.5 30.5,71 30.5,55.5Q30.5,45 36,37Z M38.00,48.50A6.50,6.50 0 1,0 51.00,48.50A6.50,6.50 0 1,0 38.00,48.50Z M57.00,48.50A6.50,6.50 0 1,0 70.00,48.50A6.50,6.50 0 1,0 57.00,48.50Z M54,53.5L57.5,57.5L54,61.5L50.5,57.5Z"
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd" />
+</vector>

@@ -195,6 +195,7 @@ fun main() {
                 version = VERSION,
                 // The menu bar below carries the shortcuts, so the app doesn't answer them a second time.
                 keyShortcuts = false,
+                playLaunchAnimation = true,
             )
             }
         }

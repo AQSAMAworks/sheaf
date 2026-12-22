@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nib (logo-design): art. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:translateX="1" android:translateY="2.5">
+    <path
+        android:pathData="M54,24.5L75,54L65.5,73.5H42.5L33,54Z"
+        android:fillColor="#400B1330" />
+    <path
+        android:pathData="M44.60,75.50H63.40Q66.50,75.50 66.50,78.60V78.60Q66.50,81.70 63.40,81.70H44.60Q41.50,81.70 41.50,78.60V78.60Q41.50,75.50 44.60,75.50Z"
+        android:fillColor="#400B1330" />
+    </group>
+    <path
+        android:pathData="M54,24.5L75,54L65.5,73.5H42.5L33,54Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="33" android:startY="25"
+                android:endX="75" android:endY="74"
+                android:type="linear">
+                <item android:color="#FFFFFFFF" android:offset="0" />
+                <item android:color="#FFEFF6FF" android:offset="0.7" />
+                <item android:color="#FFDBEAFE" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M54,24.5V52.5"
+        android:strokeColor="#FF1E3A8A"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M47.20,54.50A6.80,6.80 0 1,0 60.80,54.50A6.80,6.80 0 1,0 47.20,54.50Z"
+        android:fillColor="#FF1E3A8A" />
+    <path
+        android:pathData="M49.60,54.50A4.40,4.40 0 1,0 58.40,54.50A4.40,4.40 0 1,0 49.60,54.50Z"
+        android:fillColor="#FFFBBF24" />
+    <path
+        android:pathData="M51.60,53.50A1.40,1.40 0 1,0 54.40,53.50A1.40,1.40 0 1,0 51.60,53.50Z"
+        android:fillColor="#FFFFFBEB" />
+    <path
+        android:pathData="M44.60,75.50H63.40Q66.50,75.50 66.50,78.60V78.60Q66.50,81.70 63.40,81.70H44.60Q41.50,81.70 41.50,78.60V78.60Q41.50,75.50 44.60,75.50Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="41" android:startY="75"
+                android:endX="67" android:endY="82"
+                android:type="linear">
+                <item android:color="#FFFDE68A" android:offset="0" />
+                <item android:color="#FFF59E0B" android:offset="0.5" />
+                <item android:color="#FFD97706" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

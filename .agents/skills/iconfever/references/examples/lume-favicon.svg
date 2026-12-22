@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Lume</title>
+  <rect width="64" height="64" rx="14" fill="#2563EB"/>
+  <path transform="translate(-6.5 -5.5) scale(.075)" d="M540 268C724 268 812 424 816 592C820 742 700 812 512 812C330 812 208 746 212 600C216 428 344 268 540 268Z" fill="#F6F8FF"/>
+  <ellipse cx="24" cy="38" rx="4" ry="6" fill="#111827"/>
+  <ellipse cx="40" cy="38" rx="4" ry="6" fill="#111827"/>
+  <circle cx="48" cy="12" r="5.5" fill="#F5A65B"/>
+</svg>

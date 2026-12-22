@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glass (macos-app-icon-designer): monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M43.50,30.50H64.50Q77.50,30.50 77.50,43.50V64.50Q77.50,77.50 64.50,77.50H43.50Q30.50,77.50 30.50,64.50V43.50Q30.50,30.50 43.50,30.50Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M63.5,41.5L68.5,46.5L51,64L43.5,66.5L46,59Z"
+        android:fillColor="#FF000000" />
+    <path
+        android:pathData="M42.5,69.5H65.5"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

@@ -95,6 +95,7 @@ internal object SettingsCodec {
             "foldedFolders" to foldedFolders.joinToString(" ") { it.value },
             "haptics" to haptics.toString(),
             "appIcon" to appIcon.name,
+            "launchAnimation" to launchAnimation.toString(),
         )
     }
 
@@ -130,6 +131,7 @@ internal object SettingsCodec {
             foldedFolders = stored["foldedFolders"]?.split(' ')?.filter { it.isNotEmpty() }?.mapTo(LinkedHashSet(), ::FolderId) ?: defaults.foldedFolders,
             haptics = flag("haptics", defaults.haptics),
             appIcon = stored.enum("appIcon", AppIcon.entries) ?: defaults.appIcon,
+            launchAnimation = flag("launchAnimation", defaults.launchAnimation),
         )
     }
 
