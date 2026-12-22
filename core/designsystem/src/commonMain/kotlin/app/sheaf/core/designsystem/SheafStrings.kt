@@ -433,6 +433,11 @@ interface SheafStrings {
     val hasTodos: String
     val hasPictures: String
     val inFolderFilter: String
+    val anyDateFilter: String
+    val last7Days: String
+    val last30Days: String
+    val thisYear: String
+    val beforeThisYear: String
     /** Over the list while files or text from another app are dragged over it. */
     val dropToAddNotes: String
     /** Under To-dos: "7 left in 3 notes". */
@@ -994,6 +999,11 @@ object EnglishStrings : SheafStrings {
     override val hasTodos = "Has to-dos"
     override val hasPictures = "Has pictures"
     override val inFolderFilter = "In folder"
+    override val anyDateFilter = "Edited"
+    override val last7Days = "Last 7 days"
+    override val last30Days = "Last 30 days"
+    override val thisYear = "This year"
+    override val beforeThisYear = "Before this year"
     override val dropToAddNotes = "Drop to add as notes"
     override fun todosLeft(todos: Int, notes: Int) = "$todos left in ${noteCount(notes)}"
     override fun moreTodos(count: Int) = "$count more"
@@ -1329,7 +1339,7 @@ object ArabicStrings : SheafStrings {
     override val languageSetting = "اللغة"
     override val languageSystem = "لغة النظام"
     override val newNotesStartWith = "تبدأ الملاحظة الجديدة بـ"
-    override val startWithTitle = "عنوان الملاحظة"
+    override val startWithTitle = "عنوان كبير"
     override val startWithHeading = "عنوان"
     override val startWithBody = "نص"
     override val defaultView = "طريقة العرض"
@@ -1546,6 +1556,11 @@ object ArabicStrings : SheafStrings {
     override val hasTodos = "فيها مهام"
     override val hasPictures = "فيها صور"
     override val inFolderFilter = "في مجلد"
+    override val anyDateFilter = "وقت التعديل"
+    override val last7Days = "آخر 7 أيام"
+    override val last30Days = "آخر 30 يومًا"
+    override val thisYear = "هذه السنة"
+    override val beforeThisYear = "قبل هذه السنة"
     override val dropToAddNotes = "أفلت لإضافتها كملاحظات"
     override fun todosLeft(todos: Int, notes: Int): String {
         val left = when (arabicPlural(todos.toLong())) {

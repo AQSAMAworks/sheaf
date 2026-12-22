@@ -204,6 +204,8 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
     override fun setTableCell(id: BlockId, row: String, column: String, text: String) =
         ffi { doc.setTableCell(id.value, row, column, text) }
 
+    override fun fillTable(id: BlockId, row: String, column: String, values: List<List<String>>) = ffi { doc.fillTable(id.value, row, column, values) }
+
     override fun insertTableRow(id: BlockId, index: Int): String = ffi { doc.insertTableRow(id.value, index.u()) }
 
     override fun deleteTableRow(id: BlockId, row: String) = ffi { doc.deleteTableRow(id.value, row) }

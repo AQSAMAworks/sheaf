@@ -12,6 +12,7 @@ import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.Stroke
 import app.sheaf.core.model.TextStyle
+import app.sheaf.core.model.tickedPlace
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -417,6 +418,19 @@ class EditorController(
         _slash.value = menu
     }
 
+    /** "Link to a note" in the format panel: a "[[" at the caret, or after the selected text, opens the notes to link to. */
+    fun startNoteLinkAtCaret() {
+        val at = _selection.value ?: return
+        val block = block(at.block) ?: return
+        if (readOnly || !block.kind.hasText || block.kind is BlockKind.Code) return
+        val start = maxOf(at.start, at.end).coerceIn(0, block.text.length)
+        slashDismissed = null
+        step { insertText(at.block, start, NOTE_LINK_MARK) }
+        val menu = SlashQuery(at.block, start, "", mark = NOTE_LINK_MARK)
+        _focus.value = Caret(at.block, menu.end)
+        _slash.value = menu
+    }
+
     /**
      * Puts a link to [note], reading [title], in place of the "[[" and query of [open], in one undo step, with a space
      * after it at the end of the line. [open] may have closed meanwhile (the note was made first), so the "[[" is
@@ -542,7 +556,8 @@ class EditorController(
         val siblings = blocks.filter { it.parent == block.parent }
         val index = siblings.indexOfFirst { it.id == id }
         if (index <= 0) return
-        val newParent = siblings[index - 1]
+        // Only a line of text takes others under it: a picture or a table has nowhere to show that it does.
+        val newParent = siblings[index - 1].takeIf { it.kind.hasText } ?: return
         val children = blocks.count { it.parent == newParent.id }
         step { moveBlock(id, newParent.id, children) }
         _focus.value = Caret(id, caretFor(id))
@@ -568,34 +583,11 @@ class EditorController(
         if (readOnly) return
         val block = block(id) ?: return
         if (block.kind !is BlockKind.Todo) return
-        val target = if (toBottom) checkedTarget(block, checked) else null
+        val target = if (toBottom) content.value.blocks.tickedPlace(block, checked) else null
         step {
             setKind(id, BlockKind.Todo(checked))
             if (target != null) moveBlock(id, block.parent, target)
         }
-    }
-
-    /**
-     * Where [block] goes among its siblings once ticked or unticked, as the index [NoteDocument.moveBlock] takes
-     * (counted without the block itself), or null to stay. Only the run of to-dos around it takes part.
-     */
-    private fun checkedTarget(block: Block, checked: Boolean): Int? {
-        val siblings = content.value.blocks.filter { it.parent == block.parent }
-        val at = siblings.indexOfFirst { it.id == block.id }
-        var first = at
-        while (first > 0 && siblings[first - 1].kind is BlockKind.Todo) first--
-        var last = at
-        while (last < siblings.lastIndex && siblings[last + 1].kind is BlockKind.Todo) last++
-        val others = (first..last).filter { it != at }
-        if (others.isEmpty()) return null
-        val target = if (checked) {
-            last // the end of the run, counted without the block
-        } else {
-            val open = others.lastOrNull { (siblings[it].kind as BlockKind.Todo).checked.not() }
-            // Just after the last open item, or the start of the run when none is open.
-            if (open == null) first else if (open < at) open + 1 else open
-        }
-        return target.takeIf { it != at }
     }
 
     fun setKind(id: BlockId, kind: BlockKind) {
@@ -642,10 +634,20 @@ class EditorController(
         _focus.value = Caret(newId, 0)
     }
 
+    /** Deletes [id] alone: anything nested under it stays, one level up in its place. */
     fun delete(id: BlockId) {
         if (readOnly) return
-        step { deleteBlock(id) }
+        val block = block(id) ?: return
+        step { deleteAlone(block) }
         if (content.value.blocks.isEmpty()) addBlockAfter(null)
+    }
+
+    /** Within a step: takes [block] out and leaves what was nested under it where it stood. */
+    internal fun NoteDocument.deleteAlone(block: Block) {
+        val blocks = content.value.blocks
+        val index = blocks.filter { it.parent == block.parent }.indexOfFirst { it.id == block.id }
+        blocks.filter { it.parent == block.id }.forEachIndexed { n, child -> moveBlock(child.id, block.parent, index + n) }
+        deleteBlock(block.id)
     }
 
     /**

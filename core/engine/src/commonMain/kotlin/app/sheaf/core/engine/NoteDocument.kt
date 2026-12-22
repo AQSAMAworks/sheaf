@@ -87,6 +87,12 @@ interface NoteDocument : AutoCloseable {
     fun setTableCell(id: BlockId, row: String, column: String, text: String)
 
     /**
+     * Puts [values], rows of cells, into table [id] from the cell at [row] and [column] on, over what is there, adding
+     * the rows and columns they need, in one undo step. Fails with nothing changed when the table would grow too big.
+     */
+    fun fillTable(id: BlockId, row: String, column: String, values: List<List<String>>)
+
+    /**
      * Adds a blank row to table [id] at [index] and returns its id. This and the other changes to a table's rows and
      * columns are each one undo step. A table keeps 1 to [BlockKind.Table.MAX_ROWS] rows and
      * [BlockKind.Table.MAX_COLUMNS] columns; an edit past that fails.

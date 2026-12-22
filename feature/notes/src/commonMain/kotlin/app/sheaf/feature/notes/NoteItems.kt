@@ -268,7 +268,11 @@ internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStri
             {
                 if (time != null) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
                 if (total > 0) {
-                    MetaLabel(Icons.Rounded.CheckBox, strings.todoProgress(note.doneTodos, total), colors.primary, strings.todosDone(note.doneTodos, total))
+                    if (note.openTodos == 0) {
+                        MetaLabel(Icons.Rounded.CheckBox, strings.todoProgress(total, total), colors.primary, strings.todosDone(total, total))
+                    } else {
+                        TodoProgress(note.doneTodos, total)
+                    }
                 }
                 // The folder keeps its own icon and colour here too, so a note's place shows at a glance.
                 if (folderName != null) MetaLabel(folderIcon(folder), folderName, folderTint(folder), modifier = Modifier.widthIn(max = 140.dp))

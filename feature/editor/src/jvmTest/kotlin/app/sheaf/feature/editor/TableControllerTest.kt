@@ -311,4 +311,60 @@ class TableControllerTest {
         const val TABLE = "| Item | Cost |\n| --- | --- |\n| Tent | 120 |\n| Stove | 45 |\n"
         const val TRIP = "Before\n\n$TABLE\nAfter\n"
     }
+
+    @Test
+    fun deletingATableKeepsWhatWasNestedUnderIt() = runTest {
+        val editor = editor("# Trip\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nFirst\n\nSecond\n")
+        val table = editor.tableId!!
+        val (first, second) = editor.blocks.filter { it.kind == BlockKind.Paragraph }.map { it.id }
+        editor.indent(first)
+        assertNull(editor.blocks.first { it.id == first }.parent, "a line doesn't nest under a table")
+        // An older version, or another device, could have nested them.
+        editor.step { moveBlock(first, table, 0) }
+        editor.step { moveBlock(second, table, 1) }
+        editor.tables.delete(table)
+        assertEquals(listOf("First" to null, "Second" to null), editor.blocks.takeLast(2).map { it.text to it.parent })
+        editor.undo()
+        assertEquals(listOf(table, table), editor.blocks.takeLast(2).map { it.parent }, "one undo puts it all back")
+    }
+
+    @Test
+    fun cellsFromASpreadsheetFillTheirOwnCells() = runTest {
+        val editor = editor("| a | b |\n| --- | --- |\n| 1 | 2 |\n")
+        editor.press { next(it) }
+        editor.press { next(it) }
+        editor.press { next(it) }
+        assertEquals(1 to 1, editor.at)
+        assertFalse(editor.tables.onTextChange(editor.cell(1, 1), "2x\ty\r\n3\t4\n".replace("\r\n", "\n"), 9))
+        editor.settle()
+        assertEquals(listOf(listOf("a", "b", ""), listOf("1", "2x", "y"), listOf("", "3", "4")), editor.words)
+        assertEquals(2 to 2, editor.at)
+        editor.undo()
+        assertEquals(listOf(listOf("a", "b"), listOf("1", "2")), editor.words, "a paste is one undo step")
+    }
+
+    @Test
+    fun aPasteTooBigForTheTableStaysInItsCell() = runTest {
+        val editor = editor("| a |\n| --- |\n| 1 |\n")
+        val wide = List(BlockKind.Table.MAX_COLUMNS + 1) { "x" }.joinToString("\t")
+        assertTrue(editor.tables.onTextChange(editor.cell(1, 0), wide, wide.length))
+        assertEquals(wide, editor.words[1][0])
+        assertEquals(1, editor.table.columns.size)
+    }
+
+    @Test
+    fun aPastedLineWithItsEndIsNotEnter() = runTest {
+        val editor = editor("| a |\n| --- |\n|  |\n")
+        val pasted = "A cell copied whole\n"
+        editor.tables.onTextChange(editor.cell(1, 0), pasted, pasted.length)
+        editor.settle()
+        assertEquals(listOf(listOf("a"), listOf("A cell copied whole")), editor.words)
+        assertEquals(1 to 0, editor.at)
+    }
+
+    @Test
+    fun quotedSpreadsheetCellsKeepTheirLineBreaks() {
+        assertEquals(listOf(listOf("a", "two\nlines"), listOf("say \"hi\"", "")), pastedCells("a\t\"two\nlines\"\r\n\"say \"\"hi\"\"\"\t\r\n"))
+        assertEquals(listOf(listOf("5\" pipe", "\"odd")), pastedCells("5\" pipe\t\"odd"))
+    }
 }

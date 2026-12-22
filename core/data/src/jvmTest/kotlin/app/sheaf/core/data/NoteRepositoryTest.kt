@@ -610,4 +610,17 @@ class NoteRepositoryTest {
         assertEquals(fast, session.content.value)
         session.close()
     }
+
+    @Test
+    fun aTickFromOutsideCanMoveTheItemToTheBottomAsTheEditorDoes() = runTest {
+        val notes = repository()
+        val id = notes.importMarkdown("# Groceries\n\n- [ ] eggs\n- [ ] milk\n- [x] tea\n\nFor the week")
+        val eggs = notes.todos(id).first()
+        notes.tick(id, eggs.block, true, toBottom = true)
+        assertEquals(listOf("milk", "tea", "eggs"), notes.todos(id).map { it.text })
+        notes.tick(id, eggs.block, false, toBottom = true)
+        assertEquals(listOf("milk", "eggs", "tea"), notes.todos(id).map { it.text })
+        notes.tick(id, eggs.block, true)
+        assertEquals(listOf("milk", "eggs", "tea"), notes.todos(id).map { it.text })
+    }
 }

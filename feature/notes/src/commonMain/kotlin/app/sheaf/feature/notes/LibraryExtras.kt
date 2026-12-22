@@ -37,6 +37,7 @@ import androidx.compose.material3.carousel.HorizontalUncontainedCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -82,6 +83,7 @@ internal fun PinnedCarousel(
     val state = rememberCarouselState { pinned.size }
     val room = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } - Gutter * 2
     val height = PinnedCardHeight * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+    val least = MinPinnedWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val shape = MaterialTheme.shapes.extraLarge
     val picked = BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
     val card: @Composable (NoteSummary, () -> Float, Modifier) -> Unit = { note, words, mod ->
@@ -100,7 +102,7 @@ internal fun PinnedCarousel(
     }
     // One note takes the whole width and two share it, with nothing to scroll; from three on, two show whole and the
     // third peeks in.
-    if (pinned.size <= 2 && (room - CardGap) / 2 >= MinPinnedWidth) {
+    if (pinned.size == 1 || (pinned.size == 2 && (room - CardGap) / 2 >= least)) {
         Row(modifier.fillMaxWidth().height(height).padding(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
             pinned.forEach { note ->
                 val frame = if (note.id in selection) Modifier.border(picked, shape) else Modifier
@@ -111,7 +113,7 @@ internal fun PinnedCarousel(
     }
     HorizontalUncontainedCarousel(
         state = state,
-        itemWidth = ((room - CardGap * 2 - PeekWidth) / 2).coerceAtLeast(MinPinnedWidth),
+        itemWidth = ((room - CardGap * 2 - PeekWidth) / 2).let { if (it >= least) it else room - CardGap - PeekWidth },
         itemSpacing = CardGap,
         contentPadding = PaddingValues(horizontal = Gutter),
         modifier = modifier.fillMaxWidth().height(height),
@@ -197,7 +199,7 @@ private fun PinnedCard(
             } else {
                 title(Modifier.padding(top = 6.dp))
                 if (total > 0) {
-                    val next = rememberTodos(notes, note)?.let { ticks.next(it, PINNED_TODOS) }
+                    val next = rememberTodos(notes, note)?.let { all -> remember(all) { ticks.inPlace(note.id, all) } }?.let { ticks.next(it, PINNED_TODOS) }
                     if (next != null && next.isEmpty()) {
                         Text(strings.noTodosLeft, style = MaterialTheme.typography.bodyMedium, color = quiet, modifier = Modifier.padding(top = 6.dp))
                     }
@@ -228,7 +230,7 @@ private val CardGap = 8.dp
 /** How much of a third pinned card shows past the first two. */
 private val PeekWidth = 28.dp
 
-/** The least a pinned card needs for a to-do's words; a very narrow screen shows one and a part of the next. */
+/** The least a pinned card needs for its words at the default text size; with less, one card shows and the next peeks in. */
 private val MinPinnedWidth = 140.dp
 
 /** To-dos a pinned card shows. */

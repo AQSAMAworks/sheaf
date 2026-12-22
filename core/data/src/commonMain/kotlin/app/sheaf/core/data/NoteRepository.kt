@@ -18,6 +18,7 @@ import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SearchHit
 import app.sheaf.core.model.Tag
 import app.sheaf.core.model.TodoItem
+import app.sheaf.core.model.tickedPlace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -171,16 +172,22 @@ class NoteRepository(
 
     /**
      * Ticks or unticks one to-do from outside its note, and saves at once; an open editor shows it too. Nothing
-     * happens when the to-do has gone or become something else meanwhile.
+     * happens when the to-do has gone or become something else meanwhile. With [toBottom] (the "checked items move to
+     * the bottom" setting) it moves within its list just as it does when ticked in the editor.
      */
-    suspend fun tick(id: NoteId, block: BlockId, done: Boolean) {
+    suspend fun tick(id: NoteId, block: BlockId, done: Boolean, toBottom: Boolean = false) {
         val session = open(id)
         try {
-            val now = session.content.value.blocks.firstOrNull { it.id == block }?.kind as? BlockKind.Todo ?: return
-            if (now.checked == done) return
+            val blocks = session.content.value.blocks
+            val now = blocks.firstOrNull { it.id == block } ?: return
+            if ((now.kind as? BlockKind.Todo ?: return).checked == done) return
+            val place = if (toBottom) blocks.tickedPlace(now, done) else null
             // An undo step of its own: undoing it in the editor must not take typing with it.
             session.newUndoStep()
-            session.edit { setKind(block, BlockKind.Todo(done)) }
+            session.edit {
+                setKind(block, BlockKind.Todo(done))
+                if (place != null) moveBlock(block, now.parent, place)
+            }
             session.newUndoStep()
             session.flush()
         } finally {

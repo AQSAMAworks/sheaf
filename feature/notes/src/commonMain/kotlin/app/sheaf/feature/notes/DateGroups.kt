@@ -34,6 +34,23 @@ internal fun dateGroup(day: LocalDate, today: LocalDate): DateGroup {
     }
 }
 
+/** When a search looks for a note's last edit: days counted by the calendar, as the list's own groups are. */
+internal enum class SearchPeriod { Today, Last7Days, Last30Days, ThisYear, Older }
+
+/** Whether a note edited at [time] falls in [period]; an edit in the future counts as today. */
+internal fun inPeriod(time: Long, period: SearchPeriod, now: Long, zone: TimeZone): Boolean {
+    val day = localDate(time, zone)
+    val today = localDate(now, zone)
+    val days = day.daysUntil(today)
+    return when (period) {
+        SearchPeriod.Today -> days <= 0
+        SearchPeriod.Last7Days -> days < 7
+        SearchPeriod.Last30Days -> days < 30
+        SearchPeriod.ThisYear -> day.year >= today.year
+        SearchPeriod.Older -> day.year < today.year
+    }
+}
+
 /** What a list shows beside a note edited at [time]. */
 internal fun stamp(time: Long, now: Long, zone: TimeZone): Stamp {
     val at = Instant.fromEpochMilliseconds(time).toLocalDateTime(zone)

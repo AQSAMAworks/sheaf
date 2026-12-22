@@ -25,4 +25,21 @@ internal fun rowPreview(preview: String, shownTags: Collection<String>): String 
     return lines.joinToString(PREVIEW_SEPARATOR)
 }
 
+/**
+ * How much of a search [snippet] to show: all but the hashtags at its end that the row shows as tags anyway
+ * ([shownTags]). One holding a match ([highlights]) stays, since it is why the note was found.
+ */
+internal fun snippetEnd(snippet: String, highlights: List<IntRange>, shownTags: Collection<String>): Int {
+    val matched = highlights.maxOfOrNull { it.last } ?: -1
+    var end = snippet.trimEnd().length
+    while (end > 0) {
+        val start = snippet.lastIndexOfAny(charArrayOf(' ', '\n'), end - 1) + 1
+        val word = snippet.substring(start, end)
+        val shown = word.length > 1 && word[0] == '#' && shownTags.any { it.equals(word.substring(1), ignoreCase = true) }
+        if (!shown || start <= matched) break
+        end = snippet.substring(0, start).trimEnd().length
+    }
+    return end
+}
+
 private val WHITESPACE = Regex("\\s+")

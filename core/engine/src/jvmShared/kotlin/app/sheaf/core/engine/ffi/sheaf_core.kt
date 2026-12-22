@@ -805,6 +805,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_delete_table_row(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_fill_table(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_insert_table_column(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_insert_table_row(
@@ -995,6 +997,8 @@ internal object UniffiLib {
     external fun uniffi_sheaf_core_fn_method_notedoc_delete_table_column(`ptr`: Long,`id`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_delete_table_row(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_fill_table(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,`values`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_insert_table_column(`ptr`: Long,`id`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1311,6 +1315,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_table_row() and 0xFFFF) != 15162) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_fill_table() and 0xFFFF) != 38701) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_table_column() and 0xFFFF) != 63342) {
@@ -2119,6 +2126,13 @@ public interface NoteDocInterface {
     fun `deleteTableRow`(`id`: kotlin.String, `row`: kotlin.String)
     
     /**
+     * Puts `values`, rows of cells, into table `id` from the cell at `row` and `column` (their ids) on, over what is
+     * there, adding the rows and columns they need at the end: a paste from a spreadsheet, in one undo step. Fails
+     * with nothing changed when the table would grow past its limits.
+     */
+    fun `fillTable`(`id`: kotlin.String, `row`: kotlin.String, `column`: kotlin.String, `values`: List<List<kotlin.String>>)
+    
+    /**
      * Adds a blank column to table `id` at `index` among its columns and returns the column's id.
      */
     fun `insertTableColumn`(`id`: kotlin.String, `index`: kotlin.UInt): kotlin.String
@@ -2880,6 +2894,28 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
         
         FfiConverterString.lower(`id`),
         FfiConverterString.lower(`row`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Puts `values`, rows of cells, into table `id` from the cell at `row` and `column` (their ids) on, over what is
+     * there, adding the rows and columns they need at the end: a paste from a spreadsheet, in one undo step. Fails
+     * with nothing changed when the table would grow past its limits.
+     */
+    @Throws(SheafException::class)override fun `fillTable`(`id`: kotlin.String, `row`: kotlin.String, `column`: kotlin.String, `values`: List<List<kotlin.String>>)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_fill_table(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`row`),
+        FfiConverterString.lower(`column`),
+        FfiConverterSequenceSequenceString.lower(`values`),_status)
 }
     }
     
@@ -6290,6 +6326,34 @@ public object FfiConverterSequenceTypeStyle: FfiConverterRustBuffer<List<Style>>
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeStyle.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<List<kotlin.String>>> {
+    override fun read(buf: ByteBuffer): List<List<kotlin.String>> {
+        val len = buf.getInt()
+        return List<List<kotlin.String>>(len) {
+            FfiConverterSequenceString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<List<kotlin.String>>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterSequenceString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<List<kotlin.String>>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterSequenceString.write(it, buf)
         }
     }
 }

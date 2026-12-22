@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.FormatUnderlined
 import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material.icons.rounded.ViewColumn
@@ -371,9 +372,18 @@ internal fun FormatPanel(
                 Triple(Icons.Rounded.FormatStrikethrough, strings.strikethrough, InlineStyle.Strikethrough),
                 Triple(Icons.Rounded.BorderColor, strings.highlight, InlineStyle.Highlight),
             )
+            val linkable = LocalNoteLinks.current != null
+            val count = if (linkable) inline.size + 1 else inline.size
             inline.forEachIndexed { i, (icon, label, style) ->
-                GroupIcon(icon, label, checked = style in caret.styles, enabled = caret.canStyle, index = i, count = inline.size) {
+                GroupIcon(icon, label, checked = style in caret.styles, enabled = caret.canStyle, index = i, count = count) {
                     editor.toggleStyle(style)
+                }
+            }
+            // The panel closes, so the notes to pick from have the room.
+            if (linkable) {
+                GroupIcon(Icons.Rounded.Link, strings.linkToNote, null, caret.canStyle && kind !is BlockKind.Code, inline.size, count) {
+                    onClose()
+                    editor.startNoteLinkAtCaret()
                 }
             }
         }

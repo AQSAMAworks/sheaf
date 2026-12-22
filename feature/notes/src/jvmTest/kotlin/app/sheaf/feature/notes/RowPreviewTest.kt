@@ -28,4 +28,14 @@ class RowPreviewTest {
         assertEquals("Price #", rowPreview("Price #", listOf("")))
         assertEquals("", rowPreview("  \n ", emptyList()))
     }
+
+    @Test
+    fun aSearchSnippetEndsBeforeTheTagsTheRowShows() {
+        fun shown(snippet: String, vararg marks: IntRange) = snippet.take(snippetEnd(snippet, marks.toList(), listOf("work", "plan")))
+        assertEquals("Ship the plan", shown("Ship the plan #work #Plan "))
+        assertEquals("Ship #other", shown("Ship #other #work"))
+        assertEquals("Ship it #work", shown("Ship it #work", 9..12), "a tag that matched stays")
+        assertEquals("", shown("#work"))
+        assertEquals("Plain words", shown("Plain words"))
+    }
 }

@@ -98,6 +98,54 @@ impl NoteDoc {
         Ok(())
     }
 
+    /// Puts `values`, rows of cells, into table `id` from the cell at `row` and `column` (their ids) on, over what is
+    /// there, adding the rows and columns they need at the end: a paste from a spreadsheet, in one undo step. Fails
+    /// with nothing changed when the table would grow past its limits.
+    pub fn fill_table(
+        &self,
+        id: String,
+        row: String,
+        column: String,
+        values: Vec<Vec<String>>,
+    ) -> Result<(), SheafError> {
+        self.change_table(&id, |meta| {
+            let mut rows = ids(meta, Axis::Row);
+            let mut columns = ids(meta, Axis::Column);
+            let first_row = position(&rows, Axis::Row, &row)?;
+            let first_column = position(&columns, Axis::Column, &column)?;
+            let width = values.iter().map(Vec::len).max().unwrap_or(0);
+            let grow = [
+                (Axis::Row, &mut rows, first_row + values.len()),
+                (Axis::Column, &mut columns, first_column + width),
+            ];
+            // Both limits first, so nothing is half done.
+            if let Some((axis, _, need)) = grow.iter().find(|(axis, _, need)| *need > axis.limit())
+            {
+                return Err(SheafError::invalid(format!(
+                    "a table can't have {need} {}s",
+                    axis.name()
+                )));
+            }
+            for (axis, have, need) in grow {
+                let list = list(meta, axis)?;
+                while have.len() < need {
+                    let new = new_id()?;
+                    list.push(new.as_str())?;
+                    have.push(new);
+                }
+            }
+            for (r, cells) in values.iter().enumerate() {
+                for (c, text) in cells.iter().enumerate() {
+                    let (row, column) = (&rows[first_row + r], &columns[first_column + c]);
+                    if cell_text(meta, row, column) != *text {
+                        write_cell(meta, row, column, text)?;
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+
     /// Adds a blank row to table `id` at `index` among its rows and returns the row's id. One undo step, like every
     /// change to a table's rows and columns.
     pub fn insert_table_row(&self, id: String, index: u32) -> Result<String, SheafError> {

@@ -152,6 +152,18 @@ class NoteLinksTest {
     }
 
     @Test
+    fun theFormatPanelStartsALinkAtTheCaret() = runTest {
+        val editor = editor()
+        editor.type("See ")
+        editor.startNoteLinkAtCaret()
+        assertEquals("See [[", editor.first.text)
+        assertEquals(SlashQuery(editor.first.id, 4, "", mark = "[["), editor.slash.value)
+        assertEquals(Caret(editor.first.id, 6), editor.focus.value)
+        editor.undo()
+        assertEquals("See ", editor.first.text, "the mark is one undo step of its own")
+    }
+
+    @Test
     fun aLinkSurvivesClosingTheNoteAndShowsBesideTheOther() = runTest {
         val notes = repository()
         val there = notes.importMarkdown("# Trip\n\nThere\n")

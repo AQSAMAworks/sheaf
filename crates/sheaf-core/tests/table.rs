@@ -408,3 +408,31 @@ fn only_a_blank_table_leaves_a_note_empty() {
         [ids[0].clone()]
     );
 }
+
+#[test]
+fn a_paste_fills_cells_and_grows_the_table_in_one_undo_step() {
+    let note = NoteDoc::new(1).unwrap();
+    let id = add(&note, filled(&[&["a", "b"], &["1", "2"]]));
+    let before = cells(&note, &id);
+    let (columns, rows) = parts(&note, &id);
+    let fill = |values: Vec<Vec<String>>| {
+        note.fill_table(id.clone(), rows[1].id.clone(), columns[1].clone(), values)
+    };
+    let text = |s: &str| s.to_owned();
+    fill(vec![vec![text("x"), text("y")], vec![text("z")]]).unwrap();
+    assert_eq!(
+        cells(&note, &id),
+        [["a", "b", ""], ["1", "x", "y"], ["", "z", ""]]
+    );
+    note.undo().unwrap();
+    assert_eq!(cells(&note, &id), before);
+
+    // Too big in either direction: nothing changes.
+    assert!(fill(vec![vec![text("x"); MAX_TABLE_COLUMNS]]).is_err());
+    assert!(fill(vec![vec![text("x")]; MAX_TABLE_ROWS]).is_err());
+    assert_eq!(cells(&note, &id), before);
+    assert!(
+        note.fill_table(id.clone(), text("nope"), columns[0].clone(), vec![])
+            .is_err()
+    );
+}

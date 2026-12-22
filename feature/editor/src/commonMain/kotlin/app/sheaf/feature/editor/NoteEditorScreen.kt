@@ -485,80 +485,82 @@ fun NoteEditorScreen(
             // and docks it to the keyboard, full width, once there is typing or formatting to do.
             val floating = !readOnly && (wide || (!typing && !panelOpen))
             Box(Modifier.fillMaxSize()) {
-                when {
-                    trashedHere || missing || gone -> Text(
-                        if (trashedHere) strings.movedToTrash else strings.noteGone,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                    )
-                    editor != null && content != null && known -> {
-                        Column(Modifier.fillMaxSize()) {
-                            BoxWithConstraints(
-                                Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .onGloballyPositioned { pageFloor = it.boundsInWindow().bottom.roundToInt() }
-                                    // While the panel is open the toolbar stays put, so the panel above it never floats over a gap.
-                                    .then(if (floating && !panelOpen) Modifier.nestedScroll(toolbarScroll) else Modifier),
-                            ) {
-                                val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
-                                val listState = rememberLazyListState()
-                                CompositionLocalProvider(LocalPageFloor provides { pageFloor }, LocalNoteLinks provides noteLinks) {
-                                    NoteEditor(
-                                        controller = editor,
-                                        modifier = Modifier.fillMaxSize(),
-                                        settings = settings,
-                                        listState = listState,
-                                        // The floating toolbar covers the page's foot: keep the last line clear of it.
-                                        contentPadding = PaddingValues(start = side, end = side, bottom = if (floating) FloatingToolbarRoom else 24.dp),
-                                        header = {
-                                            NoteMeta(
-                                                summary = summary,
-                                                folder = folderOf(notes, content.folder),
-                                                canMove = folderPicker != null && !readOnly,
-                                                // A note just made and still empty hasn't been edited yet.
-                                                showEdited = !content.isEmpty(),
-                                                onMove = { picking = true },
-                                                onRestore = { scope.launch { notes.restore(id) } },
-                                            )
-                                        },
-                                        find = FindMarks(matches, matchIndex),
-                                        attachmentPath = notes::attachmentPath,
-                                        onOpenImage = { viewing = it },
-                                        readOnly = readOnly,
-                                        onPickPicture = insertImage,
+                CompositionLocalProvider(LocalNoteLinks provides noteLinks) {
+                    when {
+                        trashedHere || missing || gone -> Text(
+                            if (trashedHere) strings.movedToTrash else strings.noteGone,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                        )
+                        editor != null && content != null && known -> {
+                            Column(Modifier.fillMaxSize()) {
+                                BoxWithConstraints(
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .onGloballyPositioned { pageFloor = it.boundsInWindow().bottom.roundToInt() }
+                                        // While the panel is open the toolbar stays put, so the panel above it never floats over a gap.
+                                        .then(if (floating && !panelOpen) Modifier.nestedScroll(toolbarScroll) else Modifier),
+                                ) {
+                                    val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
+                                    val listState = rememberLazyListState()
+                                    CompositionLocalProvider(LocalPageFloor provides { pageFloor }) {
+                                        NoteEditor(
+                                            controller = editor,
+                                            modifier = Modifier.fillMaxSize(),
+                                            settings = settings,
+                                            listState = listState,
+                                            // The floating toolbar covers the page's foot: keep the last line clear of it.
+                                            contentPadding = PaddingValues(start = side, end = side, bottom = if (floating) FloatingToolbarRoom else 24.dp),
+                                            header = {
+                                                NoteMeta(
+                                                    summary = summary,
+                                                    folder = folderOf(notes, content.folder),
+                                                    canMove = folderPicker != null && !readOnly,
+                                                    // A note just made and still empty hasn't been edited yet.
+                                                    showEdited = !content.isEmpty(),
+                                                    onMove = { picking = true },
+                                                    onRestore = { scope.launch { notes.restore(id) } },
+                                                )
+                                            },
+                                            find = FindMarks(matches, matchIndex),
+                                            attachmentPath = notes::attachmentPath,
+                                            onOpenImage = { viewing = it },
+                                            readOnly = readOnly,
+                                            onPickPicture = insertImage,
+                                        )
+                                    }
+                                }
+                                if (!floating && !readOnly) {
+                                    DockedEditorToolbar(
+                                        editor = editor,
+                                        typing = typing,
+                                        panelOpen = panelOpen,
+                                        onPanel = { panelOpen = it },
+                                        onInsertImage = insertImage,
+                                        onHideKeyboard = hideKeyboard,
+                                        compactPanel = compactPanel,
+                                        panelMaxHeight = panelMaxHeight,
                                     )
                                 }
                             }
-                            if (!floating && !readOnly) {
-                                DockedEditorToolbar(
+                            if (floating) {
+                                FloatingEditorToolbar(
                                     editor = editor,
                                     typing = typing,
                                     panelOpen = panelOpen,
                                     onPanel = { panelOpen = it },
                                     onInsertImage = insertImage,
-                                    onHideKeyboard = hideKeyboard,
+                                    onNew = onNew,
                                     compactPanel = compactPanel,
-                                    panelMaxHeight = panelMaxHeight,
+                                    // Above the docked toolbar, whose 64 dp and its 16 dp margin it leaves clear.
+                                    panelMaxHeight = panelMaxHeight - FloatingToolbarRoom,
+                                    scrollBehavior = toolbarScroll,
+                                    bottomMargin = FloatingToolbarMargin,
+                                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarMargin),
                                 )
                             }
-                        }
-                        if (floating) {
-                            FloatingEditorToolbar(
-                                editor = editor,
-                                typing = typing,
-                                panelOpen = panelOpen,
-                                onPanel = { panelOpen = it },
-                                onInsertImage = insertImage,
-                                onNew = onNew,
-                                compactPanel = compactPanel,
-                                // Above the docked toolbar, whose 64 dp and its 16 dp margin it leaves clear.
-                                panelMaxHeight = panelMaxHeight - FloatingToolbarRoom,
-                                scrollBehavior = toolbarScroll,
-                                bottomMargin = FloatingToolbarMargin,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarMargin),
-                            )
                         }
                     }
                 }

@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -49,11 +50,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -62,6 +65,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -193,6 +197,7 @@ internal fun TableBlock(
                     // Its own paper, so lined or squared paper doesn't run through the cells.
                     .background(SheafTheme.extras.paper)
                     .border(1.dp, colors.outlineVariant, shape)
+                    .edgeFades(scroll, SheafTheme.extras.paper)
                     .horizontalScroll(scroll)
                     .semantics {
                         contentDescription = strings.tableDescription(table.rows.size, table.columns.size)
@@ -452,7 +457,9 @@ private fun CellField(
                 event.isShiftPressed -> tables.insertLineBreak(cell, selection.min, selection.max)
                 else -> tables.onEnter(cell)
             }
-            Key.Escape -> if (!tables.leave(cell.table, below = true)) focusManager.clearFocus()
+            Key.Menu -> tables.openMenu(cell)
+            Key.F10 -> if (event.isShiftPressed) tables.openMenu(cell) else return false
+            Key.Escape -> if (tables.dismissOpenMenu?.invoke() == null && !tables.leave(cell.table, below = true)) focusManager.clearFocus()
             Key.Backspace -> return plain && at == 0 && tables.onBackspaceAtStart(cell)
             Key.DirectionUp, Key.DirectionDown -> {
                 val lines = layout ?: return false
@@ -532,6 +539,16 @@ private fun deleteTable(tables: TableController, cell: TableCell, strings: Sheaf
 /** The menu of [cell]'s row, or its column when [ofColumn]: from its handle, or from the toolbar. */
 @Composable
 internal fun TableMenu(tables: TableController, table: BlockKind.Table, cell: TableCell, ofColumn: Boolean, expanded: Boolean, offset: DpOffset = DpOffset.Zero, onDismiss: () -> Unit) {
+    // The cell keeps the caret, so Back and Escape reach it rather than the menu: they close the menu first.
+    EditorBackHandler(enabled = expanded, onBack = onDismiss)
+    if (expanded) {
+        val dismiss by rememberUpdatedState(onDismiss)
+        DisposableEffect(tables) {
+            val close = { dismiss() }
+            tables.dismissOpenMenu = close
+            onDispose { if (tables.dismissOpenMenu === close) tables.dismissOpenMenu = null }
+        }
+    }
     val strings = SheafTheme.strings
     val place = table.place(cell)
     val actions = if (ofColumn) columnActions(tables, cell, place, strings) else rowActions(tables, cell, place, strings)
@@ -550,6 +567,30 @@ internal fun TableMenu(tables: TableController, table: BlockKind.Table, cell: Ta
         actions.forEach { item(it) }
         HorizontalDivider()
         item(deleteTable(tables, cell, strings))
+    }
+}
+
+/** The keyboard's menu of [cell]: its row's and its column's entries, focused so the arrow keys go through them. */
+@Composable
+private fun CellMenu(tables: TableController, table: BlockKind.Table, cell: TableCell) {
+    val strings = SheafTheme.strings
+    val open = tables.menu.collectAsState().value == cell
+    val place = table.place(cell)
+    SheafMenu(expanded = open, onDismissRequest = { tables.closeMenu(); tables.requestFocus(cell) }) {
+        val groups = listOf(rowActions(tables, cell, place, strings), columnActions(tables, cell, place, strings), listOf(deleteTable(tables, cell, strings)))
+        groups.forEachIndexed { i, actions ->
+            if (i > 0) HorizontalDivider()
+            actions.forEach { action ->
+                DropdownMenuItem(
+                    text = { Text(action.label) },
+                    leadingIcon = { Icon(action.icon, contentDescription = null) },
+                    onClick = {
+                        tables.closeMenu()
+                        action.run()
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -590,6 +631,7 @@ private fun BoxScope.TableHandles(
     Handle(strings.tableColumn, tables, table, cell, ofColumn = true) {
         IntOffset((columnMiddle - scroll.value).coerceIn(half, maxOf(half, width() - half)) - half, -reach)
     }
+    Box(Modifier.offset { IntOffset((columnMiddle - scroll.value).coerceIn(0, width()), rowMiddle) }) { CellMenu(tables, table, cell) }
     Handle(strings.tableRow, tables, table, cell, ofColumn = false) { IntOffset(-reach, rowMiddle - half) }
     if (tables.canAddRow(table)) {
         AddButton(strings.addRow, { tables.addRow(cell.table, column) }, Alignment.TopCenter) {
@@ -675,3 +717,23 @@ private fun AddButton(label: String, onClick: () -> Unit, alignment: Alignment, 
 }
 
 private val AddButtonSize: Dp = 24.dp
+
+/** Fades the table into the [paper] at a side it runs on past, so a column cut there reads as more to scroll to. */
+private fun Modifier.edgeFades(scroll: ScrollState, paper: Color): Modifier = drawWithContent {
+    drawContent()
+    val width = EdgeFade.toPx().coerceAtMost(size.width / 4)
+    fun fade(atLeft: Boolean) {
+        val edge = if (atLeft) 0f else size.width
+        val inner = if (atLeft) width else size.width - width
+        drawRect(
+            Brush.horizontalGradient(0f to paper, 1f to paper.copy(alpha = 0f), startX = edge, endX = inner),
+            topLeft = Offset(minOf(edge, inner), 0f),
+            size = Size(width, size.height),
+        )
+    }
+    val ltr = layoutDirection == LayoutDirection.Ltr
+    if (scroll.canScrollBackward) fade(atLeft = ltr)
+    if (scroll.canScrollForward) fade(atLeft = !ltr)
+}
+
+private val EdgeFade = 28.dp

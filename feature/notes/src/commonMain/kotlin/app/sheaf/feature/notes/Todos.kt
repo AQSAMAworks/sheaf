@@ -67,9 +67,12 @@ import kotlinx.coroutines.launch
  * finger and a slip is undone by tapping again.
  */
 @Stable
-internal class TodoTicks(private val notes: NoteRepository, private val scope: CoroutineScope) {
+internal class TodoTicks(private val notes: NoteRepository, private val scope: CoroutineScope, private val toBottom: () -> Boolean) {
     /** What each to-do touched here was last set to. */
     private val touched = mutableStateMapOf<BlockId, Boolean>()
+
+    /** Each note's to-dos in the order they first came here, so one that moves in its note stays under the finger. */
+    private val places = HashMap<NoteId, List<BlockId>>()
 
     /** The notes on show, in the order they first came: a note doesn't move up because it was just ticked. */
     var shown by mutableStateOf(emptyList<NoteSummary>())
@@ -86,6 +89,19 @@ internal class TodoTicks(private val notes: NoteRepository, private val scope: C
         shown = stay + list.filter { it.id !in known }
     }
 
+    /** [items] of [note] with those already on show where they were, and new ones after them. */
+    fun inPlace(note: NoteId, items: List<TodoItem>): List<TodoItem> {
+        val known = places[note]
+        val order = if (known == null || note !in held) {
+            items
+        } else {
+            val at = known.withIndex().associate { (i, id) -> id to i }
+            items.sortedBy { at[it.block] ?: known.size }
+        }
+        places[note] = order.map { it.block }
+        return order
+    }
+
     fun done(item: TodoItem): Boolean = touched[item.block] ?: item.checked
 
     /** Whether [item] belongs in a list of what is left: still open, or ticked here just now. */
@@ -100,7 +116,7 @@ internal class TodoTicks(private val notes: NoteRepository, private val scope: C
         held += note
         scope.launch {
             try {
-                notes.tick(note, item.block, done)
+                notes.tick(note, item.block, done, toBottom())
                 if (done) {
                     delay(SETTLE_MS)
                     if (touched[item.block] == true) settled[item.block] = Unit
@@ -206,7 +222,7 @@ internal fun TodoCard(
 ) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
-    val items = rememberTodos(notes, note)?.filter(ticks::shows)
+    val items = rememberTodos(notes, note)?.let { all -> remember(all) { ticks.inPlace(note.id, all) } }?.filter(ticks::shows)
     var all by rememberSaveable(note.id.value) { mutableStateOf(false) }
     val highlighted = selected || active
     Card(

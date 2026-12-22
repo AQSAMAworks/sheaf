@@ -43,7 +43,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,8 +63,8 @@ internal const val RECENT_NOTES = 5
 
 /**
  * What sits beside the list when no note is open: the ways to start (a note, a checklist, a template) as large
- * buttons, and the notes edited last, one tap from open. It answers the empty half of a wide window with the two
- * things a person most likely came to do.
+ * buttons, then what is still to do, ticked right here, and the notes edited last. [besideAllNotes] leaves those out:
+ * the list next to it starts with the very same ones.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -71,12 +74,18 @@ fun QuickStart(
     onTemplates: () -> Unit,
     onOpen: (NoteId) -> Unit,
     modifier: Modifier = Modifier,
+    besideAllNotes: Boolean = false,
+    checkedToBottom: Boolean = true,
 ) {
     val strings = SheafTheme.strings
     val all by notes.notes.collectAsState(initial = emptyList())
     val folders by notes.folders.collectAsState(initial = emptyList())
     val folderMap = remember(folders) { folders.associateBy { it.id } }
     val recent = remember(all) { all.sortedByDescending { it.updatedAt }.take(RECENT_NOTES) }
+    val scope = rememberCoroutineScope()
+    val toBottom by rememberUpdatedState(checkedToBottom)
+    val ticks = remember(notes) { TodoTicks(notes, scope) { toBottom } }
+    remember(ticks, all) { ticks.take(all.filter { it.openTodos > 0 }.sortedByDescending { it.updatedAt }.take(TODO_NOTES)) }
     val now by rememberNow()
     val zone = remember { TimeZone.currentSystemDefault() }
     Box(
@@ -178,7 +187,27 @@ fun QuickStart(
                     }
                 }
             }
-            if (recent.isNotEmpty()) {
+            if (ticks.shown.isNotEmpty()) {
+                SectionHeader(strings.todos, inset = 0.dp, modifier = Modifier.padding(top = 20.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ticks.shown.take(TODO_NOTES).forEach { note ->
+                        key(note.id.value) {
+                            TodoCard(
+                                note = note,
+                                notes = notes,
+                                ticks = ticks,
+                                folder = note.folder?.let(folderMap::get),
+                                selecting = false,
+                                selected = false,
+                                active = false,
+                                onOpen = { onOpen(note.id) },
+                                onLongClick = { onOpen(note.id) },
+                            )
+                        }
+                    }
+                }
+            }
+            if (recent.isNotEmpty() && !besideAllNotes) {
                 SectionHeader(strings.recentlyEdited, inset = 0.dp, modifier = Modifier.padding(top = 20.dp))
                 recent.forEachIndexed { index, note ->
                     NoteRow(
@@ -202,6 +231,9 @@ fun QuickStart(
         }
     }
 }
+
+/** Notes with something to do that the quick start shows. */
+private const val TODO_NOTES = 2
 
 /** A medium button's padding on each side, as the button group's fit is reckoned (a little over Material's 24dp). */
 private val QuickButtonPadding = 28.dp

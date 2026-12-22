@@ -201,6 +201,23 @@ fun NoteEditor(
         if (listState.layoutInfo.visibleItemsInfo.none { it.index == item }) listState.scrollToItem(item)
     }
 
+    // When the page gets shorter (the format panel or the keyboard opens), the line being written keeps clear of the
+    // new edge. A block taller than half the page is left to its text field, which follows the caret itself.
+    val clearance = with(LocalDensity.current) { CaretClearance.roundToPx() }
+    LaunchedEffect(listState, controller, clearance) {
+        var before = 0
+        snapshotFlow { listState.layoutInfo.viewportSize.height }.collectLatest { height ->
+            val shorter = height < before
+            before = height
+            val block = controller.selection.value?.block
+            if (!shorter || block == null) return@collectLatest
+            val info = listState.layoutInfo
+            val row = info.visibleItemsInfo.firstOrNull { it.key == block.value } ?: return@collectLatest
+            val under = row.offset + row.size + clearance - info.viewportEndOffset
+            if (under > 0 && row.size < height / 2) listState.scrollBy(under.toFloat())
+        }
+    }
+
     // The find bar's current match: open the toggles hiding it and scroll to it.
     val current = find.currentMatch
     LaunchedEffect(current) {
@@ -551,6 +568,9 @@ internal val LocalPageFloor = staticCompositionLocalOf<() -> Int> { { Int.MAX_VA
 
 /** What picks a picture for the note, given by the screen: the "/" menu's Picture asks it. */
 internal val LocalPickPicture = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** What is left free under the line being written when the page gets shorter. */
+private val CaretClearance = 16.dp
 
 /** The grip's width, in the margin before a block. */
 private val HandleWidth = 24.dp

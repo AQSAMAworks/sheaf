@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
@@ -147,6 +148,7 @@ import kotlinx.datetime.TimeZone
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.Image
@@ -167,6 +169,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
@@ -265,7 +268,8 @@ fun NotesPane(
         }
     }
     // Notes whose to-dos are ticked from here, on a pinned card or in the To-dos view.
-    val ticks = remember(notes, view) { TodoTicks(notes, scope) }
+    val checkedToBottom by rememberUpdatedState(settings.checkedToBottom)
+    val ticks = remember(notes, view) { TodoTicks(notes, scope) { checkedToBottom } }
     if (todos) remember(ticks, current) { ticks.take(current) }
     val noteDrag = if (trash) null else rememberNoteDrag(notes, state, current)
     val dragging = LocalLibraryDrag.current?.payload != null
@@ -437,7 +441,7 @@ fun NotesPane(
                                 onLongClick = null,
                                 modifier = mod,
                                 titleText = title,
-                                previewText = hit.snippet.takeIf { it.isNotBlank() }?.let { highlighted(it, hit.snippetHighlights, mark) },
+                                previewText = hit.snippet.take(snippetEnd(hit.snippet, hit.snippetHighlights, note.tags)).takeIf { it.isNotBlank() }?.let { highlighted(it, hit.snippetHighlights, mark) },
                             )
                         }
                     }
@@ -1464,7 +1468,13 @@ private fun CreateSplitButton(open: Boolean, onOpenChange: (Boolean) -> Unit, on
                 elevation = lift,
                 contentPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(height),
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(SplitButtonDefaults.trailingButtonIconSizeFor(height)))
+                // The menu opens upwards, so its arrow points up, and turns over while it is open.
+                val turn by animateFloatAsState(if (open) 180f else 0f, label = "create menu arrow")
+                Icon(
+                    Icons.Rounded.KeyboardArrowUp,
+                    contentDescription = null,
+                    modifier = Modifier.size(SplitButtonDefaults.trailingButtonIconSizeFor(height)).graphicsLayer { rotationZ = turn },
+                )
             }
         },
     )
@@ -1602,8 +1612,11 @@ private fun SearchResults(
         settled = state.query
     }
     var scopeChoice by remember { mutableStateOf(SearchScope.All) }
-    val narrowed = scopeChoice != SearchScope.All
+    var period by remember { mutableStateOf<SearchPeriod?>(null) }
+    val narrowed = scopeChoice != SearchScope.All || period != null
     val trash = view == NoteView.Trash
+    val now by rememberNow()
+    val zone = remember { TimeZone.currentSystemDefault() }
     val limit = searchLimit(narrowed)
     // The library's index leaves the trash out, so in the trash the search looks through its own list.
     val hits by remember(settled, narrowed, trash) { if (trash) flowOf(emptyList()) else notes.search(settled, limit = limit) }
@@ -1618,16 +1631,16 @@ private fun SearchResults(
         SearchScope.All, SearchScope.ThisView -> null
     }
     val inScope by remember(scopeView) { scopeView?.let { notes.view(it) } ?: flowOf(emptyList()) }.collectAsState(initial = emptyList())
-    val scoped = remember(hits, trashHits, scopeChoice, inScope, viewNotes) {
+    val scoped = remember(hits, trashHits, scopeChoice, inScope, viewNotes, period, now, zone) {
         val allowed: Set<NoteId>? = when (scopeChoice) {
             SearchScope.All -> null
             SearchScope.ThisView -> viewNotes.mapTo(HashSet()) { it.id }
             else -> inScope.mapTo(HashSet()) { it.id }
         }
-        when {
-            trash -> trashHits
-            allowed == null -> hits
-            else -> hits.filter { it.id in allowed }
+        if (trash) {
+            trashHits
+        } else {
+            hits.filter { hit -> (allowed == null || hit.id in allowed) && period.let { it == null || inPeriod(hit.updatedAt, it, now, zone) } }
         }
     }
     // The index stopped at its limit, so there may be more than it gave back.
@@ -1635,9 +1648,13 @@ private fun SearchResults(
     val ownView = view is NoteView.InFolder || view is NoteView.Tagged
     Column(Modifier.fillMaxSize()) {
         // Filter chips scope the search; none chosen looks everywhere, and tapping the chosen one again lets go.
-        // They wrap rather than run off the edge. The trash has only itself to look in.
+        // One line that scrolls to the edges, so the results start high. The trash has only itself to look in.
         if (!trash) {
-            ChipFlow {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PeriodFilterChip(period, onChoose = { period = it })
                 val options = buildList {
                     add(SearchScope.Pinned to strings.pinnedSection)
                     add(SearchScope.Todos to strings.hasTodos)
@@ -1838,6 +1855,42 @@ private fun FolderFilterChip(folders: List<Folder>, chosen: FolderId?, onChoose:
                         onChoose(option.id)
                     },
                     modifier = Modifier.padding(start = (depth * 12).dp),
+                )
+            }
+        }
+    }
+}
+
+/** A search filter for when a note was last edited: a chip that opens the periods, and names the one chosen. */
+@Composable
+private fun PeriodFilterChip(chosen: SearchPeriod?, onChoose: (SearchPeriod?) -> Unit) {
+    val strings = SheafTheme.strings
+    var open by remember { mutableStateOf(false) }
+    val label: (SearchPeriod) -> String = {
+        when (it) {
+            SearchPeriod.Today -> strings.dateGroup(DateGroup.Today)
+            SearchPeriod.Last7Days -> strings.last7Days
+            SearchPeriod.Last30Days -> strings.last30Days
+            SearchPeriod.ThisYear -> strings.thisYear
+            SearchPeriod.Older -> strings.beforeThisYear
+        }
+    }
+    Box {
+        FilterChip(
+            selected = chosen != null,
+            onClick = { if (chosen != null) onChoose(null) else open = true },
+            label = { Text(chosen?.let(label) ?: strings.anyDateFilter, maxLines = 1) },
+            leadingIcon = { Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+            trailingIcon = { Icon(if (chosen != null) Icons.Rounded.Close else Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+        )
+        SheafMenu(expanded = open, onDismissRequest = { open = false }) {
+            SearchPeriod.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(label(option)) },
+                    onClick = {
+                        open = false
+                        onChoose(option)
+                    },
                 )
             }
         }

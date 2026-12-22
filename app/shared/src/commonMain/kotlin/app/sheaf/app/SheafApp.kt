@@ -639,7 +639,14 @@ private fun Shell(
                     }
                 }
             } else {
-                QuickStart(notes, onNewNote = ::newNote, onTemplates = { pane.choosingTemplate = true }, onOpen = ::open)
+                QuickStart(
+                    notes,
+                    onNewNote = ::newNote,
+                    onTemplates = { pane.choosingTemplate = true },
+                    onOpen = ::open,
+                    besideAllNotes = route.view == ViewKey.All,
+                    checkedToBottom = settings.checkedToBottom,
+                )
             }
         }
 

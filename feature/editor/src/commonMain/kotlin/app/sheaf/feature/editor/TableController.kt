@@ -57,6 +57,22 @@ class TableController internal constructor(private val editor: EditorController)
         if (!editor.readOnly && text(cell) != null) _focus.value = CellCaret(cell, offset)
     }
 
+    /** The cell whose menu was asked for from the keyboard. */
+    private val _menu = MutableStateFlow<TableCell?>(null)
+    internal val menu: StateFlow<TableCell?> = _menu.asStateFlow()
+
+    /** The menu key or Shift+F10: opens the menu of [cell]'s row and column, to work with the arrow keys. */
+    internal fun openMenu(cell: TableCell) {
+        if (!editor.readOnly) _menu.value = cell
+    }
+
+    internal fun closeMenu() {
+        _menu.value = null
+    }
+
+    /** What closes the menu now open over a cell that keeps the caret, so Escape can. */
+    internal var dismissOpenMenu: (() -> Unit)? = null
+
     /** Puts the caret in the first cell of [table]. */
     fun enter(table: BlockId) {
         at(table, 0, 0)?.let(::requestFocus)
@@ -86,8 +102,18 @@ class TableController internal constructor(private val editor: EditorController)
         if (text == old) return true
         if (editor.readOnly) return false
         val change = diff(old, text, caret)
-        if (change.inserted.hasLoneSurrogate()) return false
-        if (change.inserted.indexOf('\n') == change.inserted.lastIndex && caret == change.start + change.inserted.length && change.inserted.isNotEmpty()) {
+        val inserted = change.inserted
+        if (inserted.hasLoneSurrogate()) return false
+        // Cells copied from a spreadsheet or another table: each goes into a cell of its own.
+        if ('\t' in inserted && fill(cell, change, old)) return false
+        val lineAtEnd = inserted.isNotEmpty() && inserted.indexOf('\n') == inserted.lastIndex && caret == change.start + inserted.length
+        if (lineAtEnd && inserted.length > EditorController.PASTE_LENGTH && change.removed == 0) {
+            // A line pasted with its end (as one spreadsheet cell comes) is words for this cell, not Enter.
+            write(cell, text.removeRange(caret - 1, caret), pasted = true)
+            requestFocus(cell, caret - 1)
+            return false
+        }
+        if (lineAtEnd) {
             // A word the keyboard corrected as Enter was pressed comes along with it.
             val typed = text.removeRange(caret - 1, caret)
             if (typed != old) write(cell, typed, pasted = false)
@@ -95,6 +121,26 @@ class TableController internal constructor(private val editor: EditorController)
             return false
         }
         write(cell, text, pasted = change.inserted.length > EditorController.PASTE_LENGTH)
+        return true
+    }
+
+    /**
+     * Puts a pasted [change] of tabs and lines into the cells from [cell] on, adding the rows and columns it needs, in
+     * one undo step. The first value joins what [cell] held ([old]); the others take their cells over. Returns false,
+     * with nothing changed, when it would grow the table past its limits.
+     */
+    private fun fill(cell: TableCell, change: TextEdit, old: String): Boolean {
+        val table = table(cell.table) ?: return false
+        val (row, column) = place(cell) ?: return false
+        val values = pastedCells(change.inserted)
+        val rows = row + values.size
+        val columns = column + values.maxOf { it.size }
+        if (rows > BlockKind.Table.MAX_ROWS || columns > BlockKind.Table.MAX_COLUMNS) return false
+        // The first value joins the words already in its cell.
+        val first = old.replaceRange(change.start, change.start + change.removed, values[0][0])
+        val whole = listOf(listOf(first) + values[0].drop(1)) + values.drop(1)
+        editor.step { fillTable(cell.table, cell.row, cell.column, whole) }
+        at(cell.table, rows - 1, column + values.last().lastIndex)?.let { requestFocus(it) }
         return true
     }
 
@@ -261,7 +307,7 @@ class TableController internal constructor(private val editor: EditorController)
         val next = blocks.getOrNull(blocks.indexOf(block) + 1)?.takeIf { it.kind.hasText && it.parent == block.parent }
         val index = blocks.filter { it.parent == block.parent }.indexOf(block)
         val line = editor.step {
-            deleteBlock(id)
+            with(editor) { deleteAlone(block) }
             next?.id ?: insertBlock(block.parent, index, BlockKind.Paragraph)
         }
         editor.requestFocus(line)
@@ -308,4 +354,48 @@ class TableController internal constructor(private val editor: EditorController)
         val table = table(cell.table) ?: return null
         return at(cell.table, row, column - 1) ?: at(cell.table, row - 1, table.columns.lastIndex)
     }
+}
+
+/**
+ * The rows and cells of text copied from a spreadsheet: tabs between cells and a line for each row. A cell in quotes
+ * may hold tabs, line breaks and doubled quotes of its own.
+ */
+internal fun pastedCells(text: String): List<List<String>> {
+    val rows = mutableListOf(mutableListOf<String>())
+    val cell = StringBuilder()
+    var quoted = false
+    var i = 0
+    val source = text.replace("\r\n", "\n").replace('\r', '\n').removeSuffix("\n")
+    while (i < source.length) {
+        val c = source[i]
+        when {
+            quoted && c == '"' && source.getOrNull(i + 1) == '"' -> {
+                cell.append('"')
+                i++
+            }
+            quoted && c == '"' -> quoted = false
+            // A quote opens a cell only when it closes again right at a cell's end; otherwise it is just a quote.
+            c == '"' && !quoted && cell.isEmpty() && closesAtCellEnd(source, i) -> quoted = true
+            !quoted && (c == '\t' || c == '\n') -> {
+                rows.last() += cell.toString()
+                cell.clear()
+                if (c == '\n') rows += mutableListOf<String>()
+            }
+            else -> cell.append(c)
+        }
+        i++
+    }
+    rows.last() += cell.toString()
+    return rows
+}
+
+private fun closesAtCellEnd(text: String, open: Int): Boolean {
+    var i = open + 1
+    while (i < text.length) {
+        if (text[i] == '"') {
+            if (text.getOrNull(i + 1) == '"') i++ else return text.getOrNull(i + 1).let { it == null || it == '\t' || it == '\n' }
+        }
+        i++
+    }
+    return false
 }

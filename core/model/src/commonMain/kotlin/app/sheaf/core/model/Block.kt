@@ -99,5 +99,30 @@ data class Block(
     val text: String get() = spans.joinToString(separator = "") { it.text }
 }
 
+/**
+ * Where the to-do [block] goes among its siblings once ticked ([checked]) or unticked, when checked items move to the
+ * bottom: the index to move it to, counted without the block itself, or null to stay. A ticked item goes to the end
+ * of its run of to-dos, and an unticked one to just after the last item still open. Nothing outside the run moves.
+ */
+fun List<Block>.tickedPlace(block: Block, checked: Boolean): Int? {
+    val siblings = filter { it.parent == block.parent }
+    val at = siblings.indexOfFirst { it.id == block.id }
+    if (at < 0) return null
+    var first = at
+    while (first > 0 && siblings[first - 1].kind is BlockKind.Todo) first--
+    var last = at
+    while (last < siblings.lastIndex && siblings[last + 1].kind is BlockKind.Todo) last++
+    val others = (first..last).filter { it != at }
+    if (others.isEmpty()) return null
+    val target = if (checked) {
+        last // the end of the run, counted without the block
+    } else {
+        val open = others.lastOrNull { !(siblings[it].kind as BlockKind.Todo).checked }
+        // Just after the last open item, or the start of the run when none is open.
+        if (open == null) first else if (open < at) open + 1 else open
+    }
+    return target.takeIf { it != at }
+}
+
 /** Where the caret goes after an edit. [offset] counts UTF-16 units, like [String.length]. */
 data class Caret(val block: BlockId, val offset: Int)
