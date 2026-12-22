@@ -6,10 +6,16 @@ license.workspace = true
 repository.workspace = true
 description = "Sheaf's note document engine: a block tree with rich text on a Loro CRDT"
 publish = false
+# Integration tests live in tests/*.rs and are registered in tests/integration.rs so Cargo links one binary.
+autotests = false
 
 [lib]
 name = "sheaf_core"
 crate-type = ["cdylib", "rlib"]
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dependencies]
 loro.workspace = true

@@ -46,12 +46,13 @@ import java.nio.file.Files
 @OptIn(ExperimentalTestApi::class)
 abstract class EditorHarness {
     internal val out = File("build/hillclimb").apply { mkdirs() }
+    private val filter = System.getProperty("sheaf.shots").orEmpty().trim()
 
     /**
      * Off while a screen settles. Every frame of that would otherwise be drawn at full size in software, which took
-     * most of the harness's time, and nobody sees them; each step ends with one drawn frame.
+     * most of the harness's time, and nobody sees them; only the final frame before capture is drawn.
      */
-    private var drawn by mutableStateOf(true)
+    private var drawn by mutableStateOf(false)
 
     internal class Seeded(val notes: NoteRepository, val note: NoteId)
 
@@ -97,25 +98,8 @@ abstract class EditorHarness {
         Seeded(notes, id)
     }
 
-    /** A soft landscape, drawn here so the harness needs no image files. */
-    internal fun samplePicture(): ByteArray {
-        val surface = Surface.makeRasterN32Premul(1200, 720)
-        val canvas = surface.canvas
-        // A sky fading from blue to warm sand, in bands.
-        val top = intArrayOf(0x9C, 0xC9, 0xD9)
-        val bottom = intArrayOf(0xF3, 0xD9, 0xB1)
-        for (band in 0 until 72) {
-            val t = band / 71f
-            val rgb = IntArray(3) { (top[it] + (bottom[it] - top[it]) * t).toInt() }
-            val paint = Paint().apply { color = (0xFF shl 24) or (rgb[0] shl 16) or (rgb[1] shl 8) or rgb[2] }
-            canvas.drawRect(Rect.makeXYWH(0f, band * 10f, 1200f, 10f), paint)
-        }
-        canvas.drawCircle(860f, 300f, 90f, Paint().apply { color = 0xFFFFF1CC.toInt() })
-        val hills = Paint().apply { color = 0xFF5C8A6E.toInt() }
-        canvas.drawCircle(250f, 900f, 480f, hills)
-        canvas.drawCircle(950f, 1000f, 560f, Paint().apply { color = 0xFF3F6B55.toInt() })
-        return surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
-    }
+    /** A soft landscape, drawn once per JVM and reused so seeding never re-encodes a 1200x720 PNG. */
+    internal fun samplePicture(): ByteArray = SAMPLE_PICTURE
 
     internal fun shoot(
         name: String,
@@ -128,23 +112,34 @@ abstract class EditorHarness {
         settleAfter: Boolean = true,
         act: ComposeUiTest.() -> Unit = {},
         content: @Composable () -> Unit,
-    ) = runDesktopComposeUiTest(width = (widthDp * density).toInt(), height = (heightDp * density).toInt()) {
-        setContent {
-            CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
-                // The app's own theme, with its seed colours: what a phone without wallpaper colours shows.
-                SheafTheme(darkTheme = dark, strings = strings) {
-                    Box(Modifier.drawWithContent { if (drawn) drawContent() }, propagateMinConstraints = true) { content() }
+    ) {
+        if (filter.isNotEmpty() && filter !in name) return
+        runDesktopComposeUiTest(width = (widthDp * density).toInt(), height = (heightDp * density).toInt()) {
+            drawn = false
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
+                    // The app's own theme, with its seed colours: what a phone without wallpaper colours shows.
+                    SheafTheme(darkTheme = dark, strings = strings) {
+                        Box(Modifier.drawWithContent { if (drawn) drawContent() }, propagateMinConstraints = true) { content() }
+                    }
                 }
             }
+            settle()
+            act()
+            if (settleAfter) {
+                settle(drawFinal = true)
+            } else {
+                drawn = false
+                repeat(19) { mainClock.advanceTimeByFrame() }
+                drawn = true
+                mainClock.advanceTimeByFrame()
+            }
+            val roots = onAllNodes(isRoot()).fetchSemanticsNodes()
+            val node: SemanticsNodeInteraction = if (roots.size == 1) onNode(isRoot()) else onAllNodes(isRoot())[roots.lastIndex]
+            val bitmap = node.captureToImage().asSkiaBitmap()
+            val png = Image.makeFromBitmap(bitmap).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            File(out, "$name.png").writeBytes(png)
         }
-        settle()
-        act()
-        if (settleAfter) settle() else repeat(20) { mainClock.advanceTimeByFrame() }
-        val roots = onAllNodes(isRoot()).fetchSemanticsNodes()
-        val node: SemanticsNodeInteraction = if (roots.size == 1) onNode(isRoot()) else onAllNodes(isRoot())[roots.lastIndex]
-        val bitmap = node.captureToImage().asSkiaBitmap()
-        val png = Image.makeFromBitmap(bitmap).encodeToData(EncodedImageFormat.PNG)!!.bytes
-        File(out, "$name.png").writeBytes(png)
     }
 
     /** Puts the caret in the line holding [text], scrolled into view first: a lazy list has no line it doesn't show. */
@@ -153,33 +148,82 @@ abstract class EditorHarness {
         onAllNodesWithText(text, substring = true).onFirst().requestFocus()
     }
 
-    internal fun ComposeUiTest.settle() {
-        // Repository flows and picture loading run on IO threads; let them land, then let composition settle. What
-        // lands can ask for more (a note's blocks, then their pictures), so a few rounds.
-        repeat(5) {
-            drawn = false
-            awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
-            waitForIdle()
+    internal fun ComposeUiTest.settle(drawFinal: Boolean = false) {
+        // Repository flows and picture loading run on IO threads; let them land, then let composition settle.
+        // Skip rasterizing intermediate frames; only draw once at the end when capturing.
+        drawn = false
+        settleUi()
+        if (drawFinal) {
             drawn = true
             waitForIdle()
+        }
+    }
+
+    private companion object {
+        val SAMPLE_PICTURE: ByteArray by lazy {
+            val surface = Surface.makeRasterN32Premul(1200, 720)
+            val canvas = surface.canvas
+            // A sky fading from blue to warm sand, in bands.
+            val top = intArrayOf(0x9C, 0xC9, 0xD9)
+            val bottom = intArrayOf(0xF3, 0xD9, 0xB1)
+            for (band in 0 until 72) {
+                val t = band / 71f
+                val rgb = IntArray(3) { (top[it] + (bottom[it] - top[it]) * t).toInt() }
+                val paint = Paint().apply { color = (0xFF shl 24) or (rgb[0] shl 16) or (rgb[1] shl 8) or rgb[2] }
+                canvas.drawRect(Rect.makeXYWH(0f, band * 10f, 1200f, 10f), paint)
+            }
+            canvas.drawCircle(860f, 300f, 90f, Paint().apply { color = 0xFFFFF1CC.toInt() })
+            val hills = Paint().apply { color = 0xFF5C8A6E.toInt() }
+            canvas.drawCircle(250f, 900f, 480f, hills)
+            canvas.drawCircle(950f, 1000f, 560f, Paint().apply { color = 0xFF3F6B55.toInt() })
+            surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
         }
     }
 }
 
 /**
  * Waits until nothing runs in the background: no coroutine worker (repository flows, pictures being decoded) is
- * busy at [checks] looks in a row, [everyMillis] apart, or [atMostMillis] have passed. Quicker than a fixed sleep on
- * a fast machine and surer on a slow one, where the work takes longer than any sleep that seemed enough.
+ * busy at [checks] looks in a row, [everyMillis] apart, or [atMostMillis] have passed. Returns whether any worker
+ * was observed busy while waiting. Quicker than a fixed sleep on a fast machine and surer on a slow one, where the
+ * work takes longer than any sleep that seemed enough.
  */
-internal fun awaitQuietBackground(checks: Int, everyMillis: Long, atMostMillis: Long) {
+internal fun awaitQuietBackground(checks: Int, everyMillis: Long, atMostMillis: Long): Boolean {
     val workers = arrayOfNulls<Thread>(1024)
     val end = System.nanoTime() + atMostMillis * 1_000_000
     var quiet = 0
+    var sawBusy = false
     while (quiet < checks && System.nanoTime() < end) {
         Thread.sleep(everyMillis)
-        val busy = workers.take(Thread.enumerate(workers)).any {
-            it != null && it.name.startsWith("DefaultDispatcher-worker") && it.state in setOf(Thread.State.RUNNABLE, Thread.State.BLOCKED)
+        val count = Thread.enumerate(workers)
+        var busy = false
+        for (i in 0 until count) {
+            val thread = workers[i] ?: continue
+            val state = thread.state
+            if (
+                (state == Thread.State.RUNNABLE || state == Thread.State.BLOCKED) &&
+                thread.name.startsWith("DefaultDispatcher-worker")
+            ) {
+                busy = true
+                break
+            }
         }
-        quiet = if (busy) 0 else quiet + 1
+        if (busy) {
+            sawBusy = true
+            quiet = 0
+        } else {
+            quiet++
+        }
+    }
+    return sawBusy
+}
+
+/** Drains Compose and background IO work without burning fixed sleeps once both are quiet. */
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.settleUi() {
+    waitForIdle()
+    for (pass in 0 until 5) {
+        val hadBg = awaitQuietBackground(checks = 2, everyMillis = 5, atMostMillis = 2000)
+        waitForIdle()
+        if (pass >= 1 && !hadBg) break
     }
 }

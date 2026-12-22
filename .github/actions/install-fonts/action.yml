@@ -1,0 +1,32 @@
+name: Install CI screenshot fonts
+description: Restores cached Roboto and Noto Sans/Arabic fonts in <1s instead of running apt-get every job.
+
+runs:
+  using: composite
+  steps:
+    - name: Cache Roboto and Noto fonts
+      id: fonts-cache
+      uses: actions/cache@v6
+      with:
+        path: ~/.local/share/fonts/sheaf-ci
+        key: v1-sheaf-ci-fonts-roboto-noto-arabic
+
+    - name: Install fonts on cache miss
+      if: steps.fonts-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends fonts-roboto fonts-noto-core >/dev/null
+        mkdir -p "$HOME/.local/share/fonts/sheaf-ci"
+        cp -a /usr/share/fonts/truetype/roboto/. "$HOME/.local/share/fonts/sheaf-ci/"
+        cp -a \
+          /usr/share/fonts/truetype/noto/NotoSans-*.ttf \
+          /usr/share/fonts/truetype/noto/NotoSansArabic*.ttf \
+          /usr/share/fonts/truetype/noto/NotoNaskhArabic*.ttf \
+          /usr/share/fonts/truetype/noto/NotoKufiArabic*.ttf \
+          /usr/share/fonts/truetype/noto/NotoMono*.ttf \
+          "$HOME/.local/share/fonts/sheaf-ci/"
+
+    - name: Refresh fontconfig cache
+      shell: bash
+      run: fc-cache -f "$HOME/.local/share/fonts/sheaf-ci"

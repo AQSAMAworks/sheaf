@@ -40,6 +40,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 
 /** The menus at the caret and links to notes, through the screen with a real mouse and keyboard. */
 @OptIn(ExperimentalTestApi::class)
@@ -49,6 +50,7 @@ class NoteLinkUiTest {
         noteEngine().openStore(Files.createTempDirectory("sheaf-link-ui").toString()),
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         io = Dispatchers.IO,
+        saveDelay = Duration.ZERO,
     )
     private val opened = mutableListOf<NoteId>()
     private val browsed = mutableListOf<String>()
@@ -71,10 +73,7 @@ class NoteLinkUiTest {
         settle()
     }
 
-    private fun ComposeUiTest.settle() = repeat(5) {
-        awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
-        waitForIdle()
-    }
+    private fun ComposeUiTest.settle() = settleUi()
 
     /** The line reading [text], with the caret at [caret]. */
     private fun ComposeUiTest.line(text: String, caret: Int = text.length) = onNode(hasText(text) and hasSetTextAction()).also {

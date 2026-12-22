@@ -31,6 +31,7 @@ import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration
 
 /** The line's handle on a phone, by touch: a tap opens its menu, a drag moves the line, and a checkbox beside it is left alone. */
 @OptIn(ExperimentalTestApi::class)
@@ -39,6 +40,7 @@ class HandleTest {
         noteEngine().openStore(Files.createTempDirectory("sheaf-handle").toString()),
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         io = Dispatchers.IO,
+        saveDelay = Duration.ZERO,
     )
 
     private fun screen(strings: SheafStrings, act: ComposeUiTest.(NoteId) -> Unit) {
@@ -52,10 +54,7 @@ class HandleTest {
         }
     }
 
-    private fun ComposeUiTest.settle() = repeat(5) {
-        awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
-        waitForIdle()
-    }
+    private fun ComposeUiTest.settle() = settleUi()
 
     private fun todos(id: NoteId) = runBlocking { notes.open(id) }.content.value.blocks.filter { it.kind is BlockKind.Todo }
 

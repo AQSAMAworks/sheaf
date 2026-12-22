@@ -1,15 +1,67 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)
 }
 
+/** Builds the Rust core for the host machine and lays it out as a JNA classpath resource. */
+@CacheableTask
+abstract class CargoHostTask : DefaultTask() {
+    @get:Inject
+    abstract val exec: ExecOperations
+
+    @get:Inject
+    abstract val fs: FileSystemOperations
+
+    @get:Internal
+    abstract val workspace: DirectoryProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    @get:IgnoreEmptyDirectories
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Input
+    abstract val release: Property<Boolean>
+
+    @get:Input
+    abstract val jnaPlatform: Property<String>
+
+    @get:Input
+    abstract val libraryName: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        val isRelease = release.get()
+        val root = workspace.get().asFile
+        exec.exec {
+            workingDir = root
+            commandLine(
+                buildList {
+                    addAll(listOf("cargo", "build", "--locked", "-p", "sheaf-core"))
+                    if (isRelease) add("--release")
+                },
+            )
+        }
+        val profileDir = if (isRelease) "release" else "debug"
+        val builtLib = root.resolve("target/$profileDir/${libraryName.get()}")
+        val out = outputDir.get().asFile
+        fs.sync {
+            from(builtLib) { into(jnaPlatform.get()) }
+            into(out)
+        }
+    }
+}
+
 // The Rust core (crates/sheaf-core) is built by Cargo from the repo root. Desktop gets the library for the
 // machine it builds on as a JNA classpath resource; Android gets per-ABI libraries in :app:android.
-val cargoRelease = providers.gradleProperty("sheaf.rustRelease").map { it.toBoolean() }.orElse(false).get()
-val cargoProfileDir = if (cargoRelease) "release" else "debug"
+val cargoRelease = providers.gradleProperty("sheaf.rustRelease").map { it.toBoolean() }.orElse(false)
 val osName = System.getProperty("os.name").lowercase()
 val osArch = System.getProperty("os.arch").lowercase()
 val jnaArch = when (osArch) {
@@ -23,19 +75,22 @@ val (jnaOs, hostLibrary) = when {
     else -> "linux" to "libsheaf_core.so"
 }
 
-val cargoBuildHost = tasks.register<Exec>("cargoBuildHost") {
+val cargoBuildHost = tasks.register<CargoHostTask>("cargoBuildHost") {
     group = "rust"
     description = "Builds the Rust core for this machine."
-    workingDir = rootDir
-    commandLine(listOf("cargo", "build", "--locked", "-p", "sheaf-core") + if (cargoRelease) listOf("--release") else emptyList())
-    inputs.files(rootDir.resolve("Cargo.toml"), rootDir.resolve("Cargo.lock"))
-    inputs.dir(rootDir.resolve("crates/sheaf-core/src"))
-    outputs.file(rootDir.resolve("target/$cargoProfileDir/$hostLibrary"))
-}
-
-val hostNativeResources = tasks.register<Sync>("hostNativeResources") {
-    from(cargoBuildHost) { into("$jnaOs-$jnaArch") }
-    into(layout.buildDirectory.dir("generated/rust/jvm"))
+    workspace.set(rootProject.layout.projectDirectory)
+    sources.from(
+        rootProject.file("Cargo.toml"),
+        rootProject.file("Cargo.lock"),
+        rootProject.file("rust-toolchain.toml"),
+        rootProject.file("crates/sheaf-core/Cargo.toml"),
+        rootProject.file("crates/sheaf-core/uniffi.toml"),
+        rootProject.fileTree("crates/sheaf-core/src"),
+    )
+    release.set(cargoRelease)
+    jnaPlatform.set("$jnaOs-$jnaArch")
+    libraryName.set(hostLibrary)
+    outputDir.set(layout.buildDirectory.dir("generated/rust/jvm"))
 }
 
 kotlin {
@@ -66,7 +121,7 @@ kotlin {
         }
         jvmMain {
             kotlin.srcDir("src/jvmShared/kotlin")
-            resources.srcDir(hostNativeResources)
+            resources.srcDir(cargoBuildHost.map { it.outputDir })
             dependencies {
                 implementation(libs.jna)
             }

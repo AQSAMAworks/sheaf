@@ -34,6 +34,7 @@ import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration
 
 /** The phone's dock by touch: a tap goes, a hold opens a card, and the same finger lets go on a row to do it. */
 @OptIn(ExperimentalTestApi::class)
@@ -43,7 +44,7 @@ class PhoneDockTest {
     private fun app(layout: LibraryLayout = LibraryLayout.List, language: AppLanguage = AppLanguage.English): App {
         val store = noteEngine().openStore(Files.createTempDirectory("sheaf-dock").toString())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val notes = NoteRepository(store, scope = scope, io = Dispatchers.IO)
+        val notes = NoteRepository(store, scope = scope, io = Dispatchers.IO, saveDelay = Duration.ZERO)
         val settings = SettingsRepository(store, scope, Dispatchers.IO)
         return runBlocking {
             settings.update { it.copy(language = language, defaultView = layout) }
@@ -147,8 +148,5 @@ class PhoneDockTest {
         }
     }
 
-    private fun ComposeUiTest.settle() = repeat(5) {
-        awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
-        waitForIdle()
-    }
+    private fun ComposeUiTest.settle() = settleUi()
 }

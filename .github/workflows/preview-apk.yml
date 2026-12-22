@@ -1,8 +1,9 @@
 name: Preview APK
 
-# Builds an APK on demand, from main, any branch or any pull request, for trying a change on a phone.
-# Run it from the Actions tab (or `gh workflow run preview-apk.yml -f pr=12`). It saves no caches and keeps the
-# APK for two days, so it barely touches the repository's Actions storage.
+# Builds (or instantly reuses from CI) an installable APK from main, any branch, or any pull request.
+# Run it from the Actions tab or with `gh workflow run preview-apk.yml -f pr=12`.
+# For the default arm64-v8a release build, if CI already built that exact commit, the signed APK is reused
+# in seconds; otherwise it builds with CI's warm Rust and Gradle caches, skipping duplicate release lint.
 
 on:
   workflow_dispatch:
@@ -37,12 +38,13 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   apk:
     name: Build the preview APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - name: Work out what to build
         id: target
@@ -66,71 +68,134 @@ jobs:
         with:
           ref: ${{ steps.target.outputs.checkout }}
 
+      - name: Check for existing CI APK
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ steps.target.outputs.label }}
+          ABIS: ${{ inputs.abi || 'arm64-v8a' }}
+          BUILD: ${{ inputs.build || 'release' }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          short=$(git rev-parse --short HEAD)
+          subject=$(git log -1 --pretty=%s)
+          name="sheaf-$BUILD-$LABEL-$short"
+          {
+            echo "sha=$sha"
+            echo "short=$short"
+            echo "name=$name"
+            echo "subject<<EOF"
+            echo "$subject"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          mkdir -p out
+          if [ "$BUILD" = "release" ] && [ "$ABIS" = "arm64-v8a" ]; then
+            run_line=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&status=completed&per_page=10" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success")][0] | if . then "\(.id)\t\(.html_url)" else empty end' || true)
+            if [ -n "$run_line" ]; then
+              IFS=$'\t' read -r run_id ci_url <<< "$run_line"
+              art_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" \
+                --jq '[.artifacts[] | select(.expired == false and (.name | startswith("sheaf-release-") and endswith(".apk")))][0].id // empty' || true)
+              if [ -n "$art_id" ]; then
+                # Bare APK artifacts (archive: false) stream the raw signed .apk directly from the artifact endpoint.
+                if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$art_id/zip" > "out/$name.apk" \
+                  && unzip -l "out/$name.apk" 2>/dev/null | grep -q "AndroidManifest.xml"; then
+                  echo "Reused signed APK from CI run $ci_url"
+                  echo "reused=true" >> "$GITHUB_OUTPUT"
+                  echo "ci_url=$ci_url" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                rm -f "out/$name.apk"
+              fi
+            fi
+          fi
+          echo "reused=false" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v6
+        if: steps.reuse.outputs.reused != 'true'
         with:
           distribution: temurin
           java-version: 21
 
       - name: Install the pinned Rust toolchain
+        if: steps.reuse.outputs.reused != 'true'
         run: rustup show active-toolchain || rustup toolchain install
 
-      # Reuses the caches that CI saves on main; saves nothing of its own.
+      # Reuses the dedicated Android release/debug Rust cache that CI saves; saves nothing of its own.
       - uses: Swatinem/rust-cache@v2
+        if: steps.reuse.outputs.reused != 'true'
         with:
-          key: android
+          shared-key: android-${{ inputs.build || 'release' }}
           save-if: false
 
-      - name: Install cargo-ndk
-        run: command -v cargo-ndk || cargo install cargo-ndk --version 4.1.2 --locked
+      - uses: ./.github/actions/install-cargo-ndk
+        if: steps.reuse.outputs.reused != 'true'
 
       - uses: gradle/actions/setup-gradle@v6
+        if: steps.reuse.outputs.reused != 'true'
         with:
           cache-read-only: true
 
       - name: Build the APK
+        if: steps.reuse.outputs.reused != 'true'
         env:
-          ABIS: ${{ inputs.abi }}
+          ABIS: ${{ inputs.abi || 'arm64-v8a' }}
           BUILD: ${{ inputs.build || 'release' }}
+          NAME: ${{ steps.reuse.outputs.name }}
         run: |
-          task=assembleRelease
-          [ "$BUILD" = debug ] && task=assembleDebug
-          ./gradlew ":app:android:$task" --stacktrace "-Psheaf.androidAbis=$ABIS"
+          if [ "$BUILD" = debug ]; then
+            ./gradlew :app:android:assembleDebug --stacktrace "-Psheaf.androidAbis=$ABIS"
+          else
+            ./gradlew :app:android:assembleRelease -x lintVitalRelease --stacktrace "-Psheaf.androidAbis=$ABIS"
+          fi
+          mkdir -p out
+          cp app/android/build/outputs/apk/$BUILD/*.apk "out/$NAME.apk"
 
-      - name: Name the APK
+      - name: Inspect APK
         id: apk
         env:
-          LABEL: ${{ steps.target.outputs.label }}
-          BUILD: ${{ inputs.build || 'release' }}
+          NAME: ${{ steps.reuse.outputs.name }}
         run: |
-          sha=$(git rev-parse --short HEAD)
-          name="sheaf-$BUILD-$LABEL-$sha"
-          mkdir -p out
-          cp app/android/build/outputs/apk/$BUILD/*.apk "out/$name.apk"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
+          size=$(awk -v b="$(stat -c%s "out/$NAME.apk")" 'BEGIN { printf "%.1f MiB", b / 1048576 }')
+          digest=$(sha256sum "out/$NAME.apk" | awk '{print $1}')
+          echo "size=$size" >> "$GITHUB_OUTPUT"
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
 
       # Uploaded as the bare APK (no zip around it), so the download installs as is.
       - uses: actions/upload-artifact@v7
         id: upload
         with:
-          path: out/${{ steps.apk.outputs.name }}.apk
+          path: out/${{ steps.reuse.outputs.name }}.apk
           archive: false
           retention-days: 2
           if-no-files-found: error
 
       - name: Summary
         env:
-          NAME: ${{ steps.apk.outputs.name }}
+          NAME: ${{ steps.reuse.outputs.name }}
           URL: ${{ steps.upload.outputs.artifact-url }}
-          ABIS: ${{ inputs.abi }}
+          SIZE: ${{ steps.apk.outputs.size }}
+          SHA256: ${{ steps.apk.outputs.sha256 }}
+          SHORT: ${{ steps.reuse.outputs.short }}
+          SUBJECT: ${{ steps.reuse.outputs.subject }}
+          REUSED: ${{ steps.reuse.outputs.reused }}
+          CI_URL: ${{ steps.reuse.outputs.ci_url }}
+          ABIS: ${{ inputs.abi || 'arm64-v8a' }}
           BUILD: ${{ inputs.build || 'release' }}
         run: |
           {
             echo "### Preview APK ready"
             echo
-            echo "[$NAME]($URL) for $ABIS. GitHub keeps it for 2 days."
+            echo "[**$NAME.apk**]($URL) ($SIZE · \`$ABIS\` · $BUILD, kept for 2 days)"
             echo
+            echo "- Commit: \`$SHORT\` — $SUBJECT"
+            echo "- SHA-256: \`$SHA256\`"
+            if [ "$REUSED" = "true" ]; then
+              echo "- Source: reused directly from [CI]($CI_URL)"
+            fi
             if [ "$BUILD" = debug ]; then
-              echo "It is a debug build: bigger and slower than release."
+              echo "- Note: debug build — bigger and slower than release."
             fi
             echo
             echo "Every preview is signed with the repository's public preview key, so a newer one installs over an older one and keeps your notes."
