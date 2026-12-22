@@ -1,126 +1,119 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.animation.animateContentSize
-import kotlin.math.roundToInt
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.outlined.Contrast
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.FormatSize
-import androidx.compose.material.icons.outlined.Gavel
-import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.ShortText
-import androidx.compose.material.icons.outlined.Texture
-import androidx.compose.material.icons.outlined.Title
-import androidx.compose.material.icons.outlined.VerifiedUser
-import androidx.compose.material.icons.outlined.Wallpaper
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.RadioButton
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.sheaf.core.designsystem.SheafMenu
-import app.sheaf.core.designsystem.SheafStrings
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.sheaf.core.designsystem.FittedLabel
+import app.sheaf.core.designsystem.LocalDeviceLock
+import app.sheaf.core.designsystem.LocalReminders
+import app.sheaf.core.designsystem.NoDeviceLock
+import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.designsystem.SheafTheme
-import app.sheaf.core.designsystem.sheafColorScheme
-import app.sheaf.core.model.AccentSeed
-import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.designsystem.systemWeekStart
 import app.sheaf.core.model.AppSettings
-import app.sheaf.core.model.LibraryLayout
-import app.sheaf.core.model.NewNoteStyle
-import app.sheaf.core.model.NoteSort
-import app.sheaf.core.model.PaperStyle
-import app.sheaf.core.model.TextSize
-import app.sheaf.core.model.ThemeMode
+import app.sheaf.core.model.SaveTo
 
 /**
- * Every setting on one scrolling page, grouped: appearance, notes, deleted notes, data and about. Each change is
- * stored at once. [onBack] shows a back button (null when the page sits beside the list). [dynamicColorAvailable]
- * shows the wallpaper colour switch; [onImport] and [onExport] start the platform's import and export. [syncPage] is
- * the page about sync and [syncSummary] its state in a line; without the page there is no sync here.
+ * Settings: a hub with a search over every setting and a row for each page with its present state, and the pages
+ * themselves. Each change is stored at once.
+ *
+ * [page] is the open page, or null for the hub; it belongs to the caller's route, so it survives rotation and the end
+ * of the process, and [onPage] asks to change it. [onBack] leaves settings (null when they sit beside the list). Where
+ * there is room for both, the hub stays beside the page and [page] null shows the first one.
+ *
+ * [backProgress] is how far a Back gesture has come (0 when there is none): the page follows it towards the hub.
+ *
+ * [dynamicColorAvailable] shows the wallpaper colour switch; [onImport] and [onExport] start the platform's import and
+ * export. [pickSaveFolder] asks for a folder to save into and [folderName] says one's name. [syncPage] is the page for
+ * syncing, with [syncSummary] on its row; without it the row is hidden.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -130,523 +123,293 @@ fun SettingsScreen(
     onImport: () -> Unit,
     onExport: (() -> Unit)?,
     version: String,
+    page: SettingsPage?,
+    onPage: (SettingsPage?) -> Unit,
     modifier: Modifier = Modifier,
+    backProgress: () -> Float = { 0f },
+    pickSaveFolder: (suspend () -> String?)? = null,
+    folderName: (String) -> String = ::lastFolder,
     syncPage: (@Composable (onBack: (() -> Unit)?) -> Unit)? = null,
     syncSummary: String? = null,
 ) {
+    val reminders = LocalReminders.current
+    // What the system says about notifications can change while the app is away, or from the row that asks.
+    var asked by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        asked++
+        onPauseOrDispose { }
+    }
+    val remindersOff = remember(asked, reminders) { reminders != null && reminders.available && !reminders.allowed }
+    val offer = SettingsOffer(
+        dynamicColor = dynamicColorAvailable,
+        lock = LocalDeviceLock.current !== NoDeviceLock,
+        sync = syncPage != null,
+        export = onExport != null,
+        saveFolder = settings.saveTo == SaveTo.Folder && pickSaveFolder != null,
+        remindersOff = remindersOff,
+    )
+    val actions = SettingsActions(onChange, onImport, onExport, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ })
+    var query by rememberSaveable { mutableStateOf("") }
+    var marked by remember { mutableStateOf<Setting?>(null) }
+    // A page saved by a version, or on a device, that had it.
+    val open = page?.takeIf(offer::has)
+
+    val keys = remember { FocusRequester() }
+
+    fun show(next: SettingsPage?, mark: Setting? = null) {
+        marked = mark
+        // The row or field that was used is about to go. Its focus stays here, so Esc is still heard and the keyboard
+        // goes away.
+        runCatching { keys.requestFocus() }
+        onPage(next)
+    }
+
+    // Kept here, so the hub is where it was after a visit to a page.
+    val hubScroll = rememberScrollState()
+    val summary: (SettingsPage) -> String? = summaryOf(settings, dynamicColorAvailable, version, folderName, syncSummary)
+    val hub: @Composable (SettingsPage?, (() -> Unit)?) -> Unit = { current, back ->
+        Hub(query, { query = it }, offer, summary, current, hubScroll, back) { hit -> show(hit.page, hit.setting) }
+    }
+    val pageOf: @Composable (SettingsPage, (() -> Unit)?) -> Unit = { shown, back ->
+        if (shown == SettingsPage.Sync) syncPage?.invoke(back) else Page(shown, settings, offer, actions, marked, { marked = null }, back)
+    }
+
+    var sideBySide by remember { mutableStateOf(false) }
+
+    BoxWithConstraints(
+        modifier.fillMaxSize().background(SheafTheme.extras.ground).onKeyEvent { event ->
+            // Esc from anywhere inside: first the words searched for, then the page, then settings themselves.
+            if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) return@onKeyEvent false
+            when {
+                query.isNotEmpty() && open == null -> query = ""
+                page != null && !sideBySide -> show(null)
+                onBack != null -> onBack()
+                else -> return@onKeyEvent false
+            }
+            true
+        }.focusRequester(keys).focusable(),
+    ) {
+        sideBySide = maxWidth >= SideBySideFrom
+        if (sideBySide) {
+            Row(Modifier.fillMaxSize()) {
+                val current = open ?: SettingsPage.Appearance
+                Box(Modifier.width(HubWidth).fillMaxHeight()) { hub(current, onBack) }
+                Box(Modifier.weight(1f).fillMaxHeight()) { AnimatedContent(current, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(80)) }, label = "page") { pageOf(it, null) } }
+            }
+            return@BoxWithConstraints
+        }
+        val towards = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+        val seek = remember { SeekableTransitionState(open) }
+        val progress = backProgress()
+        LaunchedEffect(open, progress) {
+            if (open != null && progress > 0f) {
+                // Under a Back gesture the page goes part of the way and waits; letting go finishes or takes it back.
+                seek.seekTo(progress * BACK_REACH, targetState = null)
+            } else {
+                seek.animateTo(open)
+            }
+        }
+        rememberTransition(seek, label = "settings").AnimatedContent(
+            // The hub has nowhere further to go inside settings, so a Back gesture on it leans the whole screen.
+            modifier = Modifier.graphicsLayer {
+                val lean = if (open == null) backProgress() else 0f
+                scaleX = 1f - 0.06f * lean
+                scaleY = scaleX
+            },
+            transitionSpec = {
+                val deeper = if (targetState != null) towards else -towards
+                val slide = tween<IntOffset>(280)
+                (slideInHorizontally(slide) { deeper * it / 4 } + fadeIn(tween(200, 60))) togetherWith
+                    (slideOutHorizontally(slide) { -deeper * it / 4 } + fadeOut(tween(140)))
+            },
+        ) { shown ->
+            if (shown == null) hub(null, onBack) else pageOf(shown) { show(null) }
+        }
+    }
+}
+
+/** From here a pane holds the hub and a page side by side, with room for both. */
+private val SideBySideFrom = 840.dp
+private val HubWidth = 340.dp
+
+/** How much of the way to the hub a whole Back gesture takes the page before it is let go. */
+private const val BACK_REACH = 0.4f
+
+@Composable
+private fun summaryOf(
+    settings: AppSettings,
+    dynamicColorAvailable: Boolean,
+    version: String,
+    folderName: (String) -> String,
+    syncSummary: String?,
+): (SettingsPage) -> String? {
     val strings = SheafTheme.strings
-    // Until settings is a hub of pages, sync is the one page inside it.
-    var syncing by rememberSaveable { mutableStateOf(false) }
-    if (syncing && syncPage != null) return syncPage { syncing = false }
-    // One small bar, the title beside the back arrow: no empty band above a large title. It tints as the page
-    // scrolls under it.
+    val week = systemWeekStart()
+    return { page -> pageSummary(page, settings, strings, dynamicColorAvailable, week, version, folderName, syncSummary) }
+}
+
+/** The hub's cards: how the app looks and writes, where the notes go, and the rest. */
+private val HubCards = listOf(
+    listOf(SettingsPage.Appearance, SettingsPage.Notes, SettingsPage.Time),
+    listOf(SettingsPage.Sync, SettingsPage.Saving, SettingsPage.Privacy),
+    listOf(SettingsPage.Experiments, SettingsPage.About),
+)
+
+private val SettingsPage.icon: ImageVector
+    get() = when (this) {
+        SettingsPage.Appearance -> Icons.Outlined.Palette
+        SettingsPage.Notes -> Icons.Outlined.EditNote
+        SettingsPage.Time -> Icons.Outlined.Public
+        SettingsPage.Sync -> Icons.Outlined.Sync
+        SettingsPage.Saving -> Icons.Outlined.SaveAlt
+        SettingsPage.Privacy -> Icons.Outlined.Shield
+        SettingsPage.Experiments -> Icons.Outlined.Science
+        SettingsPage.About -> Icons.Outlined.Info
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Hub(
+    query: String,
+    onQuery: (String) -> Unit,
+    offer: SettingsOffer,
+    summary: (SettingsPage) -> String?,
+    current: SettingsPage?,
+    scroll: ScrollState,
+    onBack: (() -> Unit)?,
+    onHit: (SettingHit) -> Unit,
+) {
+    val strings = SheafTheme.strings
+    val hits = remember(query, strings, offer) { searchSettings(query, strings, offer) }
+    BarredPage(
+        strings.settings,
+        onBack,
+        position = scroll,
+        above = {
+            Surface(shape = CircleShape, color = SheafTheme.extras.searchBar, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
+                SearchBarDefaults.InputField(
+                    query = query,
+                    onQueryChange = onQuery,
+                    onSearch = { hits.firstOrNull()?.let(onHit) },
+                    expanded = false,
+                    onExpandedChange = {},
+                    placeholder = { Text(strings.searchSettings, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, contentDescription = strings.clear) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+    ) {
+        when {
+            query.isBlank() -> HubCards.map { it.filter(offer::has) }.filter { it.isNotEmpty() }.forEach { card ->
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
+                    card.forEachIndexed { i, page ->
+                        HubRow(i, card.size, page.icon, page.title(strings), summary(page), selected = page == current) { onHit(SettingHit(page, null)) }
+                    }
+                }
+            }
+            hits.isEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(strings.noSettingFound(query.trim()), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                Text(
+                    strings.noSettingFoundHint,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            else -> Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
+                hits.forEachIndexed { i, hit ->
+                    val title = hit.setting?.title(strings) ?: hit.page.title(strings)
+                    HubRow(i, hits.size, hit.page.icon, title, if (hit.setting != null) hit.page.title(strings) else summary(hit.page), selected = false) { onHit(hit) }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HubRow(index: Int, count: Int, icon: ImageVector, title: String, supporting: String?, selected: Boolean, onClick: () -> Unit) {
+    SelectedInk(selected) {
+        SegmentedListItem(
+            selected = selected,
+            onClick = onClick,
+            shapes = segmentShapes(index, count),
+            colors = rowColors(),
+            leadingContent = {
+                val colors = MaterialTheme.colorScheme
+                Surface(
+                    Modifier.size(40.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (selected) colors.primary else colors.secondaryContainer,
+                    contentColor = if (selected) colors.onPrimary else colors.onSecondaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp)) }
+                }
+            },
+            supportingContent = supporting?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
+private fun Page(page: SettingsPage, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, marked: Setting?, onMarkShown: () -> Unit, onBack: (() -> Unit)?) {
+    val content: @Composable ColumnScope.() -> Unit = { SettingsPageContent(page, settings, offer, actions, marked, onMarkShown) }
+    if (page != SettingsPage.Appearance) return BarredPage(page.title(SheafTheme.strings), onBack, content = content)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // The sample stays in sight while the settings under it are changed; a short window can't spare the height.
+        val stays = maxHeight >= 520.dp * LocalDensity.current.fontScale
+        BarredPage(
+            page.title(SheafTheme.strings),
+            onBack,
+            above = if (stays) ({ LookSample(settings, Modifier.padding(top = 4.dp, bottom = 8.dp)) }) else null,
+        ) {
+            if (!stays) LookSample(settings, Modifier.padding(top = 4.dp))
+            content()
+        }
+    }
+}
+
+/** A page under a small bar, the title beside the back arrow: [above] stays put and [content] scrolls under it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BarredPage(title: String, onBack: (() -> Unit)?, position: ScrollState = rememberScrollState(), above: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     Scaffold(
-        modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = SheafTheme.extras.ground,
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
         topBar = {
             TopAppBar(
-                title = { Text(strings.settings, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                // At the largest text a page's name gets smaller before it loses letters.
+                title = { FittedLabel(title, LocalTextStyle.current, LocalContentColor.current, smallest = 16.sp) },
                 navigationIcon = {
                     if (onBack != null) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.back) }
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = SheafTheme.strings.back) }
                     }
                 },
                 scrollBehavior = scroll,
+                // It tints as the page scrolls under it, unless something that stays lies between them.
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = SheafTheme.extras.ground,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    scrolledContainerColor = if (above == null) MaterialTheme.colorScheme.surfaceContainerHigh else SheafTheme.extras.ground,
                 ),
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            // Every choice row sees every row's labels, so they all stay segmented or all stack together.
-            val choiceSets = listOf(themeOptions(strings), paperOptions(strings), languageOptions(strings), newNoteOptions(strings), layoutOptions(strings))
-                .map { options -> options.map { it.second } }
-            CompositionLocalProvider(LocalChoiceSets provides choiceSets) {
-                LazyColumn(
-                    Modifier.widthIn(max = 720.dp).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
-                ) {
-                    appearance(settings, onChange, dynamicColorAvailable)
-                    notesGroup(settings, onChange)
-                    deletedGroup(settings, onChange)
-                    dataGroup(onImport, onExport, if (syncPage != null) ({ syncing = true }) else null, syncSummary)
-                    aboutGroup(version)
-                }
+        Column(Modifier.fillMaxSize().padding(padding).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            val column = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp)
+            if (above != null) Box(column) { above() }
+            // The scroll takes the whole width, so the wheel works beside the column too.
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(position), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(column.padding(bottom = 32.dp), content = content)
             }
-        }
-    }
-}
-
-private fun LazyListScope.appearance(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, dynamicAvailable: Boolean) {
-    item(key = "h:appearance") { GroupTitle(SheafTheme.strings.appearance) }
-    val rows = buildList<@Composable (Int, Int) -> Unit> {
-        add { i, n ->
-            val s = SheafTheme.strings
-            ChoiceRow(i, n, Icons.Outlined.DarkMode, s.theme, themeOptions(s), settings.theme) { v ->
-                onChange { it.copy(theme = v) }
-            }
-        }
-        if (dynamicAvailable) {
-            add { i, n ->
-                val s = SheafTheme.strings
-                SwitchRow(i, n, Icons.Outlined.Wallpaper, s.dynamicColor, s.dynamicColorHint, settings.dynamicColor) { v -> onChange { it.copy(dynamicColor = v) } }
-            }
-        }
-        add { i, n -> AccentRow(i, n, settings, enabled = !(dynamicAvailable && settings.dynamicColor), onChange) }
-        add { i, n ->
-            val s = SheafTheme.strings
-            SwitchRow(i, n, Icons.Outlined.Contrast, s.pureBlack, s.pureBlackHint, settings.pureBlack) { v -> onChange { it.copy(pureBlack = v) } }
-        }
-        add { i, n -> TextSizeRow(i, n, settings, onChange) }
-        add { i, n ->
-            val s = SheafTheme.strings
-            SwitchRow(i, n, Icons.Rounded.Vibration, s.haptics, s.hapticsHint, settings.haptics) { v -> onChange { it.copy(haptics = v) } }
-        }
-        add { i, n ->
-            val s = SheafTheme.strings
-            ChoiceRow(i, n, Icons.Outlined.Texture, s.paper, paperOptions(s), settings.paper) { v ->
-                onChange { it.copy(paper = v) }
-            }
-        }
-        add { i, n ->
-            val s = SheafTheme.strings
-            ChoiceRow(
-                i,
-                n,
-                Icons.Outlined.Language,
-                s.languageSetting,
-                languageOptions(s),
-                settings.language,
-            ) { v -> onChange { it.copy(language = v) } }
-        }
-    }
-    groupItems("appearance", rows)
-}
-
-private fun LazyListScope.notesGroup(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
-    item(key = "h:notes") { GroupTitle(SheafTheme.strings.notes) }
-    groupItems(
-        "notes",
-        listOf(
-            { i, n ->
-                val s = SheafTheme.strings
-                ChoiceRow(
-                    i, n, Icons.Outlined.Title, s.newNotesStartWith,
-                    newNoteOptions(s),
-                    settings.newNoteStartsWith,
-                ) { v -> onChange { it.copy(newNoteStartsWith = v) } }
-            },
-            { i, n ->
-                val s = SheafTheme.strings
-                MenuRow(
-                    i, n, Icons.AutoMirrored.Outlined.Sort, s.sortBy,
-                    listOf(NoteSort.Edited to s.sortEdited, NoteSort.Created to s.sortCreated, NoteSort.Title to s.sortTitle),
-                    settings.sort,
-                ) { v -> onChange { it.copy(sort = v) } }
-            },
-            { i, n ->
-                val s = SheafTheme.strings
-                SwitchRow(i, n, Icons.Outlined.CalendarMonth, s.groupByDate, null, settings.groupByDate) { v -> onChange { it.copy(groupByDate = v) } }
-            },
-            { i, n ->
-                val s = SheafTheme.strings
-                SwitchRow(i, n, Icons.Outlined.ShortText, s.showPreviews, null, settings.showPreviews) { v -> onChange { it.copy(showPreviews = v) } }
-            },
-            { i, n ->
-                val s = SheafTheme.strings
-                ChoiceRow(i, n, Icons.Outlined.GridView, s.defaultView, layoutOptions(s), settings.defaultView) { v ->
-                    onChange { it.copy(defaultView = v) }
-                }
-            },
-            { i, n ->
-                val s = SheafTheme.strings
-                SwitchRow(i, n, Icons.Outlined.Checklist, s.checkedToBottom, null, settings.checkedToBottom) { v -> onChange { it.copy(checkedToBottom = v) } }
-            },
-            { i, n ->
-                val s = SheafTheme.strings
-                SwitchRow(i, n, Icons.Outlined.Calculate, s.workOutSums, s.workOutSumsHint, settings.workOutSums) { v -> onChange { it.copy(workOutSums = v) } }
-            },
-        ),
-    )
-}
-
-private fun themeOptions(s: SheafStrings) = listOf(ThemeMode.System to s.themeSystem, ThemeMode.Light to s.themeLight, ThemeMode.Dark to s.themeDark)
-
-private fun paperOptions(s: SheafStrings) = listOf(PaperStyle.Plain to s.paperPlain, PaperStyle.Lines to s.paperLines, PaperStyle.Grid to s.paperGrid)
-
-/** Each language by its own name, so it can be found whatever the app is showing now. */
-private fun languageOptions(s: SheafStrings) = listOf(AppLanguage.System to s.languageSystem, AppLanguage.English to "English", AppLanguage.Arabic to "العربية")
-
-private fun newNoteOptions(s: SheafStrings) =
-    listOf(NewNoteStyle.Title to s.startWithTitle, NewNoteStyle.Heading to s.startWithHeading, NewNoteStyle.Body to s.startWithBody)
-
-private fun layoutOptions(s: SheafStrings) = listOf(LibraryLayout.List to s.layoutList, LibraryLayout.Gallery to s.layoutGallery)
-
-/** The labels of every choice row on the page, so the rows decide together whether to stack. */
-private val LocalChoiceSets = staticCompositionLocalOf<List<List<String>>> { emptyList() }
-
-private val TrashChoices = listOf(7, 30, 60, 0)
-
-private fun LazyListScope.deletedGroup(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
-    item(key = "h:deleted") { GroupTitle(SheafTheme.strings.deletedNotes) }
-    groupItems(
-        "deleted",
-        listOf(
-            { i, n ->
-                val s = SheafTheme.strings
-                val choices = (TrashChoices + settings.trashDays).distinct().map { days -> days to if (days == 0) s.keepForever else s.keepDays(days) }
-                MenuRow(i, n, Icons.Outlined.DeleteSweep, s.keepDeletedFor, choices, settings.trashDays) { v -> onChange { it.copy(trashDays = v) } }
-            },
-            { i, n ->
-                val s = SheafTheme.strings
-                SwitchRow(i, n, Icons.Outlined.VerifiedUser, s.confirmDelete, s.confirmDeleteHint, settings.confirmDelete) { v -> onChange { it.copy(confirmDelete = v) } }
-            },
-        ),
-    )
-}
-
-private fun LazyListScope.dataGroup(onImport: () -> Unit, onExport: (() -> Unit)?, onSync: (() -> Unit)?, syncSummary: String?) {
-    item(key = "h:data") { GroupTitle(SheafTheme.strings.dataSection) }
-    groupItems(
-        "data",
-        listOfNotNull<@Composable (Int, Int) -> Unit>(
-            onSync?.let { open -> { i, n -> ActionRow(i, n, Icons.Outlined.CloudSync, SheafTheme.strings.sync, syncSummary, open) } },
-            { i, n -> ActionRow(i, n, Icons.Outlined.FileDownload, SheafTheme.strings.importMarkdownEllipsis, null, onImport) },
-            onExport?.let { export -> { i, n -> ActionRow(i, n, Icons.Outlined.FileUpload, SheafTheme.strings.exportAllEllipsis, null, export) } },
-        ),
-    )
-}
-
-private fun LazyListScope.aboutGroup(version: String) {
-    item(key = "h:about") { GroupTitle(SheafTheme.strings.about) }
-    groupItems(
-        "about",
-        listOf(
-            { i, n ->
-                val s = SheafTheme.strings
-                ActionRow(i, n, Icons.Outlined.Info, s.appName, if (version.isBlank()) s.aboutTagline else s.version(version) + "\n" + s.aboutTagline, null)
-            },
-            { i, n -> ActionRow(i, n, Icons.Outlined.Gavel, SheafTheme.strings.licence, "GPL-3.0-or-later", null) },
-        ),
-    )
-}
-
-private fun LazyListScope.groupItems(group: String, rows: List<@Composable (Int, Int) -> Unit>) {
-    rows.forEachIndexed { index, row ->
-        item(key = "$group:$index") {
-            Box(Modifier.padding(bottom = if (index < rows.lastIndex) SegmentGap else 0.dp)) { row(index, rows.size) }
-        }
-    }
-}
-
-@Composable
-private fun GroupTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 8.dp).semantics { heading() },
-    )
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SettingRow(
-    index: Int,
-    count: Int,
-    icon: ImageVector,
-    title: String,
-    modifier: Modifier = Modifier,
-    supporting: (@Composable () -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-    onClick: (() -> Unit)? = null,
-) {
-    val leading: @Composable () -> Unit = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-    val headline: @Composable () -> Unit = { Text(title) }
-    if (onClick != null) {
-        SegmentedListItem(
-            onClick = onClick,
-            shapes = segmentShapes(index, count),
-            colors = rowColors(),
-            modifier = modifier,
-            leadingContent = leading,
-            supportingContent = supporting,
-            trailingContent = trailing,
-            content = headline,
-        )
-    } else {
-        SegmentedListItem(
-            shapes = segmentShapes(index, count),
-            colors = rowColors(),
-            modifier = modifier,
-            leadingContent = leading,
-            supportingContent = supporting,
-            trailingContent = trailing,
-            content = headline,
-        )
-    }
-}
-
-@Composable
-private fun SwitchRow(index: Int, count: Int, icon: ImageVector, title: String, hint: String?, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    SettingRow(
-        index,
-        count,
-        icon,
-        title,
-        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChecked),
-        supporting = hint?.let { { Text(it) } },
-        trailing = { Switch(checked = checked, onCheckedChange = null) },
-    )
-}
-
-@Composable
-private fun ActionRow(index: Int, count: Int, icon: ImageVector, title: String, hint: String?, onClick: (() -> Unit)?) {
-    SettingRow(index, count, icon, title, supporting = hint?.let { { Text(it) } }, onClick = onClick)
-}
-
-/**
- * A setting with a few short choices, as connected segmented buttons under its name. The buttons take the row's
- * whole width, from under the icon to the end, and drop the check mark when each would be narrower than 96dp.
- * When a label still wouldn't fit whole in its button (a 320dp phone with a large font, a long translation), the
- * choices stack as a list of radio buttons instead, so no label is ever cut. The rows decide together: when any
- * choice row on the page would stack, they all do, so Theme and Language never look like two different controls.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun <T> ChoiceRow(index: Int, count: Int, icon: ImageVector, title: String, options: List<Pair<T, String>>, current: T, onPick: (T) -> Unit) {
-    val measurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelLarge
-    val density = LocalDensity.current
-    SegmentedListItem(
-        shapes = segmentShapes(index, count),
-        colors = rowColors(),
-    ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(title)
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                val fitsOnPage = (LocalChoiceSets.current + listOf(options.map { it.second })).map { labels ->
-                    segmentFit(maxWidth, labels.map { label -> with(density) { measurer.measure(label, labelStyle, maxLines = 1).size.width.toDp() } })
-                }
-                val fits = fitsOnPage.none { it == SegmentFit.Stack }
-                // Every row shows the check mark, or none does.
-                val roomy = fitsOnPage.all { it == SegmentFit.WithCheck }
-                if (!fits) {
-                    Column(Modifier.fillMaxWidth().selectableGroup()) {
-                        options.forEach { (value, label) ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .clip(MaterialTheme.shapes.small)
-                                    .selectable(selected = value == current, role = Role.RadioButton) { onPick(value) },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                RadioButton(selected = value == current, onClick = null)
-                                Text(label, style = MaterialTheme.typography.bodyLarge)
-                            }
-                        }
-                    }
-                    return@BoxWithConstraints
-                }
-                Row(
-                    Modifier.fillMaxWidth().selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-                ) {
-                    options.forEachIndexed { i, (value, label) ->
-                        val chosen = value == current
-                        ToggleButton(
-                            checked = chosen,
-                            onCheckedChange = { onPick(value) },
-                            shapes = when (i) {
-                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                            },
-                            colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                            elevation = null,
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                            // One of several, not an on and off switch, to a screen reader.
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
-                                role = Role.RadioButton
-                                selected = chosen
-                            },
-                        ) {
-                            if (roomy && chosen) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
-                            }
-                            Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** The room a segmented button keeps around its label: 10dp of padding each side, its gap and a little slack. */
-private val SegmentPadding = 26.dp
-
-/** The check mark a chosen segment shows before its label, with its gap. */
-private val SegmentCheck = 26.dp
-
-/** How a row of choices fits as segmented buttons: with the check mark, without it, or not at all (a radio list). */
-internal enum class SegmentFit { WithCheck, NoCheck, Stack }
-
-/**
- * Whether labels of [labelWidths] fit as segmented buttons sharing [rowWidth] evenly. The check mark shows only in
- * segments of 96dp and more that keep room for it; otherwise the labels are tried again without it before the row
- * gives up and stacks. Each test only gets easier as the row widens, so a row that fits on a small phone fits on
- * every wider screen too.
- */
-internal fun segmentFit(rowWidth: Dp, labelWidths: List<Dp>): SegmentFit {
-    val each = rowWidth / labelWidths.size
-    val widest = labelWidths.maxOrNull() ?: 0.dp
-    return when {
-        each >= 96.dp && widest + SegmentPadding + SegmentCheck <= each -> SegmentFit.WithCheck
-        widest + SegmentPadding <= each -> SegmentFit.NoCheck
-        else -> SegmentFit.Stack
-    }
-}
-
-/** A setting with more or longer choices: its value under its name, and a menu to change it. */
-@Composable
-private fun <T> MenuRow(index: Int, count: Int, icon: ImageVector, title: String, options: List<Pair<T, String>>, current: T, onPick: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        SettingRow(
-            index,
-            count,
-            icon,
-            title,
-            supporting = { Text(options.firstOrNull { it.first == current }?.second.orEmpty()) },
-            onClick = { open = true },
-        )
-        SheafMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { (value, label) ->
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = {
-                        open = false
-                        onPick(value)
-                    },
-                    trailingIcon = { if (value == current) Icon(Icons.Rounded.Check, contentDescription = SheafTheme.strings.current) },
-                )
-            }
-        }
-    }
-}
-
-/** The six accent seeds as round swatches; off while the wallpaper gives the colours. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AccentRow(index: Int, count: Int, settings: AppSettings, enabled: Boolean, onChange: ((AppSettings) -> AppSettings) -> Unit) {
-    val strings = SheafTheme.strings
-    SettingRow(
-        index,
-        count,
-        Icons.Outlined.Palette,
-        strings.accentColor,
-        supporting = {
-            Column {
-                if (!enabled) Text(strings.accentColorHint)
-                // One row of six where it fits, else two even rows of three, never four and an orphaned two.
-                // The 48dp touch targets already leave a 12dp gap between the visible circles.
-                BoxWithConstraints {
-                    FlowRow(
-                        Modifier.padding(top = 4.dp),
-                        maxItemsInEachRow = if (maxWidth >= 48.dp * AccentSeed.entries.size) AccentSeed.entries.size else (AccentSeed.entries.size + 1) / 2,
-                    ) {
-                        AccentSeed.entries.forEach { seed ->
-                            val dark = MaterialTheme.colorScheme.surface.luminanceIsDark()
-                            val swatch = remember(seed, dark) { sheafColorScheme(Color(seed.argb), dark) }
-                            val chosen = seed == settings.accent
-                            Box(
-                                Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) { onChange { it.copy(accent = seed) } }
-                                    .semantics {
-                                        contentDescription = strings.accentNames[seed.ordinal]
-                                        stateDescription = if (chosen) strings.selected else strings.notSelected
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(if (enabled) swatch.primaryContainer else swatch.primaryContainer.copy(alpha = 0.38f))
-                                        .border(if (chosen) 3.dp else 0.dp, if (chosen) swatch.primary else Color.Transparent, CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(Modifier.size(14.dp).clip(CircleShape).background(swatch.primary.copy(alpha = if (enabled) 1f else 0.38f)))
-                                    if (chosen) Icon(Icons.Rounded.Check, contentDescription = null, tint = swatch.onPrimary, modifier = Modifier.size(12.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-    )
-}
-
-private fun Color.luminanceIsDark(): Boolean = (0.299f * red + 0.587f * green + 0.114f * blue) < 0.5f
-
-/**
- * Note text size as a four-step slider between a small and a large letter, with the chosen size's name, and a
- * sample paragraph that redraws at the size while the slider moves. Slider and sample take the row's whole width.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun TextSizeRow(index: Int, count: Int, settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
-    val strings = SheafTheme.strings
-    val sizes = TextSize.entries
-    val at = sizes.indexOf(settings.textSize)
-    val body = MaterialTheme.typography.bodyLarge
-    SegmentedListItem(shapes = segmentShapes(index, count), colors = rowColors()) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Outlined.FormatSize, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(strings.textSize, modifier = Modifier.weight(1f))
-                Text(strings.textSizeNames[at], style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            }
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(strings.textSizeGlyph, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics {})
-                Slider(
-                    value = at.toFloat(),
-                    onValueChange = { v -> onChange { it.copy(textSize = sizes[v.roundToInt().coerceIn(0, sizes.lastIndex)]) } },
-                    valueRange = 0f..sizes.lastIndex.toFloat(),
-                    steps = sizes.size - 2,
-                    modifier = Modifier.weight(1f).semantics {
-                        contentDescription = strings.textSize
-                        stateDescription = strings.textSizeNames[at]
-                    },
-                )
-                Text(strings.textSizeGlyph, fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics {})
-            }
-            Text(
-                strings.textSample,
-                style = body.copy(fontSize = body.fontSize * settings.textSize.scale, lineHeight = body.lineHeight * settings.textSize.scale),
-                color = MaterialTheme.colorScheme.onSurface,
-                // A page of the row's own card, framed by a hairline: no darker slab in a dark theme.
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 4.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
-                    .animateContentSize()
-                    .padding(12.dp),
-            )
         }
     }
 }

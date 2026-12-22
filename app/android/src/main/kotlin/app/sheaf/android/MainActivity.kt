@@ -16,8 +16,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.util.Log
+import android.view.View
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import app.sheaf.core.designsystem.SheafTheme
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,24 +56,29 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.lifecycleScope
 import app.sheaf.app.AppCommand
+import app.sheaf.app.AppLock
+import app.sheaf.app.ReminderBell
+import app.sheaf.app.Reminding
+import app.sheaf.app.SettingsSlots
 import app.sheaf.app.SheafApp
 import app.sheaf.app.appStrings
 import app.sheaf.app.exportFileNames
 import app.sheaf.app.isDark
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.designsystem.LocalDeviceLock
+import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.sync.AndroidSyncPlatform
 import app.sheaf.core.sync.SyncManager
+import app.sheaf.core.model.NoteId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -81,11 +89,13 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class MainActivity : ComponentActivity() {
-    /** Text another app shared in, waiting to become a note. */
-    private var sharedText by mutableStateOf<String?>(null)
+    /** What other apps and shortcuts sent, waiting for the app to take it. */
+    private val arrivals: Arrivals by viewModels()
 
-    /** Launcher shortcuts, waiting for the app to take them; buffered so a cold start doesn't lose one. */
-    private val commands = Channel<AppCommand>(Channel.BUFFERED)
+    private val pendingUnlock: PendingUnlock by viewModels()
+    private val pendingPermission: PendingPermission by viewModels()
+    private val deviceUnlock = DeviceUnlock(this) { pendingUnlock }
+    private val reminders = ReminderPermission(this) { pendingPermission }
 
     /** Picker requests in flight; they outlive this activity when it is made again while a picker is open. */
     private val picks: PendingPicks by viewModels()
@@ -96,9 +106,7 @@ class MainActivity : ComponentActivity() {
     private val createZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { picks.finishExport(it) }
     private val createPdf = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { picks.finishFile(it) }
     private val createPng = registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { picks.finishFile(it) }
-    private val openFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picks.finishFolder(it) }
-
-    private val pickSyncFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picks.finishFolder(it) }
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picks.finishFolder(it) }
 
     /** Where an exported note goes: the share sheet, or a file the person picks. */
     private val exportDelivery = object : ExportDelivery {
@@ -118,8 +126,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        // After rotation or process death the intent is the old one; it was already handled.
-        if (savedInstanceState == null) take(intent)
+        // After rotation or process death the intent is the old one, and it was already handled, unless the process
+        // ended while it still waited behind the app lock.
+        if (savedInstanceState == null || (savedInstanceState.getBoolean(STATE_WAITING) && !arrivals.kept)) take(intent)
+        arrivals.kept = true
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
         setContent {
             // The store opens (and migrates its schema, on the first start of a new version) off the main thread;
@@ -134,7 +144,7 @@ class MainActivity : ComponentActivity() {
             val notes = ready.notes
             val settings = ready.settings
             DisposableEffect(ready) {
-                val picker: suspend () -> Uri? = { withContext(Dispatchers.Main) { picks.startFolder().also { pickSyncFolder.launch(null) }.await() } }
+                val picker: suspend () -> Uri? = { withContext(Dispatchers.Main) { picks.startFolder().also { pickFolder.launch(null) }.await() } }
                 ready.syncPlatform.folderPicker = picker
                 onDispose { if (ready.syncPlatform.folderPicker === picker) ready.syncPlatform.folderPicker = null }
             }
@@ -153,19 +163,29 @@ class MainActivity : ComponentActivity() {
                     navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                 )
             }
-            CompositionLocalProvider(LocalExportDelivery provides exportDelivery) {
+            LaunchedEffect(current.appLock) { hideInRecents(current.appLock) }
+            // Once the lock's own page has taken the place of the notes, the window that [onStart] hid can show it.
+            val passed = Lock.passed
+            SideEffect { if (contentHidden && !passed) showContent() }
+            CompositionLocalProvider(
+                LocalExportDelivery provides exportDelivery,
+                LocalDeviceLock provides deviceUnlock,
+                LocalReminders provides reminders,
+            ) {
             SheafApp(
                 notes = notes,
                 settings = settings,
-                sharedText = sharedText,
-                onSharedTextHandled = { sharedText = null },
+                sharedText = arrivals.sharedText,
+                onSharedTextHandled = arrivals::sharedTextTaken,
                 onShare = ::share,
                 pickImage = ::pickImage,
                 pickMarkdownFiles = ::pickMarkdownFiles,
                 saveExport = { exportZip(it, settings) },
-                commands = commands.receiveAsFlow(),
+                commands = arrivals.taken,
                 version = version,
                 sync = ready.sync,
+                slots = SettingsSlots(::pickSaveFolder, ::saveFolderName),
+                lock = Lock,
             )
             }
             // Housekeeping waits for the first screen to be laid out (two frames, wherever in a frame this starts): by
@@ -179,31 +199,63 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        val on = Notes.ready()?.settings?.settings?.value?.appLock == true && deviceUnlock.available
+        // The window still holds what it last drew. Compose would only cover it a frame later, so it is hidden here.
+        if (Lock.appeared(on, asking = deviceUnlock.asking)) hideContent()
+    }
+
+    private var contentHidden = false
+
+    private fun hideContent() {
+        contentHidden = true
+        findViewById<View>(android.R.id.content).visibility = View.INVISIBLE
+    }
+
+    private fun showContent() {
+        contentHidden = false
+        findViewById<View>(android.R.id.content).visibility = View.VISIBLE
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_WAITING, arrivals.waiting)
+    }
+
     override fun onStop() {
         super.onStop()
+        Lock.disappeared()
         // Going to the background saves what is open at once, in case the system ends the process.
         val open = Notes.ready() ?: return
-        open.notes.flushAll()
-        if (isChangingConfigurations) return
         val context = applicationContext
-        open.scope.launch { if (open.sync.onBackground()) SyncJob.schedule(context, open.settings.settings.value.sync) }
+        val leaving = !isChangingConfigurations
+        val saving = open.notes.flushAll()
+        open.scope.launch {
+            saving.join()
+            // A reminder set just before leaving is scheduled now, not a moment later.
+            open.reminding.check()
+            if (leaving && open.sync.onBackground()) SyncJob.schedule(context, open.settings.settings.value.sync)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         take(intent)
     }
 
     private fun take(intent: Intent?) {
         when (intent?.action) {
-            ACTION_NEW_NOTE -> commands.trySend(AppCommand.NewNote)
-            ACTION_NEW_CHECKLIST -> commands.trySend(AppCommand.NewChecklist)
-            ACTION_SEARCH -> commands.trySend(AppCommand.Search)
+            ACTION_NEW_NOTE -> arrivals.send(AppCommand.NewNote)
+            ACTION_NEW_CHECKLIST -> arrivals.send(AppCommand.NewChecklist)
+            ACTION_SEARCH -> arrivals.send(AppCommand.Search)
+            ACTION_OPEN_NOTE -> intent.data?.schemeSpecificPart?.takeIf { it.isNotBlank() }?.let { arrivals.send(AppCommand.OpenNote(NoteId(it))) }
             Intent.ACTION_SEND -> {
                 val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
                 if (text != null) {
-                    sharedText = titled(text, subject)
+                    arrivals.share(titled(text, subject))
                     return
                 }
                 // A Markdown or text file arrives as a stream rather than as text.
@@ -214,7 +266,7 @@ class MainActivity : ComponentActivity() {
                     val bytes = withContext(Dispatchers.IO) { runCatching { resolver.readAtMost(stream, MAX_TEXT_BYTES) }.getOrNull() }
                     when {
                         bytes == null -> tooLarge()
-                        bytes.isNotEmpty() -> bytes.decodeToString().takeIf { it.isNotBlank() }?.let { sharedText = titled(it, subject) }
+                        bytes.isNotEmpty() -> bytes.decodeToString().takeIf { it.isNotBlank() }?.let { arrivals.share(titled(it, subject)) }
                     }
                 }
             }
@@ -370,7 +422,7 @@ class MainActivity : ComponentActivity() {
     /** A folder for saved files, as the settings remember it; null when the person backs out. */
     private suspend fun pickSaveFolder(): String? {
         val request = picks.startFolder()
-        openFolder.launch(null)
+        pickFolder.launch(null)
         val tree = request.await() ?: return null
         return withContext(Dispatchers.IO) { applicationContext.contentResolver.takeSaveFolder(tree) }
     }
@@ -395,17 +447,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private companion object {
+    internal companion object {
+        /** A reminder's notification sends this, with the note's id as its data. */
+        const val ACTION_OPEN_NOTE = "app.sheaf.action.OPEN_NOTE"
+
+        private const val STATE_WAITING = "waiting"
+
         /** The most text a shared or imported file may hold: far more than any note, short of filling memory. */
-        const val MAX_TEXT_BYTES = 5 * 1024 * 1024
+        private const val MAX_TEXT_BYTES = 5 * 1024 * 1024
 
         /** The largest picture taken in. */
-        const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
+        private const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
 
         // The launcher shortcuts in res/xml/shortcuts.xml send these.
-        const val ACTION_NEW_NOTE = "app.sheaf.action.NEW_NOTE"
-        const val ACTION_NEW_CHECKLIST = "app.sheaf.action.NEW_CHECKLIST"
-        const val ACTION_SEARCH = "app.sheaf.action.SEARCH"
+        private const val ACTION_NEW_NOTE = "app.sheaf.action.NEW_NOTE"
+        private const val ACTION_NEW_CHECKLIST = "app.sheaf.action.NEW_CHECKLIST"
+        private const val ACTION_SEARCH = "app.sheaf.action.SEARCH"
     }
 }
 
@@ -432,6 +489,12 @@ private fun Opening() {
 /** How long the notes may take to open before the loading indicator shows. */
 private const val LOADING_DELAY_MS = 300L
 
+/** The app's lock, for the whole process: an activity made again doesn't ask again. Its clock counts sleep too. */
+private val Lock = AppLock(SystemClock::elapsedRealtime)
+
+/** Where a receiver's short work runs. */
+internal val ReceiverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
 /** One note store for the whole process, so pending saves outlive any one screen, with its settings and sync beside it. */
 internal object Notes {
     class Open(
@@ -439,8 +502,20 @@ internal object Notes {
         val settings: SettingsRepository,
         val scope: CoroutineScope,
         val syncPlatform: AndroidSyncPlatform,
+        bell: ReminderBell,
     ) {
         val sync = SyncManager(notes, settings, scope, syncPlatform)
+        val reminding = Reminding(notes, bell, System::currentTimeMillis) { e -> Log.e("Sheaf", "Reminders weren't checked: ${e.describe()}") }
+
+        init {
+            // For as long as the process lives, whichever screen is up: a reminder can be set, moved or synced in.
+            scope.launch { reminding.follow() }
+        }
+
+        fun checkReminders() {
+            scope.launch { reminding.check() }
+        }
+
         private val maintained = AtomicBoolean(false)
 
         /**
@@ -469,13 +544,15 @@ internal object Notes {
                 val failures = CoroutineExceptionHandler { _, e -> Log.e("Sheaf", "Background work failed: ${e.describe()}") }
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
                 val settings = SettingsRepository(store, scope, Dispatchers.IO)
-                Open(NoteRepository(store, scope, Dispatchers.IO), settings, scope, AndroidSyncPlatform(context.applicationContext))
+                val app = context.applicationContext
+                val bell = ReminderAlarms(app) { appStrings(settings.settings.value.language, Locale.getDefault().toLanguageTag()) }
+                Open(NoteRepository(store, scope, Dispatchers.IO), settings, scope, AndroidSyncPlatform(app), bell)
             }.also { instance = it }
         }
     }
 
     /** The failure's kind and where it happened, leaving out messages, which can quote what a note says. */
-    private fun Throwable.describe(): String = buildString {
+    fun Throwable.describe(): String = buildString {
         var e: Throwable? = this@describe
         while (e != null) {
             if (isNotEmpty()) append(" caused by ")
@@ -496,17 +573,6 @@ internal class PendingPicks : ViewModel() {
     private var documents: CompletableDeferred<List<Uri>>? = null
     private var export: CompletableDeferred<Uri?>? = null
     private var file: CompletableDeferred<Uri?>? = null
-    private var folder: CompletableDeferred<Uri?>? = null
-
-    fun startFolder(): CompletableDeferred<Uri?> = CompletableDeferred<Uri?>().also {
-        folder?.cancel()
-        folder = it
-    }
-
-    fun finishFolder(uri: Uri?) {
-        folder?.complete(uri)
-        folder = null
-    }
 
     private var folder: CompletableDeferred<Uri?>? = null
 

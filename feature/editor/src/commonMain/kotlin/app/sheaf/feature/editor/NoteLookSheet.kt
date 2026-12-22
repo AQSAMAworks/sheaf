@@ -83,7 +83,7 @@ import app.sheaf.core.model.PaperStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The system's own family for [font]; every one has Arabic letters of its own or falls back to ones that do. */
+/** The system's typeface for this choice; null leaves the app's own. */
 internal val NoteFont.family: FontFamily?
     get() = when (this) {
         NoteFont.Default -> null

@@ -583,14 +583,26 @@ class EditorController(
      * also moves to the end of its run of to-dos, and an unticked one back up to just after the last item still
      * open, in the same edit, so one undo puts both back.
      */
-    fun setChecked(id: BlockId, checked: Boolean, toBottom: Boolean = false) {
+    fun setChecked(id: BlockId, checked: Boolean, toBottom: Boolean = false) = setChecked(listOf(id), checked, toBottom)
+
+    /** Ticks or unticks several to-dos in one change and one undo step, as sliding over their boxes does. */
+    fun setChecked(ids: List<BlockId>, checked: Boolean, toBottom: Boolean = false) {
         if (readOnly) return
-        val block = block(id) ?: return
-        if (block.kind !is BlockKind.Todo) return
-        val target = if (toBottom) content.value.blocks.tickedPlace(block, checked) else null
+        var blocks = content.value.blocks
+        // From the top down, so those that go to the bottom keep their order.
+        val chosen = blocks.filter { it.id in ids && it.kind is BlockKind.Todo }
+        if (chosen.isEmpty()) return
         step {
-            setKind(id, BlockKind.Todo(checked))
-            if (target != null) moveBlock(id, block.parent, target)
+            for (block in chosen) {
+                val target = if (toBottom) blocks.tickedPlace(block, checked) else null
+                setKind(block.id, BlockKind.Todo(checked))
+                if (target != null) moveBlock(block.id, block.parent, target)
+                // The next one finds its place among the others as they are now.
+                val (siblings, rest) = blocks.partition { it.parent == block.parent }
+                val others = siblings.filter { it.id != block.id }
+                val at = target ?: siblings.indexOfFirst { it.id == block.id }
+                blocks = rest + others.take(at) + block.copy(kind = BlockKind.Todo(checked)) + others.drop(at)
+            }
         }
     }
 

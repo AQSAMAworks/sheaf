@@ -2,7 +2,7 @@
 
 The app's brief for the `app-craft` skill. Correct it when the code or the owner says otherwise.
 
-Updated 22 December 2026 with PR #19, which rebuilt the phone's structure on top of PR #15. Notes app, Compose Multiplatform for Android and desktop.
+Updated 22 December 2026 after PR #19, which rebuilt the phone's structure on top of PR #15, with sync, the calendar, a note's own look and ink over it. Notes app, Compose Multiplatform for Android and desktop.
 
 **Job:** catch a thought in seconds, find it again without filing it.
 
@@ -29,7 +29,27 @@ The wide rail and the permanent drawer keep their places and have the same tiles
 
 ## Decisions
 
-PR #19. The owner had found the drawer "far from creative or smart" and the app "not modern by this month's standards", and left every choice open. After trying the build on their phone (POCO F3), hold speed, haptics and the drawer's drag included, the verdict was (in Arabic): "I tested them all and they are excellent." Treat these as settled; reopen one only for a new reason.
+### A note's own look, ink, sync and settings
+
+The owner asked for these in December 2026, with June's settings, calendar and note themes as the standard. June (GPL-3.0) was read as a reference; none of its code or artwork is here. Built and rendered, not yet tried by the owner on a phone.
+
+| Decision | Why | Instead of |
+| --- | --- | --- |
+| A note's colour is one hue that grows a whole Material scheme. It wears its own, or its folder's, or the app's | One choice keeps every ink readable in light and dark, and a folder dresses all its notes at once | Picking a background, a text colour and an accent apart |
+| The look sheet has no scrim, and the note changes behind it | The note is the preview | A sample note in a dialog |
+| Ink over a note belongs to the block under the middle of the stroke, and moves with it | A circle round a word stays round it when a line is added above, on another device too | One sheet of ink over the whole note, which slides off its words at the first edit |
+| Writing over the note is a mode with its own bar, ended by Done; two fingers scroll, and a pen once used leaves scrolling to the fingers | A finger can't both scroll and write | Guessing which one was meant |
+| The note's menu is a sheet: day, title, five tiles, rows, contents, numbers | It answers "what is this note" and acts on it, within the thumb's reach | An overflow menu and an information sheet beside it |
+| Undo, redo, look, ink and more stay at the top of a phone's note; pin and share moved into the sheet | They are used once a note, not once a minute | Seven buttons in one pill |
+| A drawing or a table saves from its own corner in two taps, to Downloads/Sheaf or a chosen folder, and says where with Share beside it | The system's save page was the slow part | A save dialog every time; it is still a setting |
+| The lock is the device's own unlock, and says it hides the note without encrypting it | A lock that promises more than it does is worse than none | A password of Sheaf's own, which can be forgotten |
+| Sync is off until a place is chosen: WebDAV, Google Drive, or a folder another app syncs | The network is optional, and nobody has to trust a server of ours | An account |
+| Each device writes only files of its own in that place, and reads everyone's | Two devices can never overwrite each other, so there is no lock and no conflict copy; the CRDT merges | One shared file per note |
+| Settings are a hub of pages with a search over every setting, each row showing its present state | Most visits change one thing | One long page |
+
+### PR #19
+
+The owner had found the drawer "far from creative or smart" and the app "not modern by this month's standards", and left every choice open. After trying the build on their phone (POCO F3), hold speed, haptics and the drawer's drag included, the verdict was (in Arabic): "I tested them all and they are excellent." Treat these as settled; reopen one only for a new reason.
 
 | Decision | Why | Instead of |
 | --- | --- | --- |
@@ -75,10 +95,22 @@ Built, and accepted by the owner on a phone:
 2. **Hold and slide a line** (Sheaf's own). The typing row's arrows move the line the caret is in, a step per row's height, so the thumb stays by the keyboard. The handle in the margin is a pill a thumb can hit: drag to move, tap for move, duplicate and delete. It keeps Android's Back gesture off its bit of the edge.
 3. **Slide along the week** in the drawer.
 
-On trial, off until turned on in the settings' experiments:
-- **Paint the checkboxes** (`PaintTicks`): rest on a box, slide along the others, and they all take the state the first one got; one tick of haptic each, one undo for all. Nothing changes until the finger lifts. A finger that moves at once is scrolling: it has to rest 90 ms on the box first.
-- **The calendar in the dock** (`CalendarInDock`): a third place beside Notes and To-dos; holding it shows today and next.
+On trial, off until turned on in the settings' experiments. Decide each by 31 January 2027: keep it for everyone or take it out.
+- **Paint the checkboxes** (`PaintTicks`): rest on a box, slide along the others, and they all take the state the first one got; one tick of haptic each, one undo for all. Nothing changes until the finger lifts. A finger that moves at once is scrolling: it has to rest 90 ms on the box first. Works in a note and in To-dos. *Question: does ticking by sliding ever happen when you meant to scroll?*
+- **The calendar in the dock** (`CalendarInDock`): a third place beside Notes and To-dos; holding it shows today and next. *Question: do you go to a day often enough for it to earn a place under the thumb?*
+- **Colour from the picture** (`ColorFromPicture`): the first picture put into a note without a colour lends it one. *Question: does it feel like the note dressing itself, or like something changed without asking?*
 
 Next, best first:
 1. **Hold Back in a note** to see the notes you came through, and slide to one. Sheaf has links between notes, so the trail is real.
 2. **Times on demand:** pull the list sideways to see when each note changed; it springs back. Check it against row swipes.
+
+## Proposed, not built
+
+From looking at June, Apple Notes, Samsung Notes, Obsidian and Notion; each needs the owner's yes:
+- **A home screen widget** and a quick tile: capture without opening the app.
+- **Voice notes** in a note, with the words written out on the device.
+- **Scanning a page** into a note, and finding notes by the words in their pictures.
+- **Going back to an earlier version** of a note. The update log already holds it.
+- **Encryption before sync**, with a passphrase; and clearing out remote files no note uses.
+- **A map of linked notes.** Links and backlinks are there; the map is mostly for looking at.
+- **Pen writes at once** over a note, without entering the mode, on devices with a stylus.

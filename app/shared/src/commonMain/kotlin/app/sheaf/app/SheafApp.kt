@@ -66,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -119,6 +120,7 @@ import app.sheaf.feature.notes.ImportMarkdownDialog
 import app.sheaf.feature.notes.LibraryDrawerContent
 import app.sheaf.feature.notes.NotesPane
 import app.sheaf.feature.notes.NotesPaneState
+import app.sheaf.feature.notes.SettingsPage
 import app.sheaf.feature.notes.SettingsScreen
 import app.sheaf.feature.notes.SyncPage
 import app.sheaf.feature.notes.rememberNotesPaneState
@@ -151,6 +153,7 @@ import app.sheaf.feature.notes.LibraryRail
  * [commands] carries menu items and launcher shortcuts. [version] shows in settings. With [keyShortcuts] the app
  * answers Ctrl or Cmd with N, Shift+N, K and comma itself; a platform whose menu bar already carries them turns it off.
  * [sync] is how notes reach other devices; without it the app says nothing about sync.
+ * [slots] are the platform's parts of the settings, and [lock] covers the app while it is locked.
  */
 @Composable
 fun SheafApp(
@@ -167,6 +170,8 @@ fun SheafApp(
     version: String = "",
     keyShortcuts: Boolean = true,
     sync: SyncControls? = null,
+    slots: SettingsSlots = SettingsSlots(),
+    lock: AppLock? = null,
 ) {
     SheafRoot(
         notes = notes,
@@ -182,6 +187,8 @@ fun SheafApp(
         version = version,
         keyShortcuts = keyShortcuts,
         sync = sync,
+        slots = slots,
+        lock = lock,
     )
 }
 
@@ -243,6 +250,8 @@ internal fun SheafRoot(
     start: ShellStart = ShellStart(),
     keyShortcuts: Boolean = true,
     sync: SyncControls? = null,
+    slots: SettingsSlots = SettingsSlots(),
+    lock: AppLock? = null,
 ) {
     val current by settings.settings.collectAsState()
     val strings = appStrings(current.language, Locale.current.toLanguageTag())
@@ -261,7 +270,9 @@ internal fun SheafRoot(
     ) {
         // The root surface gives every screen the theme's ground and its content colour, so nothing falls back to black.
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
-            Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync)
+            AppLockGate(lock, on = current.appLock) {
+                Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
+            }
         }
     }
 }
@@ -284,6 +295,7 @@ private fun Shell(
     start: ShellStart,
     keyShortcuts: Boolean,
     sync: SyncControls?,
+    slots: SettingsSlots,
 ) {
     val strings = SheafTheme.strings
     var route by rememberSaveable(stateSaver = ShellRoute.Saver) { mutableStateOf(start.route) }
@@ -352,7 +364,7 @@ private fun Shell(
         }
 
         fun openSettings() {
-            route = route.copy(detail = DetailKey.Settings)
+            route = route.openSettings()
             scope.launch { drawer.close() }
         }
 
@@ -509,6 +521,13 @@ private fun Shell(
                 AppCommand.NewChecklist -> newNote(NewNoteKind.Checklist)
                 AppCommand.Search -> search()
                 AppCommand.Settings -> openSettings()
+                is AppCommand.OpenNote -> scope.launch {
+                    // A reminder can outlast its note.
+                    if (notes.summary(command.id).first() != null) {
+                        drawer.close()
+                        open(command.id)
+                    }
+                }
                 AppCommand.ImportMarkdown -> import()
                 AppCommand.ExportAll -> export?.invoke()
                 AppCommand.ToggleLayout -> change {
@@ -536,6 +555,14 @@ private fun Shell(
                 BackStep.None -> Unit
             }
         }
+
+        // A Back gesture in settings is followed by the finger; it wins over the step above, which it repeats.
+        var settingsBack by remember { mutableFloatStateOf(0f) }
+        PredictiveBackHandler(
+            enabled = backStep == BackStep.Navigate && route.detail == DetailKey.Settings,
+            onProgress = { settingsBack = it },
+            onBack = ::leaveDetail,
+        )
 
         fun shortcut(event: KeyEvent): Boolean {
             if (!keyShortcuts || event.type != KeyEventType.KeyDown || !(event.isCtrlPressed || event.isMetaPressed)) return false
@@ -643,6 +670,11 @@ private fun Shell(
                         onImport = ::import,
                         onExport = export,
                         version = version,
+                        page = SettingsPage.entries.firstOrNull { it.name == route.settingsPage },
+                        onPage = { route = route.copy(settingsPage = it?.name) },
+                        backProgress = { settingsBack },
+                        pickSaveFolder = slots.pickSaveFolder,
+                        folderName = slots.folderName,
                         syncPage = sync?.let { controls ->
                             { back ->
                                 SyncPage(

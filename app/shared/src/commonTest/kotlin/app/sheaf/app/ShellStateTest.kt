@@ -54,6 +54,21 @@ class ShellStateTest {
     }
 
     @Test
+    fun aSettingsPageStepsBackToTheHubThenOut() {
+        val page = ShellRoute().openSettings().copy(settingsPage = "Privacy")
+        assertEquals(page, ShellRoute.decode(page.encode()))
+        val hub = page.back()!!
+        assertEquals(ShellRoute(detail = DetailKey.Settings), hub)
+        assertEquals(ShellRoute(), hub.back())
+        // Esc takes the same step in a wide window, where it otherwise leaves what is beside the list alone.
+        assertEquals(EscapeStep.CloseDetail, escapeStep(false, false, false, false, page, ShellLayout.Expanded))
+        assertEquals(EscapeStep.None, escapeStep(false, false, false, false, hub, ShellLayout.Expanded))
+        // A note opened over a page, and settings opened again, both start clean.
+        assertNull(page.open(NoteId("n")).settingsPage)
+        assertNull(page.openSettings().settingsPage)
+    }
+
+    @Test
     fun onlyOneNoteIsEverOpen() {
         val route = ShellRoute().open(NoteId("a")).open(NoteId("b"))
         assertEquals(NoteId("b"), route.openNote)

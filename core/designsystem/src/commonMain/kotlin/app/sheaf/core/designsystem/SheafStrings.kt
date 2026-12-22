@@ -884,7 +884,7 @@ object EnglishStrings :
     override fun importedCount(count: Int) = if (count == 1) "Imported 1 note" else "Imported $count notes"
     override val about = "About"
     override fun version(name: String) = "Version $name"
-    override val aboutTagline = "Local-first notes. Nothing leaves this device unless you send it."
+    override val aboutTagline = "Local-first notes. Nothing leaves this device unless you send it or turn on sync."
     override val licence = "Free software under the GNU GPL, version 3 or later"
     override val menuFile = "File"
     override val menuView = "View"
@@ -1452,7 +1452,7 @@ object ArabicStrings :
     }
     override val about = "حول التطبيق"
     override fun version(name: String) = "الإصدار $name"
-    override val aboutTagline = "ملاحظات محلية أولًا. لا يغادر شيء هذا الجهاز إلا إذا أرسلته."
+    override val aboutTagline = "ملاحظات محلية أولًا. لا يغادر شيء هذا الجهاز إلا إذا أرسلته أو فعّلت المزامنة."
     override val licence = "برنامج حر بموجب رخصة GNU GPL، الإصدار 3 أو أحدث"
     override val menuFile = "ملف"
     override val menuView = "عرض"

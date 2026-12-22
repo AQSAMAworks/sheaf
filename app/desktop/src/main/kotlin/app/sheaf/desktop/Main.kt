@@ -51,6 +51,8 @@ import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberDialogState
 import app.sheaf.app.AppCommand
+import app.sheaf.app.Reminding
+import app.sheaf.app.SettingsSlots
 import app.sheaf.app.SheafApp
 import app.sheaf.app.appStrings
 import app.sheaf.app.downloadsFolder
@@ -58,6 +60,7 @@ import app.sheaf.app.exportFileNames
 import app.sheaf.app.keepFile
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.engine.noteEngine
@@ -185,7 +188,17 @@ fun main() {
                     }
                 }
             }
-            CompositionLocalProvider(LocalExportDelivery provides delivery) {
+            // Reminders ring while the app runs; one that came while it was closed shows as it opens.
+            val bell = remember { DesktopBell(data.resolve("reminders"), { appStrings(settings.settings.value.language, Locale.current.toLanguageTag()) }, scope) }
+            bell.onOpen = { id ->
+                state.isMinimized = false
+                window.toFront()
+                commands.trySend(AppCommand.OpenNote(id))
+            }
+            LaunchedEffect(ready) {
+                bell.ring(Reminding(notes, bell, System::currentTimeMillis) { e -> System.err.println("Sheaf: reminders weren't checked: ${e.describe()}") })
+            }
+            CompositionLocalProvider(LocalExportDelivery provides delivery, LocalReminders provides bell) {
             SheafApp(
                 notes = notes,
                 settings = settings,
@@ -197,6 +210,7 @@ fun main() {
                 // The menu bar below carries the shortcuts, so the app doesn't answer them a second time.
                 keyShortcuts = false,
                 sync = ready.sync,
+                slots = SettingsSlots(pickSaveFolder = { pickSaveFolder(window, strings.chooseFolder) }),
             )
             }
         }

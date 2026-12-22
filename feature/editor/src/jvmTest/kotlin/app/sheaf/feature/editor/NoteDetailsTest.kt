@@ -9,6 +9,7 @@ import app.sheaf.core.designsystem.noteColor
 import app.sheaf.core.designsystem.noteColorOfHue
 import app.sheaf.core.designsystem.noteHue
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.InkColor
 import app.sheaf.core.model.InkOnBlock
 import app.sheaf.core.model.InkTool
@@ -78,6 +79,24 @@ class NoteDetailsTest {
         editor.undo()
         assertEquals(listOf(0, 0), editor.ink)
         assertEquals("teal", editor.content.value.details.color)
+    }
+
+    @Test
+    fun severalBoxesAreTickedInOneStepAndKeepTheirOrderAtTheBottom() = runTest {
+        val notes = NoteRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler))
+        val editor = EditorController(notes.open(notes.importMarkdown("- [ ] a\n- [ ] b\n- [ ] c\n- [ ] d\n\nend\n")))
+        fun shown() = editor.content.value.blocks.joinToString(" ") { b -> b.text + ((b.kind as? BlockKind.Todo)?.let { if (it.checked) "+" else "-" } ?: "") }
+        val before = shown()
+        val ids = editor.content.value.blocks.map { it.id }
+        // The slide went up, and took in a line that is no to-do.
+        editor.setChecked(listOf(ids[4], ids[1], ids[0]), true, toBottom = true)
+        assertEquals("c- d- a+ b+ end", shown())
+        assertTrue(editor.undo())
+        assertEquals(before, shown())
+        editor.setChecked(listOf(ids[0], ids[1]), true)
+        assertEquals("a+ b+ c- d- end", shown())
+        editor.setChecked(listOf(ids[0], ids[1]), false, toBottom = true)
+        assertEquals("a- b- c- d- end".split(" ").toSet(), shown().split(" ").toSet())
     }
 
     @Test

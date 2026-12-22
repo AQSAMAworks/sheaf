@@ -133,6 +133,11 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
+import app.sheaf.core.designsystem.PaintTicksState
+import app.sheaf.core.designsystem.paintBox
+import app.sheaf.core.designsystem.paintTicks
+import app.sheaf.core.designsystem.rememberPaintTicks
+import app.sheaf.core.model.Experiment
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.AppSettings
@@ -327,10 +332,14 @@ fun NoteEditor(
     // Room to go on writing by hand under the last line, and all of what already hangs below it.
     val overhang = shown.lastOrNull()?.let { with(density) { page.inkBottom(it).toDp() } } ?: 0.dp
     val inkRoom = maxOf(if (overhang > 0.dp) overhang + 48.dp else 0.dp, if (inking) overhang + maxHeight * .7f else 0.dp)
+    val paint = if (Experiment.PaintTicks in settings.experiments && !readOnly && !inking) rememberPaintTicks<BlockId>() else null
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .paintTicks(paint, isDone = { id -> (controller.block(id)?.kind as? BlockKind.Todo)?.checked == true }) { ids, done ->
+                controller.setChecked(ids, done, settings.checkedToBottom)
+            }
             .then(if (gridColor != null) Modifier.paperGrid(listState, gridColor, gridStep) else Modifier)
             .drawWithContent {
                 drawContent()
@@ -388,6 +397,7 @@ fun NoteEditor(
                     number = numbers[block.id] ?: 1,
                     controller = controller,
                     settings = settings,
+                    paint = paint,
                     type = type,
                     caret = focus,
                     requester = requesters.getOrPut(block.id) { FocusRequester() },
@@ -782,6 +792,7 @@ private fun BlockRow(
     number: Int,
     controller: EditorController,
     settings: AppSettings,
+    paint: PaintTicksState<BlockId>?,
     type: EditorType,
     caret: Caret?,
     requester: FocusRequester,
@@ -822,7 +833,7 @@ private fun BlockRow(
                         modifier.fillMaxWidth().padding(start = indent).heightIn(min = 48.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        TodoBox(block, kind, controller, settings.checkedToBottom, readOnly)
+                        TodoBox(block, kind, controller, settings.checkedToBottom, readOnly, paint)
                         field(Modifier.weight(1f).padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
                     }
                     BlockKind.Toggle -> Row(
@@ -881,7 +892,7 @@ private fun BlockRow(
 }
 
 @Composable
-private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorController, toBottom: Boolean, readOnly: Boolean) {
+private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorController, toBottom: Boolean, readOnly: Boolean, paint: PaintTicksState<BlockId>?) {
     val haptics = LocalHapticFeedback.current
     val strings = SheafTheme.strings
     val label = block.text.ifBlank { strings.checklist }
@@ -897,9 +908,9 @@ private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorContro
         ticked = kind.checked
     }
     // The box itself starts at the text margin; its 48 dp touch target reaches into the page margin.
-    Box(Modifier.width(36.dp).height(48.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }) {
+    Box(Modifier.width(36.dp).height(48.dp).paintBox(paint, block.id).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }) {
         Checkbox(
-            checked = kind.checked,
+            checked = paint?.shown(block.id, kind.checked) ?: kind.checked,
             // Read only: the box shows its state in full colour but doesn't respond.
             onCheckedChange = if (readOnly) {
                 null
