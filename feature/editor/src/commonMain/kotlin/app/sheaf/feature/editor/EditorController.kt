@@ -8,7 +8,9 @@ import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.InkOnBlock
 import app.sheaf.core.model.NewNoteStyle
+import app.sheaf.core.model.NoteDetails
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.Stroke
 import app.sheaf.core.model.TextStyle
@@ -767,6 +769,27 @@ class EditorController(
     fun clearDrawing(id: BlockId) {
         if (readOnly || block(id)?.kind !is BlockKind.Drawing) return
         ink(id) { clearDrawing(id) }
+    }
+
+    /** Writes [stroke] over block [id]: one change and one undo step. Returns the stroke's id, or null when refused. */
+    fun addInk(id: BlockId, stroke: Stroke): String? {
+        if (readOnly || block(id) == null) return null
+        return editText(id) { addInk(id, stroke) }
+    }
+
+    /** Erases strokes over any of the note's blocks, all in one change. */
+    fun eraseInk(ink: List<InkOnBlock>) {
+        if (!readOnly && ink.isNotEmpty()) edit { eraseInk(ink) }
+    }
+
+    /** Erases everything written over the note, in one undoable change. */
+    fun clearInk() {
+        if (!readOnly) edit { clearInk() }
+    }
+
+    /** Changes how the note looks, its day, its lock or its reminder. Like a pin, undo leaves these alone. */
+    fun changeDetails(change: (NoteDetails) -> NoteDetails) {
+        if (!readOnly) session.edit { setDetails(change(details)) }
     }
 
     /**

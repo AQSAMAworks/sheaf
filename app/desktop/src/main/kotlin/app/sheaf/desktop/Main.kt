@@ -53,7 +53,9 @@ import androidx.compose.ui.window.rememberDialogState
 import app.sheaf.app.AppCommand
 import app.sheaf.app.SheafApp
 import app.sheaf.app.appStrings
+import app.sheaf.app.downloadsFolder
 import app.sheaf.app.exportFileNames
+import app.sheaf.app.keepFile
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
 import app.sheaf.core.designsystem.SheafStrings
@@ -62,6 +64,7 @@ import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.feature.editor.ExportDelivery
 import app.sheaf.feature.editor.ExportedFile
+import app.sheaf.feature.editor.Kept
 import app.sheaf.feature.editor.LocalExportDelivery
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.CompletableDeferred
@@ -170,6 +173,11 @@ fun main() {
                     override suspend fun share(file: ExportedFile) = Unit
 
                     override suspend fun save(file: ExportedFile): Boolean = saveFile(window, file, strings)
+
+                    override suspend fun keep(file: ExportedFile): Kept {
+                        val chosen = settings.settings.value
+                        return withContext(Dispatchers.IO) { keepFile(file, fileName(file, strings), chosen, downloadsFolder()) } ?: super.keep(file)
+                    }
                 }
             }
             CompositionLocalProvider(LocalExportDelivery provides delivery) {
@@ -298,11 +306,24 @@ private suspend fun exportTo(owner: Frame, files: List<Pair<String, String>>, st
     }
 }
 
+/** [file]'s name on disk: its title made safe, with the format's extension. */
+private fun fileName(file: ExportedFile, strings: SheafStrings) =
+    exportFileNames(listOf(file.title), strings.untitled).single().removeSuffix(".md") + "." + file.format.extension
+
+/** A folder for saved files; null when the person backs out. */
+private fun pickSaveFolder(owner: Frame, title: String): String? {
+    val chooser = JFileChooser().apply {
+        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+        dialogTitle = title
+    }
+    return if (chooser.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.path else null
+}
+
 /** Saves one exported note where the person picks, named after its title. False when they cancel or it fails. */
 private suspend fun saveFile(owner: Frame, file: ExportedFile, strings: SheafStrings): Boolean {
     val extension = "." + file.format.extension
     val dialog = FileDialog(owner, strings.exportNote, FileDialog.SAVE).apply {
-        this.file = exportFileNames(listOf(file.title), strings.untitled).single().removeSuffix(".md") + extension
+        this.file = fileName(file, strings)
     }
     dialog.isVisible = true
     val name = dialog.file ?: return false

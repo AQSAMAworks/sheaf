@@ -34,12 +34,12 @@ fn ink_ids(note: &NoteDoc) -> Vec<Vec<String>> {
 #[test]
 fn ink_belongs_to_its_block_and_undoes_a_stroke_at_a_time() {
     let (note, ids) = note(&["one", "two"]);
-    note.add_ink(ids[0].clone(), stroke("a", &[10, -30, 40, 20]))
+    note.add_ink(ids[0].clone(), stroke("a", &[-10, -30, 40, 20]))
         .unwrap();
     note.add_ink(ids[1].clone(), stroke("b", &[10, 0])).unwrap();
     let made = note.add_ink(ids[1].clone(), stroke("", &[5, 5])).unwrap();
-    // Above its block is a place too, unlike on a drawing's canvas.
-    assert_eq!(note.blocks()[0].ink[0].points, [10, -30, 40, 20]);
+    // Above its block is a place too, and so is a distance from the right edge, unlike on a drawing's canvas.
+    assert_eq!(note.blocks()[0].ink[0].points, [-10, -30, 40, 20]);
     assert_eq!(
         ink_ids(&note),
         [vec!["a".to_string()], vec!["b".into(), made.clone()]]
@@ -115,7 +115,7 @@ fn ink_survives_markdown() {
         "x\ny".into(),
     )
     .unwrap();
-    a.add_ink(ids[0].clone(), stroke("a", &[10, -30, 40, 20]))
+    a.add_ink(ids[0].clone(), stroke("a", &[-10, -30, 40, 20]))
         .unwrap();
     a.add_ink(ids[0].clone(), stroke("b", &[1, 2])).unwrap();
     a.add_ink(nested, stroke("c", &[3, 4])).unwrap();

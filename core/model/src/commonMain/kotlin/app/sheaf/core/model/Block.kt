@@ -96,8 +96,9 @@ data class Block(
     val kind: BlockKind,
     val spans: List<Span>,
     /**
-     * What was drawn over the block. A page is [DrawingCanvas.WIDTH] units wide; x counts from the page's left edge
-     * and y from the block's top, negative above it.
+     * What was drawn over the block, y counting from its top. Over a picture or a drawing the block is
+     * [DrawingCanvas.WIDTH] units wide; over anything else 5 units are one dp at the default text size, and x counts
+     * from the page's left edge or, when negative, from its right edge.
      */
     val ink: List<Stroke> = emptyList(),
 ) {

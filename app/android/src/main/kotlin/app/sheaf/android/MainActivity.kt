@@ -8,6 +8,7 @@ import androidx.core.content.FileProvider
 import app.sheaf.feature.editor.ExportDelivery
 import app.sheaf.feature.editor.ExportFormat
 import app.sheaf.feature.editor.ExportedFile
+import app.sheaf.feature.editor.Kept
 import app.sheaf.feature.editor.LocalExportDelivery
 import android.content.ContentResolver
 import android.content.Context
@@ -91,6 +92,7 @@ class MainActivity : ComponentActivity() {
     private val createZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { picks.finishExport(it) }
     private val createPdf = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { picks.finishFile(it) }
     private val createPng = registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { picks.finishFile(it) }
+    private val openFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picks.finishFolder(it) }
 
     /** Where an exported note goes: the share sheet, or a file the person picks. */
     private val exportDelivery = object : ExportDelivery {
@@ -99,6 +101,12 @@ class MainActivity : ComponentActivity() {
         override suspend fun share(file: ExportedFile) = shareFile(file)
 
         override suspend fun save(file: ExportedFile): Boolean = saveFile(file)
+
+        override suspend fun keep(file: ExportedFile): Kept {
+            val settings = Notes.ready()?.settings?.settings?.value ?: return super.keep(file)
+            val resolver = applicationContext.contentResolver
+            return withContext(Dispatchers.IO) { resolver.keep(file, file.fileName(), settings) } ?: super.keep(file)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -337,6 +345,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** A folder for saved files, as the settings remember it; null when the person backs out. */
+    private suspend fun pickSaveFolder(): String? {
+        val request = picks.startFolder()
+        openFolder.launch(null)
+        val tree = request.await() ?: return null
+        return withContext(Dispatchers.IO) { applicationContext.contentResolver.takeSaveFolder(tree) }
+    }
+
     private fun exportsDir() = File(cacheDir, "exports")
 
     /**
@@ -452,6 +468,17 @@ internal class PendingPicks : ViewModel() {
     private var documents: CompletableDeferred<List<Uri>>? = null
     private var export: CompletableDeferred<Uri?>? = null
     private var file: CompletableDeferred<Uri?>? = null
+    private var folder: CompletableDeferred<Uri?>? = null
+
+    fun startFolder(): CompletableDeferred<Uri?> = CompletableDeferred<Uri?>().also {
+        folder?.cancel()
+        folder = it
+    }
+
+    fun finishFolder(uri: Uri?) {
+        folder?.complete(uri)
+        folder = null
+    }
 
     fun startFile(): CompletableDeferred<Uri?> = CompletableDeferred<Uri?>().also {
         file?.cancel()

@@ -374,6 +374,7 @@ private fun TableActions(editor: EditorController) {
             TableMenu(editor.tables, table, cell, ofColumn, expanded = open, onDismiss = { open = false })
         }
     }
+    editor.content.collectAsState().value.blocks.firstOrNull { it.id == cell.table }?.let { SaveBlockButton(it) }
 }
 
 /** The numbered-list icon, its numbers on the side a list starts from (the right, in Arabic). */

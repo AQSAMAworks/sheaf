@@ -8,7 +8,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import com.materialkolor.hct.Hct
 
 /** How the theme around was made, so a note's own colours can be grown the same way. */
@@ -52,12 +54,14 @@ const val PLAIN_NOTE = "none"
  */
 @Composable
 fun NoteTheme(color: String?, content: @Composable () -> Unit) {
-    val seed = noteSeed(color) ?: return content()
+    val seed = noteSeed(color)
     val mode = LocalSchemeMode.current
-    val scheme = remember(seed, mode) {
-        sheafColorScheme(seed, mode.dark).let { if (mode.dark && mode.pureBlack) it.pureBlack() else it }
+    val app = MaterialTheme.colorScheme
+    val scheme = remember(seed, mode, app) {
+        if (seed == null) app else sheafColorScheme(seed, mode.dark).let { if (mode.dark && mode.pureBlack) it.pureBlack() else it }
     }
-    val extras = remember(scheme) { scheme.noteExtras(mode) }
+    val extras = SheafTheme.extras.let { of -> remember(scheme, of) { if (seed == null) of else scheme.noteExtras(mode) } }
+    // The same shape with a colour or without, so a note keeps its place and what is open over it as its colour changes.
     CompositionLocalProvider(
         LocalSheafExtras provides extras,
         LocalSheafColors provides remember(scheme) { scheme.toSheafColors(mode.dark) },
@@ -93,3 +97,34 @@ fun noteWash(color: String?): Color {
         sheafColorScheme(seed, mode.dark).primaryContainer.copy(alpha = if (mode.dark) 0.35f else 0.5f).compositeOver(card)
     }
 }
+
+/** The colour of a [hue] from 0 to 360, as a note keeps it. */
+fun noteColorOfHue(hue: Float): String = noteColorName(Color(Hct.from(hue.toDouble().coerceIn(0.0, 360.0), 48.0, 50.0).toInt()))
+
+/** The hue of a note's [color], from 0 to 360; null when it isn't one. */
+fun noteHue(color: String?): Float? = noteSeed(color)?.let { Hct.fromInt(it.toArgb()).hue.toFloat() }
+
+/**
+ * The colour a picture lends a note: the hue most of its colourful pixels share, or null for a grey picture. A small
+ * copy of the picture is enough.
+ */
+fun ImageBitmap.noteColor(): String? {
+    val pixels = IntArray(width * height).also { readPixels(it) }
+    val weights = DoubleArray(HUE_BINS)
+    val step = (pixels.size / MAX_SAMPLES).coerceAtLeast(1)
+    var looked = 0
+    for (i in pixels.indices step step) {
+        looked++
+        val hct = Hct.fromInt(pixels[i] or (0xFF shl 24))
+        // Shadows, glare and greys have a hue only on paper.
+        if (hct.chroma < 14.0 || hct.tone !in 15.0..95.0) continue
+        weights[(hct.hue / 360.0 * HUE_BINS).toInt().coerceIn(0, HUE_BINS - 1)] += hct.chroma
+    }
+    if (looked == 0 || weights.sum() / looked < 2.0) return null
+    // Neighbouring bins count half, so a hue lying between two isn't beaten by a lesser one that isn't.
+    val best = weights.indices.maxBy { weights[it] + (weights[(it + 1) % HUE_BINS] + weights[(it + HUE_BINS - 1) % HUE_BINS]) / 2 }
+    return noteColorOfHue((best + 0.5f) / HUE_BINS * 360f)
+}
+
+private const val HUE_BINS = 24
+private const val MAX_SAMPLES = 4096

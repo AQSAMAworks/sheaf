@@ -1,20 +1,30 @@
 //! Ink drawn over a note: on its words, its pictures, its tables, or in the margin.
 //!
 //! Text reflows with the width of the window and the size of the letters, so ink can't be kept at a place on the
-//! page. Each stroke belongs to the block it was drawn on, in a mergeable list under that block: x counts from the
-//! page's start edge, with the page [`crate::CANVAS_WIDTH`] units wide, and y from the top of the block in the same units
-//! (negative above it). Ink therefore moves with its block, goes with it when it is deleted, and syncs, merges and
-//! undoes as a drawing's strokes do.
+//! page. Each stroke belongs to the block it was drawn on, in a mergeable list under that block, with y counted from
+//! the top of the block (negative above it). Ink therefore moves with its block, goes with it when it is deleted, and
+//! syncs, merges and undoes as a drawing's strokes do.
+//!
+//! What a unit is depends on the block, so ink stays where it was put as the page changes:
+//! - over a picture or a drawing, which grow with the page, the block is [`crate::CANVAS_WIDTH`] units wide;
+//! - over anything else, 5 units are one dp at the default text size. x counts rightwards from the page's left edge,
+//!   or, when negative, leftwards from its right edge, which is where right-to-left lines start.
 
 use loro::{LoroList, LoroMap};
 
-use crate::drawing::{self, Stroke};
+use crate::drawing::{self, Area, Stroke};
 use crate::{NoteDoc, SheafError};
 
 /// A block's list of ink. Left in place when the block becomes another kind.
 pub(crate) const INK: &str = "ink";
-/// How far above or below its block's top a point may lie: a few screens, more than one stroke reaches.
+/// How far from its block's corner a point may lie, in any direction: a few screens, more than one stroke reaches.
 const REACH: i32 = 40_000;
+const AROUND: Area = Area {
+    left: -REACH,
+    right: REACH,
+    top: -REACH,
+    bottom: REACH,
+};
 
 /// Some strokes over one block.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -84,7 +94,7 @@ impl NoteDoc {
 /// The ink over the block with this `meta`. Reading never changes the note.
 pub(crate) fn read(meta: &LoroMap) -> Vec<Stroke> {
     list_of(meta)
-        .map(|list| drawing::read_strokes(&list, -REACH, REACH))
+        .map(|list| drawing::read_strokes(&list, &AROUND))
         .unwrap_or_default()
 }
 
@@ -106,11 +116,11 @@ pub(crate) fn append(meta: &LoroMap, strokes: &[Stroke]) -> Result<(), SheafErro
 
 /// Reads one stroke of ink back from its text.
 pub(crate) fn decode(text: &str) -> Option<Stroke> {
-    Stroke::decode_in(text, -REACH, REACH)
+    Stroke::decode_in(text, &AROUND)
 }
 
 fn checked(stroke: Stroke) -> Result<Stroke, SheafError> {
-    stroke.validated_in(-REACH, REACH)
+    stroke.validated_in(&AROUND)
 }
 
 fn list_of(meta: &LoroMap) -> Option<LoroList> {

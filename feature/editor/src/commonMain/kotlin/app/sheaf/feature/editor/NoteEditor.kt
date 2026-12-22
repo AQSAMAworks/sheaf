@@ -162,7 +162,9 @@ class FindMarks(val matches: List<FindMatch>, val current: Int) {
  *
  * [header] sits under the title (the note's folder, tags and when it was edited). [find] marks matches and
  * brings the current one on screen. [attachmentPath] resolves a picture's hash to a file. With [readOnly] (a note
- * in the trash) the text can be read, selected and copied but not changed, and to-dos can't be ticked.
+ * in the trash) the text can be read, selected and copied but not changed, and to-dos can't be ticked. While
+ * [inking] the page is written over by hand (see [NoteInk]) and nothing under the ink answers. A block named by [goTo]
+ * is brought to the top, out of any toggle hiding it.
  */
 @Composable
 fun NoteEditor(
@@ -177,9 +179,12 @@ fun NoteEditor(
     onOpenImage: (Block) -> Unit = {},
     readOnly: Boolean = false,
     onPickPicture: (() -> Unit)? = null,
+    inking: Boolean = false,
+    goTo: BlockId? = null,
+    onWentTo: () -> Unit = {},
 ) = CompositionLocalProvider(LocalPickPicture provides onPickPicture) {
     val strings = SheafTheme.strings
-    val type = rememberEditorType(settings.textSize.scale)
+    val type = rememberEditorType(settings.textSize.scale, settings.font.family)
     val content by controller.content.collectAsState()
     val focus by controller.focus.collectAsState()
     val cellFocus by controller.tables.focus.collectAsState()
@@ -259,6 +264,15 @@ fun NoteEditor(
         }
     }
 
+    LaunchedEffect(goTo) {
+        val block = goTo ?: return@LaunchedEffect
+        val open = collapsed - togglesHiding(content.blocks, block, collapsed)
+        collapsed = open
+        val index = visibleBlocks(content.blocks, open).indexOfFirst { it.id == block }
+        if (index >= 0) listState.animateScrollToItem(index + headerItems)
+        onWentTo()
+    }
+
     val gridColor = paper.takeIf { settings.paper == PaperStyle.Grid }
     val gridStep = with(LocalDensity.current) { type.body.lineHeight.toDp() }
     val drag = remember(controller) { BlockDrag() }
@@ -300,7 +314,19 @@ fun NoteEditor(
     // The side margins are laid out by each row rather than by the list, so a block's drag handle can sit in them.
     val direction = LocalLayoutDirection.current
     val sides = PaddingValues(start = contentPadding.calculateStartPadding(direction), end = contentPadding.calculateEndPadding(direction))
-    Box(modifier) {
+    val textUnit = with(density) { 1.dp.toPx() } * density.fontScale * settings.textSize.scale
+    BoxWithConstraints(modifier) {
+    val page = with(density) {
+        InkPage(
+            left = contentPadding.calculateLeftPadding(direction).toPx(),
+            right = constraints.maxWidth - contentPadding.calculateRightPadding(direction).toPx(),
+            width = constraints.maxWidth.toFloat(),
+            dp = textUnit,
+        )
+    }
+    // Room to go on writing by hand under the last line, and all of what already hangs below it.
+    val overhang = shown.lastOrNull()?.let { with(density) { page.inkBottom(it).toDp() } } ?: 0.dp
+    val inkRoom = maxOf(if (overhang > 0.dp) overhang + 48.dp else 0.dp, if (inking) overhang + maxHeight * .7f else 0.dp)
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -374,6 +400,7 @@ fun NoteEditor(
                     attachmentPath = attachmentPath,
                     onOpenImage = onOpenImage,
                     readOnly = readOnly,
+                    wholePicture = inking || block.ink.isNotEmpty(),
                     modifier = Modifier,
                 )
             }
@@ -385,7 +412,7 @@ fun NoteEditor(
                 Modifier
                     .padding(sides)
                     .fillMaxWidth()
-                    .height(if (linkedFrom.isEmpty()) 200.dp else 72.dp)
+                    .height(maxOf(if (linkedFrom.isEmpty()) 200.dp else 72.dp, inkRoom))
                     .then(if (ruled != null) Modifier.ruled(ruled, gridStep) else Modifier)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !readOnly) {
                         controller.focusEnd()
@@ -394,6 +421,7 @@ fun NoteEditor(
         }
         if (noteLinks != null) linkedFrom(linkedFrom, strings, sides, onOpen = noteLinks.open)
     }
+    NoteInk(controller, shown, listState, headerItems, page, drawing = inking && !readOnly, Modifier.matchParentSize())
     // What is being dragged, lifted beside the pointer: the block's first words, or what it is.
     val dragged = drag.id?.let { id -> content.blocks.firstOrNull { it.id == id } }
     if (dragged != null) {
@@ -632,6 +660,11 @@ private fun BlockMenu(controller: EditorController, block: Block, expanded: Bool
         item(strings.moveUp, Icons.Rounded.ArrowUpward, false) { controller.moveUp(block.id) }
         item(strings.moveDown, Icons.Rounded.ArrowDownward, false) { controller.moveDown(block.id) }
         HorizontalDivider()
+        val export = LocalBlockExport.current
+        if (export != null && block.kind.savesAlone) {
+            SaveEntries(block, export, onDismiss)
+            HorizontalDivider()
+        }
         if (controller.canDuplicate(block.id)) item(strings.duplicateLine, Icons.Outlined.ContentCopy, false) { controller.duplicate(block.id) }
         item(strings.deleteLine, Icons.Outlined.Delete, true) { controller.delete(block.id) }
     }
@@ -761,6 +794,7 @@ private fun BlockRow(
     attachmentPath: suspend (String) -> String?,
     onOpenImage: (Block) -> Unit,
     readOnly: Boolean,
+    wholePicture: Boolean,
     modifier: Modifier,
 ) {
     // A nested block starts where its parent's text does after a checkbox or a chevron.
@@ -775,7 +809,7 @@ private fun BlockRow(
     CompositionLocalProvider(LocalLayoutDirection provides lineDirection) {
         when (val kind = block.kind) {
             BlockKind.Divider -> DividerRow(block, controller, readOnly, modifier.padding(start = indent))
-            is BlockKind.Image -> ImageRow(block, kind, attachmentPath, onOpenImage, modifier.padding(start = indent))
+            is BlockKind.Image -> ImageRow(block, kind, attachmentPath, onOpenImage, wholePicture, modifier.padding(start = indent))
             is BlockKind.Drawing -> DrawingRow(block, kind, controller, readOnly, modifier.padding(start = indent))
             else -> {
                 val style = type.styleFor(kind)
@@ -974,6 +1008,8 @@ private fun DrawingRow(block: Block, kind: BlockKind.Drawing, controller: Editor
         Canvas(Modifier.fillMaxWidth().height(shown)) {
             drawInk(kind.strokes, size.width / DrawingCanvas.WIDTH, paper, cache)
         }
+        // On its own corner, since a drawing has no caret to bring out the block's handle.
+        SaveBlockButton(block, Modifier.align(Alignment.TopEnd))
         if (kind.strokes.isEmpty()) {
             Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Draw, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1006,6 +1042,7 @@ private fun ImageRow(
     kind: BlockKind.Image,
     attachmentPath: suspend (String) -> String?,
     onOpen: (Block) -> Unit,
+    whole: Boolean,
     modifier: Modifier,
 ) {
     val strings = SheafTheme.strings
@@ -1028,7 +1065,8 @@ private fun ImageRow(
         // never takes the whole first screen; a tap opens it whole.
         val cap = if (maxWidth < 600.dp) 320.dp else 400.dp
         val natural = aspect?.let { maxWidth / it } ?: (maxWidth * .6f)
-        val height = natural.coerceIn(96.dp, minOf(cap, maxWidth * .75f))
+        // Written over, it shows whole, so a mark keeps its place on the picture at any width and in print.
+        val height = if (whole) natural else natural.coerceIn(96.dp, minOf(cap, maxWidth * .75f))
         val file = path
         when {
             !file.isNullOrEmpty() -> AsyncImage(

@@ -197,18 +197,6 @@ class EditorScreenshotsEnglish : EditorScreenshots(EnglishStrings) {
         }
         val seeded = seed(EnglishStrings)
         shoot(
-            "editor-en-info",
-            dark = false,
-            strings = EnglishStrings,
-            act = {
-                onNodeWithContentDescription(EnglishStrings.moreActions).performClick()
-                settle()
-                onNodeWithText(EnglishStrings.noteInfo).performClick()
-            },
-        ) {
-            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
-        }
-        shoot(
             "editor-en-paper-large",
             dark = false,
             strings = EnglishStrings,
@@ -341,7 +329,9 @@ class EditorScreenshotsMenus : EditorHarness() {
             }
             for (dark in listOf(false, true)) {
                 shoot("export-sheet-$lang-${if (dark) "dark" else "light"}", dark = dark, strings = strings, act = {
-                    onNodeWithContentDescription(strings.share).performClick()
+                    onNodeWithContentDescription(strings.moreActions).performClick()
+                    settle()
+                    onNodeWithText(strings.share).performClick()
                 }) {
                     CompositionLocalProvider(LocalExportDelivery provides FakeDelivery(canShare = true)) {
                         NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})

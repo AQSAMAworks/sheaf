@@ -12,7 +12,6 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -166,6 +165,7 @@ internal fun DrawingCanvasScreen(controller: EditorController, id: BlockId, onCl
                 ToolButton(Icons.AutoMirrored.Rounded.Redo, strings.redo, enabled = history.canRedo) { controller.redoDrawing() }
                 Spacer(Modifier.weight(1f))
                 ToolButton(Icons.Rounded.DeleteSweep, strings.clearDrawing, enabled = strokes.isNotEmpty()) { confirmingClear = true }
+                content.blocks.firstOrNull { it.id == id }?.let { SaveBlockButton(it) }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = onClose, shapes = androidx.compose.material3.ButtonDefaults.shapes()) {
                     Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -194,7 +194,7 @@ internal fun DrawingCanvasScreen(controller: EditorController, id: BlockId, onCl
 }
 
 /** A stroke being drawn: its points in canvas units, and its pressure when a pen gives it. */
-private class LiveStroke {
+internal class LiveStroke {
     val points = ArrayList<Int>()
     val pressure = ArrayList<Byte>()
     var tick by mutableIntStateOf(0)
@@ -373,9 +373,7 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
                         }
                         when (gesture) {
                             Gesture.Draw -> {
-                                val tool = if (InkChoice.tool == DrawTool.Marker) InkTool.Marker else InkTool.Pen
-                                val widths = if (tool == InkTool.Marker) Ink.markerWidths else Ink.penWidths
-                                live.stroke(tool, InkChoice.color, widths[InkChoice.width.coerceIn(0, 2)])?.let { controller.addStroke(id, it) }
+                                live.chosen()?.let { controller.addStroke(id, it) }
                                 live.clear()
                             }
                             Gesture.Erase -> {
@@ -394,9 +392,7 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
                 drawRect(edge, topLeft = Offset(-1f, -1f), size = Size(paperW * zoom + 2f, paperUnits * scale + 2f))
                 drawRect(paper, size = Size(paperW * zoom, paperUnits * scale))
                 drawInk(strokes, scale, paper, cache, faded = erasing)
-                val tool = if (InkChoice.tool == DrawTool.Marker) InkTool.Marker else InkTool.Pen
-                val widths = if (tool == InkTool.Marker) Ink.markerWidths else Ink.penWidths
-                live.stroke(tool, InkChoice.color, widths[InkChoice.width.coerceIn(0, 2)])?.let { drawInk(listOf(it), scale, paper) }
+                live.chosen()?.let { drawInk(listOf(it), scale, paper) }
             }
         }
     }
@@ -405,7 +401,7 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
 /** The tools under the paper: the colours, then pen, marker and eraser and the three widths. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun InkTools(modifier: Modifier) {
+internal fun InkTools(modifier: Modifier) {
     val strings = SheafTheme.strings
     val haptics = LocalHapticFeedback.current
     val paper = MaterialTheme.colorScheme.surfaceContainerLowest
