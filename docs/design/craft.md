@@ -38,7 +38,7 @@ The owner asked for these in December 2026, with June's settings, calendar and n
 | A note's colour is one hue that grows a whole Material scheme. It wears its own, or its folder's, or the app's | One choice keeps every ink readable in light and dark, and a folder dresses all its notes at once | Picking a background, a text colour and an accent apart |
 | The look sheet has no scrim, and the note changes behind it | The note is the preview | A sample note in a dialog |
 | Ink over a note belongs to the block under the middle of the stroke, and moves with it | A circle round a word stays round it when a line is added above, on another device too | One sheet of ink over the whole note, which slides off its words at the first edit |
-| Writing over the note is a mode with its own bar, ended by Done; two fingers scroll, and a pen once used leaves scrolling to the fingers, and a hand resting beside it changes nothing | A finger can't both scroll and write | Guessing which one was meant |
+| Writing over the note is a mode with its own bar, ended by Done; two fingers scroll. Once a pen is used, fingers only scroll and a hand resting beside it changes nothing | A finger can't both scroll and write | Guessing which one was meant |
 | The note's menu is a sheet: day, title, five tiles, rows, contents, numbers | It answers "what is this note" and acts on it, within the thumb's reach | An overflow menu and an information sheet beside it |
 | Undo, redo, look, ink and more stay at the top of a phone's note; pin and share moved into the sheet | They are used once a note, not once a minute | Seven buttons in one pill |
 | A drawing or a table saves from its own corner in two taps, to Downloads/Sheaf or a chosen folder, and says where with Share beside it | The system's save page was the slow part | A save dialog every time; it is still a setting |
@@ -86,7 +86,7 @@ The owner had found the drawer "far from creative or smart" and the app "not mod
 - Every vibration passes through `GatedHaptics` (one setting, at most one frequent tick in 35 ms). New gestures use the named helpers in `Haptics.kt` (`tick`, `hold`, `threshold`, `confirm`); some older calls still name the Compose type directly.
 - Wallpaper colours can make `secondaryContainer` dark in a light theme, so anything on a selected fill goes inside `SelectedInk`.
 - Strings go to both catalogs in `SheafStrings.kt`; counts go through functions.
-- Proof: the `Screenshots` harness and Compose UI tests. The Rust core must be built for anything that opens notes; the owner's laptop can do it since 22 December 2026 (rustup, `cargo-ndk`), one heavy job at a time. The Preview APK workflow gives a phone build.
+- Proof: the `Screenshots` harness and Compose UI tests. The Rust core must be built for anything that opens notes; the owner's laptop is too small for that, so build, test and render on GitHub Actions (the owner asked, 23 December 2026). CI's release job gives a phone build.
 
 ## Moments
 

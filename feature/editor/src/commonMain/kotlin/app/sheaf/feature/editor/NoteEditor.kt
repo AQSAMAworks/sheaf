@@ -333,6 +333,8 @@ fun NoteEditor(
     // Room to go on writing by hand under the last line, and all of what already hangs below it.
     val overhang = shown.lastOrNull()?.let { with(density) { page.inkBottom(it).toDp() } } ?: 0.dp
     val inkRoom = maxOf(if (overhang > 0.dp) overhang + 48.dp else 0.dp, if (inking) overhang + maxHeight * .7f else 0.dp)
+    // Lined paper goes on to the foot of the page, unless something follows the note.
+    val pageHeight = if (linkedFrom.isEmpty()) maxHeight else 0.dp
     val paint = if (Experiment.PaintTicks in settings.experiments && !readOnly && !inking) rememberPaintTicks<BlockId>() else null
     LazyColumn(
         state = listState,
@@ -424,7 +426,7 @@ fun NoteEditor(
                     .padding(sides)
                     .fillMaxWidth()
                     .height(maxOf(if (linkedFrom.isEmpty()) 200.dp else 72.dp, inkRoom))
-                    .then(if (ruled != null) Modifier.ruled(ruled, gridStep) else Modifier)
+                    .then(if (ruled != null) Modifier.ruled(ruled, gridStep, past = pageHeight) else Modifier)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !readOnly) {
                         controller.focusEnd()
                     },
@@ -1304,12 +1306,16 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRules(layout: T
 /** How far below the baseline descenders reach, as a share of the font size, with a hair of air: system fonts run 0.21 to 0.27. */
 private const val DescentRoom = .3f
 
-/** Rules every [step] down an empty area, continuing the lined paper under the last block. */
-private fun Modifier.ruled(color: Color, step: Dp): Modifier = drawBehind {
+/**
+ * Rules every [step] down an empty area, continuing the lined paper under the last block, and [past] its foot: the list
+ * cuts them off at the page's own.
+ */
+private fun Modifier.ruled(color: Color, step: Dp, past: Dp): Modifier = drawBehind {
     val stroke = 1.dp.toPx()
     val gap = step.toPx()
+    val foot = size.height + past.toPx()
     var y = gap - stroke
-    while (y < size.height) {
+    while (y < foot) {
         // Past both margins, as the rules under the text run.
         drawRect(color, topLeft = Offset(-size.width, y), size = Size(size.width * 3, stroke))
         y += gap
