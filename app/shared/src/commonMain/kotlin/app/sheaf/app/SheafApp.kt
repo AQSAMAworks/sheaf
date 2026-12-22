@@ -119,7 +119,10 @@ import app.sheaf.feature.notes.LibraryDrawerContent
 import app.sheaf.feature.notes.NotesPane
 import app.sheaf.feature.notes.NotesPaneState
 import app.sheaf.feature.notes.SettingsScreen
+import app.sheaf.feature.notes.SyncPage
 import app.sheaf.feature.notes.rememberNotesPaneState
+import app.sheaf.feature.notes.syncSummary
+import app.sheaf.core.sync.SyncControls
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -146,6 +149,7 @@ import app.sheaf.feature.notes.LibraryRail
  * as (title, Markdown) wherever the person chooses and says whether it worked; without it there is no export.
  * [commands] carries menu items and launcher shortcuts. [version] shows in settings. With [keyShortcuts] the app
  * answers Ctrl or Cmd with N, Shift+N, K and comma itself; a platform whose menu bar already carries them turns it off.
+ * [sync] is how notes reach other devices; without it the app says nothing about sync.
  */
 @Composable
 fun SheafApp(
@@ -161,6 +165,7 @@ fun SheafApp(
     commands: Flow<AppCommand> = emptyFlow(),
     version: String = "",
     keyShortcuts: Boolean = true,
+    sync: SyncControls? = null,
 ) {
     SheafRoot(
         notes = notes,
@@ -175,6 +180,7 @@ fun SheafApp(
         commands = commands,
         version = version,
         keyShortcuts = keyShortcuts,
+        sync = sync,
     )
 }
 
@@ -231,6 +237,7 @@ internal fun SheafRoot(
     version: String = "",
     start: ShellStart = ShellStart(),
     keyShortcuts: Boolean = true,
+    sync: SyncControls? = null,
 ) {
     val current by settings.settings.collectAsState()
     val strings = appStrings(current.language, Locale.current.toLanguageTag())
@@ -249,7 +256,7 @@ internal fun SheafRoot(
     ) {
         // The root surface gives every screen the theme's ground and its content colour, so nothing falls back to black.
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
-            Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts)
+            Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync)
         }
     }
 }
@@ -271,6 +278,7 @@ private fun Shell(
     version: String,
     start: ShellStart,
     keyShortcuts: Boolean,
+    sync: SyncControls?,
 ) {
     val strings = SheafTheme.strings
     var route by rememberSaveable(stateSaver = ShellRoute.Saver) { mutableStateOf(start.route) }
@@ -617,6 +625,18 @@ private fun Shell(
                         onImport = ::import,
                         onExport = export,
                         version = version,
+                        syncPage = sync?.let { controls ->
+                            { back ->
+                                SyncPage(
+                                    controls = controls,
+                                    settings = settings.sync,
+                                    onChange = { edit -> change { it.copy(sync = edit(it.sync)) } },
+                                    onBack = back,
+                                    systemBack = { enabled, step -> BackHandler(enabled, step) },
+                                )
+                            }
+                        },
+                        syncSummary = sync?.let { syncSummary(it) },
                     )
                 }
             }
@@ -642,6 +662,7 @@ private fun Shell(
                 actionScope = scope,
                 folded = settings.foldedFolders,
                 onFold = { id, fold -> change { it.copy(foldedFolders = if (fold) it.foldedFolders + id else it.foldedFolders - id) } },
+                sync = sync,
             )
         }
 

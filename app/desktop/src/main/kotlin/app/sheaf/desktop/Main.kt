@@ -60,6 +60,7 @@ import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.sync.SyncManager
 import app.sheaf.feature.editor.ExportDelivery
 import app.sheaf.feature.editor.ExportedFile
 import app.sheaf.feature.editor.LocalExportDelivery
@@ -88,8 +89,8 @@ import java.nio.file.StandardOpenOption
 import java.util.Properties
 import javax.swing.JFileChooser
 
-/** The open store's two ways in. */
-private class Opened(val notes: NoteRepository, val settings: SettingsRepository)
+/** The open store's ways in, and sync over them. */
+private class Opened(val notes: NoteRepository, val settings: SettingsRepository, val sync: SyncManager)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 fun main() {
@@ -112,7 +113,8 @@ fun main() {
             runCatching {
                 val store = noteEngine().openStore(data.resolve("notes").path)
                 val settings = SettingsRepository(store = store, scope = scope, io = Dispatchers.IO)
-                Opened(NoteRepository(store = store, scope = scope, io = Dispatchers.IO), settings).also { open ->
+                val notes = NoteRepository(store = store, scope = scope, io = Dispatchers.IO)
+                Opened(notes, settings, SyncManager(notes, settings, scope, syncPlatform(data, settings))).also { open ->
                     // Once per start: the trash past its retention (only when the settings could be read), empty
                     // notes left behind, then pictures no note uses. The desktop app never reopens a note as it
                     // starts, so nothing is open yet. Skipped when the file system can't say whether another copy
@@ -139,7 +141,9 @@ fun main() {
         val open by produceState<Opened?>(null) { value = opening.await() }
         fun quit() {
             save(state, windowFile)
-            open?.let { runBlocking { it.notes.closeAll() } }
+            // Out of sight at once; what was just written still goes to the other devices if that takes a moment.
+            Frame.getFrames().forEach { it.isVisible = false }
+            open?.let { runBlocking { it.notes.closeAll(); withTimeoutOrNull(QUIT_SYNC_MS) { it.sync.runInBackground() } } }
             exitApplication()
         }
         Window(onCloseRequest = ::quit, title = "Sheaf", state = state) {
@@ -162,6 +166,7 @@ fun main() {
             Menus(strings, current.defaultView, onCommand = { commands.trySend(it) }, onLayout = { layout ->
                 scope.launch { settings.update { it.copy(defaultView = layout) } }
             }, onQuit = ::quit)
+            SyncWithFocus(ready.sync, scope)
             // An exported note (a PDF or a picture) is saved where the person picks; the desktop has no share sheet.
             val delivery = remember(window, strings) {
                 object : ExportDelivery {
@@ -183,6 +188,7 @@ fun main() {
                 version = VERSION,
                 // The menu bar below carries the shortcuts, so the app doesn't answer them a second time.
                 keyShortcuts = false,
+                sync = ready.sync,
             )
             }
         }

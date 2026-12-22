@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.lifecycleScope
 import app.sheaf.app.AppCommand
 import app.sheaf.app.SheafApp
@@ -58,6 +60,8 @@ import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.sync.AndroidSyncPlatform
+import app.sheaf.core.sync.SyncManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -92,6 +96,8 @@ class MainActivity : ComponentActivity() {
     private val createPdf = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { picks.finishFile(it) }
     private val createPng = registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { picks.finishFile(it) }
 
+    private val pickSyncFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picks.finishFolder(it) }
+
     /** Where an exported note goes: the share sheet, or a file the person picks. */
     private val exportDelivery = object : ExportDelivery {
         override val canShare = true
@@ -119,6 +125,17 @@ class MainActivity : ComponentActivity() {
             }
             val notes = ready.notes
             val settings = ready.settings
+            DisposableEffect(ready) {
+                val picker: suspend () -> Uri? = { withContext(Dispatchers.Main) { picks.startFolder().also { pickSyncFolder.launch(null) }.await() } }
+                ready.syncPlatform.folderPicker = picker
+                onDispose { if (ready.syncPlatform.folderPicker === picker) ready.syncPlatform.folderPicker = null }
+            }
+            // Each time the app comes to the front; the first time, once the notes are open.
+            LifecycleStartEffect(ready) {
+                SyncJob.cancel(applicationContext)
+                ready.sync.onForeground()
+                onStopOrDispose { }
+            }
             // The system bars follow the app's own theme setting, not only the system's.
             val current by settings.settings.collectAsState()
             val dark = current.isDark(isSystemInDarkTheme())
@@ -140,6 +157,7 @@ class MainActivity : ComponentActivity() {
                 saveExport = { exportZip(it, settings) },
                 commands = commands.receiveAsFlow(),
                 version = version,
+                sync = ready.sync,
             )
             }
             // Housekeeping waits for the first screen to be laid out (two frames, wherever in a frame this starts): by
@@ -156,7 +174,11 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // Going to the background saves what is open at once, in case the system ends the process.
-        Notes.ready()?.notes?.flushAll()
+        val open = Notes.ready() ?: return
+        open.notes.flushAll()
+        if (isChangingConfigurations) return
+        val context = applicationContext
+        open.scope.launch { if (open.sync.onBackground()) SyncJob.schedule(context, open.settings.settings.value.sync) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -394,9 +416,15 @@ private fun Opening() {
 /** How long the notes may take to open before the loading indicator shows. */
 private const val LOADING_DELAY_MS = 300L
 
-/** One note store for the whole process, so pending saves outlive any one screen, and its settings beside it. */
-private object Notes {
-    class Open(val notes: NoteRepository, val settings: SettingsRepository, val scope: CoroutineScope) {
+/** One note store for the whole process, so pending saves outlive any one screen, with its settings and sync beside it. */
+internal object Notes {
+    class Open(
+        val notes: NoteRepository,
+        val settings: SettingsRepository,
+        val scope: CoroutineScope,
+        val syncPlatform: AndroidSyncPlatform,
+    ) {
+        val sync = SyncManager(notes, settings, scope, syncPlatform)
         private val maintained = AtomicBoolean(false)
 
         /**
@@ -425,7 +453,7 @@ private object Notes {
                 val failures = CoroutineExceptionHandler { _, e -> Log.e("Sheaf", "Background work failed: ${e.describe()}") }
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
                 val settings = SettingsRepository(store, scope, Dispatchers.IO)
-                Open(NoteRepository(store, scope, Dispatchers.IO), settings, scope)
+                Open(NoteRepository(store, scope, Dispatchers.IO), settings, scope, AndroidSyncPlatform(context.applicationContext))
             }.also { instance = it }
         }
     }
@@ -452,6 +480,18 @@ internal class PendingPicks : ViewModel() {
     private var documents: CompletableDeferred<List<Uri>>? = null
     private var export: CompletableDeferred<Uri?>? = null
     private var file: CompletableDeferred<Uri?>? = null
+
+    private var folder: CompletableDeferred<Uri?>? = null
+
+    fun startFolder(): CompletableDeferred<Uri?> = CompletableDeferred<Uri?>().also {
+        folder?.cancel()
+        folder = it
+    }
+
+    fun finishFolder(uri: Uri?) {
+        folder?.complete(uri)
+        folder = null
+    }
 
     fun startFile(): CompletableDeferred<Uri?> = CompletableDeferred<Uri?>().also {
         file?.cancel()
