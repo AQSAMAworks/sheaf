@@ -6,6 +6,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.noteColor
 import app.sheaf.core.designsystem.systemWeekStart
@@ -124,6 +125,13 @@ class CalendarState internal constructor(shown: Int? = null, picked: Int? = null
 
     /** The days hold the keyboard's focus, so the arrows are theirs and not the list's. */
     internal var focused by mutableStateOf(false)
+
+    internal val keys = FocusRequester()
+
+    /** Gives the days the keyboard, so the arrows go on from a day just picked with a click. */
+    internal fun takeKeys() {
+        runCatching { keys.requestFocus() }
+    }
 
     /** The days have had the keyboard once since the calendar was opened. */
     internal var greeted = false

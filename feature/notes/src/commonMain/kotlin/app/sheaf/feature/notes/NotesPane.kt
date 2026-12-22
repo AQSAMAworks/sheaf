@@ -207,7 +207,8 @@ import androidx.compose.ui.text.AnnotatedString
  * [singleColumnGallery] lays the gallery out as one column of wider cards, for a pane that sits beside a note.
  *
  * The calendar is this same list under a month's days ([CalendarLead]): the notes of the picked day, or of the month, so
- * they swipe, are picked and dragged as anywhere else. A folder with a colour is shown in it.
+ * they swipe, are picked and dragged as anywhere else. A folder with a colour is
+ * shown in it on a phone; between two other panes it would be a tinted strip.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -454,7 +455,7 @@ fun NotesPane(
     }
 
     // What floats over a phone's list lies over the whole pane.
-    ColoredPane((view as? NoteView.InFolder)?.let { folderMap[it.id]?.color }, modifier) {
+    ColoredPane((view as? NoteView.InFolder)?.takeIf { phone }?.let { folderMap[it.id]?.color }, modifier) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = SheafTheme.extras.ground,

@@ -46,7 +46,7 @@ PR #19. The owner had found the drawer "far from creative or smart" and the app 
 | A note without a title goes by its first line | A list of "Untitled" tells nothing apart | Asking for titles |
 | A note's day is its own date, or else the day it was made, in the calendar and in the drawer's week | The two must agree on what a day holds | Counting edits, which moved a note to today whenever it was touched |
 | The calendar's Today only goes to today, and + on a picked day makes a note for it | A button that at times goes somewhere and at times makes a note can't be trusted | A daily page behind Today |
-| A row is washed only by its note's own colour; a folder colours its icon, its days in the calendar and its own screen | In a mixed list, folder washes would turn every row into a patchwork | Washing rows by folder too |
+| A row is washed only by its note's own colour; a folder colours its icon, its days in the calendar and, on a phone, its own screen | In a mixed list, folder washes would turn every row into a patchwork; between two other panes a tinted one looked like a strip | Washing rows by folder too |
 | A locked note says "Locked" where its words would be, and is not copied, shared or dragged out from a list | The list must not say what the lock hides | Blurring the words |
 | Undo follows a release that changes something | A slide can end on the wrong row, so nothing done by letting go may be final | A confirmation |
 

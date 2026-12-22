@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -201,6 +202,14 @@ class CalendarTest {
             onNodeWithText(EnglishStrings.duplicateNotes).assertDoesNotExist()
             onNodeWithText(EnglishStrings.move).assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun theRailReachesItsLastItemInAShortWindow() = runDesktopComposeUiTest(width = 1000, height = 560) {
+        val app = app()
+        setContent { SheafRoot(notes = app.notes, settings = app.settings) }
+        settle()
+        onNodeWithText(EnglishStrings.settings).performScrollTo().assertIsDisplayed()
     }
 
     private class Lock(override val available: Boolean, val passes: Boolean) : DeviceLock {

@@ -456,57 +456,66 @@ fun LibraryRail(
     currentFolder: Folder? = null,
 ) {
     val strings = SheafTheme.strings
-    WideNavigationRail(
-        modifier = modifier,
-        colors = WideNavigationRailDefaults.colors(containerColor = SheafTheme.extras.ground),
-        header = {
-            // The rail places its header at its start edge and measures it unbounded, so the column takes the collapsed
-            // rail's own width to centre its buttons over the items below.
-            Column(
-                Modifier.width(CollapsedRailWidth).padding(bottom = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+    // Material's rail cuts off what doesn't fit; in a short window, or with large text, this one scrolls.
+    BoxWithConstraints(modifier) {
+        val tall = maxOf(maxHeight, RailContentHeight * LocalDensity.current.fontScale.coerceAtLeast(1f))
+        Box(Modifier.verticalScroll(rememberScrollState())) {
+            WideNavigationRail(
+                modifier = Modifier.height(tall),
+                colors = WideNavigationRailDefaults.colors(containerColor = SheafTheme.extras.ground),
+                header = {
+                    // The rail places its header at its start edge and measures it unbounded, so the column takes the collapsed
+                    // rail's own width to centre its buttons over the items below.
+                    Column(
+                        Modifier.width(CollapsedRailWidth).padding(bottom = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FloatingActionButton(onClick = { onNewNote(NewNoteKind.Text) }, elevation = FloatingActionButtonDefaults.loweredElevation()) {
+                            Icon(Icons.Rounded.Edit, contentDescription = strings.newNote)
+                        }
+                        // Stacked, not side by side: the collapsed rail's header is only as wide as its FAB.
+                        FilledTonalIconButton(onClick = { onNewNote(NewNoteKind.Checklist) }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Rounded.Checklist, contentDescription = strings.newChecklist, modifier = Modifier.size(20.dp))
+                        }
+                        FilledTonalIconButton(onClick = onTemplates, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Outlined.PostAdd, contentDescription = strings.fromTemplate, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                },
             ) {
-                FloatingActionButton(onClick = { onNewNote(NewNoteKind.Text) }, elevation = FloatingActionButtonDefaults.loweredElevation()) {
-                    Icon(Icons.Rounded.Edit, contentDescription = strings.newNote)
+                val list = !settingsOpen
+                val folders = current is NoteView.InFolder || current is NoteView.Tagged || current == NoteView.Unfiled
+                RailItem(Icons.AutoMirrored.Outlined.Notes, Icons.AutoMirrored.Rounded.Notes, strings.railNotes, list && current == NoteView.All) { onSelect(NoteView.All) }
+                RailItem(Icons.Outlined.PushPin, Icons.Rounded.PushPin, strings.pinnedSection, list && current == NoteView.Pinned, drop = DropKey.Pinned) {
+                    onSelect(NoteView.Pinned)
                 }
-                // Stacked, not side by side: the collapsed rail's header is only as wide as its FAB.
-                FilledTonalIconButton(onClick = { onNewNote(NewNoteKind.Checklist) }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.Checklist, contentDescription = strings.newChecklist, modifier = Modifier.size(20.dp))
+                RailItem(Icons.Outlined.Checklist, Icons.Rounded.Checklist, strings.todos, list && current == NoteView.Todos) { onSelect(NoteView.Todos) }
+                RailItem(Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth, strings.calendar, list && current == NoteView.Calendar) { onSelect(NoteView.Calendar) }
+                // In a folder, the item takes that folder's icon and colour, so the rail says where the list is.
+                val shown = currentFolder?.takeIf { current == NoteView.InFolder(it.id) }
+                RailItem(
+                    folderIcon(shown, selected = false),
+                    folderIcon(shown, selected = true),
+                    strings.railFoldersAndTags,
+                    list && folders,
+                    tint = folderTones(shown)?.accent,
+                    // Notes dragged over it open the drawer, where the folders are.
+                    drop = DropKey.RailFolders,
+                    onHover = onFolders,
+                    onClick = onFolders,
+                )
+                RailItem(Icons.Outlined.Delete, Icons.Rounded.Delete, strings.trash, list && current == NoteView.Trash, drop = DropKey.Trash) {
+                    onSelect(NoteView.Trash)
                 }
-                FilledTonalIconButton(onClick = onTemplates, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.PostAdd, contentDescription = strings.fromTemplate, modifier = Modifier.size(20.dp))
-                }
+                RailItem(Icons.Outlined.Settings, Icons.Rounded.Settings, strings.settings, settingsOpen, onClick = onSettings)
             }
-        },
-    ) {
-        val list = !settingsOpen
-        val folders = current is NoteView.InFolder || current is NoteView.Tagged || current == NoteView.Unfiled
-        RailItem(Icons.AutoMirrored.Outlined.Notes, Icons.AutoMirrored.Rounded.Notes, strings.railNotes, list && current == NoteView.All) { onSelect(NoteView.All) }
-        RailItem(Icons.Outlined.PushPin, Icons.Rounded.PushPin, strings.pinnedSection, list && current == NoteView.Pinned, drop = DropKey.Pinned) {
-            onSelect(NoteView.Pinned)
         }
-        RailItem(Icons.Outlined.Checklist, Icons.Rounded.Checklist, strings.todos, list && current == NoteView.Todos) { onSelect(NoteView.Todos) }
-        RailItem(Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth, strings.calendar, list && current == NoteView.Calendar) { onSelect(NoteView.Calendar) }
-        // In a folder, the item takes that folder's icon and colour, so the rail says where the list is.
-        val shown = currentFolder?.takeIf { current == NoteView.InFolder(it.id) }
-        RailItem(
-            folderIcon(shown, selected = false),
-            folderIcon(shown, selected = true),
-            strings.railFoldersAndTags,
-            list && folders,
-            tint = folderTones(shown)?.accent,
-            // Notes dragged over it open the drawer, where the folders are.
-            drop = DropKey.RailFolders,
-            onHover = onFolders,
-            onClick = onFolders,
-        )
-        RailItem(Icons.Outlined.Delete, Icons.Rounded.Delete, strings.trash, list && current == NoteView.Trash, drop = DropKey.Trash) {
-            onSelect(NoteView.Trash)
-        }
-        RailItem(Icons.Outlined.Settings, Icons.Rounded.Settings, strings.settings, settingsOpen, onClick = onSettings)
     }
 }
+
+/** What the rail's buttons and items take at the default text size, with a little to spare. */
+private val RailContentHeight = 740.dp
 
 /** The width of a collapsed wide navigation rail (Material's 96dp), which the shell keeps for it too. */
 private val CollapsedRailWidth = 96.dp

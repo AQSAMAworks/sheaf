@@ -57,7 +57,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -223,12 +222,11 @@ private fun MonthPager(
     }
     LaunchedEffect(page) { if (pager.targetPage != page) pager.animateScrollToPage(page) }
 
-    val focus = remember { FocusRequester() }
     // The keyboard's place is drawn once a key is used, not after a click.
     var keyed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         // Once as the calendar opens, and not each time it scrolls back into sight.
-        if (takeFocus && !state.greeted) runCatching { focus.requestFocus() }
+        if (takeFocus && !state.greeted) state.takeKeys()
         state.greeted = true
     }
     fun key(event: KeyEvent): Boolean {
@@ -252,7 +250,7 @@ private fun MonthPager(
     Column(
         Modifier
             .fillMaxWidth()
-            .focusRequester(focus)
+            .focusRequester(state.keys)
             .onFocusChanged {
                 state.focused = it.isFocused
                 if (!it.isFocused) keyed = false
@@ -337,6 +335,7 @@ private fun MonthPager(
                                     keyed = false
                                     haptics.tick()
                                     state.pick(date.takeIf { it != state.day })
+                                    state.takeKeys()
                                 }
                             }
                         }
@@ -508,7 +507,7 @@ private fun ListedLine(state: CalendarState, today: LocalDate, shown: Int, loade
     val day = state.day
     val away = state.month(today) != today.yearMonth || (day != null && day != today)
     Row(
-        Modifier.fillMaxWidth().padding(start = Gutter + 4.dp, end = Gutter, top = 8.dp, bottom = 4.dp).heightIn(min = 56.dp),
+        Modifier.fillMaxWidth().padding(start = Gutter, end = Gutter - 4.dp, top = 8.dp).heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -524,7 +523,13 @@ private fun ListedLine(state: CalendarState, today: LocalDate, shown: Int, loade
             Text(line, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
         AnimatedVisibility(away, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
-            TextButton(onClick = { state.pick(today) }, modifier = Modifier.testTag("calendar:today")) { Text(strings.goToToday, maxLines = 1) }
+            TextButton(
+                onClick = {
+                    state.pick(today)
+                    state.takeKeys()
+                },
+                modifier = Modifier.testTag("calendar:today"),
+            ) { Text(strings.goToToday, maxLines = 1) }
         }
         if (day != null) {
             FilledTonalIconButton(onClick = onNewNote, modifier = Modifier.testTag("calendar:new")) {
