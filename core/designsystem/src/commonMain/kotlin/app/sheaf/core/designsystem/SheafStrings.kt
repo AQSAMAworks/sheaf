@@ -8,7 +8,11 @@ package app.sheaf.core.designsystem
  *
  * Wording follows the calm ink style: short, plain, sentence case, no exclamation marks.
  */
-interface SheafStrings {
+interface SheafStrings :
+    SyncStrings,
+    SettingsStrings,
+    CalendarStrings,
+    LookStrings {
     /** The BCP 47 language this catalog speaks. */
     val language: String
 
@@ -600,7 +604,12 @@ sealed interface Elapsed {
 fun sheafStrings(languageTag: String): SheafStrings =
     if (languageTag.substringBefore('-').substringBefore('_').equals("ar", ignoreCase = true)) ArabicStrings else EnglishStrings
 
-object EnglishStrings : SheafStrings {
+object EnglishStrings :
+    SheafStrings,
+    SyncStrings by EnglishSyncStrings,
+    SettingsStrings by EnglishSettingsStrings,
+    CalendarStrings by EnglishCalendarStrings,
+    LookStrings by EnglishLookStrings {
     override val language = "en"
     override val rightToLeft = false
 
@@ -1108,7 +1117,12 @@ object EnglishStrings : SheafStrings {
     override val deleteTable = "Delete table"
 }
 
-object ArabicStrings : SheafStrings {
+object ArabicStrings :
+    SheafStrings,
+    SyncStrings by ArabicSyncStrings,
+    SettingsStrings by ArabicSettingsStrings,
+    CalendarStrings by ArabicCalendarStrings,
+    LookStrings by ArabicLookStrings {
     override val language = "ar"
     override val rightToLeft = true
 

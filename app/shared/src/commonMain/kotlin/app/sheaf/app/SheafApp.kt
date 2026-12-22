@@ -102,6 +102,7 @@ import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.dynamicColorAvailable
 import app.sheaf.core.designsystem.sheafStrings
+import app.sheaf.core.designsystem.systemHours24
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
@@ -109,6 +110,7 @@ import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.ThemeMode
+import app.sheaf.core.model.TimeFormat
 import app.sheaf.feature.editor.NoteEditorScreen
 import app.sheaf.feature.notes.EmptyState
 import app.sheaf.feature.notes.FolderPickerSheet
@@ -239,6 +241,11 @@ internal fun SheafRoot(
         pureBlack = current.pureBlack,
         strings = strings,
         haptics = current.haptics,
+        hours24 = when (current.timeFormat) {
+            TimeFormat.System -> systemHours24()
+            TimeFormat.Hours12 -> false
+            TimeFormat.Hours24 -> true
+        },
     ) {
         // The root surface gives every screen the theme's ground and its content colour, so nothing falls back to black.
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
