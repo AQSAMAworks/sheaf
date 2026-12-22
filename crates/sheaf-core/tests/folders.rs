@@ -211,7 +211,10 @@ fn opening_a_version_3_database_orders_folders_by_name() {
     // Turn it back into a version 3 database: no order, no colours, no icons.
     let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
     db.execute_batch(
-        "DROP INDEX folders_by_parent;
+        "DROP TRIGGER sync_folder_new;
+         DROP TRIGGER sync_folder_changed;
+         DROP TRIGGER sync_folder_gone;
+         DROP INDEX folders_by_parent;
          ALTER TABLE folders DROP COLUMN position;
          ALTER TABLE folders DROP COLUMN color;
          ALTER TABLE folders DROP COLUMN icon;

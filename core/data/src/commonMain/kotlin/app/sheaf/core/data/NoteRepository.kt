@@ -4,6 +4,8 @@ package app.sheaf.core.data
 import app.sheaf.core.engine.EngineException
 import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.engine.NoteStore
+import app.sheaf.core.model.LibraryState
+import app.sheaf.core.model.NoteDetails
 import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
@@ -46,6 +48,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -66,6 +70,8 @@ import kotlin.time.Duration.Companion.seconds
  * @param io where disk work runs (Dispatchers.IO in the app).
  * @param now the time in milliseconds since the Unix epoch, for the trash's retention.
  * @param lingerDelay how long a note stays open after its last handle lets go.
+ * @param edits where screens edit notes (Dispatchers.Main in the app). What another device wrote goes into an open note
+ * there too, so it never lands between a field's text being compared and changed.
  */
 class NoteRepository(
     private val store: NoteStore,
@@ -75,6 +81,7 @@ class NoteRepository(
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     /** How long a note stays open after its last handle lets go, in case a screen opens it again. */
     private val lingerDelay: Duration = 1.seconds,
+    private val edits: CoroutineContext = EmptyCoroutineContext,
 ) {
     /** Goes up after every write, so the flows know to query again. */
     private val revision = MutableStateFlow(0L)
@@ -175,18 +182,25 @@ class NoteRepository(
      * happens when the to-do has gone or become something else meanwhile. With [toBottom] (the "checked items move to
      * the bottom" setting) it moves within its list just as it does when ticked in the editor.
      */
-    suspend fun tick(id: NoteId, block: BlockId, done: Boolean, toBottom: Boolean = false) {
+    suspend fun tick(id: NoteId, block: BlockId, done: Boolean, toBottom: Boolean = false) = tick(id, listOf(block), done, toBottom)
+
+    /** [tick] for several to-dos of one note at once, as one undo step in its editor. */
+    suspend fun tick(id: NoteId, items: List<BlockId>, done: Boolean, toBottom: Boolean = false) {
+        fun List<Block>.toChange(id: BlockId) = firstOrNull { it.id == id }?.takeIf { (it.kind as? BlockKind.Todo)?.checked == !done }
         val session = open(id)
         try {
-            val blocks = session.content.value.blocks
-            val now = blocks.firstOrNull { it.id == block } ?: return
-            if ((now.kind as? BlockKind.Todo ?: return).checked == done) return
-            val place = if (toBottom) blocks.tickedPlace(now, done) else null
+            if (items.none { session.content.value.blocks.toChange(it) != null }) return
             // An undo step of its own: undoing it in the editor must not take typing with it.
             session.newUndoStep()
             session.edit {
-                setKind(block, BlockKind.Todo(done))
-                if (place != null) moveBlock(block, now.parent, place)
+                for (item in items) {
+                    // Read again each time: the ones before it may have moved.
+                    val blocks = blocks()
+                    val now = blocks.toChange(item) ?: continue
+                    val place = if (toBottom) blocks.tickedPlace(now, done) else null
+                    setKind(item, BlockKind.Todo(done))
+                    if (place != null) moveBlock(item, now.parent, place)
+                }
             }
             session.newUndoStep()
             session.flush()
@@ -217,6 +231,16 @@ class NoteRepository(
     /** Moves a note into [folder] (null for none); an open note changes in its editor too. */
     suspend fun moveNote(id: NoteId, folder: FolderId?) {
         if (!editIfOpen(id) { setFolder(folder) }) write { store.moveNote(id, folder) }
+    }
+
+    /**
+     * Changes a note's look, date, lock or reminder from what they are now; an open note changes in its editor too.
+     * Nothing happens when the note has gone.
+     */
+    suspend fun changeDetails(id: NoteId, change: (NoteDetails) -> NoteDetails) {
+        if (editIfOpen(id) { setDetails(change(details)) }) return
+        val now = withContext(io) { store.note(id) } ?: return
+        write { store.setDetails(id, change(now.details)) }
     }
 
     /**
@@ -283,10 +307,60 @@ class NoteRepository(
         return purged
     }
 
-    /** Every note outside the trash as (title, Markdown), most recently changed first, to export them all. */
-    suspend fun exportAllMarkdown(): List<Pair<String, String>> = withContext(io) {
-        store.listNotes(trashed = false).map { it.title to store.exportMarkdown(it.id) }
+    /**
+     * Every note outside the trash as (title, Markdown), most recently changed first, to export them all. [locked]
+     * notes are among them only for someone who has passed the device's unlock.
+     */
+    suspend fun exportAllMarkdown(locked: Boolean = true): List<Pair<String, String>> = withContext(io) {
+        store.listNotes(trashed = false).filter { locked || !it.details.locked }.map { it.title to store.exportMarkdown(it.id) }
     }
+
+    // --- Sync -------------------------------------------------------------------------------------------------
+
+    /** Goes up after every write here or from a sync, for whatever watches for something to send. */
+    val changes: StateFlow<Long> get() = revision.asStateFlow()
+
+    /**
+     * Runs [block] on the store for a sync, on [io]. It must not change notes itself: [receiveNote], [mergeLibrary]
+     * and [receiveAttachment] do, so that open editors and lists follow.
+     */
+    suspend fun <T> syncing(block: (NoteStore) -> T): T = withContext(io) { block(store) }
+
+    /** Merges a note another device wrote to [remote]; an open editor shows the change under its caret. */
+    suspend fun receiveNote(remote: String, id: NoteId, bytes: ByteArray, createdAt: Long, updatedAt: Long): Boolean {
+        // What is typed and not saved yet goes in first, so the merge is of everything there is.
+        registry.withLock { live[id] }?.flush()
+        // Once it is in the store, the open editor and the lists hear of it even if the sync is stopped just then.
+        return withContext(NonCancellable) {
+            val merged = withContext(io) { store.receiveNote(remote, id, bytes, createdAt, updatedAt) }
+            if (merged) {
+                // Not under the registry: closing every note holds it, and the main thread may be waiting for that.
+                registry.withLock { live[id] }?.receive(bytes)
+                changed()
+            }
+            merged
+        }
+    }
+
+    /** Takes over newer folders, trash and deletions; an editor holding a note that was deleted is told. */
+    suspend fun mergeLibrary(state: LibraryState): Boolean = withContext(NonCancellable) {
+        val outcome = withContext(io) { store.mergeLibrary(state) }
+        if (outcome.changed) changed()
+        if (outcome.deletedNotes.isNotEmpty()) markGone()
+        outcome.changed
+    }
+
+    /** Keeps an attachment that arrived, if its bytes are the ones [hash] names. False when they are not. */
+    suspend fun receiveAttachment(hash: String, bytes: ByteArray, mimeType: String): Boolean {
+        val kept = withContext(io) { store.putAttachment(bytes, mimeType) } == hash
+        if (kept) attachmentsArrived.update { it + 1 }
+        return kept
+    }
+
+    private val attachmentsArrived = MutableStateFlow(0)
+
+    /** Goes up as attachments arrive, so a picture that was missing can be looked for again. */
+    val arrivedAttachments: StateFlow<Int> = attachmentsArrived.asStateFlow()
 
     /** Stores picture bytes once and returns the hash an image block keeps. */
     suspend fun putAttachment(bytes: ByteArray, mimeType: String): String =
@@ -339,9 +413,11 @@ class NoteRepository(
         val canUndo: Boolean = false,
         /** Whether [NoteSession.redo] has something to apply again. */
         val canRedo: Boolean = false,
+        val details: NoteDetails = NoteDetails(),
     ) {
         /** No title and no text; a lone divider or picture still counts as content. */
         fun isEmpty(): Boolean = title.isBlank() && blocks.all {
+            if (it.ink.isNotEmpty()) return@all false
             // A drawing with nothing on it and a table of blank cells are as empty as a line with no words.
             when (val kind = it.kind) {
                 is BlockKind.Drawing -> kind.strokes.isEmpty()
@@ -414,6 +490,21 @@ class NoteRepository(
             return result
         }
 
+        /** Takes in changes the store already has, which came from another device: nothing is left to save. */
+        suspend fun receive(bytes: ByteArray) = withContext(edits) {
+            // Asked for again and again rather than waited for: a lock handed over while the main thread waits for
+            // [closeAll] would never be let go.
+            while (!saving.tryLock()) delay(5)
+            try {
+                if (!closed && !_gone.value) {
+                    document.import(bytes)
+                    _content.value = read()
+                }
+            } finally {
+                saving.unlock()
+            }
+        }
+
         fun newUndoStep() {
             check(!closed) { "the note is closed" }
             document.newUndoStep()
@@ -452,7 +543,7 @@ class NoteRepository(
 
         /**
          * Saves what is left and closes the document; a note made this run, left empty and asked to be discarded
-         * ([discard]) is deleted. Runs under [registry], after the note has left [live].
+         * ([discard]) is deleted, or goes to the trash if another device may have it by now. Runs under [registry], after the note has left [live].
          */
         suspend fun finish(discard: Boolean) {
             pendingSave?.cancel()
@@ -463,7 +554,7 @@ class NoteRepository(
                     closed = true
                     document.close()
                     val delete = discard && empty && !_gone.value && id in createdHere
-                    if (delete) store.deleteNote(id)
+                    if (delete) store.discardNote(id)
                     delete
                 }
             }
@@ -484,6 +575,7 @@ class NoteRepository(
             folder = document.folder,
             canUndo = document.canUndo,
             canRedo = document.canRedo,
+            details = document.details,
         )
     }
 
@@ -663,7 +755,8 @@ class NoteRepository(
 
     /**
      * The housekeeping for app start: deletes notes kept in the trash longer than [trashDays] (none for 0, and
-     * none for null: the settings couldn't be read, so how long to keep them isn't known), notes left empty, then
+     * none for null: the settings couldn't be read, so how long to keep them isn't known; or notes are synced, and one
+     * may have been taken out of the trash on another device: then the sync does it), notes left empty, then
      * pictures no note uses. Failures are left to the scope's handler, so housekeeping never stops the app.
      *
      * Run it once the first screen has been shown, so a note the app reopens as it comes back has already asked

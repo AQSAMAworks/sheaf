@@ -39,42 +39,47 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.AddReaction
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.EditCalendar
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Output
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.FloatingToolbarExitDirection
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,6 +87,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -119,6 +125,7 @@ import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -126,26 +133,42 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.sheaf.core.designsystem.SheafSnackbarHost
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.NoteTemplate
 import app.sheaf.core.data.createFromTemplate
 import app.sheaf.core.designsystem.FolderColor
+import app.sheaf.core.designsystem.LocalDeviceLock
+import app.sheaf.core.designsystem.LocalReminders
+import app.sheaf.core.designsystem.NoDeviceLock
+import app.sheaf.core.designsystem.NoteTheme
 import app.sheaf.core.designsystem.SheafMenu
+import app.sheaf.core.designsystem.SheafSnackbarHost
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.folderIcon
 import app.sheaf.core.designsystem.folderTones
+import app.sheaf.core.designsystem.noteColor
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Block
+import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.NoteDetails
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
+import app.sheaf.core.model.SaveTo
 import kotlin.math.roundToInt
 import kotlin.time.Clock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDateTime
 
 /**
  * A note open for editing. Opens the note on entry and saves and closes it when its entry goes (the note stays
@@ -193,6 +216,64 @@ fun NoteEditorScreen(
 ) {
     val holder = rememberEditorHolder(notes, id, newNote = if (isNew) settings.newNoteStartsWith else null)
     val controller by holder.controller.collectAsState()
+    val summary by holder.summary.collectAsState()
+    // Only what the look and the lock need, so typing doesn't come through here.
+    val open = controller
+    val live = remember(open) { open?.content?.map { it.details to it.folder }?.distinctUntilChanged() }
+        ?.collectAsState(open?.content?.value?.let { it.details to it.folder })?.value
+    val details = live?.first ?: summary?.details ?: NoteDetails()
+    val folder = folderOf(notes, if (live != null) live.second else summary?.folder)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, holder) {
+        val watch = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) holder.away() else if (event == Lifecycle.Event.ON_START) holder.back()
+        }
+        lifecycle.addObserver(watch)
+        onDispose { lifecycle.removeObserver(watch) }
+    }
+    NoteTheme(noteColor(details.color, folder?.color)) {
+        if (details.locked && !holder.unlocked) {
+            LockedNote(onOpened = { holder.unlocked = true }, onBack = onBack, modifier = modifier)
+        } else {
+            if (details.locked) {
+                val lock = LocalDeviceLock.current
+                DisposableEffect(lock) {
+                    lock.showsLocked(true)
+                    onDispose { lock.showsLocked(false) }
+                }
+            }
+            EditorScreen(
+                notes, id, holder, onBack, modifier, details.over(settings), settings, startDrawing, onDrawingStarted, folderPicker, onShare, onNew, onDuplicated,
+                onTrashed, onOpenNote, fromNote, pickImage, wide,
+            )
+        }
+    }
+}
+
+/** The open note itself. [settings] carry its own typeface and paper; [app] is what they are for the rest of the notes. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun EditorScreen(
+    notes: NoteRepository,
+    id: NoteId,
+    holder: EditorHolder,
+    onBack: (() -> Unit)?,
+    modifier: Modifier,
+    settings: AppSettings,
+    app: AppSettings,
+    startDrawing: Boolean,
+    onDrawingStarted: () -> Unit,
+    folderPicker: (@Composable (current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) -> Unit)?,
+    onShare: ((title: String, text: String) -> Unit)?,
+    onNew: (() -> Unit)?,
+    onDuplicated: (NoteId) -> Unit,
+    onTrashed: (NoteId) -> Unit,
+    onOpenNote: ((NoteId) -> Unit)?,
+    fromNote: Boolean,
+    pickImage: (suspend () -> Pair<ByteArray, String>?)?,
+    wide: Boolean,
+) {
+    val controller by holder.controller.collectAsState()
     val trashedHere by holder.trashed.collectAsState()
     val missing by holder.missing.collectAsState()
     val summary by holder.summary.collectAsState()
@@ -213,7 +294,15 @@ fun NoteEditorScreen(
     var query by remember(id) { mutableStateOf("") }
     var matchIndex by remember(id) { mutableIntStateOf(0) }
     var panelOpen by remember(id) { mutableStateOf(false) }
-    var info by remember(id) { mutableStateOf(false) }
+    var options by remember(id) { mutableStateOf(false) }
+    var looking by remember(id) { mutableStateOf(false) }
+    var choosingEmoji by remember(id) { mutableStateOf(false) }
+    var reminding by remember(id) { mutableStateOf(false) }
+    var dayPicking by remember(id) { mutableStateOf<DayPart?>(null) }
+    var goTo by remember(id) { mutableStateOf<BlockId?>(null) }
+    // The page is being written over by hand.
+    var inkOn by remember(id) { mutableStateOf(false) }
+    var clearingInk by remember(id) { mutableStateOf(false) }
     var exporting by remember(id) { mutableStateOf(false) }
     val exportDelivery = LocalExportDelivery.current
     var picking by remember(id) { mutableStateOf(false) }
@@ -231,6 +320,7 @@ fun NoteEditorScreen(
         editor?.workOutSums = settings.workOutSums
     }
     val content = editor?.content?.collectAsState()?.value
+    val inking = inkOn && !readOnly
     val typing = editor?.selection?.collectAsState()?.value != null
     val matches = remember(content, query, findOpen) {
         if (!findOpen || content == null) emptyList() else findMatches(content.title, content.blocks, query)
@@ -243,6 +333,14 @@ fun NoteEditorScreen(
         keyboard?.hide()
         Unit
     }
+    val colorFromPicture by rememberUpdatedState(Experiment.ColorFromPicture in settings.experiments)
+    // The experiment: a note that has no colour takes the one of its first picture, once, and it is the note's to change.
+    suspend fun lendColor() {
+        val note = holder.controller.value ?: return
+        if (!colorFromPicture || note.content.value.details.color != null) return
+        val color = pictureColors(note.content.value.blocks, notes::attachmentPath).firstOrNull() ?: return
+        note.changeDetails { if (it.color == null) it.copy(color = color) else it }
+    }
     val insertImage: (() -> Unit)? = pickImage?.let { pick ->
         {
             // In the editor's own scope, which outlives the screen being made again while the picker is open
@@ -251,6 +349,7 @@ fun NoteEditorScreen(
                 val (bytes, mime) = pick() ?: return@launch
                 val hash = notes.putAttachment(bytes, mime)
                 holder.controller.value?.insertImage(hash)
+                lendColor()
             }
         }
     }
@@ -293,7 +392,65 @@ fun NoteEditorScreen(
         findOpen = false
         query = ""
     }
+    val fonts = LocalFontFamilyResolver.current
+    val region = androidx.compose.ui.text.intl.Locale.current.region
+    val printFolder = folderOf(notes, content?.folder)?.name
+    val made: suspend (Block?, ExportFormat) -> ExportedFile = { alone, format ->
+        val now = holder.controller.value!!.content.value
+        exportNote(
+            title = if (alone == null) now.title else partTitle(strings, alone.kind, now.title),
+            blocks = if (alone == null) now.blocks else listOf(alone.copy(parent = null, depth = 0)),
+            meta = printMeta(strings, printFolder, now.details.date ?: summary?.updatedAt),
+            strings = strings,
+            format = format,
+            fonts = fonts,
+            paper = Paper.forRegion(region),
+            attachmentPath = notes::attachmentPath,
+            family = settings.font.family,
+            alone = alone != null,
+        )
+    }
+
+    /** Keeps [file] where the settings say and says where that is, with sharing it a tap away. Whether it was kept. */
+    suspend fun keep(file: ExportedFile): Boolean {
+        val delivery = exportDelivery ?: return false
+        val place = when (val kept = delivery.keep(file)) {
+            Kept.Cancelled -> return false
+            Kept.FolderGone -> {
+                scope.launch { snackbar.showSnackbar(strings.saveFolderGone) }
+                if (!delivery.save(file)) return false
+                null
+            }
+            is Kept.Saved -> kept.place
+        }
+        scope.launch {
+            val share = strings.share.takeIf { delivery.canShare }
+            val pressed = snackbar.showSnackbar(place?.let(strings::savedTo) ?: strings.exportSaved, actionLabel = share, duration = SnackbarDuration.Short)
+            if (pressed == SnackbarResult.ActionPerformed) delivery.share(file)
+        }
+        return true
+    }
+
+    fun deliver(alone: Block?, format: ExportFormat, share: Boolean) {
+        val delivery = exportDelivery ?: return
+        scope.launch {
+            try {
+                val file = made(alone, format)
+                if (share) delivery.share(file) else keep(file)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Out of memory included: what is too big to draw says so rather than closing the app.
+                snackbar.showSnackbar(strings.savePartFailed)
+            }
+        }
+    }
+    val blockExport = exportDelivery?.let { delivery ->
+        BlockExport(settings.quickSaveFormat, delivery.canShare, save = { b, f -> deliver(b, f, share = false) }, share = { b, f -> deliver(b, f, share = true) })
+    }
+
     // Back closes what is open over the note before it leaves the note.
+    if (inking) EditorBackHandler(enabled = true) { inkOn = false }
     if (panelOpen || findOpen) {
         EditorBackHandler(enabled = true) { if (panelOpen) panelOpen = false else closeFind() }
     }
@@ -303,6 +460,10 @@ fun NoteEditorScreen(
         val e = editor?.takeIf { known && !trashedHere } ?: return false
         if (event.key == Key.Escape) {
             return when {
+                inking -> {
+                    inkOn = false
+                    true
+                }
                 findOpen -> closeFind().let { true }
                 panelOpen -> {
                     panelOpen = false
@@ -348,6 +509,7 @@ fun NoteEditorScreen(
                         if (!target.isOpen) return@launch
                         target.insertImage(notes.putAttachment(bytes, type))
                     }
+                    if (dropped.pictures.isNotEmpty()) lendColor()
                     for (text in dropped.texts) if (target.isOpen) target.insertMarkdown(text)
                 }
                 return true
@@ -401,7 +563,21 @@ fun NoteEditorScreen(
                         // One pill for what is done with the note, as round as the button across from it.
                         Surface(shape = CircleShape, color = SheafTheme.extras.paperFloat, modifier = Modifier.padding(end = 8.dp)) {
                             Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (editor != null && content != null && known && !trashedHere) {
+                                if (inking && editor != null && content != null) {
+                                    IconButton(onClick = { editor.undo() }, enabled = editor.canUndo(content)) {
+                                        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.undo)
+                                    }
+                                    IconButton(onClick = { editor.redo() }, enabled = content.canRedo) {
+                                        Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.redo)
+                                    }
+                                    IconButton(onClick = { clearingInk = true }, enabled = content.blocks.any { it.ink.isNotEmpty() }) {
+                                        Icon(Icons.Rounded.DeleteSweep, contentDescription = strings.clearInk)
+                                    }
+                                    Button(onClick = { inkOn = false }, modifier = Modifier.padding(start = 4.dp).height(44.dp)) {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Text(strings.doneDrawing, modifier = Modifier.padding(start = 8.dp))
+                                    }
+                                } else if (editor != null && content != null && known && !trashedHere) {
                                     // Undo and redo appear once there is history, so a note just opened has a calm bar.
                                     val canUndo = editor.canUndo(content)
                                     if (!readOnly && (canUndo || content.canRedo)) {
@@ -412,7 +588,7 @@ fun NoteEditorScreen(
                                             Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.redo)
                                         }
                                     }
-                                    if (!readOnly) {
+                                    if (!readOnly && wide) {
                                         IconToggleButton(checked = content.pinned, onCheckedChange = editor::setPinned) {
                                             Icon(
                                                 if (content.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
@@ -420,7 +596,7 @@ fun NoteEditorScreen(
                                             )
                                         }
                                     }
-                                    if (onShare != null) {
+                                    if (onShare != null && wide) {
                                         IconButton(
                                             onClick = {
                                                 // One place to send a note from: as text, a PDF or a picture.
@@ -435,41 +611,26 @@ fun NoteEditorScreen(
                                             Icon(Icons.Rounded.Share, contentDescription = strings.share)
                                         }
                                     }
-                                    OverflowMenu(
-                                        inTrash = readOnly,
-                                        canMove = folderPicker != null,
-                                        onFind = openFind,
-                                        onDuplicate = {
-                                            scope.launch {
-                                                editor.flush()
-                                                onDuplicated(notes.duplicate(id))
-                                            }
-                                        },
-                                        onMove = { picking = true },
-                                        onCopy = { markdown ->
-                                            markdown(editor.markdown())
-                                            scope.launch { snackbar.showSnackbar(strings.copied) }
-                                        },
-                                        onInfo = {
-                                            info = true
+                                    if (!readOnly) {
+                                        ToolButton(Icons.Rounded.Palette, strings.noteLook) {
+                                            hideKeyboard()
+                                            looking = true
+                                        }
+                                        ToolButton(Icons.Rounded.Gesture, strings.drawOnNote) {
+                                            hideKeyboard()
+                                            panelOpen = false
+                                            closeFind()
+                                            inkOn = true
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            hideKeyboard()
+                                            options = true
+                                            // So what the sheet says of the note is of the note as it is now.
                                             scope.launch { editor.flush() }
                                         },
-                                        onExport = if (exportDelivery != null && onShare == null) {
-                                            {
-                                                exporting = true
-                                                scope.launch { editor.flush() }
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                        onTrash = {
-                                            holder.trash()
-                                            onBack?.invoke()
-                                            onTrashed(id)
-                                        },
-                                        onRestore = { scope.launch { notes.restore(id) } },
-                                        onDeleteForever = { if (settings.confirmDelete) confirmingDelete = true else deleteForever() },
-                                    )
+                                    ) { Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions) }
                                 }
                             }
                         }
@@ -532,7 +693,7 @@ fun NoteEditorScreen(
                                     // A phone's end margin has room for a line's handle.
                                     val sideEnd = if (wide || readOnly) side else maxOf(side, 34.dp)
                                     val listState = rememberLazyListState()
-                                    CompositionLocalProvider(LocalPageFloor provides { pageFloor }) {
+                                    CompositionLocalProvider(LocalPageFloor provides { pageFloor }, LocalBlockExport provides blockExport) {
                                         NoteEditor(
                                             controller = editor,
                                             modifier = Modifier.fillMaxSize(),
@@ -543,10 +704,13 @@ fun NoteEditorScreen(
                                             header = {
                                                 NoteMeta(
                                                     summary = summary,
+                                                    details = content.details,
                                                     folder = folderOf(notes, content.folder),
                                                     canMove = folderPicker != null && !readOnly,
-                                                    // A note just made and still empty hasn't been edited yet.
-                                                    showEdited = !content.isEmpty(),
+                                                    editable = !readOnly,
+                                                    shown = settings.showNoteDate,
+                                                    onDay = { dayPicking = it },
+                                                    onEmoji = { choosingEmoji = true },
                                                     onMove = { picking = true },
                                                     onRestore = { scope.launch { notes.restore(id) } },
                                                 )
@@ -556,10 +720,15 @@ fun NoteEditorScreen(
                                             onOpenImage = { viewing = it },
                                             readOnly = readOnly,
                                             onPickPicture = insertImage,
+                                            inking = inking,
+                                            goTo = goTo,
+                                            onWentTo = { goTo = null },
                                         )
                                     }
                                 }
-                                if (!floating && !readOnly) {
+                                if (!floating && inking) {
+                                    InkTools(Modifier.align(Alignment.CenterHorizontally).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp))
+                                } else if (!floating && !readOnly) {
                                     DockedEditorToolbar(
                                         editor = editor,
                                         typing = typing,
@@ -573,7 +742,9 @@ fun NoteEditorScreen(
                                     )
                                 }
                             }
-                            if (floating) {
+                            if (floating && inking) {
+                                InkTools(Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarMargin))
+                            } else if (floating) {
                                 FloatingEditorToolbar(
                                     editor = editor,
                                     typing = typing,
@@ -620,7 +791,7 @@ fun NoteEditorScreen(
     ) {
         val shown = lastDrawing
         if (editor != null && shown != null) {
-            DrawingCanvasScreen(editor, shown, onClose = { editor.closeDrawing() })
+            CompositionLocalProvider(LocalBlockExport provides blockExport) { DrawingCanvasScreen(editor, shown, onClose = { editor.closeDrawing() }) }
         }
     }
     if (drawingId != null && editor != null) {
@@ -665,36 +836,149 @@ fun NoteEditorScreen(
         )
     }
     if (exporting && open != null && known && exportDelivery != null) {
-        val note = open.content.collectAsState().value
-        val folder = folderOf(notes, note.folder)?.name
-        val fonts = LocalFontFamilyResolver.current
-        val region = androidx.compose.ui.text.intl.Locale.current.region
         ExportSheet(
             delivery = exportDelivery,
-            export = { format ->
-                val now = open.content.value
-                exportNote(
-                    title = now.title,
-                    blocks = now.blocks,
-                    meta = printMeta(strings, folder, summary?.updatedAt),
-                    strings = strings,
-                    format = format,
-                    fonts = fonts,
-                    paper = Paper.forRegion(region),
-                    attachmentPath = notes::attachmentPath,
-                )
-            },
+            keep = { keep(it) },
+            asks = settings.saveTo == SaveTo.Ask,
+            export = { format -> made(null, format) },
             onResult = { message -> scope.launch { snackbar.showSnackbar(message) } },
             onDismiss = { exporting = false },
             onShareText = onShare?.let { share -> { share(open.content.value.title, open.markdown()) } },
         )
     }
-    if (info && open != null && known) {
-        NoteInfoSheet(
-            content = open.content.collectAsState().value,
+    if (options && open != null && known) {
+        val now = open.content.collectAsState().value
+        val lock = LocalDeviceLock.current
+        val reminders = LocalReminders.current
+        val copy = rememberClipboard()
+        NoteOptionsSheet(
+            content = now,
             summary = summary,
-            folder = folderOf(notes, open.content.collectAsState().value.folder),
-            onDismiss = { info = false },
+            folder = folderOf(notes, now.folder),
+            actions = NoteActions(
+                pin = open::setPinned.takeIf { !readOnly },
+                lock = {
+                    if (now.details.locked) {
+                        open.changeDetails { it.copy(locked = false) }
+                    } else {
+                        scope.launch {
+                            when {
+                                !lock.available -> snackbar.showSnackbar(strings.lockNeedsScreenLock)
+                                // Passed once now, so a note is never locked by an unlock that doesn't work.
+                                lock.unlock(strings.lockNote) -> {
+                                    holder.unlocked = true
+                                    open.changeDetails { it.copy(locked = true) }
+                                    snackbar.showSnackbar(strings.lockedNow, duration = SnackbarDuration.Long)
+                                }
+                            }
+                        }
+                    }
+                    Unit
+                }.takeIf { !readOnly && lock !== NoDeviceLock },
+                remind = { reminding = true }.takeIf { !readOnly && reminders?.available == true },
+                share = {
+                    if (exportDelivery != null) exporting = true else onShare?.invoke(now.title, open.markdown())
+                    Unit
+                }.takeIf { onShare != null || exportDelivery != null },
+                shares = onShare != null || exportDelivery?.canShare == true,
+                save = if (exportDelivery != null) ({ format -> deliver(null, format, share = false) }) else null,
+                find = openFind,
+                goTo = { goTo = it },
+                move = { picking = true }.takeIf { folderPicker != null && !readOnly },
+                duplicate = {
+                    scope.launch {
+                        open.flush()
+                        onDuplicated(notes.duplicate(id))
+                    }
+                    Unit
+                }.takeIf { !readOnly },
+                copyMarkdown = {
+                    copy(open.markdown())
+                    scope.launch { snackbar.showSnackbar(strings.copied) }
+                },
+                clearInk = { clearingInk = true }.takeIf { !readOnly && now.blocks.any { it.ink.isNotEmpty() } },
+                trash = {
+                    holder.trash()
+                    onBack?.invoke()
+                    onTrashed(id)
+                }.takeIf { !readOnly },
+                restore = {
+                    scope.launch { notes.restore(id) }
+                    Unit
+                }.takeIf { readOnly },
+                deleteForever = { if (settings.confirmDelete) confirmingDelete = true else deleteForever() }.takeIf { readOnly },
+            ),
+            onDismiss = { options = false },
+        )
+    }
+    if (looking && open != null && !readOnly) {
+        val now = open.content.collectAsState().value
+        NoteLookSheet(
+            details = now.details,
+            folderColor = folderOf(notes, now.folder)?.color,
+            settings = app,
+            pictures = { pictureColors(now.blocks, notes::attachmentPath) },
+            onChange = open::changeDetails,
+            onDismiss = { looking = false },
+        )
+    }
+    if (choosingEmoji && open != null && !readOnly) {
+        EmojiSheet(
+            chosen = open.content.value.details.emoji,
+            onPick = { emoji ->
+                choosingEmoji = false
+                open.changeDetails { it.copy(emoji = emoji) }
+            },
+            onDismiss = { choosingEmoji = false },
+        )
+    }
+    if (reminding && open != null && !readOnly) {
+        val reminders = LocalReminders.current
+        RemindSheet(
+            current = open.content.value.details.remindAt,
+            onPick = { at ->
+                reminding = false
+                if (at != null && at <= Clock.System.now().toEpochMilliseconds()) {
+                    scope.launch { snackbar.showSnackbar(strings.remindPast) }
+                } else {
+                    open.changeDetails { it.copy(remindAt = at) }
+                    scope.launch {
+                        if (at != null) snackbar.showSnackbar(if (reminders?.allow() == true) strings.reminderAt(strings.noteDayLabel(at)) else strings.remindersOff)
+                    }
+                }
+            },
+            onDismiss = { reminding = false },
+        )
+    }
+    val partPicking = dayPicking
+    if (partPicking != null && open != null && !readOnly) {
+        val at = localTime(open.content.value.details.date ?: summary?.createdAt ?: Clock.System.now().toEpochMilliseconds())
+        val set = { to: LocalDateTime ->
+            dayPicking = null
+            open.changeDetails { it.copy(date = to.millis()) }
+        }
+        when (partPicking) {
+            DayPart.Day -> DayDialog(at.date, onPick = { set(LocalDateTime(it, at.time)) }, onDismiss = { dayPicking = null })
+            DayPart.Time -> TimeDialog(at.time, onPick = { set(LocalDateTime(at.date, it)) }, onDismiss = { dayPicking = null })
+            DayPart.Made -> {
+                dayPicking = null
+                open.changeDetails { it.copy(date = null) }
+            }
+        }
+    }
+    if (clearingInk && open != null) {
+        AlertDialog(
+            onDismissRequest = { clearingInk = false },
+            text = { Text(strings.clearInkQuestion) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        clearingInk = false
+                        open.clearInk()
+                    },
+                ) { Text(strings.clear) }
+            },
+            dismissButton = { TextButton(onClick = { clearingInk = false }) { Text(strings.cancel) } },
         )
     }
     viewing?.let { block ->
@@ -776,64 +1060,25 @@ private fun rememberClipboard(): (String) -> Unit {
     }
 }
 
-@Composable
-private fun OverflowMenu(
-    inTrash: Boolean,
-    canMove: Boolean,
-    onFind: () -> Unit,
-    onDuplicate: () -> Unit,
-    onMove: () -> Unit,
-    onCopy: (markdown: (String) -> Unit) -> Unit,
-    onInfo: () -> Unit,
-    onExport: (() -> Unit)?,
-    onTrash: () -> Unit,
-    onRestore: () -> Unit,
-    onDeleteForever: () -> Unit,
-) {
-    val strings = SheafTheme.strings
-    val copy = rememberClipboard()
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions) }
-        SheafMenu(expanded = open, onDismissRequest = { open = false }) {
-            @Composable
-            fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, action: () -> Unit) = DropdownMenuItem(
-                text = { Text(label) },
-                leadingIcon = { Icon(icon, contentDescription = null) },
-                onClick = {
-                    open = false
-                    action()
-                },
-            )
-            item(strings.findInNote, Icons.Rounded.Search, onFind)
-            if (!inTrash) item(strings.duplicate, Icons.Rounded.LibraryAdd, onDuplicate)
-            if (canMove && !inTrash) item(strings.moveToFolder, Icons.AutoMirrored.Rounded.DriveFileMove, onMove)
-            item(strings.copyAsMarkdown, Icons.Rounded.ContentCopy) { onCopy(copy) }
-            if (onExport != null) item(strings.exportNote, Icons.Rounded.Output, onExport)
-            item(strings.noteInfo, Icons.Rounded.Info, onInfo)
-            HorizontalDivider()
-            if (inTrash) {
-                item(strings.restore, Icons.Rounded.RestoreFromTrash, onRestore)
-                item(strings.deleteForever, Icons.Rounded.DeleteForever, onDeleteForever)
-            } else {
-                item(strings.moveToTrash, Icons.Rounded.Delete, onTrash)
-            }
-        }
-    }
-}
+/** Which part of a note's day is being changed; [Made] goes back to when the note was made. */
+internal enum class DayPart { Day, Time, Made }
 
 /**
- * Under the title: the folder chip, the note's tags and when it was last edited; a banner if it is in the trash.
- * One flowing row: every item sits centred in a slot as tall as the chip's touch target, so whether it all fits on
- * one line (a wide window) or wraps (a narrow phone, large text), the lines are evenly spaced and aligned alike.
+ * Under the title: the note's day, its emoji, the folder chip and its tags; a banner if it is in the trash. One flowing
+ * row: every item sits centred in a slot as tall as the chip's touch target, so whether it all fits on one line (a wide
+ * window) or wraps (a narrow phone, large text), the lines are evenly spaced and aligned alike.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoteMeta(
     summary: NoteSummary?,
+    details: NoteDetails,
     folder: Folder?,
     canMove: Boolean,
-    showEdited: Boolean,
+    editable: Boolean,
+    shown: Boolean,
+    onDay: (DayPart) -> Unit,
+    onEmoji: () -> Unit,
     onMove: () -> Unit,
     onRestore: () -> Unit,
 ) {
@@ -855,11 +1100,13 @@ private fun NoteMeta(
                 }
             }
         }
-        FlowRow(
+        if (shown) FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             val slot = Modifier.heightIn(min = MetaSlot)
+            (details.date ?: summary?.createdAt)?.let { DayChip(it, movedFromMade = details.date != null, editable, onDay) }
+            EmojiChip(details.emoji, editable, onEmoji)
             // The folder wears its own icon and colour here too, as in the list the note came from.
             val tint = folderAccent(folder)
             if (!canMove && folder != null) {
@@ -890,12 +1137,58 @@ private fun NoteMeta(
             summary?.tags?.forEach { tag ->
                 MetaText(strings.tag(tag), SheafTheme.extras.tagText, slot)
             }
-            summary?.takeIf { showEdited }?.let {
-                val now = remember(it.updatedAt) { Clock.System.now().toEpochMilliseconds() }
-                MetaText(strings.editedAgo(elapsedSince(it.updatedAt, now)), MaterialTheme.colorScheme.onSurfaceVariant, slot)
-            }
         }
     }
+}
+
+/** The day and time the note is about. Its menu changes either, or goes back to when the note was made. */
+@Composable
+private fun DayChip(millis: Long, movedFromMade: Boolean, editable: Boolean, onDay: (DayPart) -> Unit) {
+    val strings = SheafTheme.strings
+    var open by remember { mutableStateOf(false) }
+    Box {
+        AssistChip(
+            onClick = { open = true },
+            enabled = editable,
+            label = { Text(strings.noteDayLabel(millis), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Rounded.Event, contentDescription = strings.noteDay, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+            colors = AssistChipDefaults.assistChipColors(disabledLabelColor = MaterialTheme.colorScheme.onSurface, disabledLeadingIconContentColor = MaterialTheme.colorScheme.primary),
+        )
+        SheafMenu(expanded = open, onDismissRequest = { open = false }) {
+            @Composable
+            fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, part: DayPart) = DropdownMenuItem(
+                text = { Text(label) },
+                leadingIcon = { Icon(icon, contentDescription = null) },
+                onClick = {
+                    open = false
+                    onDay(part)
+                },
+            )
+            item(strings.changeDay, Icons.Rounded.EditCalendar, DayPart.Day)
+            item(strings.changeTime, Icons.Rounded.Schedule, DayPart.Time)
+            if (movedFromMade) item(strings.dayMade, Icons.Rounded.Restore, DayPart.Made)
+        }
+    }
+}
+
+/** The note's emoji, or a quiet way to give it one. */
+@Composable
+private fun EmojiChip(emoji: String?, editable: Boolean, onClick: () -> Unit) {
+    if (emoji == null && !editable) return
+    val strings = SheafTheme.strings
+    val label = if (emoji == null) strings.addEmoji else strings.emojiChosen(emoji)
+    AssistChip(
+        onClick = onClick,
+        enabled = editable,
+        label = {
+            if (emoji == null) {
+                Icon(Icons.Rounded.AddReaction, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(AssistChipDefaults.IconSize))
+            } else {
+                Text(emoji, style = MaterialTheme.typography.titleMedium)
+            }
+        },
+        modifier = Modifier.semantics { contentDescription = label },
+    )
 }
 
 /** The colour of [folder]'s icon: its own, or the plain variant ink. */

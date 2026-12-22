@@ -29,6 +29,9 @@ sealed interface ViewKey {
     @Serializable @SerialName("pictures")
     data object Pictures : ViewKey
 
+    @Serializable @SerialName("calendar")
+    data object Calendar : ViewKey
+
     @Serializable @SerialName("trash")
     data object Trash : ViewKey
 
@@ -44,6 +47,7 @@ sealed interface ViewKey {
         Todos -> NoteView.Todos
         Unfiled -> NoteView.Unfiled
         Pictures -> NoteView.Pictures
+        Calendar -> NoteView.Calendar
         Trash -> NoteView.Trash
         is Folder -> NoteView.InFolder(FolderId(id))
         is Tag -> NoteView.Tagged(tag)
@@ -56,6 +60,7 @@ sealed interface ViewKey {
             NoteView.Todos -> Todos
             NoteView.Unfiled -> Unfiled
             NoteView.Pictures -> Pictures
+            NoteView.Calendar -> Calendar
             NoteView.Trash -> Trash
             is NoteView.InFolder -> Folder(view.id.value)
             is NoteView.Tagged -> Tag(view.tag)
@@ -92,13 +97,24 @@ sealed interface DetailKey {
  * because there is only one detail.
  */
 @Serializable
-data class ShellRoute(val view: ViewKey = ViewKey.All, val detail: DetailKey? = null) {
+data class ShellRoute(
+    val view: ViewKey = ViewKey.All,
+    val detail: DetailKey? = null,
+    /** The page open in [DetailKey.Settings], by name; null for its hub. */
+    val settingsPage: String? = null,
+) {
     val openNote: NoteId? get() = (detail as? DetailKey.Note)?.id?.let(::NoteId)
 
     fun encode(): String = json.encodeToString(serializer(), this)
 
     /** Opens [id], replacing whatever detail was showing. */
-    fun open(id: NoteId): ShellRoute = copy(detail = DetailKey.Note(id.value))
+    fun open(id: NoteId): ShellRoute = copy(detail = DetailKey.Note(id.value), settingsPage = null)
+
+    /** Opens settings at their hub. */
+    fun openSettings(): ShellRoute = copy(detail = DetailKey.Settings, settingsPage = null)
+
+    /** Whether Back goes from a settings page to the hub. */
+    val inSettingsPage: Boolean get() = detail == DetailKey.Settings && settingsPage != null
 
     /** Opens [id] from a link in the open note, which Back then returns to. */
     fun follow(id: NoteId): ShellRoute {
@@ -118,12 +134,13 @@ data class ShellRoute(val view: ViewKey = ViewKey.All, val detail: DetailKey? = 
         ShellRoute(ViewKey.of(view), detail = detail.takeIf { twoPane && it is DetailKey.Note })
 
     /**
-     * One step back: the note whose link led to this one, else close the detail, else return to All notes; null when
-     * there is nowhere left to go.
+     * One step back: the note whose link led to this one, or the settings hub from one of its pages, else close the
+     * detail, else return to All notes; null when there is nowhere left to go.
      */
     fun back(): ShellRoute? = when {
         detail is DetailKey.Note && followed -> copy(detail = DetailKey.Note(detail.trail.last(), detail.trail.dropLast(1)))
-        detail != null -> copy(detail = null)
+        inSettingsPage -> copy(settingsPage = null)
+        detail != null -> copy(detail = null, settingsPage = null)
         view != ViewKey.All -> copy(view = ViewKey.All)
         else -> null
     }
@@ -211,8 +228,8 @@ enum class EscapeStep { CloseDrawer, CloseMenu, LeaveField, CloseSearch, ClearSe
 /**
  * Esc closes the nearest thing: an open drawer or the new-note menu (dialogs and menus close themselves first),
  * then leaves a text field in the note, then closes search, then drops the picked notes. With one pane it then
- * goes back from the note; with two panes it goes back only to a note whose link was followed, and never closes the
- * note beside the list.
+ * goes back from the note; with two panes it goes back only to a note whose link was followed or to the settings hub,
+ * and never closes the note beside the list.
  */
 fun escapeStep(
     drawerOpen: Boolean,
@@ -228,7 +245,7 @@ fun escapeStep(
     editingField -> EscapeStep.LeaveField
     searching -> EscapeStep.CloseSearch
     selecting -> EscapeStep.ClearSelection
-    (route.detail != null && !layout.twoPane) || route.followed -> EscapeStep.CloseDetail
+    (route.detail != null && !layout.twoPane) || route.followed || route.inSettingsPage -> EscapeStep.CloseDetail
     else -> EscapeStep.None
 }
 

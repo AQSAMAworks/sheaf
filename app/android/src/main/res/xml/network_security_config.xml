@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Sync may use plain http inside the home network only (a NAS without a certificate). This file can allow it for
+     named hosts but not for ranges of addresses such as 192.168.0.0/16, so it is open here and closed in code: Http.kt
+     in :core:sync, the app's only way out to the network, refuses plain http unless the host is a private one and the
+     address it connected to is private too, before anything is sent. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

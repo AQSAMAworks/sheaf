@@ -66,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -100,9 +101,11 @@ import app.sheaf.core.designsystem.AppIconLaunchSplash
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.designsystem.LocalDeviceLock
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.dynamicColorAvailable
 import app.sheaf.core.designsystem.sheafStrings
+import app.sheaf.core.designsystem.systemHours24
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
@@ -110,6 +113,7 @@ import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.ThemeMode
+import app.sheaf.core.model.TimeFormat
 import app.sheaf.feature.editor.NoteEditorScreen
 import app.sheaf.feature.notes.EmptyState
 import app.sheaf.feature.notes.FolderPickerSheet
@@ -117,8 +121,12 @@ import app.sheaf.feature.notes.ImportMarkdownDialog
 import app.sheaf.feature.notes.LibraryDrawerContent
 import app.sheaf.feature.notes.NotesPane
 import app.sheaf.feature.notes.NotesPaneState
+import app.sheaf.feature.notes.SettingsPage
 import app.sheaf.feature.notes.SettingsScreen
+import app.sheaf.feature.notes.SyncPage
 import app.sheaf.feature.notes.rememberNotesPaneState
+import app.sheaf.feature.notes.syncSummary
+import app.sheaf.core.sync.SyncControls
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -145,6 +153,8 @@ import app.sheaf.feature.notes.LibraryRail
  * as (title, Markdown) wherever the person chooses and says whether it worked; without it there is no export.
  * [commands] carries menu items and launcher shortcuts. [version] shows in settings. With [keyShortcuts] the app
  * answers Ctrl or Cmd with N, Shift+N, K and comma itself; a platform whose menu bar already carries them turns it off.
+ * [sync] is how notes reach other devices; without it the app says nothing about sync.
+ * [slots] are the platform's parts of the settings, and [lock] covers the app while it is locked.
  */
 @Composable
 fun SheafApp(
@@ -160,6 +170,9 @@ fun SheafApp(
     commands: Flow<AppCommand> = emptyFlow(),
     version: String = "",
     keyShortcuts: Boolean = true,
+    sync: SyncControls? = null,
+    slots: SettingsSlots = SettingsSlots(),
+    lock: AppLock? = null,
     playLaunchAnimation: Boolean = false,
 ) {
     SheafRoot(
@@ -175,6 +188,9 @@ fun SheafApp(
         commands = commands,
         version = version,
         keyShortcuts = keyShortcuts,
+        sync = sync,
+        slots = slots,
+        lock = lock,
         playLaunchAnimation = playLaunchAnimation,
     )
 }
@@ -215,6 +231,10 @@ internal data class ShellStart(
     val dragAt: Pair<Float, Float>? = null,
     /** A row held part-way through its swipe: positive towards pin, negative towards the trash. */
     val swipe: Pair<NoteId, Float>? = null,
+    /** The day picked in the calendar, in days since 1970. */
+    val calendarDay: Long? = null,
+    /** The calendar's months are open. */
+    val choosingMonth: Boolean = false,
 )
 
 @Composable
@@ -232,6 +252,9 @@ internal fun SheafRoot(
     version: String = "",
     start: ShellStart = ShellStart(),
     keyShortcuts: Boolean = true,
+    sync: SyncControls? = null,
+    slots: SettingsSlots = SettingsSlots(),
+    lock: AppLock? = null,
     playLaunchAnimation: Boolean = false,
 ) {
     val current by settings.settings.collectAsState()
@@ -244,11 +267,18 @@ internal fun SheafRoot(
         pureBlack = current.pureBlack,
         strings = strings,
         haptics = current.haptics,
+        hours24 = when (current.timeFormat) {
+            TimeFormat.System -> systemHours24()
+            TimeFormat.Hours12 -> false
+            TimeFormat.Hours24 -> true
+        },
     ) {
         // The root surface gives every screen the theme's ground and its content colour, so nothing falls back to black.
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
             Box(Modifier.fillMaxSize()) {
-                Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts)
+                AppLockGate(lock, on = current.appLock) {
+                    Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
+                }
                 if (showLaunchSplash && current.launchAnimation) {
                     AppIconLaunchSplash(
                         icon = current.appIcon,
@@ -277,6 +307,8 @@ private fun Shell(
     version: String,
     start: ShellStart,
     keyShortcuts: Boolean,
+    sync: SyncControls?,
+    slots: SettingsSlots,
 ) {
     val strings = SheafTheme.strings
     var route by rememberSaveable(stateSaver = ShellRoute.Saver) { mutableStateOf(start.route) }
@@ -290,7 +322,7 @@ private fun Shell(
             choosingTemplate = start.choosingTemplate,
             pinnedCollapsed = start.pinnedCollapsed,
             swipePreview = start.swipe,
-        )
+        ).apply { calendar.start(start.calendarDay, start.choosingMonth) }
     }
     // Notes dragged in the library: what, over which target, and what a drop does (set below).
     val drag = remember { LibraryDragState() }
@@ -345,7 +377,7 @@ private fun Shell(
         }
 
         fun openSettings() {
-            route = route.copy(detail = DetailKey.Settings)
+            route = route.openSettings()
             scope.launch { drawer.close() }
         }
 
@@ -424,7 +456,7 @@ private fun Shell(
             scope.launch { drawer.open() }
         }
 
-        // A new note lands in the list on show (its folder, or pinned in Pinned) and opens; from the trash, in All notes.
+        // A new note lands in the list on show (its folder, or pinned in Pinned, or on the calendar's day) and opens; from the trash, in All notes.
         fun startNote(make: suspend () -> NoteId) {
             scope.launch {
                 val view = route.view.toView()
@@ -432,6 +464,8 @@ private fun Shell(
                 when (view) {
                     is NoteView.InFolder -> notes.moveNote(id, view.id)
                     NoteView.Pinned -> notes.setPinned(id, true)
+                    // On the day picked in the calendar; on today, or with none picked, it is simply new.
+                    NoteView.Calendar -> pane.calendar.noteDate()?.let { date -> notes.changeDetails(id) { it.copy(date = date) } }
                     else -> Unit
                 }
                 pane.closeSearch()
@@ -467,12 +501,23 @@ private fun Shell(
             }
         }
 
+        // Locked notes go out only past the device's unlock. A device with none to ask for exports the others.
+        val lock = LocalDeviceLock.current
         val export: (() -> Unit)? = saveExport?.let { save ->
             {
                 scope.launch {
-                    val all = notes.exportAllMarkdown()
+                    val locked = notes.notes.first().count { it.details.locked }
+                    val withLocked = locked > 0 && lock.available
+                    if (withLocked && !lock.unlock(strings.unlockToExport)) return@launch
+                    val all = notes.exportAllMarkdown(locked = withLocked)
                     val saved = runCatching { save(all) }.getOrDefault(false)
-                    snackbar.showSnackbar(if (saved) strings.exportedCount(all.size) else strings.exportFailed)
+                    snackbar.showSnackbar(
+                        when {
+                            !saved -> strings.exportFailed
+                            locked > 0 && !withLocked -> strings.exportedWithoutLocked(all.size, locked)
+                            else -> strings.exportedCount(all.size)
+                        },
+                    )
                 }
             }
         }
@@ -489,6 +534,13 @@ private fun Shell(
                 AppCommand.NewChecklist -> newNote(NewNoteKind.Checklist)
                 AppCommand.Search -> search()
                 AppCommand.Settings -> openSettings()
+                is AppCommand.OpenNote -> scope.launch {
+                    // A reminder can outlast its note.
+                    if (notes.summary(command.id).first() != null) {
+                        drawer.close()
+                        open(command.id)
+                    }
+                }
                 AppCommand.ImportMarkdown -> import()
                 AppCommand.ExportAll -> export?.invoke()
                 AppCommand.ToggleLayout -> change {
@@ -516,6 +568,14 @@ private fun Shell(
                 BackStep.None -> Unit
             }
         }
+
+        // A Back gesture in settings is followed by the finger; it wins over the step above, which it repeats.
+        var settingsBack by remember { mutableFloatStateOf(0f) }
+        PredictiveBackHandler(
+            enabled = backStep == BackStep.Navigate && route.detail == DetailKey.Settings,
+            onProgress = { settingsBack = it },
+            onBack = ::leaveDetail,
+        )
 
         fun shortcut(event: KeyEvent): Boolean {
             if (!keyShortcuts || event.type != KeyEventType.KeyDown || !(event.isCtrlPressed || event.isMetaPressed)) return false
@@ -623,6 +683,23 @@ private fun Shell(
                         onImport = ::import,
                         onExport = export,
                         version = version,
+                        page = SettingsPage.entries.firstOrNull { it.name == route.settingsPage },
+                        onPage = { route = route.copy(settingsPage = it?.name) },
+                        backProgress = { settingsBack },
+                        pickSaveFolder = slots.pickSaveFolder,
+                        folderName = slots.folderName,
+                        syncPage = sync?.let { controls ->
+                            { back ->
+                                SyncPage(
+                                    controls = controls,
+                                    settings = settings.sync,
+                                    onChange = { edit -> change { it.copy(sync = edit(it.sync)) } },
+                                    onBack = back,
+                                    systemBack = { enabled, step -> BackHandler(enabled, step) },
+                                )
+                            }
+                        },
+                        syncSummary = sync?.let { syncSummary(it) },
                     )
                 }
             }
@@ -647,7 +724,13 @@ private fun Shell(
                 snackbar = if (permanent) snackbar else null,
                 actionScope = scope,
                 folded = settings.foldedFolders,
+                weekStart = settings.weekStart,
+                onCalendar = { day ->
+                    show(NoteView.Calendar)
+                    if (day != null) pane.calendar.open(day)
+                },
                 onFold = { id, fold -> change { it.copy(foldedFolders = if (fold) it.foldedFolders + id else it.foldedFolders - id) } },
+                sync = sync,
             )
         }
 

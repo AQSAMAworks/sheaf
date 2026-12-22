@@ -57,7 +57,7 @@ class NoteLinkUiTest {
 
     private fun add(markdown: String): NoteId = runBlocking { notes.importMarkdown(markdown) }
 
-    private fun screen(id: NoteId, act: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(width = 800, height = 900) {
+    private fun screen(id: NoteId, height: Int = 900, act: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(width = 800, height = height) {
         setContent {
             val browser = object : UriHandler {
                 override fun openUri(uri: String) {
@@ -207,5 +207,40 @@ class NoteLinkUiTest {
             type("y")
         }
         assertEquals("# Costs\n\nx 12\\*3=36, 2+2=4, 5+5= 6+6=12\n\ny\n", runBlocking { notes.exportMarkdown(here) })
+    }
+
+    @Test
+    fun theLinkButtonShowsTheNotesBeforeAnythingIsTyped() {
+        add("# Weekend trip\n")
+        val here = add("# Plan\n\nSee x\n")
+        screen(here) {
+            line("See x", caret = 4)
+            onNodeWithContentDescription(strings.format).performClick()
+            settle()
+            onNodeWithContentDescription(strings.linkToNote).performMouseInput { click() }
+            settle()
+            onNodeWithText("Weekend trip").assertExists()
+        }
+    }
+
+    @Test
+    fun aMouseOnTheFormatPanelLeavesTheSelectionInTheText() {
+        // Tall, the panel lists its styles in rows; short, in a strip that scrolls sideways.
+        for (height in listOf(900, 420)) {
+            val here = add("# Plan\n\nSee x\n")
+            screen(here, height) {
+                line("See x")
+                onNodeWithContentDescription(strings.format).performClick()
+                settle()
+                typing().performTextInputSelection(TextRange(0, 3))
+                settle()
+                onNodeWithContentDescription(strings.bold).performMouseInput { click() }
+                settle()
+                onNodeWithText(strings.quote).performMouseInput { click() }
+                settle()
+                typing().assertExists()
+            }
+            assertEquals("# Plan\n\n> **See** x\n", runBlocking { notes.exportMarkdown(here) }, "at $height")
+        }
     }
 }

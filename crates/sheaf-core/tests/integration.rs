@@ -2,10 +2,14 @@
 // Single integration test binary so Cargo links sheaf-core (and Loro, SQLite, tiny-skia) once
 // instead of once per file, and runs all integration tests in parallel across CPU cores.
 
+#[path = "devices.rs"]
+mod devices;
 #[path = "drawing.rs"]
 mod drawing;
 #[path = "folders.rs"]
 mod folders;
+#[path = "ink.rs"]
+mod ink;
 #[path = "library.rs"]
 mod library;
 #[path = "links.rs"]

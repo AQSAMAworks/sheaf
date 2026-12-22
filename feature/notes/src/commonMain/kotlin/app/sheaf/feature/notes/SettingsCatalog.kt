@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.notes
+
+import app.sheaf.core.designsystem.ArabicStrings
+import app.sheaf.core.designsystem.EnglishStrings
+import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.Experiment
+import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.NoteFont
+import app.sheaf.core.model.NoteSort
+import app.sheaf.core.model.SaveFormat
+import app.sheaf.core.model.SaveTo
+import app.sheaf.core.model.ThemeMode
+import app.sheaf.core.model.TimeFormat
+import app.sheaf.core.model.WeekStart
+
+/** A page of settings behind one row of the hub, in the hub's order. [synonyms] are other words people search it by. */
+enum class SettingsPage(internal val synonyms: String) {
+    Appearance("look style display customise personalize شكل مظهر عرض تخصيص"),
+    Icon("launcher home screen logo customise personalize شعار الشاشة الرئيسية تخصيص"),
+    Notes("write library كتابة محرر مكتبة"),
+    Time("region locale general منطقة بلد عام"),
+    Sync("cloud backup devices webdav nextcloud google drive syncthing account سحابة نسخ احتياطي أجهزة حساب درايف"),
+    Saving("backup data files transfer نسخ احتياطي بيانات ملفات نقل"),
+    Privacy("security protect safe أمان حماية"),
+    Experiments("beta labs try new features trial تجريبي جديد ميزات مختبر"),
+    About("info app contact معلومات تطبيق"),
+    ;
+
+    internal fun title(s: SheafStrings): String = when (this) {
+        Appearance -> s.appearance
+        Icon -> s.appIcon
+        Notes -> s.pageNotes
+        Time -> s.pageTime
+        Sync -> s.pageSync
+        Saving -> s.pageSaving
+        Privacy -> s.pagePrivacy
+        Experiments -> s.pageExperiments
+        About -> s.about
+    }
+}
+
+/**
+ * Every setting, in the order its page shows it. The pages and the search are both made from this list, so a setting
+ * can't be on a page and missing from the search. [synonyms] are never shown; they hold both languages, because a word
+ * may come to mind in either.
+ */
+internal enum class Setting(val page: SettingsPage, val synonyms: String) {
+    Theme(SettingsPage.Appearance, "dark light night day mode black white داكن فاتح ليلي نهاري وضع غامق مظلم"),
+    DynamicColor(SettingsPage.Appearance, "wallpaper material you monet خلفية لون"),
+    Accent(SettingsPage.Appearance, "color seed tint primary green blue red لون أخضر أزرق أحمر"),
+    PureBlack(SettingsPage.Appearance, "amoled oled dark battery color داكن بطارية لون"),
+    Font(SettingsPage.Appearance, "font letters handwriting monospace naskh خطوط حرف كتابة نسخ"),
+    TextSize(SettingsPage.Appearance, "font big bigger small zoom scale accessibility reading خط كبير صغير تكبير تصغير قراءة"),
+    Paper(SettingsPage.Appearance, "background ruled lined squares dots خلفية سطور خطوط مسطر"),
+    Haptics(SettingsPage.Appearance, "haptic feedback vibration buzz touch اهتزاز رجاج لمس"),
+
+    AppIcon(SettingsPage.Icon, "launcher logo shape themed squircle circle شعار شكل"),
+    LaunchAnimation(SettingsPage.Icon, "splash motion open start animation حركة بداية فتح"),
+
+    DefaultView(SettingsPage.Notes, "layout grid cards list gallery شبكة بطاقات قائمة تخطيط"),
+    Sort(SettingsPage.Notes, "order arrange newest oldest title فرز رتب الأحدث الأقدم عنوان"),
+    GroupByDate(SettingsPage.Notes, "sections headings today أقسام مجموعات اليوم"),
+    Previews(SettingsPage.Notes, "snippet summary first lines compact مقتطف ملخص سطور"),
+    NewNote(SettingsPage.Notes, "create begin first line heading إنشاء بداية سطر أول"),
+    NoteDate(SettingsPage.Notes, "date day folder tags info metadata تاريخ يوم مجلد وسوم معلومات"),
+    CheckedToBottom(SettingsPage.Notes, "checklist todo to-do done completed checkbox مهام قائمة منجز مكتمل مربع"),
+    Sums(SettingsPage.Notes, "calculator math calculate equals حاسبة حساب رياضيات جمع يساوي"),
+    TrashDays(SettingsPage.Notes, "trash bin recycle deleted retention empty سلة مهملات محذوفات حذف تفريغ"),
+    ConfirmDelete(SettingsPage.Notes, "trash warning confirm delete forever سلة تأكيد تحذير حذف نهائي"),
+    RemindersOff(SettingsPage.Notes, "notification alert alarm remind إشعار تنبيه منبه ذكرني"),
+
+    Language(SettingsPage.Time, "arabic english translation locale عربي انجليزي ترجمة لغات"),
+    WeekStart(SettingsPage.Time, "calendar first day saturday sunday monday تقويم أول يوم السبت الأحد الاثنين"),
+    TimeFormat(SettingsPage.Time, "time hour am pm 12 24 hours military وقت ساعات صباح مساء توقيت"),
+
+    SaveTo(SettingsPage.Saving, "location download path storage where pdf image folder مسار تنزيل تخزين أين مجلد"),
+    SaveFolder(SettingsPage.Saving, "directory location path مسار دليل"),
+    QuickSaveFormat(SettingsPage.Saving, "png picture file type table drawing نوع ملف جدول رسم"),
+    Import(SettingsPage.Saving, "md files bring move restore ملفات جلب نقل استعادة"),
+    Export(SettingsPage.Saving, "backup zip md download all نسخة احتياطية ملف مضغوط تنزيل"),
+
+    AppLock(SettingsPage.Privacy, "fingerprint face biometric pin password security hide protect بصمة وجه رمز كلمة مرور سر حماية إخفاء أمان"),
+
+    CalendarInDock(SettingsPage.Experiments, "bar bottom navigation month شريط تنقل شهر"),
+    ColorFromPicture(SettingsPage.Experiments, "image photo cover palette صورة غلاف ألوان"),
+    PaintTicks(SettingsPage.Experiments, "swipe checklist todo several gesture قائمة مهام عدة إيماءة تحديد"),
+
+    Version(SettingsPage.About, "version update release number إصدار تحديث رقم"),
+    Licence(SettingsPage.About, "license open source free gpl legal رخصة مصدر مفتوح مجاني قانوني"),
+    ;
+
+    fun title(s: SheafStrings): String = when (this) {
+        Theme -> s.theme
+        DynamicColor -> s.dynamicColor
+        Accent -> s.accentColor
+        PureBlack -> s.pureBlack
+        Font -> s.fontSetting
+        TextSize -> s.textSize
+        Paper -> s.paper
+        Haptics -> s.haptics
+        AppIcon -> s.appIcon
+        LaunchAnimation -> s.appIconLaunchAnimation
+        DefaultView -> s.defaultView
+        Sort -> s.sortBy
+        GroupByDate -> s.groupByDate
+        Previews -> s.showPreviews
+        NewNote -> s.newNotesStartWith
+        NoteDate -> s.showNoteDate
+        CheckedToBottom -> s.checkedToBottom
+        Sums -> s.workOutSums
+        TrashDays -> s.keepDeletedFor
+        ConfirmDelete -> s.confirmDelete
+        RemindersOff -> s.reminderChannel
+        Language -> s.languageSetting
+        WeekStart -> s.weekStart
+        TimeFormat -> s.timeFormat
+        SaveTo -> s.saveTo
+        SaveFolder -> s.saveFolder
+        QuickSaveFormat -> s.quickSaveFormat
+        Import -> s.importMarkdownEllipsis
+        Export -> s.exportAllEllipsis
+        AppLock -> s.appLock
+        CalendarInDock -> s.experimentCalendar.name
+        ColorFromPicture -> s.experimentColor.name
+        PaintTicks -> s.experimentPaint.name
+        Version -> s.appName
+        Licence -> s.licence
+    }
+
+    /** One line that explains the setting, where its name leaves something to say. */
+    fun hint(s: SheafStrings): String? = when (this) {
+        DynamicColor -> s.dynamicColorHint
+        PureBlack -> s.pureBlackHint
+        Font -> s.fontSettingHint
+        Haptics -> s.hapticsHint
+        LaunchAnimation -> s.appIconLaunchAnimationHint
+        GroupByDate -> s.groupByDateHint
+        Previews -> s.showPreviewsHint
+        NoteDate -> s.showNoteDateHint
+        CheckedToBottom -> s.checkedToBottomHint
+        Sums -> s.workOutSumsHint
+        ConfirmDelete -> s.confirmDeleteHint
+        RemindersOff -> s.remindersOffHint
+        QuickSaveFormat -> s.quickSaveFormatHint
+        Import -> s.importHint
+        Export -> s.exportHint
+        AppLock -> s.appLockHint
+        CalendarInDock -> s.experimentCalendar.change
+        ColorFromPicture -> s.experimentColor.change
+        PaintTicks -> s.experimentPaint.change
+        Version -> s.aboutTagline
+        else -> null
+    }
+
+    /** The names of its choices, so "sepia" or "verdigris" finds the setting that has it. */
+    fun choices(s: SheafStrings): List<String> = when (this) {
+        Theme -> listOf(s.themeSystem, s.themeLight, s.themeDark)
+        Accent -> s.accentNames
+        Font -> s.fontSettingNames
+        TextSize -> s.textSizeNames
+        Paper -> listOf(s.paperPlain, s.paperLines, s.paperGrid)
+        AppIcon -> s.appIconNames
+        DefaultView -> listOf(s.layoutList, s.layoutGallery)
+        Sort -> listOf(s.sortEdited, s.sortCreated, s.sortTitle)
+        SaveTo -> listOf(s.saveToDownloads, s.saveToFolder, s.saveToAsk)
+        QuickSaveFormat -> listOf(s.formatImage, s.formatPdf)
+        TimeFormat -> listOf(s.time12, s.time24)
+        else -> emptyList()
+    }
+}
+
+/** What this device and this moment have to offer, so a page shows no setting that would do nothing. */
+internal data class SettingsOffer(
+    val dynamicColor: Boolean = false,
+    /** A lock can exist on this kind of device, whether or not a screen lock is set up. */
+    val lock: Boolean = false,
+    val sync: Boolean = false,
+    val export: Boolean = true,
+    /** Files go to a folder of the person's own, which can be changed. */
+    val saveFolder: Boolean = false,
+    /** Reminders exist here and the system is hiding them. */
+    val remindersOff: Boolean = false,
+) {
+    fun has(setting: Setting): Boolean = when (setting) {
+        Setting.DynamicColor -> dynamicColor
+        Setting.AppLock -> lock
+        Setting.Export -> export
+        Setting.SaveFolder -> saveFolder
+        Setting.RemindersOff -> remindersOff
+        else -> true
+    }
+
+    /** A page with nothing to show is left out of the hub: Privacy on a computer, Sync before there is any. */
+    fun has(page: SettingsPage): Boolean = if (page == SettingsPage.Sync) sync else Setting.entries.any { it.page == page && has(it) }
+}
+
+/** One answer of the search: a setting on its page, or a page itself. */
+internal data class SettingHit(val page: SettingsPage, val setting: Setting?)
+
+/**
+ * The settings that [query] means, best first. Every word must be found: in the setting's name in [s], then its name in
+ * the other language, its synonyms and choices, what it explains, and its page's name.
+ */
+internal fun searchSettings(query: String, s: SheafStrings, offer: SettingsOffer): List<SettingHit> {
+    val asked = searchWords(query)
+    if (asked.isEmpty()) return emptyList()
+    val both = listOf(EnglishStrings, ArabicStrings)
+
+    fun score(places: List<List<String>>): Int? = asked.sumOf { word -> places.indexOfFirst { place -> place.any { wordMatches(word, it) } }.also { if (it < 0) return null } }
+
+    val pages = SettingsPage.entries.filter(offer::has).mapNotNull { page ->
+        score(listOf(searchWords(page.title(s)), both.flatMap { searchWords(page.title(it)) }, searchWords(page.synonyms)))
+            ?.let { SettingHit(page, null) to it }
+    }
+    val settings = Setting.entries.filter { offer.has(it) && offer.has(it.page) }.mapNotNull { setting ->
+        score(
+            listOf(
+                searchWords(setting.title(s)),
+                both.flatMap { searchWords(setting.title(it)) },
+                searchWords(setting.synonyms) + both.flatMap { c -> setting.choices(c).flatMap(::searchWords) },
+                both.flatMap { searchWords(setting.hint(it).orEmpty()) },
+                both.flatMap { searchWords(setting.page.title(it)) },
+            ),
+        )?.let { SettingHit(setting.page, setting) to it }
+    }
+    // A page before its own settings when both fit equally well; the sort keeps the pages' order otherwise.
+    return (pages + settings).sortedBy { it.second }.map { it.first }
+}
+
+/** [text] as words to compare: lower case, without accents, Arabic marks or the spellings of alef, hamza and ya. */
+internal fun searchWords(text: String): List<String> = foldForSearch(text).split(' ').filter { it.isNotEmpty() }
+
+private fun foldForSearch(text: String): String = buildString(text.length) {
+    for (c in text.lowercase()) {
+        when (c) {
+            // Marks over and under Arabic letters, the lengthening stroke, and a hamza on its own.
+            in '\u064B'..'\u065F', '\u0670', '\u0640', 'ء' -> Unit
+            'أ', 'إ', 'آ', 'ٱ' -> append('ا')
+            'ؤ' -> append('و')
+            'ئ', 'ى' -> append('ي')
+            'ة' -> append('ه')
+            in '٠'..'٩' -> append('0' + (c - '٠'))
+            'é', 'è', 'ê', 'ë' -> append('e')
+            'à', 'á', 'â', 'ä' -> append('a')
+            'ö', 'ô', 'ó' -> append('o')
+            'ü', 'û', 'ú' -> append('u')
+            'ï', 'î', 'í' -> append('i')
+            'ç' -> append('c')
+            // "to-do" and "todo" are one word; so are "don’t" and "dont".
+            '-', '\'', '’' -> Unit
+            else -> append(if (c.isLetterOrDigit()) c else ' ')
+        }
+    }
+}.replace("colour", "color").replace("licence", "license")
+
+/** Whether a typed word finds [word]: at its start, or anywhere inside once it is long enough to mean something. */
+private fun wordMatches(asked: String, word: String): Boolean =
+    forms(asked).any { a -> forms(word).any { it.startsWith(a) || (a.length >= 3 && a in it) } }
+
+/** An Arabic word with and without its "the", so either finds the other. */
+private fun forms(word: String): List<String> = if (word.startsWith("ال") && word.length >= 4) listOf(word, word.drop(2)) else listOf(word)
+
+/** A page's state in a few words, for its row in the hub; null when there is nothing to say. */
+internal fun pageSummary(
+    page: SettingsPage,
+    settings: AppSettings,
+    s: SheafStrings,
+    dynamicColorAvailable: Boolean,
+    systemWeekStart: Int,
+    version: String,
+    folderName: (String) -> String,
+    syncSummary: String?,
+): String? = when (page) {
+    SettingsPage.Appearance -> s.listed(
+        listOfNotNull(
+            when (settings.theme) {
+                ThemeMode.System -> s.themeSystem
+                ThemeMode.Light -> s.themeLight
+                ThemeMode.Dark -> s.themeDark
+            },
+            if (dynamicColorAvailable && settings.dynamicColor) s.wallpaperColors else s.accentNames[settings.accent.ordinal],
+            // Only a typeface someone chose is news.
+            s.fontSettingNames[settings.font.ordinal].takeIf { settings.font != NoteFont.Default },
+        ),
+    )
+    SettingsPage.Icon -> s.appIconNames[settings.appIcon.ordinal]
+    SettingsPage.Notes -> s.listed(
+        listOf(
+            if (settings.defaultView == LibraryLayout.List) s.layoutList else s.layoutGallery,
+            when (settings.sort) {
+                NoteSort.Edited -> s.byEdited
+                NoteSort.Created -> s.byCreated
+                NoteSort.Title -> s.byTitle
+            },
+        ),
+    )
+    SettingsPage.Time -> s.listed(
+        listOfNotNull(
+            when (settings.language) {
+                AppLanguage.System -> s.languageSystem
+                AppLanguage.English -> ENGLISH
+                AppLanguage.Arabic -> ARABIC
+            },
+            s.weekStarts(s.weekStartDay(settings.weekStart.day(systemWeekStart))),
+            when (settings.timeFormat) {
+                TimeFormat.System -> null
+                TimeFormat.Hours12 -> s.time12
+                TimeFormat.Hours24 -> s.time24
+            },
+        ),
+    )
+    SettingsPage.Sync -> syncSummary
+    SettingsPage.Saving -> s.listed(
+        listOf(
+            when (settings.saveTo) {
+                SaveTo.Downloads -> s.saveToDownloads
+                SaveTo.Folder -> settings.saveFolder?.let(folderName) ?: s.saveToFolder
+                SaveTo.Ask -> s.saveToAsk
+            },
+            if (settings.quickSaveFormat == SaveFormat.Image) s.formatImage else s.formatPdf,
+        ),
+    )
+    SettingsPage.Privacy -> if (settings.appLock) s.lockOn else s.lockOff
+    SettingsPage.Experiments -> s.experimentsOn(settings.experiments.size)
+    SettingsPage.About -> if (version.isBlank()) null else s.version(version)
+}
+
+/** The day this choice means, 1 (Monday) to 7. */
+internal fun WeekStart.day(system: Int): Int = when (this) {
+    WeekStart.System -> system
+    WeekStart.Saturday -> 6
+    WeekStart.Sunday -> 7
+    WeekStart.Monday -> 1
+}
+
+internal val Setting.experiment: Experiment?
+    get() = when (this) {
+        Setting.CalendarInDock -> Experiment.CalendarInDock
+        Setting.ColorFromPicture -> Experiment.ColorFromPicture
+        Setting.PaintTicks -> Experiment.PaintTicks
+        else -> null
+    }
+
+/** Each language by its own name, so it can be found whatever the app is showing now. */
+internal const val ENGLISH = "English"
+internal const val ARABIC = "العربية"
+
+/** A folder's own name out of a path, for a platform that has no better way to say it. */
+internal fun lastFolder(path: String): String = path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { path }

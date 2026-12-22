@@ -219,6 +219,7 @@ fun QuickStart(
                         time = noteTime(note, byCreated = false, now, zone, strings),
                         folderName = folderLabel(note, folderMap, null),
                         folder = note.folder?.let(folderMap::get),
+                        day = ownDay(note, now, zone, strings),
                         showPreview = false,
                         selecting = false,
                         selected = false,

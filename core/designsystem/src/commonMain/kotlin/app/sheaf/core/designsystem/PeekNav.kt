@@ -162,6 +162,8 @@ data class PeekNavStyle(
     val rowRadius: Dp = 18.dp,
     val detachedShape: Shape = RoundedCornerShape(24.dp),
     val barHeight: Dp = 64.dp,
+    /** The room each side of an item's icon. */
+    val itemPadding: Dp = 16.dp,
 )
 
 /**
@@ -375,7 +377,7 @@ private fun NavBar(
                 ) {
                     // The current item carries its name beside its icon; the others are icons alone, named by the label
                     // over a sliding finger and to a screen reader.
-                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(horizontal = style.itemPadding), verticalAlignment = Alignment.CenterVertically) {
                         Box {
                             val own = if (item.tint != Color.Unspecified && index == selected) item.tint else tint
                             Icon(if (on) item.selectedIcon else item.icon, contentDescription = null, tint = own, modifier = Modifier.size(24.dp))

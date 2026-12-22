@@ -32,7 +32,12 @@ data class NoteSummary(
     val thumbnail: String? = null,
     /** Words in the title and text. */
     val wordCount: Int = 0,
+    /** Its look, date, lock and reminder. A locked note has no preview, picture, tags or to-dos here. */
+    val details: NoteDetails = NoteDetails(),
 ) {
+    /** The moment the calendar shows the note at: the date it was given, or when it was made. */
+    val date: Long get() = details.date ?: createdAt
+
     /**
      * What to call the note in a list: its title, or for a note without one the first line of its text, so a page of
      * untitled notes can still be told apart. Blank only for a note with nothing in it.
@@ -110,6 +115,9 @@ sealed interface NoteView {
 
     /** Notes with a picture or a drawing (their list shows a thumbnail). */
     data object Pictures : NoteView
+
+    /** Every note, laid out by [NoteSummary.date] on a calendar. */
+    data object Calendar : NoteView
 
     data object Trash : NoteView
 }

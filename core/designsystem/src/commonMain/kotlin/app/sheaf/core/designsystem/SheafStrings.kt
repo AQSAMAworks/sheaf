@@ -8,7 +8,11 @@ package app.sheaf.core.designsystem
  *
  * Wording follows the calm ink style: short, plain, sentence case, no exclamation marks.
  */
-interface SheafStrings {
+interface SheafStrings :
+    SyncStrings,
+    SettingsStrings,
+    CalendarStrings,
+    LookStrings {
     /** The BCP 47 language this catalog speaks. */
     val language: String
 
@@ -475,6 +479,12 @@ interface SheafStrings {
     val emptyPictures: String
     /** Over a few notes to pick up again, in the dock's card. */
     val jumpBackIn: String
+    /** A month's name, 1 to 12. */
+    fun month(month: Int): String
+
+    /** A weekday's name, 1 (Monday) to 7. */
+    fun weekday(day: Int): String
+
     /** Today's date over All notes: "Monday, December 21". Weekdays 1 (Monday) to 7, months 1 to 12. */
     fun todayHeader(weekday: Int, day: Int, month: Int): String
     val recentSearches: String
@@ -620,7 +630,12 @@ sealed interface Elapsed {
 fun sheafStrings(languageTag: String): SheafStrings =
     if (languageTag.substringBefore('-').substringBefore('_').equals("ar", ignoreCase = true)) ArabicStrings else EnglishStrings
 
-object EnglishStrings : SheafStrings {
+object EnglishStrings :
+    SheafStrings,
+    SyncStrings by EnglishSyncStrings,
+    SettingsStrings by EnglishSettingsStrings,
+    CalendarStrings by EnglishCalendarStrings,
+    LookStrings by EnglishLookStrings {
     override val language = "en"
     override val rightToLeft = false
 
@@ -972,7 +987,7 @@ object EnglishStrings : SheafStrings {
     override fun importedCount(count: Int) = if (count == 1) "Imported 1 note" else "Imported $count notes"
     override val about = "About"
     override fun version(name: String) = "Version $name"
-    override val aboutTagline = "Local-first notes. Nothing leaves this device unless you send it."
+    override val aboutTagline = "Local-first notes. Nothing leaves this device unless you send it or turn on sync."
     override val licence = "Free software under the GNU GPL, version 3 or later"
     override val menuFile = "File"
     override val menuView = "View"
@@ -1152,6 +1167,10 @@ object EnglishStrings : SheafStrings {
     override val picturesView = "Media"
     override val emptyPictures = "Notes with a picture or a drawing show up here."
     override val jumpBackIn = "Jump back in"
+    override fun month(month: Int) = MONTHS[month - 1]
+
+    override fun weekday(day: Int) = WEEKDAYS[day - 1]
+
     override fun todayHeader(weekday: Int, day: Int, month: Int) = "${WEEKDAYS[weekday - 1]}, ${MONTHS[month - 1]} $day"
     override val recentSearches = "Recent searches"
     override val clearRecentSearches = "Clear recent searches"
@@ -1211,7 +1230,12 @@ object EnglishStrings : SheafStrings {
     override val deleteTable = "Delete table"
 }
 
-object ArabicStrings : SheafStrings {
+object ArabicStrings :
+    SheafStrings,
+    SyncStrings by ArabicSyncStrings,
+    SettingsStrings by ArabicSettingsStrings,
+    CalendarStrings by ArabicCalendarStrings,
+    LookStrings by ArabicLookStrings {
     override val language = "ar"
     override val rightToLeft = true
 
@@ -1614,7 +1638,7 @@ object ArabicStrings : SheafStrings {
     }
     override val about = "حول التطبيق"
     override fun version(name: String) = "الإصدار $name"
-    override val aboutTagline = "ملاحظات محلية أولًا. لا يغادر شيء هذا الجهاز إلا إذا أرسلته."
+    override val aboutTagline = "ملاحظات محلية أولًا. لا يغادر شيء هذا الجهاز إلا إذا أرسلته أو فعّلت المزامنة."
     override val licence = "برنامج حر بموجب رخصة GNU GPL، الإصدار 3 أو أحدث"
     override val menuFile = "ملف"
     override val menuView = "عرض"
@@ -1812,6 +1836,10 @@ object ArabicStrings : SheafStrings {
     override val picturesView = "الوسائط"
     override val emptyPictures = "تظهر هنا الملاحظات التي فيها صورة أو رسم."
     override val jumpBackIn = "تابع من حيث توقفت"
+    override fun month(month: Int) = MONTHS[month - 1]
+
+    override fun weekday(day: Int) = WEEKDAYS[day - 1]
+
     override fun todayHeader(weekday: Int, day: Int, month: Int) = "${WEEKDAYS[weekday - 1]}، $day ${MONTHS[month - 1]}"
     override val recentSearches = "عمليات البحث الأخيرة"
     override val clearRecentSearches = "مسح عمليات البحث الأخيرة"

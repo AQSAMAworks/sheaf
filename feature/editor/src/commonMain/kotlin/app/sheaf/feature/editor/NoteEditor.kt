@@ -60,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -133,6 +134,11 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
+import app.sheaf.core.designsystem.PaintTicksState
+import app.sheaf.core.designsystem.paintBox
+import app.sheaf.core.designsystem.paintTicks
+import app.sheaf.core.designsystem.rememberPaintTicks
+import app.sheaf.core.model.Experiment
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.AppSettings
@@ -162,7 +168,9 @@ class FindMarks(val matches: List<FindMatch>, val current: Int) {
  *
  * [header] sits under the title (the note's folder, tags and when it was edited). [find] marks matches and
  * brings the current one on screen. [attachmentPath] resolves a picture's hash to a file. With [readOnly] (a note
- * in the trash) the text can be read, selected and copied but not changed, and to-dos can't be ticked.
+ * in the trash) the text can be read, selected and copied but not changed, and to-dos can't be ticked. While
+ * [inking] the page is written over by hand (see [NoteInk]) and nothing under the ink answers. A block named by [goTo]
+ * is brought to the top, out of any toggle hiding it.
  */
 @Composable
 fun NoteEditor(
@@ -177,9 +185,12 @@ fun NoteEditor(
     onOpenImage: (Block) -> Unit = {},
     readOnly: Boolean = false,
     onPickPicture: (() -> Unit)? = null,
+    inking: Boolean = false,
+    goTo: BlockId? = null,
+    onWentTo: () -> Unit = {},
 ) = CompositionLocalProvider(LocalPickPicture provides onPickPicture) {
     val strings = SheafTheme.strings
-    val type = rememberEditorType(settings.textSize.scale)
+    val type = rememberEditorType(settings.textSize.scale, settings.font.family)
     val content by controller.content.collectAsState()
     val focus by controller.focus.collectAsState()
     val cellFocus by controller.tables.focus.collectAsState()
@@ -259,6 +270,15 @@ fun NoteEditor(
         }
     }
 
+    LaunchedEffect(goTo) {
+        val block = goTo ?: return@LaunchedEffect
+        val open = collapsed - togglesHiding(content.blocks, block, collapsed)
+        collapsed = open
+        val index = visibleBlocks(content.blocks, open).indexOfFirst { it.id == block }
+        if (index >= 0) listState.animateScrollToItem(index + headerItems)
+        onWentTo()
+    }
+
     val gridColor = paper.takeIf { settings.paper == PaperStyle.Grid }
     val gridStep = with(LocalDensity.current) { type.body.lineHeight.toDp() }
     val drag = remember(controller) { BlockDrag() }
@@ -300,11 +320,29 @@ fun NoteEditor(
     // The side margins are laid out by each row rather than by the list, so a block's drag handle can sit in them.
     val direction = LocalLayoutDirection.current
     val sides = PaddingValues(start = contentPadding.calculateStartPadding(direction), end = contentPadding.calculateEndPadding(direction))
-    Box(modifier) {
+    val textUnit = with(density) { 1.dp.toPx() } * density.fontScale * settings.textSize.scale
+    BoxWithConstraints(modifier) {
+    val page = with(density) {
+        InkPage(
+            left = contentPadding.calculateLeftPadding(direction).toPx(),
+            right = constraints.maxWidth - contentPadding.calculateRightPadding(direction).toPx(),
+            width = constraints.maxWidth.toFloat(),
+            dp = textUnit,
+        )
+    }
+    // Room to go on writing by hand under the last line, and all of what already hangs below it.
+    val overhang = shown.lastOrNull()?.let { with(density) { page.inkBottom(it).toDp() } } ?: 0.dp
+    val inkRoom = maxOf(if (overhang > 0.dp) overhang + 48.dp else 0.dp, if (inking) overhang + maxHeight * .7f else 0.dp)
+    // Lined paper goes on to the foot of the page, unless something follows the note.
+    val pageHeight = if (linkedFrom.isEmpty()) maxHeight else 0.dp
+    val paint = if (Experiment.PaintTicks in settings.experiments && !readOnly && !inking) rememberPaintTicks<BlockId>() else null
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .paintTicks(paint, isDone = { id -> (controller.block(id)?.kind as? BlockKind.Todo)?.checked == true }) { ids, done ->
+                controller.setChecked(ids, done, settings.checkedToBottom)
+            }
             .then(if (gridColor != null) Modifier.paperGrid(listState, gridColor, gridStep) else Modifier)
             .drawWithContent {
                 drawContent()
@@ -362,6 +400,7 @@ fun NoteEditor(
                     number = numbers[block.id] ?: 1,
                     controller = controller,
                     settings = settings,
+                    paint = paint,
                     type = type,
                     caret = focus,
                     requester = requesters.getOrPut(block.id) { FocusRequester() },
@@ -374,6 +413,7 @@ fun NoteEditor(
                     attachmentPath = attachmentPath,
                     onOpenImage = onOpenImage,
                     readOnly = readOnly,
+                    wholePicture = inking || block.ink.isNotEmpty(),
                     modifier = Modifier,
                 )
             }
@@ -385,8 +425,8 @@ fun NoteEditor(
                 Modifier
                     .padding(sides)
                     .fillMaxWidth()
-                    .height(if (linkedFrom.isEmpty()) 200.dp else 72.dp)
-                    .then(if (ruled != null) Modifier.ruled(ruled, gridStep) else Modifier)
+                    .height(maxOf(if (linkedFrom.isEmpty()) 200.dp else 72.dp, inkRoom))
+                    .then(if (ruled != null) Modifier.ruled(ruled, gridStep, past = pageHeight) else Modifier)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !readOnly) {
                         controller.focusEnd()
                     },
@@ -394,6 +434,7 @@ fun NoteEditor(
         }
         if (noteLinks != null) linkedFrom(linkedFrom, strings, sides, onOpen = noteLinks.open)
     }
+    NoteInk(controller, shown, listState, headerItems, page, drawing = inking && !readOnly, Modifier.matchParentSize())
     // What is being dragged, lifted beside the pointer: the block's first words, or what it is.
     val dragged = drag.id?.let { id -> content.blocks.firstOrNull { it.id == id } }
     if (dragged != null) {
@@ -632,6 +673,11 @@ private fun BlockMenu(controller: EditorController, block: Block, expanded: Bool
         item(strings.moveUp, Icons.Rounded.ArrowUpward, false) { controller.moveUp(block.id) }
         item(strings.moveDown, Icons.Rounded.ArrowDownward, false) { controller.moveDown(block.id) }
         HorizontalDivider()
+        val export = LocalBlockExport.current
+        if (export != null && block.kind.savesAlone) {
+            SaveEntries(block, export, onDismiss)
+            HorizontalDivider()
+        }
         if (controller.canDuplicate(block.id)) item(strings.duplicateLine, Icons.Outlined.ContentCopy, false) { controller.duplicate(block.id) }
         item(strings.deleteLine, Icons.Outlined.Delete, true) { controller.delete(block.id) }
     }
@@ -687,6 +733,8 @@ private fun TitleField(
     // The field keeps its own copy so the keyboard's state survives; the note is told of every change.
     var value by remember { mutableStateOf(title) }
     if (value != title && controller.content.value.title != value) value = title
+    val shown = remember { ShownText(value) }
+    shown.text = value
     LaunchedEffect(focusNow) {
         if (!focusNow) return@LaunchedEffect
         runCatching { requester.requestFocus() }
@@ -698,7 +746,11 @@ private fun TitleField(
     BasicTextField(
         value = value,
         onValueChange = {
-            val line = it.replace('\n', ' ')
+            val typed = it.replace('\n', ' ')
+            // Another device's title may have arrived since the field was drawn.
+            val now = controller.content.value.title
+            val line = if (now == shown.text) typed else rebase(shown.text, typed, typed.length, now)?.text ?: now
+            shown.text = typed
             value = line
             controller.setTitle(line)
         },
@@ -749,6 +801,7 @@ private fun BlockRow(
     number: Int,
     controller: EditorController,
     settings: AppSettings,
+    paint: PaintTicksState<BlockId>?,
     type: EditorType,
     caret: Caret?,
     requester: FocusRequester,
@@ -761,6 +814,7 @@ private fun BlockRow(
     attachmentPath: suspend (String) -> String?,
     onOpenImage: (Block) -> Unit,
     readOnly: Boolean,
+    wholePicture: Boolean,
     modifier: Modifier,
 ) {
     // A nested block starts where its parent's text does after a checkbox or a chevron.
@@ -775,7 +829,7 @@ private fun BlockRow(
     CompositionLocalProvider(LocalLayoutDirection provides lineDirection) {
         when (val kind = block.kind) {
             BlockKind.Divider -> DividerRow(block, controller, readOnly, modifier.padding(start = indent))
-            is BlockKind.Image -> ImageRow(block, kind, attachmentPath, onOpenImage, modifier.padding(start = indent))
+            is BlockKind.Image -> ImageRow(block, kind, attachmentPath, onOpenImage, wholePicture, modifier.padding(start = indent))
             is BlockKind.Drawing -> DrawingRow(block, kind, controller, readOnly, modifier.padding(start = indent))
             else -> {
                 val style = type.styleFor(kind)
@@ -788,7 +842,7 @@ private fun BlockRow(
                         modifier.fillMaxWidth().padding(start = indent).heightIn(min = 48.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        TodoBox(block, kind, controller, settings.checkedToBottom, readOnly)
+                        TodoBox(block, kind, controller, settings.checkedToBottom, readOnly, paint)
                         field(Modifier.weight(1f).padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
                     }
                     BlockKind.Toggle -> Row(
@@ -847,7 +901,7 @@ private fun BlockRow(
 }
 
 @Composable
-private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorController, toBottom: Boolean, readOnly: Boolean) {
+private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorController, toBottom: Boolean, readOnly: Boolean, paint: PaintTicksState<BlockId>?) {
     val haptics = LocalHapticFeedback.current
     val strings = SheafTheme.strings
     val label = block.text.ifBlank { strings.checklist }
@@ -863,9 +917,9 @@ private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorContro
         ticked = kind.checked
     }
     // The box itself starts at the text margin; its 48 dp touch target reaches into the page margin.
-    Box(Modifier.width(36.dp).height(48.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }) {
+    Box(Modifier.width(36.dp).height(48.dp).paintBox(paint, block.id).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }) {
         Checkbox(
-            checked = kind.checked,
+            checked = paint?.shown(block.id, kind.checked) ?: kind.checked,
             // Read only: the box shows its state in full colour but doesn't respond.
             onCheckedChange = if (readOnly) {
                 null
@@ -974,6 +1028,8 @@ private fun DrawingRow(block: Block, kind: BlockKind.Drawing, controller: Editor
         Canvas(Modifier.fillMaxWidth().height(shown)) {
             drawInk(kind.strokes, size.width / DrawingCanvas.WIDTH, paper, cache)
         }
+        // On its own corner, since a drawing has no caret to bring out the block's handle.
+        SaveBlockButton(block, Modifier.align(Alignment.TopEnd))
         if (kind.strokes.isEmpty()) {
             Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Draw, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1006,6 +1062,7 @@ private fun ImageRow(
     kind: BlockKind.Image,
     attachmentPath: suspend (String) -> String?,
     onOpen: (Block) -> Unit,
+    whole: Boolean,
     modifier: Modifier,
 ) {
     val strings = SheafTheme.strings
@@ -1028,7 +1085,8 @@ private fun ImageRow(
         // never takes the whole first screen; a tap opens it whole.
         val cap = if (maxWidth < 600.dp) 320.dp else 400.dp
         val natural = aspect?.let { maxWidth / it } ?: (maxWidth * .6f)
-        val height = natural.coerceIn(96.dp, minOf(cap, maxWidth * .75f))
+        // Written over, it shows whole, so a mark keeps its place on the picture at any width and in print.
+        val height = if (whole) natural else natural.coerceIn(96.dp, minOf(cap, maxWidth * .75f))
         val file = path
         when {
             !file.isNullOrEmpty() -> AsyncImage(
@@ -1088,6 +1146,16 @@ private fun BlockField(
     // The engine holds the text; the field only keeps where the caret is and what the keyboard is composing.
     var selection by remember(block.id) { mutableStateOf(TextRange(block.text.length)) }
     var composition by remember(block.id) { mutableStateOf<TextRange?>(null) }
+    var focused by remember { mutableStateOf(false) }
+    var moved = false
+    val shown = rememberShownText(block.id, block.text, { controller.block(block.id)?.text }) { edit ->
+        selection = TextRange(edit.follow(selection.start), edit.follow(selection.end))
+        // The keyboard starts the word it was composing again.
+        composition = null
+        moved = true
+    }
+    // Not when the caret is about to go somewhere it was asked to: a menu opened there would close.
+    if (moved && caret?.block != block.id) SideEffect { if (focused) controller.onSelection(block.id, selection.start, selection.end) }
     val inline = InlineColors(
         code = colors.surfaceContainerHighest,
         highlight = colors.tertiaryContainer.copy(alpha = .7f),
@@ -1112,11 +1180,11 @@ private fun BlockField(
         composition = null
         // The row may not be attached yet on the frame it appears; it asks again when it is.
         runCatching { requester.requestFocus() }
+        if (focused) controller.onSelection(block.id, caret.offset, caret.offset)
         controller.focusConsumed()
     }
 
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    var focused by remember { mutableStateOf(false) }
 
     // The "/" menu, the notes to link to or a sum's result, when one is open in this block.
     val menu = rememberCaretMenu(controller, block.id, readOnly)
@@ -1136,7 +1204,10 @@ private fun BlockField(
     BasicTextField(
         value = value,
         onValueChange = { new ->
-            val accepted = controller.onTextChange(block.id, new.text, new.selection.end, slashMatches = menu != null && menu.count > 0)
+            val stale = controller.block(block.id)?.text != shown.text
+            val accepted = controller.onTextChange(block.id, new.text, new.selection.end, slashMatches = menu != null && menu.count > 0, shown = shown.text)
+            // The field goes on from what it holds, whatever became of it in the note.
+            if (accepted || stale) shown.text = new.text
             if (accepted) {
                 selection = new.selection
                 composition = new.composition
@@ -1236,12 +1307,16 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRules(layout: T
 /** How far below the baseline descenders reach, as a share of the font size, with a hair of air: system fonts run 0.21 to 0.27. */
 private const val DescentRoom = .3f
 
-/** Rules every [step] down an empty area, continuing the lined paper under the last block. */
-private fun Modifier.ruled(color: Color, step: Dp): Modifier = drawBehind {
+/**
+ * Rules every [step] down an empty area, continuing the lined paper under the last block, and [past] its foot: the list
+ * cuts them off at the page's own.
+ */
+private fun Modifier.ruled(color: Color, step: Dp, past: Dp): Modifier = drawBehind {
     val stroke = 1.dp.toPx()
     val gap = step.toPx()
+    val foot = size.height + past.toPx()
     var y = gap - stroke
-    while (y < size.height) {
+    while (y < foot) {
         // Past both margins, as the rules under the text run.
         drawRect(color, topLeft = Offset(-size.width, y), size = Size(size.width * 3, stroke))
         y += gap

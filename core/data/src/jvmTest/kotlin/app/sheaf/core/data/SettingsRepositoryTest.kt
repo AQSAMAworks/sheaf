@@ -3,6 +3,14 @@ package app.sheaf.core.data
 
 import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.Experiment
+import app.sheaf.core.model.NoteFont
+import app.sheaf.core.model.SaveFormat
+import app.sheaf.core.model.SaveTo
+import app.sheaf.core.model.SyncProvider
+import app.sheaf.core.model.SyncSettings
+import app.sheaf.core.model.TimeFormat
+import app.sheaf.core.model.WeekStart
 import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
@@ -48,6 +56,25 @@ class SettingsRepositoryTest {
         pureBlack = true,
         recentSearches = listOf("launch plan", "عدس"),
         foldedFolders = setOf(FolderId("one"), FolderId("two")),
+        weekStart = WeekStart.Saturday,
+        timeFormat = TimeFormat.Hours24,
+        font = NoteFont.Serif,
+        showNoteDate = false,
+        saveTo = SaveTo.Folder,
+        saveFolder = "/home/me/Papers",
+        quickSaveFormat = SaveFormat.Pdf,
+        appLock = true,
+        experiments = setOf(Experiment.CalendarInDock, Experiment.PaintTicks),
+        sync = SyncSettings(
+            provider = SyncProvider.WebDav,
+            automatic = false,
+            unmeteredOnly = true,
+            webDavUrl = "https://cloud.example/dav",
+            webDavUser = "me",
+            folder = "/home/me/Sync",
+            driveAccount = "me@example.com",
+            lastSync = 12,
+        ),
         appIcon = AppIcon.Pulse,
         launchAnimation = false,
     )

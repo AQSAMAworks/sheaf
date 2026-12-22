@@ -61,7 +61,9 @@ class ShareAndSketchTest {
                 }
             }
             settle()
-            onNodeWithContentDescription(strings.share).performClick()
+            onNodeWithContentDescription(strings.moreActions).performClick()
+            settle()
+            onNodeWithText(strings.share).performClick()
             settle()
             onNodeWithText(strings.exportPdf).assertExists()
             onNodeWithText(strings.shareText).performClick()

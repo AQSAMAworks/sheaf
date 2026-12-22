@@ -8,7 +8,9 @@ import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.InkOnBlock
 import app.sheaf.core.model.NewNoteStyle
+import app.sheaf.core.model.NoteDetails
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.Stroke
 import app.sheaf.core.model.TextStyle
@@ -326,11 +328,19 @@ class EditorController(
      * The text field of [id] now holds [text] with the caret at [caret] (UTF-16). Returns false when the change
      * was refused (the block is gone, or the note is [readOnly]), so the field can redraw from [content].
      * [slashMatches] says whether the open menu ([slash]) lists anything: when it lists nothing, Enter closes it and breaks
-     * the line as usual rather than being kept for a choice.
+     * the line as usual rather than being kept for a choice. [shown] is the text the field held before this change: when
+     * another device's edit has reached the note since, the change is made to that text and the field redraws.
      */
-    fun onTextChange(id: BlockId, text: String, caret: Int, slashMatches: Boolean = true): Boolean {
+    fun onTextChange(id: BlockId, text: String, caret: Int, slashMatches: Boolean = true, shown: String? = null): Boolean {
         val block = block(id) ?: return false
         val old = block.text
+        if (shown != null && shown != old) {
+            if (text == shown) return false
+            val meant = rebase(shown, text, caret, old) ?: return false
+            _focus.value = null
+            if (onTextChange(id, meant.text, meant.caret, slashMatches) && _focus.value == null) requestFocus(id, meant.caret)
+            return false
+        }
         // Moving the caret or the selection is fine in a note only being read; changing its text isn't.
         if (text == old) return true
         if (readOnly) return false
@@ -581,14 +591,26 @@ class EditorController(
      * also moves to the end of its run of to-dos, and an unticked one back up to just after the last item still
      * open, in the same edit, so one undo puts both back.
      */
-    fun setChecked(id: BlockId, checked: Boolean, toBottom: Boolean = false) {
+    fun setChecked(id: BlockId, checked: Boolean, toBottom: Boolean = false) = setChecked(listOf(id), checked, toBottom)
+
+    /** Ticks or unticks several to-dos in one change and one undo step, as sliding over their boxes does. */
+    fun setChecked(ids: List<BlockId>, checked: Boolean, toBottom: Boolean = false) {
         if (readOnly) return
-        val block = block(id) ?: return
-        if (block.kind !is BlockKind.Todo) return
-        val target = if (toBottom) content.value.blocks.tickedPlace(block, checked) else null
+        var blocks = content.value.blocks
+        // From the top down, so those that go to the bottom keep their order.
+        val chosen = blocks.filter { it.id in ids && it.kind is BlockKind.Todo }
+        if (chosen.isEmpty()) return
         step {
-            setKind(id, BlockKind.Todo(checked))
-            if (target != null) moveBlock(id, block.parent, target)
+            for (block in chosen) {
+                val target = if (toBottom) blocks.tickedPlace(block, checked) else null
+                setKind(block.id, BlockKind.Todo(checked))
+                if (target != null) moveBlock(block.id, block.parent, target)
+                // The next one finds its place among the others as they are now.
+                val (siblings, rest) = blocks.partition { it.parent == block.parent }
+                val others = siblings.filter { it.id != block.id }
+                val at = target ?: siblings.indexOfFirst { it.id == block.id }
+                blocks = rest + others.take(at) + block.copy(kind = BlockKind.Todo(checked)) + others.drop(at)
+            }
         }
     }
 
@@ -767,6 +789,27 @@ class EditorController(
     fun clearDrawing(id: BlockId) {
         if (readOnly || block(id)?.kind !is BlockKind.Drawing) return
         ink(id) { clearDrawing(id) }
+    }
+
+    /** Writes [stroke] over block [id]: one change and one undo step. Returns the stroke's id, or null when refused. */
+    fun addInk(id: BlockId, stroke: Stroke): String? {
+        if (readOnly || block(id) == null) return null
+        return editText(id) { addInk(id, stroke) }
+    }
+
+    /** Erases strokes over any of the note's blocks, all in one change. */
+    fun eraseInk(ink: List<InkOnBlock>) {
+        if (!readOnly && ink.isNotEmpty()) edit { eraseInk(ink) }
+    }
+
+    /** Erases everything written over the note, in one undoable change. */
+    fun clearInk() {
+        if (!readOnly) edit { clearInk() }
+    }
+
+    /** Changes how the note looks, its day, its lock or its reminder. Like a pin, undo leaves these alone. */
+    fun changeDetails(change: (NoteDetails) -> NoteDetails) {
+        if (!readOnly) session.edit { setDetails(change(details)) }
     }
 
     /**

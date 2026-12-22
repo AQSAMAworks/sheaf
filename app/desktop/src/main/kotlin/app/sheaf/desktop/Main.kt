@@ -57,18 +57,25 @@ import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberDialogState
 import app.sheaf.app.AppCommand
+import app.sheaf.app.Reminding
+import app.sheaf.app.SettingsSlots
 import app.sheaf.app.SheafApp
 import app.sheaf.app.appStrings
+import app.sheaf.app.downloadsFolder
 import app.sheaf.app.exportFileNames
+import app.sheaf.app.keepFile
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.rememberAppIconPainter
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.sync.SyncManager
 import app.sheaf.feature.editor.ExportDelivery
 import app.sheaf.feature.editor.ExportedFile
+import app.sheaf.feature.editor.Kept
 import app.sheaf.feature.editor.LocalExportDelivery
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.CompletableDeferred
@@ -96,8 +103,8 @@ import java.nio.file.StandardOpenOption
 import java.util.Properties
 import javax.swing.JFileChooser
 
-/** The open store's two ways in. */
-private class Opened(val notes: NoteRepository, val settings: SettingsRepository)
+/** The open store's ways in, and sync over them. */
+private class Opened(val notes: NoteRepository, val settings: SettingsRepository, val sync: SyncManager)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 fun main() {
@@ -120,13 +127,13 @@ fun main() {
             runCatching {
                 val store = noteEngine().openStore(data.resolve("notes").path)
                 val settings = SettingsRepository(store = store, scope = scope, io = Dispatchers.IO)
-                Opened(NoteRepository(store = store, scope = scope, io = Dispatchers.IO), settings).also { open ->
+                val notes = NoteRepository(store = store, scope = scope, io = Dispatchers.IO, edits = Dispatchers.Main)
+                Opened(notes, settings, SyncManager(notes, settings, scope, syncPlatform(data, settings))).also { open ->
                     // Once per start: the trash past its retention (only when the settings could be read), empty
                     // notes left behind, then pictures no note uses. The desktop app never reopens a note as it
                     // starts, so nothing is open yet. Skipped when the file system can't say whether another copy
                     // of the app is running: housekeeping can wait for a start that knows.
-                    val trashDays = settings.settings.value.trashDays.takeIf { settings.loaded }
-                    if (alone == true) scope.launch { open.notes.startupMaintenance(trashDays) }
+                    if (alone == true) scope.launch { open.notes.startupMaintenance(settings.trashDaysAtStart) }
                 }
             },
         )
@@ -147,7 +154,9 @@ fun main() {
         val open by produceState<Opened?>(null) { value = opening.await() }
         fun quit() {
             save(state, windowFile)
-            open?.let { runBlocking { it.notes.closeAll() } }
+            // Out of sight at once; what was just written still goes to the other devices if that takes a moment.
+            Frame.getFrames().forEach { it.isVisible = false }
+            open?.let { runBlocking { it.notes.closeAll(); withTimeoutOrNull(QUIT_SYNC_MS) { it.sync.runInBackground() } } }
             exitApplication()
         }
         // The window wears the icon picked in settings, and the last one picked until they are open.
@@ -174,6 +183,7 @@ fun main() {
             Menus(strings, current.defaultView, onCommand = { commands.trySend(it) }, onLayout = { layout ->
                 scope.launch { settings.update { it.copy(defaultView = layout) } }
             }, onQuit = ::quit)
+            SyncWithFocus(ready.sync, scope)
             // An exported note (a PDF or a picture) is saved where the person picks; the desktop has no share sheet.
             val delivery = remember(window, strings) {
                 object : ExportDelivery {
@@ -182,9 +192,24 @@ fun main() {
                     override suspend fun share(file: ExportedFile) = Unit
 
                     override suspend fun save(file: ExportedFile): Boolean = saveFile(window, file, strings)
+
+                    override suspend fun keep(file: ExportedFile): Kept {
+                        val chosen = settings.settings.value
+                        return withContext(Dispatchers.IO) { keepFile(file, fileName(file, strings), chosen, downloadsFolder()) } ?: super.keep(file)
+                    }
                 }
             }
-            CompositionLocalProvider(LocalExportDelivery provides delivery) {
+            // Reminders ring while the app runs; one that came while it was closed shows as it opens.
+            val bell = remember { DesktopBell(data.resolve("reminders"), { appStrings(settings.settings.value.language, Locale.current.toLanguageTag()) }, scope) }
+            bell.onOpen = { id ->
+                state.isMinimized = false
+                window.toFront()
+                commands.trySend(AppCommand.OpenNote(id))
+            }
+            LaunchedEffect(ready) {
+                bell.ring(Reminding(notes, bell, System::currentTimeMillis) { e -> System.err.println("Sheaf: reminders weren't checked: ${e.describe()}") })
+            }
+            CompositionLocalProvider(LocalExportDelivery provides delivery, LocalReminders provides bell) {
             SheafApp(
                 notes = notes,
                 settings = settings,
@@ -195,6 +220,8 @@ fun main() {
                 version = VERSION,
                 // The menu bar below carries the shortcuts, so the app doesn't answer them a second time.
                 keyShortcuts = false,
+                sync = ready.sync,
+                slots = SettingsSlots(pickSaveFolder = { pickSaveFolder(window, strings.chooseFolder) }),
                 playLaunchAnimation = true,
             )
             }
@@ -325,11 +352,24 @@ private suspend fun exportTo(owner: Frame, files: List<Pair<String, String>>, st
     }
 }
 
+/** [file]'s name on disk: its title made safe, with the format's extension. */
+private fun fileName(file: ExportedFile, strings: SheafStrings) =
+    exportFileNames(listOf(file.title), strings.untitled).single().removeSuffix(".md") + "." + file.format.extension
+
+/** A folder for saved files; null when the person backs out. */
+private fun pickSaveFolder(owner: Frame, title: String): String? {
+    val chooser = JFileChooser().apply {
+        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+        dialogTitle = title
+    }
+    return if (chooser.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.path else null
+}
+
 /** Saves one exported note where the person picks, named after its title. False when they cancel or it fails. */
 private suspend fun saveFile(owner: Frame, file: ExportedFile, strings: SheafStrings): Boolean {
     val extension = "." + file.format.extension
     val dialog = FileDialog(owner, strings.exportNote, FileDialog.SAVE).apply {
-        this.file = exportFileNames(listOf(file.title), strings.untitled).single().removeSuffix(".md") + extension
+        this.file = fileName(file, strings)
     }
     dialog.isVisible = true
     val name = dialog.file ?: return false

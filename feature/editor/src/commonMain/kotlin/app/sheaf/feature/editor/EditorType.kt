@@ -46,7 +46,7 @@ internal class EditorType(
 }
 
 /** Scales a type token by [factor], keeping its line height in proportion. */
-private fun TextStyle.sized(factor: Float, weight: FontWeight? = fontWeight): TextStyle = copy(
+private fun TextStyle.resized(factor: Float, weight: FontWeight? = fontWeight): TextStyle = copy(
     fontSize = if (fontSize.isSpecified) fontSize * factor else fontSize,
     lineHeight = if (lineHeight.isSpecified) lineHeight * factor else lineHeight,
     fontWeight = weight,
@@ -54,10 +54,11 @@ private fun TextStyle.sized(factor: Float, weight: FontWeight? = fontWeight): Te
 )
 
 @Composable
-internal fun rememberEditorType(scale: Float): EditorType {
+internal fun rememberEditorType(scale: Float, family: FontFamily? = null): EditorType {
     val type = MaterialTheme.typography
     // Sizes follow the theme's tokens (which may give Arabic taller lines), times the text size setting.
-    return remember(type, scale) {
+    return remember(type, scale, family) {
+        fun TextStyle.sized(factor: Float, weight: FontWeight? = fontWeight) = resized(factor, weight).let { if (family == null) it else it.copy(fontFamily = family) }
         EditorType(
             title = type.headlineMedium.sized(scale, FontWeight.SemiBold),
             body = type.bodyLarge.sized(scale),

@@ -52,6 +52,8 @@ internal class PrintNote(
     /** The app's language reads right to left: the title line and page numbers start on the right when empty. */
     val rightToLeft: Boolean,
     val pictures: Map<String, PrintPicture>,
+    /** The typeface the note is set in; null for the system's own. */
+    val family: FontFamily? = null,
 )
 
 /**
@@ -121,6 +123,22 @@ internal class PrintLayout(
                 }
             }
         }
+        // Ink goes over everything on the page, as it does in the note.
+        for (placed in pages[index]) {
+            val ink = placed.piece.ink?.takeUnless { placed.again } ?: continue
+            translate(margin, margin + placed.y - placed.from) {
+                // A block split between pages has its ink split with it; only at the block's own ends does ink run out over what is around.
+                val top = if (placed.from == 0f && ink.from == 0f) -size.height else placed.from
+                val bottom = if (placed.to == placed.piece.height && !ink.goesOn) placed.to + size.height else placed.to
+                clipRect(left = -margin, top = top, right = size.width, bottom = bottom) {
+                    val (left, right) = placed.piece.inkSpan ?: (0f to spec.contentWidth * u)
+                    val page = InkPage(left, right, width = right + margin, dp = u * PRINT_PER_DP)
+                    for ((place, strokes) in page.placed(ink.block)) {
+                        translate(place.x, -ink.from) { drawInk(strokes, place.scale, Color.White) }
+                    }
+                }
+            }
+        }
         val foot = footer(index + 1, pages.size) ?: return@with
         drawText(foot, topLeft = Offset((size.width - foot.size.width) / 2, size.height - margin / 2 - foot.size.height / 2))
     }
@@ -140,6 +158,12 @@ internal abstract class Piece(val x: Float, val height: Float) {
     /** Whether it reads right to left, so its indent [x] counts from the right. */
     open val rtl: Boolean get() = false
 
+    /** What was written by hand over the block this piece shows. */
+    var ink: PieceInk? = null
+
+    /** From where to where across the page the piece's picture runs, for ink that grows with it; null for text. */
+    open val inkSpan: Pair<Float, Float>? get() = null
+
     /** A heading wants at least the start of what follows on the same page. */
     open val keepWithNext: Boolean get() = false
 
@@ -149,8 +173,20 @@ internal abstract class Piece(val x: Float, val height: Float) {
     abstract fun DrawScope.draw()
 }
 
-/** [piece], from its own [from] to [to] pixels, at [y] pixels down the content box. */
-internal class Placed(val piece: Piece, val from: Float, val to: Float, val y: Float)
+/**
+ * [piece], from its own [from] to [to] pixels, at [y] pixels down the content box; [again] when that part has been
+ * drawn on an earlier page.
+ */
+internal class Placed(val piece: Piece, val from: Float, val to: Float, val y: Float, val again: Boolean = false)
+
+/**
+ * The ink over [block], drawn with a piece whose top is [from] pixels under the block's. [goesOn] when another piece
+ * carries the rest of it.
+ */
+internal class PieceInk(val block: Block, val from: Float = 0f, val goesOn: Boolean = false)
+
+/** Points on paper to one dp of the note on a screen: 11-point text for the screen's 16. */
+private const val PRINT_PER_DP = 11f / 16f
 
 /** The colours of the printed page: fixed, whatever the app's theme, so every export reads alike on white paper. */
 internal object PrintInk {
@@ -206,7 +242,7 @@ internal fun layoutNote(
         )
     }
 
-    val body = TextStyle(color = PrintInk.text, fontSize = 11.sp, lineHeight = 16.5.sp)
+    val body = TextStyle(color = PrintInk.text, fontSize = 11.sp, lineHeight = 16.5.sp, fontFamily = note.family)
 
     // The title, the line under it, and a short accent rule that opens the note.
     if (note.title.isNotBlank()) {
@@ -267,6 +303,14 @@ internal fun layoutNote(
         piece.before = gap
         pieces += piece
         previous = kind
+        if (block.ink.isEmpty()) continue
+        val span = piece.inkSpan ?: (0f to width)
+        val page = InkPage(span.first, span.second, width = span.second + spec.margin * u, dp = u * PRINT_PER_DP)
+        val hangs = page.inkBottom(block) - piece.height
+        // What was written below the last line gets the room it takes, and may go on to another page.
+        val goesOn = block === note.blocks.last() && hangs > 0f
+        piece.ink = PieceInk(block, goesOn = goesOn)
+        if (goesOn) pieces += WrittenPiece(block, piece.height, hangs + 8 * u, page, u)
     }
 
     return paginate(pieces, spec, measurer, density, pageLabel, continues, measure = { t, st, w -> measure(t, st, w) }, uiRtl = note.rightToLeft)
@@ -351,6 +395,7 @@ private fun paginate(
             val smaller = piece.shrunk(left)
             if (smaller != null) {
                 smaller.before = piece.before
+                smaller.ink = piece.ink
                 page += Placed(smaller, 0f, smaller.height, top)
                 y = top + smaller.height
                 continue
@@ -364,7 +409,7 @@ private fun paginate(
             top = 0f
             val next = piece.cuts.firstOrNull { it > from } ?: piece.height
             if (piece.repeats > 0f && from >= piece.repeats && next - from <= room - piece.repeats) {
-                page += Placed(piece, 0f, piece.repeats, 0f)
+                page += Placed(piece, 0f, piece.repeats, 0f, again = true)
                 top = piece.repeats
             }
         }
@@ -397,6 +442,29 @@ private fun paginate(
     }
     if (page.isNotEmpty() || pages.isEmpty()) pages += page
     return PrintLayout(spec, pages, tallHeight = 0f, cut = false, footer = footer)
+}
+
+/** Room for the ink that hangs [height] pixels below the note's last block, [from] pixels under that block's top. */
+private class WrittenPiece(block: Block, from: Float, height: Float, page: InkPage, u: Float) : Piece(0f, height) {
+    init {
+        ink = PieceInk(block, from)
+    }
+
+    private val span = page.left to page.right
+    override val inkSpan get() = span
+
+    /** Between the written lines: wherever no stroke crosses. */
+    override val cuts: List<Float> = run {
+        val taken = page.placed(block).flatMap { (place, strokes) ->
+            strokes.map { s ->
+                val ys = (0 until s.pointCount).map { s.y(it) }
+                ((ys.min() - s.width) * place.scale - from)..((ys.max() + s.width) * place.scale - from)
+            }
+        }
+        generateSequence(4 * u) { it + 4 * u }.takeWhile { it < height }.filter { y -> taken.none { y in it } }.toList()
+    }
+
+    override fun DrawScope.draw() = Unit
 }
 
 /** Plain text: a paragraph, a heading, the title. */
@@ -532,6 +600,12 @@ private class PicturePiece(
 ) : Piece(x, height) {
     override fun shrunk(height: Float): Piece? = picture?.let { PicturePiece(x, width, it, spec, u, height) }
 
+    override val inkSpan: Pair<Float, Float>
+        get() {
+            val w = picture?.let { it.width * min(width / it.width, height / it.height) } ?: width
+            return x + (width - w) / 2 to x + (width + w) / 2
+        }
+
     override fun DrawScope.draw() {
         val source = picture
         val scale = source?.let { min(width / it.width, height / it.height) } ?: 0f
@@ -565,6 +639,12 @@ private class DrawingPiece(
     height: Float = drawingHeight(width, kind, spec, u),
 ) : Piece(x, height) {
     override fun shrunk(height: Float): Piece = DrawingPiece(x, width, kind, spec, u, height)
+
+    override val inkSpan: Pair<Float, Float>
+        get() {
+            val w = DrawingCanvas.WIDTH * min(width / DrawingCanvas.WIDTH, height / drawnHeight(kind.strokes))
+            return x + (width - w) / 2 to x + (width + w) / 2
+        }
 
     override fun DrawScope.draw() {
         val canvasHeight = drawnHeight(kind.strokes)

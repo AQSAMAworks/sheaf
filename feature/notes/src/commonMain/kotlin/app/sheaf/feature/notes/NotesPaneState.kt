@@ -34,6 +34,8 @@ class NotesPaneState(
     choosingTemplate: Boolean = false,
     pinnedCollapsed: Boolean = false,
     swipePreview: Pair<NoteId, Float>? = null,
+    /** Where the calendar is, while the list is one. */
+    val calendar: CalendarState = CalendarState(),
 ) {
     /** A row held part-way through its swipe, for the capture harness only. */
     var swipePreview by mutableStateOf(swipePreview)
@@ -41,8 +43,8 @@ class NotesPaneState(
     /** The phone's dock: which of its cards is open, and where the finger is on it. Back and Esc close it first. */
     val dock = PeekNavState().apply { if (creating) open(DOCK_CREATE) }
 
-    /** A card of the dock is open over the list. */
-    val menuOpen: Boolean get() = dock.isOpen
+    /** Something small is open over the list, which Back closes first: a card of the dock, or the calendar's months. */
+    val menuOpen: Boolean get() = dock.isOpen || calendar.choosing
 
     /** The sheet of templates is open, from any of the ways to start a note. */
     var choosingTemplate by mutableStateOf(choosingTemplate)
@@ -79,7 +81,9 @@ class NotesPaneState(
         selection = emptySet()
     }
 
-    fun closeMenu() = dock.dismiss()
+    fun closeMenu() {
+        if (dock.isOpen) dock.dismiss() else calendar.choosing = false
+    }
 
     /** Opens search on [words]; with none, on an empty field. */
     fun search(words: String) {
@@ -93,11 +97,12 @@ class NotesPaneState(
     }
 
     /**
-     * Forgets the selection and the scroll position, for a different list. It asks for the scroll and doesn't wait:
+     * Forgets the selection, the calendar's place and the scroll position, for a different list. It asks for the scroll and doesn't wait:
      * only one of the list and the gallery is on screen, and waiting for the other's first layout would never end.
      */
     fun reset() {
         clearSelection()
+        calendar.reset()
         listState.requestScrollToItem(0)
         gridState.requestScrollToItem(0)
     }
@@ -114,6 +119,7 @@ class NotesPaneState(
                     it.gridState.firstVisibleItemIndex,
                     it.gridState.firstVisibleItemScrollOffset,
                     it.pinnedCollapsed,
+                    it.calendar.save(),
                 )
             },
             restore = {
@@ -127,6 +133,7 @@ class NotesPaneState(
                     gridIndex = it[5] as Int,
                     gridOffset = it[6] as Int,
                     pinnedCollapsed = it[7] as Boolean,
+                    calendar = CalendarState.restore(it[8] as List<Int?>),
                 )
             },
         )

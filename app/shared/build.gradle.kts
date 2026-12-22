@@ -28,6 +28,7 @@ kotlin {
         commonMain.dependencies {
             api(projects.core.designsystem)
             api(projects.feature.editor)
+            api(projects.core.sync)
             implementation(projects.feature.notes)
             implementation(libs.lifecycle.viewmodel.compose)
             implementation(libs.kotlinx.serialization.json)

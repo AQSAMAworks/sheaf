@@ -109,6 +109,19 @@ class NoteRepositoryTest {
     }
 
     @Test
+    fun severalToDosTickedTogetherAreOneUndo() = runTest {
+        val notes = repository()
+        val id = notes.importMarkdown("# Groceries\n\n- [ ] eggs\n- [x] milk\n- [ ] bread\n- [ ] salt")
+        val blocks = notes.todos(id).map { it.block }
+        val editor = notes.open(id)
+        notes.tick(id, blocks.take(3), true)
+        assertEquals(listOf(true, true, true, false), notes.todos(id).map { it.checked })
+        editor.undo()
+        assertEquals(listOf(false, true, false, false), notes.todos(id).map { it.checked })
+        editor.close()
+    }
+
+    @Test
     fun closingSavesWhatIsLeft() = runTest {
         val notes = repository()
         val id = notes.createNote()
@@ -308,6 +321,16 @@ class NoteRepositoryTest {
         notes.importMarkdown("# One\n\n- [ ] task")
         notes.trash(notes.importMarkdown("# Gone"))
         assertEquals(listOf("One" to "# One\n\n- [ ] task\n"), notes.exportAllMarkdown())
+    }
+
+    @Test
+    fun lockedNotesCanBeLeftOutOfAnExport() = runTest {
+        val notes = repository()
+        notes.importMarkdown("# One")
+        val diary = notes.importMarkdown("# Diary\n\nSecret")
+        notes.changeDetails(diary) { it.copy(locked = true) }
+        assertEquals(setOf("One", "Diary"), notes.exportAllMarkdown().map { it.first }.toSet())
+        assertEquals(listOf("One"), notes.exportAllMarkdown(locked = false).map { it.first })
     }
 
     @Test

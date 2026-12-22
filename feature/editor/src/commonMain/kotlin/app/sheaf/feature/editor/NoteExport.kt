@@ -42,6 +42,20 @@ interface ExportDelivery {
 
     /** Asks where to keep the file and writes it there. False when the person cancelled. */
     suspend fun save(file: ExportedFile): Boolean
+
+    /** Keeps the file where the settings say, without asking unless they say to ask. */
+    suspend fun keep(file: ExportedFile): Kept = if (save(file)) Kept.Saved(null) else Kept.Cancelled
+}
+
+/** How keeping a file went. */
+sealed interface Kept {
+    /** It is in [place], in words a person knows it by; null when they picked the place themselves. */
+    data class Saved(val place: String?) : Kept
+
+    data object Cancelled : Kept
+
+    /** The folder chosen in settings can't be written to any more. */
+    data object FolderGone : Kept
 }
 
 val LocalExportDelivery = staticCompositionLocalOf<ExportDelivery?> { null }
@@ -91,6 +105,10 @@ private const val ImageWidth = 560f
 private const val ImageMargin = 36f
 private const val ImageUnit = 2f
 
+/** A picture of one table or drawing. */
+private const val AloneMargin = 12f
+private const val AloneUnit = 3f
+
 /** The tallest picture made, in points; a longer note says it goes on and points to the PDF (about 10,000 pixels). */
 private const val ImageMaxHeight = 5000f
 
@@ -105,7 +123,8 @@ internal fun printMeta(strings: SheafStrings, folder: String?, updatedAt: Long?)
 
 /**
  * Exports a note with [title] and [blocks] as [format]. Pictures are read through [attachmentPath]. Runs off the
- * main thread; text is measured with [fonts], the app's font resolver.
+ * main thread; text is measured with [fonts], the app's font resolver, and set in [family]. With [alone] the blocks are
+ * one table or drawing by itself: [title] only names the file, and a picture of it is close cut and finer.
  */
 internal suspend fun exportNote(
     title: String,
@@ -116,6 +135,8 @@ internal suspend fun exportNote(
     fonts: FontFamily.Resolver,
     paper: Paper,
     attachmentPath: suspend (String) -> String?,
+    family: FontFamily? = null,
+    alone: Boolean = false,
 ): ExportedFile = withContext(Dispatchers.Default) {
     // Only each picture's size is read now; it is decoded when its page is drawn, at the size it prints.
     val pictures = HashMap<String, PrintPicture>()
@@ -126,7 +147,7 @@ internal suspend fun exportNote(
         val size = pictureSize(path) ?: continue
         pictures[kind.attachment] = PrintPicture(size.width, size.height) { w, h -> loadPicture(path, w, h) }
     }
-    val note = PrintNote(title, blocks, meta, strings.rightToLeft, pictures)
+    val note = PrintNote(if (alone) "" else title, blocks, meta.takeUnless { alone }, strings.rightToLeft, pictures, family)
     val measurer = TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr, cacheSize = 0)
     val bytes = when (format) {
         ExportFormat.Pdf -> {
@@ -137,9 +158,10 @@ internal suspend fun exportNote(
             sink.finish()
         }
         ExportFormat.Image -> {
-            val spec = PageSpec(ImageWidth, Float.POSITIVE_INFINITY, ImageMargin, ImageUnit, maxHeight = ImageMaxHeight)
+            val unit = if (alone) AloneUnit else ImageUnit
+            val spec = PageSpec(ImageWidth, Float.POSITIVE_INFINITY, if (alone) AloneMargin else ImageMargin, unit, maxHeight = ImageMaxHeight)
             val layout = layoutNote(note, spec, measurer, null, strings.imageContinues)
-            val width = ceil(ImageWidth * ImageUnit).toInt()
+            val width = ceil(ImageWidth * unit).toInt()
             layout.pageBitmap(0, width, ceil(layout.tallHeight).toInt().coerceAtLeast(1)).encodePng()
         }
     }

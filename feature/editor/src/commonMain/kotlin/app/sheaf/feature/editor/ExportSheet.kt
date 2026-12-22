@@ -37,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,12 +62,15 @@ private var lastFormat = ExportFormat.Pdf
 
 /**
  * Export: choose PDF or a picture, then share it or save it. The note is drawn only when one of those is pressed;
- * meanwhile that button shows it is working. [export] makes the file; [onResult] reports a save or a failure.
+ * meanwhile that button shows it is working. [export] makes the file; [keep] puts it where the settings say, and when
+ * those don't ask every time ([asks]) a quieter button picks another place. [onResult] reports a save or a failure.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExportSheet(
     delivery: ExportDelivery,
+    keep: suspend (ExportedFile) -> Boolean,
+    asks: Boolean,
     export: suspend (ExportFormat) -> ExportedFile,
     onResult: (message: String) -> Unit,
     onDismiss: () -> Unit,
@@ -79,7 +83,7 @@ internal fun ExportSheet(
     // Which action is running: share or save; null when idle.
     var working by remember { mutableStateOf<Boolean?>(null) }
 
-    fun run(share: Boolean) {
+    fun run(share: Boolean, elsewhere: Boolean = false) {
         if (working != null) return
         working = share
         lastFormat = format
@@ -90,9 +94,10 @@ internal fun ExportSheet(
                     delivery.share(file)
                     sheetState.hide()
                     onDismiss()
-                } else if (delivery.save(file)) {
+                } else if (if (elsewhere) delivery.save(file) else keep(file)) {
                     sheetState.hide()
-                    onResult(strings.exportSaved)
+                    // Keeping it says where it went.
+                    if (elsewhere) onResult(strings.exportSaved)
                     onDismiss()
                 }
             } catch (e: CancellationException) {
@@ -149,7 +154,7 @@ internal fun ExportSheet(
                         onClick = { run(share = false) },
                         enabled = working == null,
                         modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                    ) { ActionLabel(Icons.Rounded.SaveAlt, if (saveBusy) strings.exportPreparing else strings.exportSaveTo, saveBusy) }
+                    ) { ActionLabel(Icons.Rounded.SaveAlt, if (saveBusy) strings.exportPreparing else (if (asks) strings.exportSaveTo else strings.saveNote), saveBusy) }
                     Button(
                         onClick = { run(share = true) },
                         enabled = working == null,
@@ -160,7 +165,12 @@ internal fun ExportSheet(
                         onClick = { run(share = false) },
                         enabled = working == null,
                         modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                    ) { ActionLabel(Icons.Rounded.SaveAlt, if (saveBusy) strings.exportPreparing else strings.exportSaveTo, saveBusy) }
+                    ) { ActionLabel(Icons.Rounded.SaveAlt, if (saveBusy) strings.exportPreparing else (if (asks) strings.exportSaveTo else strings.saveNote), saveBusy) }
+                }
+            }
+            if (!asks) {
+                TextButton(onClick = { run(share = false, elsewhere = true) }, enabled = working == null, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text(strings.saveElsewhere)
                 }
             }
         }

@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -24,6 +25,7 @@ import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
 import kotlinx.coroutines.CoroutineScope
@@ -41,13 +43,13 @@ import kotlin.time.Duration
 class PhoneDockTest {
     private class App(val notes: NoteRepository, val settings: SettingsRepository, val list: NoteId)
 
-    private fun app(layout: LibraryLayout = LibraryLayout.List, language: AppLanguage = AppLanguage.English): App {
+    private fun app(layout: LibraryLayout = LibraryLayout.List, language: AppLanguage = AppLanguage.English, trying: Set<Experiment> = emptySet()): App {
         val store = noteEngine().openStore(Files.createTempDirectory("sheaf-dock").toString())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val notes = NoteRepository(store, scope = scope, io = Dispatchers.IO, saveDelay = Duration.ZERO)
         val settings = SettingsRepository(store, scope, Dispatchers.IO)
         return runBlocking {
-            settings.update { it.copy(language = language, defaultView = layout) }
+            settings.update { it.copy(language = language, defaultView = layout, experiments = trying) }
             notes.importMarkdown("# Plain\n\nWords\n")
             App(notes, settings, notes.importMarkdown("# Shopping\n\n- [ ] Milk\n- [ ] Bread\n"))
         }
@@ -146,6 +148,40 @@ class PhoneDockTest {
             assertEquals(listOf("Shopping"), runBlocking { app.notes.notes.first().map { it.title } })
             onNodeWithText(EnglishStrings.movedToTrash(1)).assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun theCalendarHasAPlaceOnlyWhileItIsTried() {
+        run(app()) { onNodeWithTag("dock:calendar").assertDoesNotExist() }
+        val app = app(trying = setOf(Experiment.CalendarInDock))
+        run(app) {
+            onNodeWithTag("dock:calendar").performClick()
+            settle()
+            onNodeWithTag("calendar:days").assertIsDisplayed()
+            onNodeWithTag("dock:calendar").assertIsSelected()
+            // Its card has today's notes, and every other item still does what it did.
+            onNodeWithTag("dock:todos").performClick()
+            settle()
+            onNodeWithTag("dock:todos").assertIsSelected()
+            onNodeWithTag("calendar:days").assertDoesNotExist()
+            holdAndSlideTo("dock:create", EnglishStrings.checklist)
+            onNodeWithTag("dock:create").assertDoesNotExist()
+            assertEquals(3, runBlocking { app.notes.notes.first() }.size)
+        }
+        run(app(trying = setOf(Experiment.CalendarInDock))) {
+            holdAndSlideTo("dock:calendar", "Plain")
+            onNodeWithTag("dock:calendar").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun fourPlacesFitTheNarrowestPhone() = runDesktopComposeUiTest(width = 320, height = 640) {
+        val app = app(trying = setOf(Experiment.CalendarInDock))
+        setContent { SheafRoot(notes = app.notes, settings = app.settings) }
+        settle()
+        val places = listOf("dock:notes", "dock:todos", "dock:calendar", "dock:search", "dock:create").map { onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+        assertEquals(true, places.zipWithNext().all { (a, b) -> a.right <= b.left }, "$places")
+        assertEquals(true, places.all { it.width >= 44f && it.left >= 0f && it.right <= 320f }, "$places")
     }
 
     private fun ComposeUiTest.settle() = settleUi()

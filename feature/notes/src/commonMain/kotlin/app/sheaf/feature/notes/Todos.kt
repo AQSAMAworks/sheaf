@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.rememberPaintTicks
+import app.sheaf.core.designsystem.paintTicks
+import app.sheaf.core.designsystem.paintBox
+import app.sheaf.core.designsystem.noteWash
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
@@ -111,24 +115,27 @@ internal class TodoTicks(private val notes: NoteRepository, private val scope: C
     /** The next [count] to-dos of a pinned card: one ticked on it stays struck through a moment, then makes room. */
     fun next(items: List<TodoItem>, count: Int): List<TodoItem> = items.filter { shows(it) && it.block !in settled }.take(count)
 
-    fun set(note: NoteId, item: TodoItem, done: Boolean) {
-        val before = touched[item.block]
-        touched[item.block] = done
+    fun set(note: NoteId, item: TodoItem, done: Boolean) = set(note, listOf(item), done)
+
+    /** Sets several to-dos of one note at once, as one step in its history. */
+    fun set(note: NoteId, items: List<TodoItem>, done: Boolean) {
+        val before = items.associate { it.block to touched[it.block] }
+        items.forEach { touched[it.block] = done }
         held += note
         scope.launch {
             try {
-                notes.tick(note, item.block, done, toBottom())
+                notes.tick(note, items.map { it.block }, done, toBottom())
                 if (done) {
                     delay(SETTLE_MS)
-                    if (touched[item.block] == true) settled[item.block] = Unit
+                    items.forEach { if (touched[it.block] == true) settled[it.block] = Unit }
                 } else {
-                    settled.remove(item.block)
+                    items.forEach { settled.remove(it.block) }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // It didn't take, so it doesn't show as done.
-                if (before == null) touched.remove(item.block) else touched[item.block] = before
+                before.forEach { (block, was) -> if (was == null) touched.remove(block) else touched[block] = was }
             }
         }
     }
@@ -153,9 +160,9 @@ internal fun rememberTodos(notes: NoteRepository, note: NoteSummary): List<TodoI
     return items
 }
 
-/** One to-do to tick in place. The whole line is the target. */
+/** One to-do to tick in place. The whole line is the target; [box] goes on its checkbox. */
 @Composable
-internal fun TodoLine(item: TodoItem, done: Boolean, onSet: (Boolean) -> Unit, modifier: Modifier = Modifier, maxLines: Int = 3, enabled: Boolean = true, gap: Dp = 12.dp) {
+internal fun TodoLine(item: TodoItem, done: Boolean, onSet: (Boolean) -> Unit, modifier: Modifier = Modifier, maxLines: Int = 3, enabled: Boolean = true, gap: Dp = 12.dp, box: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
     Row(
@@ -170,7 +177,7 @@ internal fun TodoLine(item: TodoItem, done: Boolean, onSet: (Boolean) -> Unit, m
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
-        Checkbox(checked = done, onCheckedChange = null, colors = CheckboxDefaults.colors(uncheckedColor = colors.onSurfaceVariant))
+        Checkbox(checked = done, onCheckedChange = null, modifier = box, colors = CheckboxDefaults.colors(uncheckedColor = colors.onSurfaceVariant))
         Text(
             item.text,
             style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (done) TextDecoration.LineThrough else null),
@@ -210,6 +217,10 @@ internal fun LazyListScope.todoCards(
     items(ticks.shown, key = { it.id.value }, contentType = { "todos" }) { note -> card(note) }
 }
 
+/**
+ * A note's to-dos on a card. With [onPaint] a slide down its boxes ticks several at once, and [onPaint] gets the ones to
+ * set (the `PaintTicks` experiment).
+ */
 @Composable
 internal fun TodoCard(
     note: NoteSummary,
@@ -222,6 +233,7 @@ internal fun TodoCard(
     onOpen: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onPaint: ((List<TodoItem>, Boolean) -> Unit)? = null,
 ) {
     // The outline and the badges lie outside the fill, so they keep the theme's own colour.
     val accent = MaterialTheme.colorScheme.primary
@@ -235,7 +247,7 @@ internal fun TodoCard(
             modifier = modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(
-                containerColor = if (highlighted) colors.secondaryContainer else SheafTheme.extras.listContainer,
+                containerColor = if (highlighted) colors.secondaryContainer else noteWash(washColor(note)),
                 contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
             ),
             border = if (selecting && selected) BorderStroke(2.dp, accent) else null,
@@ -258,7 +270,7 @@ internal fun TodoCard(
                     else -> Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = null, tint = colors.onSurfaceVariant)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(note.headline.ifBlank { strings.untitled }, style = rowTitleStyle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(noteName(note, strings), style = rowTitleStyle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (folder != null) {
                         Text(folder.name, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -268,9 +280,25 @@ internal fun TodoCard(
             if (!items.isNullOrEmpty()) {
                 // One past the limit shows as itself: a button standing for a single to-do would take its place.
                 val folds = items.size > TODOS_FOLDED + 1
-                Column(Modifier.animateContentSize().padding(start = 18.dp, end = 8.dp, bottom = 8.dp)) {
+                val paint = if (onPaint != null && !selecting) rememberPaintTicks<BlockId>() else null
+                Column(
+                    Modifier.animateContentSize()
+                        // A longer hold on a card lifts the note.
+                        .paintTicks(paint, isDone = { key -> items.any { it.block == key && ticks.done(it) } }, holdIsTaken = true) { keys, done ->
+                            onPaint?.invoke(keys.mapNotNull { key -> items.firstOrNull { it.block == key } }, done)
+                        }
+                        .padding(start = 18.dp, end = 8.dp, bottom = 8.dp),
+                ) {
                     (if (folds && !all) items.take(TODOS_FOLDED) else items).forEach { item ->
-                        TodoLine(item, ticks.done(item), onSet = { ticks.set(note.id, item, it) }, enabled = !selecting, modifier = Modifier.padding(start = (item.depth * 20).dp))
+                        val done = ticks.done(item)
+                        TodoLine(
+                            item,
+                            paint?.shown(item.block, done) ?: done,
+                            onSet = { ticks.set(note.id, item, it) },
+                            enabled = !selecting,
+                            modifier = Modifier.padding(start = (item.depth * 20).dp),
+                            box = Modifier.paintBox(paint, item.block),
+                        )
                     }
                     if (folds) {
                         TextButton(onClick = { all = !all }) {

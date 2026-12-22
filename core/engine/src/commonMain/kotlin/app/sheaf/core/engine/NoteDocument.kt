@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.engine
 
+import app.sheaf.core.model.InkOnBlock
+import app.sheaf.core.model.NoteDetails
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
@@ -34,6 +36,12 @@ interface NoteDocument : AutoCloseable {
     val folder: FolderId?
 
     fun setFolder(folder: FolderId?)
+
+    /** The note's look, date, lock and reminder. */
+    val details: NoteDetails
+
+    /** Writes what differs from the note's details. Like a pin, not undoable. */
+    fun setDetails(details: NoteDetails)
 
     /** Whether [undo] has a step to revert. */
     val canUndo: Boolean
@@ -79,6 +87,15 @@ interface NoteDocument : AutoCloseable {
 
     /** Erases every stroke of drawing [id], in one undoable change. */
     fun clearDrawing(id: BlockId)
+
+    /** Adds [stroke] over block [id], of any kind, and returns its id. An undo step of its own. */
+    fun addInk(id: BlockId, stroke: Stroke): String
+
+    /** Erases strokes over any number of blocks in one undo step; returns how many there were. */
+    fun eraseInk(ink: List<InkOnBlock>): Int
+
+    /** Erases all the ink over the note's blocks, in one undoable change. */
+    fun clearInk()
 
     /**
      * Makes the cell of table [id] at [row] and [column] (their ids) hold [text], with the smallest edit. Typing in a

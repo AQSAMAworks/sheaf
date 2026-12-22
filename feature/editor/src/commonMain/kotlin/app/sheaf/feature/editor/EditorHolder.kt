@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -62,6 +68,22 @@ internal class EditorHolder(notes: NoteRepository, id: NoteId, newNote: NewNoteS
     /** The note's summary was there and then wasn't: it was deleted for good while open (from the list). */
     val vanished: StateFlow<Boolean> = _vanished.asStateFlow()
 
+    /** A locked note has been opened with the device's unlock, until the app is left for a while (see [away]). */
+    var unlocked by mutableStateOf(false)
+
+    private var left: TimeMark? = null
+
+    /** The app went out of sight. */
+    fun away() {
+        left = TimeSource.Monotonic.markNow()
+    }
+
+    /** The app is back: a locked note closes again unless it was only gone a moment, as while a picture is picked. */
+    fun back() {
+        if (left?.let { it.elapsedNow() > LOCK_AGAIN_AFTER } == true) unlocked = false
+        left = null
+    }
+
     init {
         scope.launch {
             notes.summary(id).collect { summary ->
@@ -105,6 +127,9 @@ internal class EditorHolder(notes: NoteRepository, id: NoteId, newNote: NewNoteS
 
     override fun onCleared() = close()
 }
+
+/** How long the app may be out of sight before a locked note asks again. */
+private val LOCK_AGAIN_AFTER = 60.seconds
 
 /**
  * The [EditorHolder] for [id]: from the screen's ViewModel store when it has one (the app gives each detail entry

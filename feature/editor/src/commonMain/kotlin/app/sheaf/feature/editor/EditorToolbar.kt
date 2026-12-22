@@ -374,6 +374,7 @@ private fun TableActions(editor: EditorController) {
             TableMenu(editor.tables, table, cell, ofColumn, expanded = open, onDismiss = { open = false })
         }
     }
+    editor.content.collectAsState().value.blocks.firstOrNull { it.id == cell.table }?.let { SaveBlockButton(it) }
 }
 
 /** The numbered-list icon, its numbers on the side a list starts from (the right, in Arabic). */
@@ -434,6 +435,7 @@ internal fun FormatPanel(
             .fillMaxWidth()
             .heightIn(max = maxHeight)
             .verticalScroll(rememberScrollState())
+            .keepsTextFocus()
             .padding(end = 4.dp, top = 4.dp, bottom = 8.dp)
             .semantics { paneTitle = strings.format },
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -609,7 +611,7 @@ private fun ParagraphStyleStrip(editor: EditorController, kind: BlockKind?, choi
                 colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
                 elevation = null,
                 contentPadding = PaddingValues(horizontal = 16.dp),
-                modifier = Modifier.heightIn(min = ControlHeight),
+                modifier = Modifier.keepsTextFocus().heightIn(min = ControlHeight),
             ) {
                 // A little smaller than in the roomy rows, so more of the styles show at once.
                 StyleLabel(choice, choice.labelSize(max = 16f), autoSize = null)
@@ -869,6 +871,7 @@ internal fun FloatingEditorToolbar(
 
 /**
  * The toolbar's buttons never take focus, so pressing one with a mouse leaves the caret (and the selection the
- * button acts on) in the text. Keyboards reach the same commands through shortcuts.
+ * button acts on) in the text. Keyboards reach the same commands through shortcuts. It holds only as far as the next
+ * thing that scrolls: what is inside that needs its own.
  */
 internal fun Modifier.keepsTextFocus(): Modifier = focusProperties { canFocus = false }

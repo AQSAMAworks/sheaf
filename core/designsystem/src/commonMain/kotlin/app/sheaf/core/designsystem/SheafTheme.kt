@@ -29,7 +29,7 @@ val LocalSheafStrings = staticCompositionLocalOf<SheafStrings> { EnglishStrings 
  * Colour comes from the wallpaper when [dynamicColor] is on and the platform offers it (Android 12 and later);
  * otherwise it grows from [seed]. [pureBlack] puts the dark theme on a true black ground.
  *
- * With [haptics] off, nothing inside vibrates.
+ * With [haptics] off, nothing inside vibrates. With [hours24], times of day read 14:05 rather than 2:05 PM.
  *
  * The layout direction follows [strings], so Arabic lays out right to left on every platform (desktop Compose
  * doesn't take the direction from the locale), and Arabic gets its own type tuning.
@@ -43,6 +43,7 @@ fun SheafTheme(
     pureBlack: Boolean = false,
     strings: SheafStrings = sheafStrings(Locale.current.toLanguageTag()),
     haptics: Boolean = true,
+    hours24: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val wallpaper = if (dynamicColor) platformDynamicColorScheme(darkTheme) else null
@@ -61,7 +62,8 @@ fun SheafTheme(
         LocalSheafColors provides legacyColors,
         LocalSheafTypography provides legacyType,
         LocalSheafShapes provides SheafShapes(),
-        LocalSheafStrings provides strings,
+        LocalSheafStrings provides remember(strings, hours24) { if (hours24) ClockStrings(strings) else strings },
+        LocalSchemeMode provides SchemeMode(dark = darkTheme, pureBlack = pureBlack),
         LocalLayoutDirection provides if (strings.rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr,
     ) {
         MaterialExpressiveTheme(
