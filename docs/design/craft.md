@@ -2,7 +2,7 @@
 
 The app's brief for the `app-craft` skill. Correct it when the code or the owner says otherwise.
 
-Updated 22 December 2026 on `feat/living-library`, which rebuilds the phone's structure on top of PR #15. Notes app, Compose Multiplatform for Android and desktop.
+Updated 22 December 2026 with PR #19, which rebuilt the phone's structure on top of PR #15. Notes app, Compose Multiplatform for Android and desktop.
 
 **Job:** catch a thought in seconds, find it again without filing it.
 
@@ -12,7 +12,7 @@ Updated 22 December 2026 on `feat/living-library`, which rebuilds the phone's st
 
 **Jobs, order assumed (owner to correct):** write a thought now; go back to the note I was in; find an old note by a word in it; tick what is done; file things, occasionally.
 
-**On a phone (structure B, chosen 22 December 2026).** The owner found the drawer "far from creative or smart" and the app "not modern by this month's standards", and left the choice open; B was picked for them and waits for their verdict from a phone.
+**On a phone (structure B, accepted 22 December 2026).** Why it is so is under Decisions.
 
 - The list runs edge to edge under two round buttons: the menu, and the view's options. The view's name is a large title that moves up between them once it scrolls away; tapping it goes back to the top.
 - **The dock**, under the thumb, holds what is done daily: Notes, To-dos, Search, and create apart from them. It changes the kind of thing. Its first item is also where you are: in a folder it takes that folder's icon and name, and tapping it goes back to all notes.
@@ -23,7 +23,34 @@ Updated 22 December 2026 on `feat/living-library`, which rebuilds the phone's st
 
 The wide rail and the permanent drawer keep their places and have the same tiles and week.
 
-**Only the owner can answer:** whether they keep to-dos in Sheaf, whether they file into folders or search, and whether the week strip earns its place at the top of the drawer.
+**Only the owner can answer:** whether they keep to-dos in Sheaf, and whether they file into folders or search.
+
+## Decisions
+
+PR #19. The owner had found the drawer "far from creative or smart" and the app "not modern by this month's standards", and left every choice open. After trying the build on their phone (POCO F3), hold speed, haptics and the drawer's drag included, the verdict was (in Arabic): "I tested them all and they are excellent." Treat these as settled; reopen one only for a new reason.
+
+| Decision | Why | Instead of |
+| --- | --- | --- |
+| A dock changes the kind of thing, the drawer changes the scope | To-dos and search are daily and were at the far corner or the top of the screen. One menu mixed views, contexts and rare places | Drawer only, as in PR #15; or no drawer, which makes a deep folder tree slow to cross |
+| The dock's first item takes the open folder's icon and name | It says where you are and is the way back, without a breadcrumb | A fixed Notes item |
+| A tap on create makes a plain note at once; a hold offers the rest | Catching a thought is the first job, so it can't cost a menu | The create button's menu |
+| Holding a dock item shows what is inside, and letting go acts | Reopening a note or ticking a to-do takes one movement and no screen | "Jump back in" chips over the list, which cost space on every visit |
+| The drawer opens with the week and live tiles, then folders | It answers "what did I write, what is left" before it is a menu | A list of names with counts |
+| The drawer pushes the page aside | The page stays in sight and in the hand, so closing is the same movement back | A modal sheet over the page |
+| Selection and search controls take the dock's place | They stay under the thumb, and clear of the status bar | A bar at the top |
+| A title that scrolls away, and no search bar on the phone's list | Search is in the dock, so the notes get the height | The search bar that hid on scroll |
+| The line's handle has a menu on tap, and the typing row's arrows move the line by sliding | The margin is narrow and far from the thumb while typing | A small grip that only dragged |
+| Draw left the typing row, and stays in the reading toolbar and the format panel | The arrows needed the place, and drawing seldom starts mid-sentence | Another scrolling button |
+| A note without a title goes by its first line | A list of "Untitled" tells nothing apart | Asking for titles |
+| Undo follows a release that changes something | A slide can end on the wrong row, so nothing done by letting go may be final | A confirmation |
+
+**The feel that was accepted**, so that later work starts from it: a hold is the system's long press; a card enters with damping 0.78 at medium-low stiffness from 86% of its size; a row under the finger grows with damping 0.62 at medium stiffness; a card shows at most four recent notes; the line moves a step for each 30dp of sliding; the drawer shrinks the page by 6% and rounds it to 32dp; frequent ticks are at least 35 ms apart.
+
+**Lessons for the next gesture:**
+- A card placed from a finger's position uses `absoluteOffset` and absolute alignment. Plain `offset` mirrors in Arabic and opens the card away from the finger.
+- Callbacks read by a long-lived gesture go through `rememberUpdatedState` as a lambda. A reference to a local function (`::openRow`) can keep an old row and act on it.
+- Auto-scroll while dragging needs a slowest speed: near the edge zone's rim it crept by less than a pixel and never arrived.
+- Try a high-contrast wallpaper palette and an English line inside the Arabic interface. Both broke things the default captures looked fine in.
 
 ## Binding facts
 
@@ -37,7 +64,7 @@ The wide rail and the permanent drawer keep their places and have the same tiles
 
 ## Moments
 
-Built, waiting for the owner's thumb:
+Built, and accepted by the owner on a phone:
 1. **Hold a dock item, slide, let go.** Notes: four to pick up again. To-dos: the next ones, and letting go on one ticks it without opening a note (Undo follows). Search: recent words. Create: template, drawing, checklist, note. A tap makes a plain note at once. Tuned in `PeekNavState`.
 2. **Hold and slide a line** (Sheaf's own). The typing row's arrows move the line the caret is in, a step per row's height, so the thumb stays by the keyboard. The handle in the margin is a pill a thumb can hit: drag to move, tap for move, duplicate and delete. It keeps Android's Back gesture off its bit of the edge.
 3. **Slide along the week** in the drawer.

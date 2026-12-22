@@ -12,4 +12,5 @@ What they have said, then what they have decided. Newest verdict wins. Record th
 
 ## Verdicts
 
-None yet. No map, prototype or build made with this skill has been in their hand.
+- **Sheaf, 22 December 2026, a build on their phone: "I tested them all and they are excellent", and the decisions behind it "great".** Accepted: a dock under the thumb for daily things with a drawer for scope; hold, slide and let go on a dock item, with a card that acts on release and an Undo; a drawer that opens with live information before its menu and pushes the page aside; a hold as long as the system's long press; named haptics. They had left every choice open, so deciding for them and explaining it afterwards worked. The reasons and settings are in Sheaf's `docs/design/craft.md`.
+- **Same day, what they had rejected in Sheaf:** a drawer that is only a list of names ("far from creative or smart"), a tiny drag handle, a gesture that works in the list but not in the gallery, controls under the status bar, and a list where every row says "Untitled".

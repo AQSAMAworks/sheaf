@@ -29,6 +29,8 @@ README has the full picture.
   Vibrate through the helpers in `Haptics.kt`, by meaning; put what is drawn on a selected fill inside `SelectedInk`.
   Icons are Material icons (`material-icons-extended`, Apache-2.0); the font is the system font. Sheaf matches the
   feature depth of a mature notes app, but never copy another app's look, icons, fonts, names or artwork.
+  Settled design decisions, with their reasons and the accepted feel, are in `docs/design/craft.md`: read it before
+  changing navigation, gestures or motion.
 - Markdown: `crates/sheaf-core/src/markdown.rs` is the one converter both ways; change it with a test in
   `tests/markdown.rs` that keeps the round trip (blocks in, same blocks and same Markdown out).
 - Words: every string a person sees comes from `SheafTheme.strings` (`SheafStrings.kt`), in both `EnglishStrings` and
