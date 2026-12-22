@@ -11,6 +11,7 @@ import app.sheaf.core.model.SyncSettings
 import app.sheaf.core.model.TimeFormat
 import app.sheaf.core.model.WeekStart
 import app.sheaf.core.model.AccentSeed
+import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.FolderId
@@ -118,6 +119,8 @@ internal object SettingsCodec {
             "syncFolder" to sync.folder.orEmpty(),
             "driveAccount" to sync.driveAccount.orEmpty(),
             "lastSync" to (sync.lastSync?.toString() ?: ""),
+            "appIcon" to appIcon.name,
+            "launchAnimation" to launchAnimation.toString(),
         )
     }
 
@@ -173,6 +176,8 @@ internal object SettingsCodec {
                 driveAccount = stored["driveAccount"]?.ifEmpty { null },
                 lastSync = stored["lastSync"]?.toLongOrNull(),
             ),
+            appIcon = stored.enum("appIcon", AppIcon.entries) ?: defaults.appIcon,
+            launchAnimation = flag("launchAnimation", defaults.launchAnimation),
         )
     }
 

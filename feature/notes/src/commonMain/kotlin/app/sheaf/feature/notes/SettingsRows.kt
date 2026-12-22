@@ -214,7 +214,7 @@ internal fun ActionRow(icon: ImageVector, title: String, hint: String?, onClick:
 /** A row whose control lies under its name and takes the row's whole width. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun WideRow(icon: ImageVector, title: String, hint: String? = null, value: String? = null, content: @Composable () -> Unit) {
+internal fun WideRow(icon: ImageVector, title: String, hint: String? = null, value: String? = null, content: @Composable () -> Unit) {
     val spot = LocalRowSpot.current
     SegmentedListItem(shapes = segmentShapes(spot.index, spot.count), colors = spotColors()) {
         Column {

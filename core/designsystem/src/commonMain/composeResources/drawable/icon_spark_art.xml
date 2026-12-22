@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spark (icon-design): art. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M32,42V36Q32,32 36,32H42M66,32H72Q76,32 76,36V42M76,66V72Q76,76 72,76H66M42,76H36Q32,76 32,72V66"
+        android:strokeColor="#88C7D2FE"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <group android:translateX="0" android:translateY="2.2">
+    <path
+        android:pathData="M54,34Q56,52 74,54Q56,56 54,74Q52,56 34,54Q52,52 54,34Z"
+        android:fillColor="#401E1B4B" />
+    </group>
+    <path
+        android:pathData="M54,34Q56,52 74,54Q56,56 54,74Q52,56 34,54Q52,52 54,34Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="36" android:startY="36"
+                android:endX="72" android:endY="72"
+                android:type="linear">
+                <item android:color="#FFFFFFFF" android:offset="0" />
+                <item android:color="#FFEEF2FF" android:offset="0.6" />
+                <item android:color="#FFC7D2FE" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M64.80,39.00A4.20,4.20 0 1,0 73.20,39.00A4.20,4.20 0 1,0 64.80,39.00Z"
+        android:fillColor="#FF34D399" />
+</vector>

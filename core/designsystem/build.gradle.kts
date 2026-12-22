@@ -18,6 +18,8 @@ kotlin {
         }
         minSdk = libs.versions.android.minSdk.get().toInt()
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+        // The app icons in composeResources, so settings can show them.
+        androidResources { enable = true }
     }
     jvm {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
@@ -25,18 +27,23 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            api(projects.core.model)
             api(libs.compose.runtime)
             api(libs.compose.foundation)
             api(libs.compose.ui)
             api(libs.compose.material3)
             // Lucide stays only until the editor has moved to Material icons; nothing in this module uses it.
             api(libs.compose.material.icons.extended)
+            implementation(libs.compose.components.resources)
             implementation(libs.materialkolor)
             implementation(libs.compose.ui.tooling.preview)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
-            implementation(projects.core.model)
         }
     }
+}
+
+compose.resources {
+    packageOfResClass = "app.sheaf.core.designsystem.resources"
 }

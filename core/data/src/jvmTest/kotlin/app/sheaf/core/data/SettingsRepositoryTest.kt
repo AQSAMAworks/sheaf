@@ -12,6 +12,7 @@ import app.sheaf.core.model.SyncSettings
 import app.sheaf.core.model.TimeFormat
 import app.sheaf.core.model.WeekStart
 import app.sheaf.core.model.AccentSeed
+import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.FolderId
@@ -74,6 +75,8 @@ class SettingsRepositoryTest {
             driveAccount = "me@example.com",
             lastSync = 12,
         ),
+        appIcon = AppIcon.Pulse,
+        launchAnimation = false,
     )
 
     @Test
@@ -119,6 +122,7 @@ class SettingsRepositoryTest {
                     "accent" to "Magenta",
                     "dynamicColor" to "sometimes",
                     "pureBlack" to "true",
+                    "appIcon" to "Papyrus",
                 ),
             )
             assertEquals(AppSettings(sort = NoteSort.Title, pureBlack = true), settings(store).settings.value)

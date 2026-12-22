@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pixel: a tiled screen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF7C5CFF"
+        android:pathData="M0,0H108V108H0Z" />
+    <path
+        android:fillColor="#FF8A6DFF"
+        android:pathData="M0,12h12v12h-12zM0,36h12v12h-12zM0,60h12v12h-12zM0,84h12v12h-12zM12,0h12v12h-12zM12,24h12v12h-12zM12,48h12v12h-12zM12,72h12v12h-12zM12,96h12v12h-12zM24,12h12v12h-12zM24,36h12v12h-12zM24,60h12v12h-12zM24,84h12v12h-12zM36,0h12v12h-12zM36,24h12v12h-12zM36,48h12v12h-12zM36,72h12v12h-12zM36,96h12v12h-12zM48,12h12v12h-12zM48,36h12v12h-12zM48,60h12v12h-12zM48,84h12v12h-12zM60,0h12v12h-12zM60,24h12v12h-12zM60,48h12v12h-12zM60,72h12v12h-12zM60,96h12v12h-12zM72,12h12v12h-12zM72,36h12v12h-12zM72,60h12v12h-12zM72,84h12v12h-12zM84,0h12v12h-12zM84,24h12v12h-12zM84,48h12v12h-12zM84,72h12v12h-12zM84,96h12v12h-12zM96,12h12v12h-12zM96,36h12v12h-12zM96,60h12v12h-12zM96,84h12v12h-12z" />
+</vector>

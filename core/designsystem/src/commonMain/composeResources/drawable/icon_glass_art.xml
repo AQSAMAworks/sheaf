@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glass (macos-app-icon-designer): art. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M44.50,33.00H65.50Q78.50,33.00 78.50,46.00V67.00Q78.50,80.00 65.50,80.00H44.50Q31.50,80.00 31.50,67.00V46.00Q31.50,33.00 44.50,33.00Z"
+        android:fillColor="#330B1D42" />
+    <path
+        android:pathData="M43.50,30.50H64.50Q77.50,30.50 77.50,43.50V64.50Q77.50,77.50 64.50,77.50H43.50Q30.50,77.50 30.50,64.50V43.50Q30.50,30.50 43.50,30.50Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="30" android:startY="30"
+                android:endX="78" android:endY="78"
+                android:type="linear">
+                <item android:color="#66FFFFFF" android:offset="0" />
+                <item android:color="#28FFFFFF" android:offset="0.45" />
+                <item android:color="#44BAE6FD" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M43.5,31H64.5Q77,31 77,43.5V46L31,61V43.5Q31,31 43.5,31Z"
+        android:fillColor="#26FFFFFF" />
+    <path
+        android:pathData="M43.50,30.50H64.50Q77.50,30.50 77.50,43.50V64.50Q77.50,77.50 64.50,77.50H43.50Q30.50,77.50 30.50,64.50V43.50Q30.50,30.50 43.50,30.50Z"
+        android:strokeColor="#CCFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M63.5,41.5L68.5,46.5L51,64L43.5,66.5L46,59Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M59.5,45.5L64.5,50.5"
+        android:strokeColor="#FF0284C7"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M42.5,69.5H65.5"
+        android:strokeColor="#AAFFFFFF"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

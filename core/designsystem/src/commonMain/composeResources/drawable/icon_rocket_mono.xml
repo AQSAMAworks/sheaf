@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rocket (iconfever): monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M76.5,31.5L35,51.5L49,58L56.5,73Z M72,36L49.5,56.5L52,59Z"
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd" />
+    <path
+        android:pathData="M43,65L32.5,75.5L37,61Z"
+        android:fillColor="#BB000000" />
+    <path
+        android:pathData="M35.00,31.60L35.99,35.01L39.40,36.00L35.99,36.99L35.00,40.40L34.01,36.99L30.60,36.00L34.01,35.01Z"
+        android:fillColor="#FF000000" />
+</vector>

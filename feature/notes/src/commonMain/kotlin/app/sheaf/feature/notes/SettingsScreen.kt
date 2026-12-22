@@ -97,6 +97,9 @@ import app.sheaf.core.designsystem.NoDeviceLock
 import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.systemWeekStart
+import androidx.compose.material.icons.outlined.Apps
+import app.sheaf.core.designsystem.AppIconLaunchSplash
+import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.SaveTo
 
@@ -148,7 +151,8 @@ fun SettingsScreen(
         saveFolder = settings.saveTo == SaveTo.Folder && pickSaveFolder != null,
         remindersOff = remindersOff,
     )
-    val actions = SettingsActions(onChange, onImport, onExport, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ })
+    var launching by remember { mutableStateOf<AppIcon?>(null) }
+    val actions = SettingsActions(onChange, onImport, onExport, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onPreviewLaunch = { launching = it })
     var query by rememberSaveable { mutableStateOf("") }
     var marked by remember { mutableStateOf<Setting?>(null) }
     // A page saved by a version, or on a device, that had it.
@@ -176,55 +180,58 @@ fun SettingsScreen(
 
     var sideBySide by remember { mutableStateOf(false) }
 
-    BoxWithConstraints(
-        modifier.fillMaxSize().background(SheafTheme.extras.ground).onKeyEvent { event ->
-            // Esc from anywhere inside: first the words searched for, then the page, then settings themselves.
-            if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) return@onKeyEvent false
-            when {
-                query.isNotEmpty() && open == null -> query = ""
-                page != null && !sideBySide -> show(null)
-                onBack != null -> onBack()
-                else -> return@onKeyEvent false
+    Box(modifier) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(SheafTheme.extras.ground).onKeyEvent { event ->
+                // Esc from anywhere inside: first the words searched for, then the page, then settings themselves.
+                if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) return@onKeyEvent false
+                when {
+                    query.isNotEmpty() && open == null -> query = ""
+                    page != null && !sideBySide -> show(null)
+                    onBack != null -> onBack()
+                    else -> return@onKeyEvent false
+                }
+                true
+            }.focusRequester(keys).focusable(),
+        ) {
+            sideBySide = maxWidth >= SideBySideFrom
+            if (sideBySide) {
+                Row(Modifier.fillMaxSize()) {
+                    val current = open ?: SettingsPage.Appearance
+                    Box(Modifier.width(HubWidth).fillMaxHeight()) { hub(current, onBack) }
+                    Box(Modifier.weight(1f).fillMaxHeight()) { AnimatedContent(current, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(80)) }, label = "page") { pageOf(it, null) } }
+                }
+                return@BoxWithConstraints
             }
-            true
-        }.focusRequester(keys).focusable(),
-    ) {
-        sideBySide = maxWidth >= SideBySideFrom
-        if (sideBySide) {
-            Row(Modifier.fillMaxSize()) {
-                val current = open ?: SettingsPage.Appearance
-                Box(Modifier.width(HubWidth).fillMaxHeight()) { hub(current, onBack) }
-                Box(Modifier.weight(1f).fillMaxHeight()) { AnimatedContent(current, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(80)) }, label = "page") { pageOf(it, null) } }
+            val towards = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+            val seek = remember { SeekableTransitionState(open) }
+            val progress = backProgress()
+            LaunchedEffect(open, progress) {
+                if (open != null && progress > 0f) {
+                    // Under a Back gesture the page goes part of the way and waits; letting go finishes or takes it back.
+                    seek.seekTo(progress * BACK_REACH, targetState = null)
+                } else {
+                    seek.animateTo(open)
+                }
             }
-            return@BoxWithConstraints
-        }
-        val towards = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-        val seek = remember { SeekableTransitionState(open) }
-        val progress = backProgress()
-        LaunchedEffect(open, progress) {
-            if (open != null && progress > 0f) {
-                // Under a Back gesture the page goes part of the way and waits; letting go finishes or takes it back.
-                seek.seekTo(progress * BACK_REACH, targetState = null)
-            } else {
-                seek.animateTo(open)
+            rememberTransition(seek, label = "settings").AnimatedContent(
+                // The hub has nowhere further to go inside settings, so a Back gesture on it leans the whole screen.
+                modifier = Modifier.graphicsLayer {
+                    val lean = if (open == null) backProgress() else 0f
+                    scaleX = 1f - 0.06f * lean
+                    scaleY = scaleX
+                },
+                transitionSpec = {
+                    val deeper = if (targetState != null) towards else -towards
+                    val slide = tween<IntOffset>(280)
+                    (slideInHorizontally(slide) { deeper * it / 4 } + fadeIn(tween(200, 60))) togetherWith
+                        (slideOutHorizontally(slide) { -deeper * it / 4 } + fadeOut(tween(140)))
+                },
+            ) { shown ->
+                if (shown == null) hub(null, onBack) else pageOf(shown) { show(null) }
             }
         }
-        rememberTransition(seek, label = "settings").AnimatedContent(
-            // The hub has nowhere further to go inside settings, so a Back gesture on it leans the whole screen.
-            modifier = Modifier.graphicsLayer {
-                val lean = if (open == null) backProgress() else 0f
-                scaleX = 1f - 0.06f * lean
-                scaleY = scaleX
-            },
-            transitionSpec = {
-                val deeper = if (targetState != null) towards else -towards
-                val slide = tween<IntOffset>(280)
-                (slideInHorizontally(slide) { deeper * it / 4 } + fadeIn(tween(200, 60))) togetherWith
-                    (slideOutHorizontally(slide) { -deeper * it / 4 } + fadeOut(tween(140)))
-            },
-        ) { shown ->
-            if (shown == null) hub(null, onBack) else pageOf(shown) { show(null) }
-        }
+        launching?.let { icon -> AppIconLaunchSplash(icon, onFinished = { launching = null }) }
     }
 }
 
@@ -250,7 +257,7 @@ private fun summaryOf(
 
 /** The hub's cards: how the app looks and writes, where the notes go, and the rest. */
 private val HubCards = listOf(
-    listOf(SettingsPage.Appearance, SettingsPage.Notes, SettingsPage.Time),
+    listOf(SettingsPage.Appearance, SettingsPage.Icon, SettingsPage.Notes, SettingsPage.Time),
     listOf(SettingsPage.Sync, SettingsPage.Saving, SettingsPage.Privacy),
     listOf(SettingsPage.Experiments, SettingsPage.About),
 )
@@ -258,6 +265,7 @@ private val HubCards = listOf(
 private val SettingsPage.icon: ImageVector
     get() = when (this) {
         SettingsPage.Appearance -> Icons.Outlined.Palette
+        SettingsPage.Icon -> Icons.Outlined.Apps
         SettingsPage.Notes -> Icons.Outlined.EditNote
         SettingsPage.Time -> Icons.Outlined.Public
         SettingsPage.Sync -> Icons.Outlined.Sync

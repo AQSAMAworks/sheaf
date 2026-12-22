@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Journal (macos-app-icon-designer): ground. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="10" android:startY="10"
+                android:endX="98" android:endY="98"
+                android:type="linear">
+                <item android:color="#FF8C4A27" android:offset="0" />
+                <item android:color="#FF693318" android:offset="0.55" />
+                <item android:color="#FF45200E" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M36.00,23.00H72.00Q85.00,23.00 85.00,36.00V72.00Q85.00,85.00 72.00,85.00H36.00Q23.00,85.00 23.00,72.00V36.00Q23.00,23.00 36.00,23.00Z"
+        android:strokeColor="#44FDE68A"
+        android:strokeWidth="1.1"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

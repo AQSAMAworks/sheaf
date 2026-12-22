@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rocket (iconfever): art. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M27.80,73.00A7.20,7.20 0 1,0 42.20,73.00A7.20,7.20 0 1,0 27.80,73.00Z"
+        android:fillColor="#88FEF08A" />
+    <path
+        android:pathData="M36.60,74.00A5.40,5.40 0 1,0 47.40,74.00A5.40,5.40 0 1,0 36.60,74.00Z"
+        android:fillColor="#BBFFFBEB" />
+    <path
+        android:pathData="M27.80,66.00A5.20,5.20 0 1,0 38.20,66.00A5.20,5.20 0 1,0 27.80,66.00Z"
+        android:fillColor="#BBFFFBEB" />
+    <path
+        android:pathData="M47,61L32.5,75.5L39.5,53.5Z"
+        android:fillColor="#FFFBBF24" />
+    <path
+        android:pathData="M76,33.5L56,74L49.5,60.5L36,54Z"
+        android:fillColor="#38500724" />
+    <path
+        android:pathData="M76.5,31.5L35,51.5L49.5,58.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="35" android:startY="30"
+                android:endX="77" android:endY="54"
+                android:type="linear">
+                <item android:color="#FFFFFFFF" android:offset="0" />
+                <item android:color="#FFFFF1F2" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M76.5,31.5L49.5,58.5L56.5,73Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="49" android:startY="45"
+                android:endX="76" android:endY="73"
+                android:type="linear">
+                <item android:color="#FFFFE4E6" android:offset="0" />
+                <item android:color="#FFFDA4AF" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M76.5,31.5L49.5,58.5L47,65.5L56,61Z"
+        android:fillColor="#FF9F1239" />
+    <path
+        android:pathData="M35.00,31.20L36.06,34.94L39.80,36.00L36.06,37.06L35.00,40.80L33.94,37.06L30.20,36.00L33.94,34.94Z"
+        android:fillColor="#FFFFFBEB" />
+    <path
+        android:pathData="M72.00,64.00L72.92,67.08L76.00,68.00L72.92,68.92L72.00,72.00L71.08,68.92L68.00,68.00L71.08,67.08Z"
+        android:fillColor="#FFFDE68A" />
+</vector>

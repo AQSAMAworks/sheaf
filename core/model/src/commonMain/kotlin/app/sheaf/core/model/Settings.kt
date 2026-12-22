@@ -59,6 +59,10 @@ data class AppSettings(
     /** Changes on trial, chosen in Settings; see `docs/design/craft.md`. */
     val experiments: Set<Experiment> = emptySet(),
     val sync: SyncSettings = SyncSettings(),
+    /** The app's icon on the home screen, or on the desktop window. */
+    val appIcon: AppIcon = AppIcon.Sheaf,
+    /** Play the chosen icon's signature animation when the app opens. */
+    val launchAnimation: Boolean = true,
 ) {
     /** These settings with [query] remembered as the newest search: trimmed, once, the oldest dropped past the limit. */
     fun withRecentSearch(query: String): AppSettings {
@@ -153,6 +157,79 @@ enum class TextSize(
 enum class PaperStyle { Plain, Lines, Grid }
 
 enum class LibraryLayout { List, Gallery }
+
+/** Where an [AppIcon] comes from, for grouping in the picker. */
+enum class AppIconCollection { Classic, Signature, Studio }
+
+/** The choreographed opening animation an [AppIcon] plays on launch and when previewed. */
+enum class AppIconAnimation {
+    FanBloom,
+    InkRipple,
+    WaxStamp,
+    OrigamiUnfold,
+    LanternGlow,
+    PrismSweep,
+    CompassSpin,
+    MascotBounce,
+    TypePunch,
+    CardFan,
+}
+
+/**
+ * The icons the app can wear, [Sheaf] unless the person picks another. Stored by name, and Android's launcher entries
+ * are named after them, so a name never changes once it has shipped.
+ */
+enum class AppIcon(
+    val collection: AppIconCollection,
+    val animation: AppIconAnimation,
+    val skillTag: String? = null,
+) {
+    // Classic (10)
+    Sheaf(AppIconCollection.Classic, AppIconAnimation.FanBloom),
+    Harvest(AppIconCollection.Classic, AppIconAnimation.FanBloom),
+    Nun(AppIconCollection.Classic, AppIconAnimation.InkRipple),
+    Moons(AppIconCollection.Classic, AppIconAnimation.LanternGlow),
+    Bird(AppIconCollection.Classic, AppIconAnimation.OrigamiUnfold),
+    Khatam(AppIconCollection.Classic, AppIconAnimation.PrismSweep),
+    Dunes(AppIconCollection.Classic, AppIconAnimation.CompassSpin),
+    Caret(AppIconCollection.Classic, AppIconAnimation.TypePunch),
+    Pixel(AppIconCollection.Classic, AppIconAnimation.TypePunch),
+    Waraqa(AppIconCollection.Classic, AppIconAnimation.MascotBounce),
+
+    // Pure Creativity — Signature (10)
+    Pulse(AppIconCollection.Signature, AppIconAnimation.InkRipple),
+    WaxSeal(AppIconCollection.Signature, AppIconAnimation.WaxStamp),
+    Inkwell(AppIconCollection.Signature, AppIconAnimation.InkRipple),
+    Lantern(AppIconCollection.Signature, AppIconAnimation.LanternGlow),
+    Prism(AppIconCollection.Signature, AppIconAnimation.PrismSweep),
+    Keycap(AppIconCollection.Signature, AppIconAnimation.WaxStamp),
+    Firefly(AppIconCollection.Signature, AppIconAnimation.LanternGlow),
+    Compass(AppIconCollection.Signature, AppIconAnimation.CompassSpin),
+    Fold(AppIconCollection.Signature, AppIconAnimation.FanBloom),
+    Amulet(AppIconCollection.Signature, AppIconAnimation.WaxStamp),
+
+    // Skill Studio (20) — 5 diverse MIT icon design skills x 4 icons each
+    Monogram(AppIconCollection.Studio, AppIconAnimation.OrigamiUnfold, "logo-design"),
+    Nib(AppIconCollection.Studio, AppIconAnimation.CardFan, "logo-design"),
+    Bind(AppIconCollection.Studio, AppIconAnimation.OrigamiUnfold, "logo-design"),
+    Quill(AppIconCollection.Studio, AppIconAnimation.CompassSpin, "logo-design"),
+    Ledger(AppIconCollection.Studio, AppIconAnimation.CardFan, "icon-design"),
+    Spark(AppIconCollection.Studio, AppIconAnimation.LanternGlow, "icon-design"),
+    Stack(AppIconCollection.Studio, AppIconAnimation.CardFan, "icon-design"),
+    Bookmark(AppIconCollection.Studio, AppIconAnimation.MascotBounce, "icon-design"),
+    Monolith(AppIconCollection.Studio, AppIconAnimation.TypePunch, "icon-draw"),
+    Aperture(AppIconCollection.Studio, AppIconAnimation.PrismSweep, "icon-draw"),
+    Hourglass(AppIconCollection.Studio, AppIconAnimation.CompassSpin, "icon-draw"),
+    Echo(AppIconCollection.Studio, AppIconAnimation.InkRipple, "icon-draw"),
+    Journal(AppIconCollection.Studio, AppIconAnimation.CardFan, "macos-app-icon-designer"),
+    Glass(AppIconCollection.Studio, AppIconAnimation.PrismSweep, "macos-app-icon-designer"),
+    Typewriter(AppIconCollection.Studio, AppIconAnimation.TypePunch, "macos-app-icon-designer"),
+    Brass(AppIconCollection.Studio, AppIconAnimation.WaxStamp, "macos-app-icon-designer"),
+    Owl(AppIconCollection.Studio, AppIconAnimation.MascotBounce, "iconfever"),
+    Sprout(AppIconCollection.Studio, AppIconAnimation.FanBloom, "iconfever"),
+    Rocket(AppIconCollection.Studio, AppIconAnimation.OrigamiUnfold, "iconfever"),
+    Ghost(AppIconCollection.Studio, AppIconAnimation.MascotBounce, "iconfever"),
+}
 
 /** The colour a scheme grows from when it doesn't come from the wallpaper. [argb] is 0xAARRGGBB. */
 enum class AccentSeed(val argb: Long) {

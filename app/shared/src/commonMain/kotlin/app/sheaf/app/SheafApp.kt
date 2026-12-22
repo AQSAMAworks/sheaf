@@ -97,6 +97,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.designsystem.AppIconLaunchSplash
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.SheafStrings
@@ -172,6 +173,7 @@ fun SheafApp(
     sync: SyncControls? = null,
     slots: SettingsSlots = SettingsSlots(),
     lock: AppLock? = null,
+    playLaunchAnimation: Boolean = false,
 ) {
     SheafRoot(
         notes = notes,
@@ -189,6 +191,7 @@ fun SheafApp(
         sync = sync,
         slots = slots,
         lock = lock,
+        playLaunchAnimation = playLaunchAnimation,
     )
 }
 
@@ -252,8 +255,10 @@ internal fun SheafRoot(
     sync: SyncControls? = null,
     slots: SettingsSlots = SettingsSlots(),
     lock: AppLock? = null,
+    playLaunchAnimation: Boolean = false,
 ) {
     val current by settings.settings.collectAsState()
+    var showLaunchSplash by rememberSaveable { mutableStateOf(playLaunchAnimation) }
     val strings = appStrings(current.language, Locale.current.toLanguageTag())
     SheafTheme(
         darkTheme = current.isDark(isSystemInDarkTheme()),
@@ -270,8 +275,16 @@ internal fun SheafRoot(
     ) {
         // The root surface gives every screen the theme's ground and its content colour, so nothing falls back to black.
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
-            AppLockGate(lock, on = current.appLock) {
-                Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
+            Box(Modifier.fillMaxSize()) {
+                AppLockGate(lock, on = current.appLock) {
+                    Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
+                }
+                if (showLaunchSplash && current.launchAnimation) {
+                    AppIconLaunchSplash(
+                        icon = current.appIcon,
+                        onFinished = { showLaunchSplash = false },
+                    )
+                }
             }
         }
     }

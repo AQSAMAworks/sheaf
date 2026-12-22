@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Journal (macos-app-icon-designer): monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M40.50,28.50H67.50Q75.00,28.50 75.00,36.00V71.00Q75.00,78.50 67.50,78.50H40.50Q33.00,78.50 33.00,71.00V36.00Q33.00,28.50 40.50,28.50Z M57.5,28.5H65.5V61.5L61.5,57.5L57.5,61.5Z M41,41H54V44H41Z M41,49H54V52H41Z M41,57H53V60H41Z"
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd" />
+    <path
+        android:pathData="M72.50,49.50H74.50Q79.00,49.50 79.00,54.00V54.50Q79.00,59.00 74.50,59.00H72.50Q68.00,59.00 68.00,54.50V54.00Q68.00,49.50 72.50,49.50Z"
+        android:fillColor="#FF000000" />
+</vector>

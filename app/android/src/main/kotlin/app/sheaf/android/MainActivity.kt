@@ -79,6 +79,8 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -163,6 +165,11 @@ class MainActivity : ComponentActivity() {
                     navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                 )
             }
+            // The launcher's icon follows the setting, at every start too: settings moved to a new phone arrive without
+            // it. Never on a guess: settings that couldn't be read leave the icon as it is.
+            LaunchedEffect(settings) {
+                if (settings.loaded) settings.settings.map { it.appIcon }.distinctUntilChanged().collect { LauncherIcon.show(applicationContext, it) }
+            }
             LaunchedEffect(current.appLock) { hideInRecents(current.appLock) }
             // Once the lock's own page has taken the place of the notes, the window that [onStart] hid can show it.
             val passed = Lock.passed
@@ -186,6 +193,7 @@ class MainActivity : ComponentActivity() {
                 sync = ready.sync,
                 slots = SettingsSlots(::pickSaveFolder, ::saveFolderName),
                 lock = Lock,
+                playLaunchAnimation = true,
             )
             }
             // Housekeeping waits for the first screen to be laid out (two frames, wherever in a frame this starts): by

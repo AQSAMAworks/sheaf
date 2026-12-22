@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brass (macos-app-icon-designer): art. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M43.50,32.50H66.50Q79.00,32.50 79.00,45.00V68.00Q79.00,80.50 66.50,80.50H43.50Q31.00,80.50 31.00,68.00V45.00Q31.00,32.50 43.50,32.50Z"
+        android:fillColor="#66000000" />
+    <path
+        android:pathData="M42.50,30.00H65.50Q78.00,30.00 78.00,42.50V65.50Q78.00,78.00 65.50,78.00H42.50Q30.00,78.00 30.00,65.50V42.50Q30.00,30.00 42.50,30.00Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="30" android:startY="30"
+                android:endX="78" android:endY="78"
+                android:type="linear">
+                <item android:color="#FFFFFBEB" android:offset="0" />
+                <item android:color="#FFF6C453" android:offset="0.28" />
+                <item android:color="#FFB45309" android:offset="0.65" />
+                <item android:color="#FFFDE68A" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M43.50,34.00H64.50Q74.00,34.00 74.00,43.50V64.50Q74.00,74.00 64.50,74.00H43.50Q34.00,74.00 34.00,64.50V43.50Q34.00,34.00 43.50,34.00Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="34" android:startY="34"
+                android:endX="74" android:endY="74"
+                android:type="linear">
+                <item android:color="#FFE5A93B" android:offset="0" />
+                <item android:color="#FFFFF1B8" android:offset="0.42" />
+                <item android:color="#FFD97706" android:offset="0.72" />
+                <item android:color="#FF92400E" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M54,40L64.5,52.5L54,67.5L43.5,52.5Z"
+        android:fillColor="#FF1C1917" />
+    <path
+        android:pathData="M41,47L48.5,57.5L43,64.5L38.5,56Z"
+        android:fillColor="#FF292524" />
+    <path
+        android:pathData="M67,47L59.5,57.5L65,64.5L69.5,56Z"
+        android:fillColor="#FF292524" />
+    <path
+        android:pathData="M48.00,56.00H60.00Q62.00,56.00 62.00,58.00V58.20Q62.00,60.20 60.00,60.20H48.00Q46.00,60.20 46.00,58.20V58.00Q46.00,56.00 48.00,56.00Z"
+        android:fillColor="#FFFFF3B0" />
+</vector>

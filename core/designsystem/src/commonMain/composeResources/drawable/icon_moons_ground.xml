@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Moons: a night sky. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="80"
+                android:endY="108"
+                android:startX="30"
+                android:startY="0"
+                android:type="linear">
+                <item
+                    android:color="#FF171338"
+                    android:offset="0" />
+                <item
+                    android:color="#FF3B2A78"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#99FFFFFF"
+        android:pathData="M29,34A1,1 0,1 1,31 34A1,1 0,1 1,29 34Z" />
+    <path
+        android:fillColor="#80FFFFFF"
+        android:pathData="M82.9,72A1.1,1.1 0,1 1,85.1 72A1.1,1.1 0,1 1,82.9 72Z" />
+    <path
+        android:fillColor="#80FFFFFF"
+        android:pathData="M75.2,84A0.8,0.8 0,1 1,76.8 84A0.8,0.8 0,1 1,75.2 84Z" />
+    <path
+        android:fillColor="#80FFFFFF"
+        android:pathData="M40.2,25A0.8,0.8 0,1 1,41.8 25A0.8,0.8 0,1 1,40.2 25Z" />
+</vector>

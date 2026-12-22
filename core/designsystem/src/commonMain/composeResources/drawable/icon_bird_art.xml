@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bird: one sheet of paper folded until it flies. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.95"
+        android:scaleY="0.95">
+    <path
+        android:fillColor="#FFFFC2A8"
+        android:pathData="M46,58L60,58L38,28Z" />
+    <path
+        android:fillColor="#FFFFA98A"
+        android:pathData="M52,58L60,58L38,28Z" />
+    <path
+        android:fillColor="#FFF98F6F"
+        android:pathData="M60,58L86,45L56,75Z" />
+    <path
+        android:fillColor="#FFFFC9B0"
+        android:pathData="M60,58L86,45L65,53Z" />
+    <path
+        android:fillColor="#FFEE6A4B"
+        android:pathData="M43,58L62,58L56,75Z" />
+    <path
+        android:fillColor="#FFD5452D"
+        android:pathData="M45,57L56,75L26,41Z" />
+    <path
+        android:fillColor="#FFFFB437"
+        android:pathData="M26,41L33.5,49.5L20,50Z" />
+    <path
+        android:fillColor="#FFF27556"
+        android:pathData="M45,58L66,58L74,24Z" />
+    <path
+        android:fillColor="#FFFF9D7E"
+        android:pathData="M45,58L57,58L74,24Z" />
+    </group>
+</vector>

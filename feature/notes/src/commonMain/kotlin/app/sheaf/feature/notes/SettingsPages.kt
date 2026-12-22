@@ -54,6 +54,8 @@ import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.systemWeekStart
+import androidx.compose.material.icons.rounded.AutoAwesome
+import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.LibraryLayout
@@ -78,6 +80,8 @@ internal class SettingsActions(
     val version: String,
     /** The system's say on reminders was changed from here, so what the pages offer may be different. */
     val onRemindersAsked: () -> Unit,
+    /** Plays an icon's opening over the whole of settings. */
+    val onPreviewLaunch: (AppIcon) -> Unit,
 )
 
 /** The cards of one page, top to bottom, as (title, settings). */
@@ -87,6 +91,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
         s.groupPage to listOf(Setting.Font, Setting.TextSize, Setting.Paper),
         s.groupTouch to listOf(Setting.Haptics),
     )
+    SettingsPage.Icon -> listOf(null to listOf(Setting.AppIcon, Setting.LaunchAnimation))
     SettingsPage.Notes -> listOf(
         s.groupWriting to listOf(Setting.NewNote, Setting.NoteDate, Setting.CheckedToBottom, Setting.Sums, Setting.RemindersOff),
         s.groupLists to listOf(Setting.DefaultView, Setting.Sort, Setting.GroupByDate, Setting.Previews),
@@ -191,6 +196,9 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
             Box(Modifier.fillMaxSize().paper(paper, 13.dp))
         }
         Setting.Haptics -> SwitchRow(Icons.Rounded.Vibration, title, hint, settings.haptics) { v -> change { it.copy(haptics = v) } }
+
+        Setting.AppIcon -> AppIconRow(settings, change, actions.onPreviewLaunch)
+        Setting.LaunchAnimation -> SwitchRow(Icons.Rounded.AutoAwesome, title, hint, settings.launchAnimation) { v -> change { it.copy(launchAnimation = v) } }
 
         Setting.DefaultView -> ChoiceRow(Icons.Outlined.GridView, title, layoutOptions(s), settings.defaultView) { v -> change { it.copy(defaultView = v) } }
         Setting.Sort -> MenuRow(

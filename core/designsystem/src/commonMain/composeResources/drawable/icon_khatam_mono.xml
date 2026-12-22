@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Khatam in one colour, for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.98"
+        android:scaleY="0.98">
+    <path
+        android:fillColor="#80000000"
+        android:pathData="M31.5,32.9C31.5,32.13 32.13,31.5 32.9,31.5L75.1,31.5C75.87,31.5 76.5,32.13 76.5,32.9L76.5,75.1C76.5,75.87 75.87,76.5 75.1,76.5L32.9,76.5C32.13,76.5 31.5,75.87 31.5,75.1Z" />
+    <path
+        android:fillColor="#80000000"
+        android:pathData="M53.01,23.17C53.56,22.62 54.44,22.62 54.99,23.17L84.83,53.01C85.38,53.56 85.38,54.44 84.83,54.99L54.99,84.83C54.44,85.38 53.56,85.38 53.01,84.83L23.17,54.99C22.62,54.44 22.62,53.56 23.17,53.01Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M54,40.4L57.98,44.38L63.62,44.38L63.62,50.02L67.6,54L63.62,57.98L63.62,63.62L57.98,63.62L54,67.6L50.02,63.62L44.38,63.62L44.38,57.98L40.4,54L44.38,50.02L44.38,44.38L50.02,44.38ZM56.91,46.98L58.11,49.89L61.02,51.09L59.82,54L61.02,56.91L58.11,58.11L56.91,61.02L54,59.82L51.09,61.02L49.89,58.11L46.98,56.91L48.18,54L46.98,51.09L49.89,49.89L51.09,46.98L54,48.18Z" />
+    </group>
+</vector>

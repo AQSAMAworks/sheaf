@@ -19,6 +19,7 @@ import app.sheaf.core.model.WeekStart
 /** A page of settings behind one row of the hub, in the hub's order. [synonyms] are other words people search it by. */
 enum class SettingsPage(internal val synonyms: String) {
     Appearance("look style display customise personalize شكل مظهر عرض تخصيص"),
+    Icon("launcher home screen logo customise personalize شعار الشاشة الرئيسية تخصيص"),
     Notes("write library كتابة محرر مكتبة"),
     Time("region locale general منطقة بلد عام"),
     Sync("cloud backup devices webdav nextcloud google drive syncthing account سحابة نسخ احتياطي أجهزة حساب درايف"),
@@ -30,6 +31,7 @@ enum class SettingsPage(internal val synonyms: String) {
 
     internal fun title(s: SheafStrings): String = when (this) {
         Appearance -> s.appearance
+        Icon -> s.appIcon
         Notes -> s.pageNotes
         Time -> s.pageTime
         Sync -> s.pageSync
@@ -54,6 +56,9 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     TextSize(SettingsPage.Appearance, "font big bigger small zoom scale accessibility reading خط كبير صغير تكبير تصغير قراءة"),
     Paper(SettingsPage.Appearance, "background ruled lined squares dots خلفية سطور خطوط مسطر"),
     Haptics(SettingsPage.Appearance, "haptic feedback vibration buzz touch اهتزاز رجاج لمس"),
+
+    AppIcon(SettingsPage.Icon, "launcher logo shape themed squircle circle شعار شكل"),
+    LaunchAnimation(SettingsPage.Icon, "splash motion open start animation حركة بداية فتح"),
 
     DefaultView(SettingsPage.Notes, "layout grid cards list gallery شبكة بطاقات قائمة تخطيط"),
     Sort(SettingsPage.Notes, "order arrange newest oldest title فرز رتب الأحدث الأقدم عنوان"),
@@ -96,6 +101,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         TextSize -> s.textSize
         Paper -> s.paper
         Haptics -> s.haptics
+        AppIcon -> s.appIcon
+        LaunchAnimation -> s.appIconLaunchAnimation
         DefaultView -> s.defaultView
         Sort -> s.sortBy
         GroupByDate -> s.groupByDate
@@ -129,6 +136,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         PureBlack -> s.pureBlackHint
         Font -> s.fontSettingHint
         Haptics -> s.hapticsHint
+        LaunchAnimation -> s.appIconLaunchAnimationHint
         GroupByDate -> s.groupByDateHint
         Previews -> s.showPreviewsHint
         NoteDate -> s.showNoteDateHint
@@ -154,6 +162,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         Font -> s.fontSettingNames
         TextSize -> s.textSizeNames
         Paper -> listOf(s.paperPlain, s.paperLines, s.paperGrid)
+        AppIcon -> s.appIconNames
         DefaultView -> listOf(s.layoutList, s.layoutGallery)
         Sort -> listOf(s.sortEdited, s.sortCreated, s.sortTitle)
         SaveTo -> listOf(s.saveToDownloads, s.saveToFolder, s.saveToAsk)
@@ -277,6 +286,7 @@ internal fun pageSummary(
             s.fontSettingNames[settings.font.ordinal].takeIf { settings.font != NoteFont.Default },
         ),
     )
+    SettingsPage.Icon -> s.appIconNames[settings.appIcon.ordinal]
     SettingsPage.Notes -> s.listed(
         listOf(
             if (settings.defaultView == LibraryLayout.List) s.layoutList else s.layoutGallery,
