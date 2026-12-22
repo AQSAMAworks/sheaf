@@ -9,6 +9,7 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
@@ -42,7 +43,22 @@ class InkGesturesTest {
             log += "$gesture ${if (gesture == InkGesture.Move) "" else points}".trim()
         }
     }
-    private val scene = ImageComposeScene(200, 200) { Box(Modifier.fillMaxSize().pointerInput(Unit) { inkGestures(PenSeen(), paper) }) }
+    private var taken = false
+    private val scene = ImageComposeScene(200, 200) {
+        Box(
+            Modifier.fillMaxSize()
+                // As the system's Back does: every finger goes up at once, already used by someone else.
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (taken) event.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+                .pointerInput(Unit) { inkGestures(PenSeen(), paper) },
+        )
+    }
 
     private class At(val id: Long, val x: Int, val pen: Boolean = false, val down: Boolean = true)
 
@@ -87,5 +103,20 @@ class InkGesturesTest {
         send(PointerEventType.Release, At(2, 10, down = false), At(3, 90))
         send(PointerEventType.Release, At(3, 90, down = false))
         assertEquals(listOf("Draw [10, 20]", "Move"), log)
+    }
+
+    @Test
+    fun aMarkTheSystemTakesOverIsNotKept() {
+        scene.render()
+        send(PointerEventType.Press, At(1, 2))
+        send(PointerEventType.Move, At(1, 8))
+        taken = true
+        send(PointerEventType.Release, At(1, 8, down = false))
+        taken = false
+        assertEquals(emptyList(), log)
+        send(PointerEventType.Press, At(2, 30))
+        send(PointerEventType.Move, At(2, 40))
+        send(PointerEventType.Release, At(2, 40, down = false))
+        assertEquals(listOf("Draw [30, 40]"), log)
     }
 }

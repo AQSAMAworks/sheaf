@@ -8,6 +8,7 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 
 /** What fingers or a pen do on paper: make a mark, rub one out, move the page, or nothing while a hand rests there. */
 internal enum class InkGesture { Draw, Erase, Move, Rest }
@@ -40,7 +41,8 @@ private val PointerType.isPen get() = this == PointerType.Stylus || this == Poin
 
 /**
  * One finger, a pen or the mouse writes; a second finger makes it a move after all. A hand resting beside a pen changes
- * nothing: a pen that comes down after it writes, and so does the next stroke while the hand stays.
+ * nothing: a pen that comes down after it writes, and so does the next stroke while the hand stays. A mark the system
+ * takes for a gesture of its own is not kept.
  */
 internal suspend fun PointerInputScope.inkGestures(pen: PenSeen, surface: InkSurface) = awaitEachGesture {
     var gesture = InkGesture.Rest
@@ -67,6 +69,11 @@ internal suspend fun PointerInputScope.inkGestures(pen: PenSeen, surface: InkSur
     down.consume()
     while (true) {
         val event = awaitPointerEvent()
+        // Taken over by the system or by something around the paper, which lifts everything at once: nothing was meant.
+        if (event.changes.all { it.changedToUpIgnoreConsumed() && it.isConsumed }) {
+            surface.clear()
+            return@awaitEachGesture
+        }
         val joined = if (byPen) null else event.changes.firstOrNull { it.pressed && it.type.isPen }
         if (joined != null) {
             pen.seen = true

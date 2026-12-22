@@ -139,6 +139,7 @@ internal fun NoteInk(
         Modifier
     } else {
         Modifier
+            .claimsPage()
             .semantics { contentDescription = strings.drawOnNoteCanvas }
             .pointerInput(controller) {
                 awaitPointerEventScope {

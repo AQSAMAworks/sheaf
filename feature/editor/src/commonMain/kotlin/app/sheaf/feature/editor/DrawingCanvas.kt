@@ -301,6 +301,7 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
         Canvas(
             Modifier
                 .fillMaxSize()
+                .claimsPage()
                 .pointerInput(id) {
                     awaitPointerEventScope {
                         while (true) {
