@@ -33,7 +33,6 @@ stall there (Sheaf's first climb sat near 7.4 for five rounds of defect fixes). 
 push**: every round after the first also ships one to three moves nobody reported as a defect (see Phase 2).
 
 Read [references/platforms.md](./references/platforms.md) (Sheaf capture, checks and preview) before Phase 1.
-For a lighter single-agent loop, pstack's `hillclimb` playbook (`agent-skills/pstack`) covers the same idea.
 
 ## Where am I? (decide once)
 
