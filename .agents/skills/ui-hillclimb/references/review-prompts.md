@@ -7,11 +7,14 @@ Fill `<platform>` with: Sheaf — local-first notes app, Kotlin Multiplatform + 
 | § | Template | Laptop (T3 `delegate_task`) | Cloud (Agent tool) | When |
 |---|---|---|---|---|
 | 1 | Partner co-design brief | `claudeAgent` / newest Opus model / `{ "effort": "high" }`, `role: "review"` | `model: opus`, `effort: medium` | Phase 0 |
-| 2 | Visual judge | `antigravity` / newest Gemini model / `{ "thought_level": "high" }`, `role: "review"` | `model: sonnet`, `effort: high` | Every round |
+| 2 | Visual judge | `antigravity` / newest Gemini model / `{ "thought_level": "high" }`, `role: "review"` | `model: opus`, `effort: medium`, in a session of its own | Every round |
 | 3 | Partner audit (code + screens) | `claudeAgent` / newest Opus model / `{ "effort": "high" }`, `role: "review"` | `model: opus`, `effort: medium` | Every round (fresh, not the implementer) |
 | 4 | Partner implementer | `claudeAgent` / newest Opus model / `{ "effort": "high" }`, no role (writes code) | `model: opus`, `effort: medium`, `isolation: "worktree"` when several run at once | Large / cross-cutting rounds |
 | 5 | Pre-ship engineering check | `codex` / newest GPT Sol model / `{ "reasoningEffort": "high" }`, `role: "review"` | `model: opus`, `effort: medium` | Phase 3 only (conditional; max once) |
-| 6 | Blind pairs | same as §2 | `model: sonnet`, `effort: high` | Every round from 2 |
+| 6 | Blind pairs | same as §2 | `model: opus`, `effort: medium` | Every round from 2 |
+
+An alias can point at an older model than its name suggests. After each review, read which model answered from the
+agent's transcript, write it in the ledger, and don't compare scores that different models gave.
 
 Pass absolute paths to screenshots; reviewers open PNGs with their file-read tool.
 
@@ -45,7 +48,7 @@ product in code and in the BEFORE captures, then propose how to rebuild it.
 
 ---
 
-## 2. Visual Judge — Gemini (laptop) / Sonnet (cloud)
+## 2. Visual Judge — Gemini (laptop) / Opus (cloud)
 
 Use every round, in parallel with §3. Do not ask it to score non-visual runtime behaviors (those live in the Behavior Matrix audited by §3).
 

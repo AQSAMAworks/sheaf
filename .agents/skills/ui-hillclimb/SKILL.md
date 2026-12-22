@@ -40,7 +40,7 @@ For a lighter single-agent loop, pstack's `hillclimb` playbook (`agent-skills/ps
 | Check | Environment | How to delegate |
 |---|---|---|
 | `orchestrator_capabilities` / `delegate_task` exist | **Laptop (T3 Code)** | `delegate_task`; call `orchestrator_capabilities` once first. Reviewers get `role: "review"`. |
-| `CLAUDE_CODE_REMOTE=true`, no T3 tools | **Cloud (Claude Code on the web)** | Agent tool, a fresh subagent per job (`model: opus` with `effort: medium`, or `model: sonnet` with `effort: high`). Reviewers get "Review only" prompts; parallel implementers get `isolation: "worktree"`. |
+| `CLAUDE_CODE_REMOTE=true`, no T3 tools | **Cloud (Claude Code on the web)** | Agent tool, a fresh subagent per job (`model: opus` with `effort: medium`; check in its transcript which model really answered). Reviewers get "Review only" prompts; parallel implementers get `isolation: "worktree"`. |
 
 If a required model is unavailable, say so; never silently substitute across providers.
 
@@ -49,7 +49,7 @@ If a required model is unavailable, say so; never silently substitute across pro
 | Job | Laptop (T3) | Cloud |
 |---|---|---|
 | Co-design & large implementation | fresh `claudeAgent` with the newest Opus model, `{ "effort": "high" }` (or the orchestrator) | fresh `opus` subagent at `medium` effort (or the orchestrator) |
-| Per-round visual judge (blind) & blind pairs | fresh `antigravity` with the newest Gemini model, `{ "thought_level": "high" }` | fresh `sonnet` subagent at `high` effort (a different model from the implementer) |
+| Per-round visual judge (blind) & blind pairs | fresh `antigravity` with the newest Gemini model, `{ "thought_level": "high" }` | fresh `opus` subagent at `medium` effort that has seen none of the work |
 | Per-round audit (code + screens) | fresh `claudeAgent` with the newest Opus model, high effort, never the implementer | fresh `opus` subagent at `medium` effort, never the implementer |
 | Pre-ship engineering check (conditional, once) | `codex` with the newest GPT Sol model, `{ "reasoningEffort": "high" }` | fresh `opus` subagent with the §5 prompt |
 
