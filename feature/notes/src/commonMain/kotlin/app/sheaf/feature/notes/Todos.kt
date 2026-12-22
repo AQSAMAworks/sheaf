@@ -192,6 +192,8 @@ internal fun TodoProgress(done: Int, total: Int, modifier: Modifier = Modifier, 
         CircularProgressIndicator(
             progress = { if (total == 0) 0f else done.toFloat() / total },
             modifier = Modifier.size(16.dp),
+            // From the text beside it, so the ring shows whole on any card, with nothing done as well.
+            trackColor = ink.copy(alpha = .28f),
             strokeWidth = 2.5.dp,
             gapSize = 2.dp,
         )

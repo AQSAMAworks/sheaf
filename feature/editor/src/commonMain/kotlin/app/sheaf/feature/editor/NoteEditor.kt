@@ -592,7 +592,7 @@ private fun isNestedIn(blocks: List<Block>, id: BlockId, ancestor: BlockId): Boo
  * its own text colour, a pairing Material keeps well above 4.5:1), so a page of matches stays calm and the eye
  * goes to the current one first.
  */
-internal const val FindMarkAlpha = .16f
+internal const val FindMarkAlpha = .26f
 
 /** The paper's rule colour, from the theme: a quiet outline. */
 @Composable

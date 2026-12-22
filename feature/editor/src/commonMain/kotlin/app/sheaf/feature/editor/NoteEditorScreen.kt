@@ -158,7 +158,7 @@ import kotlin.time.Clock
  * @param isNew the note was just made: [AppSettings.newNoteStartsWith] decides where the caret starts.
  * @param folderPicker shows a folder chooser for "Move to folder" and the folder chip.
  * @param onShare shares the note's title and Markdown.
- * @param onNew starts another note: the button beside the floating toolbar.
+ * @param onNew starts another note: the button at the end of the toolbar.
  * @param onDuplicated opens the copy "Duplicate" made.
  * @param onTrashed the note went to the trash from here (after [onBack]): the app can offer Undo.
  * @param onOpenNote opens another note: one this note links to, or one that links to it. Null leaves such links out.
@@ -481,9 +481,9 @@ fun NoteEditorScreen(
             val fontScale = LocalDensity.current.fontScale
             val compactPanel = compactFormatPanel(maxHeight, fontScale)
             val panelMaxHeight = maxHeight * (1f - NoteShareAbovePanel)
-            // A large screen always floats the toolbar over the page. A phone floats it while the note is only read,
-            // and docks it to the keyboard, full width, once there is typing or formatting to do.
-            val floating = !readOnly && (wide || (!typing && !panelOpen))
+            // A large screen floats the toolbar over the page, beside the text. On a phone it would cover the lines
+            // being read, so there it is docked, full width, above the keyboard while that is up.
+            val floating = !readOnly && wide
             Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalNoteLinks provides noteLinks) {
                     when {
@@ -540,6 +540,7 @@ fun NoteEditorScreen(
                                         onPanel = { panelOpen = it },
                                         onInsertImage = insertImage,
                                         onHideKeyboard = hideKeyboard,
+                                        onNew = onNew,
                                         compactPanel = compactPanel,
                                         panelMaxHeight = panelMaxHeight,
                                     )

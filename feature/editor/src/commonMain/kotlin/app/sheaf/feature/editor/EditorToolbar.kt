@@ -80,6 +80,7 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.FloatingToolbarScrollBehavior
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -162,11 +163,10 @@ internal fun selectionStyles(content: NoteRepository.NoteContent, selection: Sel
 }
 
 /**
- * The phone's toolbar while there is typing or formatting to do: a thin bar docked at the bottom edge, above the
- * keyboard, so it never floats over the line being written ([FloatingEditorToolbar] takes its place while the note
- * is only read). While typing it holds Aa, checklist, bulleted and
- * numbered lists, a picture and a key that hides the keyboard (with text selected, bold, italic, underline and
- * strikethrough take the lists' place); otherwise Aa, a checklist and a picture, which continue the note. Aa
+ * The phone's toolbar: a thin bar docked at the bottom edge, above the keyboard, so it never covers a line being
+ * written or read. While typing it holds Aa, checklist, bulleted and numbered lists, a picture and a key that hides
+ * the keyboard (with text selected, bold, italic, underline and strikethrough take the lists' place); otherwise the
+ * ways to continue the note, and the new-note button when the app gives one ([onNew]). Aa
  * swaps the row for the format panel in place. Nothing here opens a popup, so the text keeps focus and the
  * keyboard stays.
  */
@@ -178,6 +178,7 @@ internal fun DockedEditorToolbar(
     onPanel: (Boolean) -> Unit,
     onInsertImage: (() -> Unit)?,
     onHideKeyboard: () -> Unit,
+    onNew: (() -> Unit)?,
     modifier: Modifier = Modifier,
     compactPanel: Boolean = false,
     panelMaxHeight: Dp = Dp.Infinity,
@@ -207,6 +208,12 @@ internal fun DockedEditorToolbar(
                         ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
                     } else {
                         ContinueActions(editor, onPanel, onInsertImage)
+                        Spacer(Modifier.weight(1f))
+                        if (onNew != null) {
+                            FilledTonalIconButton(onClick = onNew, modifier = Modifier.padding(end = 4.dp).size(ControlHeight)) {
+                                Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = strings.newNote)
+                            }
+                        }
                     }
                 }
             }
@@ -687,8 +694,7 @@ internal fun ToolToggle(icon: ImageVector, label: String, checked: Boolean, enab
 }
 
 /**
- * The floating toolbar of a large screen and the desktop, and of a phone while a note is only read, at the foot of the editor pane, with the new-note
- * button when the app gives one, [bottomMargin] above the pane's foot. The page keeps room under its last line for
+ * The floating toolbar of a large screen and the desktop, at the foot of the editor pane, with the new-note button when the app gives one, [bottomMargin] above the pane's foot. The page keeps room under its last line for
  * it. With [scrollBehavior] (whose nested scrolling the note's list must feed) it slides away while the note is
  * scrolled down, to read, and comes back on a scroll up, when the caret moves to another line
  * or the panel opens. The format panel opens above it as a floating card.

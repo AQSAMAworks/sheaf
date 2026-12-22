@@ -7,12 +7,12 @@ import kotlin.test.assertEquals
 class RowPreviewTest {
     @Test
     fun linesBecomeOneLineWithSeparators() {
-        assertEquals("Milk · Bread · Coffee beans", rowPreview("Milk\n Bread \n\nCoffee   beans", emptyList()))
+        assertEquals("Milk\u00A0· Bread\u00A0· Coffee beans", rowPreview("Milk\n Bread \n\nCoffee   beans", emptyList()))
     }
 
     @Test
     fun aTrailingTagTheRowShowsGoes() {
-        assertEquals("Milk · For the week", rowPreview("Milk\nFor the week #home", listOf("Home")))
+        assertEquals("Milk\u00A0· For the week", rowPreview("Milk\nFor the week #home", listOf("Home")))
         assertEquals("Milk", rowPreview("Milk\n#home #work", listOf("home", "work")))
     }
 

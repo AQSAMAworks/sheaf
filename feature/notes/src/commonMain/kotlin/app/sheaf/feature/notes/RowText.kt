@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
-/** What separates the lines of a note (list items, paragraphs) when a row shows them on one line. */
-internal const val PREVIEW_SEPARATOR = " · "
+/**
+ * What separates the lines of a note (list items, paragraphs) when a row shows them on one line. The space before the
+ * dot doesn't break, so a line never starts with one.
+ */
+internal const val PREVIEW_SEPARATOR = "\u00A0· "
 
 /**
  * The start of a note's text as a row shows it: its lines joined by " · ", so a checklist reads "Milk · Bread"
