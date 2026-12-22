@@ -163,7 +163,12 @@ pub fn drawing_height(strokes: &[Stroke]) -> u32 {
 
 impl Stroke {
     /// Checks the stroke and keeps its points on the canvas.
-    pub(crate) fn validated(mut self) -> Result<Self, SheafError> {
+    pub(crate) fn validated(self) -> Result<Self, SheafError> {
+        self.validated_in(0, MAX_HEIGHT)
+    }
+
+    /// [`Stroke::validated`] for a surface whose points lie between `top` and `bottom`.
+    pub(crate) fn validated_in(mut self, top: i32, bottom: i32) -> Result<Self, SheafError> {
         if self.width == 0 || self.width > MAX_WIDTH {
             return Err(SheafError::invalid(format!(
                 "stroke width {} is not 1 to {MAX_WIDTH}",
@@ -188,7 +193,7 @@ impl Stroke {
         }
         for p in self.points.chunks_exact_mut(2) {
             p[0] = p[0].clamp(0, CANVAS_WIDTH);
-            p[1] = p[1].clamp(0, MAX_HEIGHT);
+            p[1] = p[1].clamp(top, bottom);
         }
         for p in &mut self.pressure {
             *p = (*p).min(100);
@@ -218,6 +223,10 @@ impl Stroke {
     /// Reads a stroke back; `None` for one that doesn't parse, which is then left out rather than failing the
     /// whole drawing.
     pub(crate) fn decode(text: &str) -> Option<Stroke> {
+        Self::decode_in(text, 0, MAX_HEIGHT)
+    }
+
+    pub(crate) fn decode_in(text: &str, top: i32, bottom: i32) -> Option<Stroke> {
         let mut parts = text.split('|');
         let id = parts.next()?.to_owned();
         let tool = InkTool::from_tag(parts.next()?)?;
@@ -236,7 +245,7 @@ impl Stroke {
             points,
             pressure,
         }
-        .validated()
+        .validated_in(top, bottom)
         .ok()
     }
 }
@@ -284,10 +293,31 @@ pub(crate) fn new_stroke_id() -> Result<String, SheafError> {
 
 /// The strokes in a drawing's list, in drawing order.
 pub(crate) fn read_list(list: &LoroList) -> Vec<Stroke> {
+    read_strokes(list, 0, MAX_HEIGHT)
+}
+
+/// Deletes from `list` the strokes whose ids are in `ids`. Returns how many it held; the caller commits.
+pub(crate) fn erase(list: &LoroList, ids: &[String]) -> Result<u32, SheafError> {
+    let mut erased = 0;
+    for i in (0..list.len()).rev() {
+        let Some(Ok(LoroValue::String(s))) = list.get(i).map(|v| v.into_value()) else {
+            continue;
+        };
+        let id = s.split('|').next().unwrap_or("");
+        if ids.iter().any(|e| e == id) {
+            list.delete(i, 1)?;
+            erased += 1;
+        }
+    }
+    Ok(erased)
+}
+
+/// The strokes in `list`, their points kept between `top` and `bottom`.
+pub(crate) fn read_strokes(list: &LoroList, top: i32, bottom: i32) -> Vec<Stroke> {
     let mut out = Vec::new();
     for i in 0..list.len() {
         if let Some(Ok(LoroValue::String(s))) = list.get(i).map(|v| v.into_value())
-            && let Some(stroke) = Stroke::decode(&s)
+            && let Some(stroke) = Stroke::decode_in(&s, top, bottom)
         {
             out.push(stroke);
         }

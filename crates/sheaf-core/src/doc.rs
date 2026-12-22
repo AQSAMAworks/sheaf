@@ -10,8 +10,8 @@ use loro::{
 use crate::block::{STROKES, TEXT};
 use crate::drawing::{self, Stroke};
 use crate::style::style_config;
-use crate::{Block, BlockKind, SheafError, Span, Style};
-use crate::{search, table, tags};
+use crate::{Block, BlockKind, NoteDetails, SheafError, Span, Style};
+use crate::{ink, search, table, tags};
 
 const TITLE: &str = "title";
 const BLOCKS: &str = "blocks";
@@ -319,18 +319,8 @@ impl NoteDoc {
     /// doesn't hold (erased already, on another device say) are skipped. Returns how many were erased.
     pub fn erase_strokes(&self, id: String, strokes: Vec<String>) -> Result<u32, SheafError> {
         let list = self.strokes(&id)?;
-        let mut erased = 0;
         self.new_undo_step()?;
-        for i in (0..list.len()).rev() {
-            let Some(Ok(LoroValue::String(s))) = list.get(i).map(|v| v.into_value()) else {
-                continue;
-            };
-            let stroke_id = s.split('|').next().unwrap_or("");
-            if strokes.iter().any(|e| e == stroke_id) {
-                list.delete(i, 1)?;
-                erased += 1;
-            }
-        }
+        let erased = drawing::erase(&list, &strokes)?;
         if erased > 0 {
             self.commit();
         }
@@ -488,6 +478,8 @@ impl NoteDoc {
         let body = text_of(&tree.get_meta(node)?)?;
         let delta = body.slice_delta(0, body.len_utf16(), PosType::Utf16)?;
         write_delta_at(&prev_text, offset, &delta)?;
+        // What was drawn on the joined line stays with its words.
+        ink::append(&prev_meta, &ink::read(&tree.get_meta(node)?))?;
 
         let parent = tree.parent(node).unwrap_or(TreeParentId::Root);
         let mut index = sibling_index(&tree, parent, node);
@@ -639,6 +631,7 @@ impl NoteDoc {
             let body = text_of(&meta)?;
             let delta = body.slice_delta(0, body.len_utf16(), PosType::Utf16)?;
             write_delta(&text_of(&copy_meta)?, &delta)?;
+            ink::append(&copy_meta, &ink::read(&meta))?;
             for child in children(&from, TreeParentId::Node(id)).into_iter().rev() {
                 stack.push((child, TreeParentId::Node(copy)));
             }
@@ -647,7 +640,12 @@ impl NoteDoc {
             target.props().insert(FOLDER, folder)?;
         }
         target.doc.commit();
-        Ok(())
+        // The copy looks like the original and is as private; its day and its reminder are its own.
+        target.set_details(NoteDetails {
+            date: None,
+            remind_at: None,
+            ..self.details()
+        })
     }
 
     pub(crate) fn loro(&self) -> &LoroDoc {
@@ -703,7 +701,7 @@ impl NoteDoc {
         }
     }
 
-    fn commit_props(&self) {
+    pub(crate) fn commit_props(&self) {
         self.doc.set_next_commit_origin(PROPS_ORIGIN);
         self.doc.commit();
     }
@@ -712,7 +710,7 @@ impl NoteDoc {
         self.doc.get_text(TITLE)
     }
 
-    fn props(&self) -> LoroMap {
+    pub(crate) fn props(&self) -> LoroMap {
         self.doc.get_map(PROPS)
     }
 
@@ -945,6 +943,7 @@ fn read_block(id: TreeID, parent: Option<String>, depth: u32, meta: &LoroMap) ->
         depth,
         kind,
         spans,
+        ink: ink::read(meta),
     }
 }
 

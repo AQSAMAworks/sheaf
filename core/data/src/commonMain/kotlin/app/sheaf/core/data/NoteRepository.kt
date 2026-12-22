@@ -4,6 +4,8 @@ package app.sheaf.core.data
 import app.sheaf.core.engine.EngineException
 import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.engine.NoteStore
+import app.sheaf.core.model.LibraryState
+import app.sheaf.core.model.NoteDetails
 import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
@@ -220,6 +222,16 @@ class NoteRepository(
     }
 
     /**
+     * Changes a note's look, date, lock or reminder from what they are now; an open note changes in its editor too.
+     * Nothing happens when the note has gone.
+     */
+    suspend fun changeDetails(id: NoteId, change: (NoteDetails) -> NoteDetails) {
+        if (editIfOpen(id) { setDetails(change(details)) }) return
+        val now = withContext(io) { store.note(id) } ?: return
+        write { store.setDetails(id, change(now.details)) }
+    }
+
+    /**
      * Applies [change] to [id] through its open editor and saves at once, so the editor shows it and its next
      * save doesn't carry a stale copy. Returns false when the note isn't open.
      */
@@ -288,6 +300,48 @@ class NoteRepository(
         store.listNotes(trashed = false).map { it.title to store.exportMarkdown(it.id) }
     }
 
+    // --- Sync -------------------------------------------------------------------------------------------------
+
+    /** Goes up after every write here or from a sync, for whatever watches for something to send. */
+    val changes: StateFlow<Long> get() = revision.asStateFlow()
+
+    /**
+     * Runs [block] on the store for a sync, on [io]. It must not change notes itself: [receiveNote], [mergeLibrary]
+     * and [receiveAttachment] do, so that open editors and lists follow.
+     */
+    suspend fun <T> syncing(block: (NoteStore) -> T): T = withContext(io) { block(store) }
+
+    /** Merges a note another device wrote to [remote]; an open editor shows the change under its caret. */
+    suspend fun receiveNote(remote: String, id: NoteId, bytes: ByteArray, createdAt: Long, updatedAt: Long): Boolean {
+        // What is typed and not saved yet goes in first, so the merge is of everything there is.
+        registry.withLock { live[id] }?.flush()
+        val merged = withContext(io) { store.receiveNote(remote, id, bytes, createdAt, updatedAt) }
+        if (!merged) return false
+        registry.withLock { live[id]?.takeUnless { it.closed || it.gone.value }?.receive(bytes) }
+        changed()
+        return true
+    }
+
+    /** Takes over newer folders, trash and deletions; an editor holding a note that was deleted is told. */
+    suspend fun mergeLibrary(state: LibraryState): Boolean {
+        val outcome = withContext(io) { store.mergeLibrary(state) }
+        if (outcome.changed) changed()
+        if (outcome.deletedNotes.isNotEmpty()) markGone()
+        return outcome.changed
+    }
+
+    /** Keeps an attachment that arrived, if its bytes are the ones [hash] names. False when they are not. */
+    suspend fun receiveAttachment(hash: String, bytes: ByteArray, mimeType: String): Boolean {
+        val kept = withContext(io) { store.putAttachment(bytes, mimeType) } == hash
+        if (kept) attachmentsArrived.update { it + 1 }
+        return kept
+    }
+
+    private val attachmentsArrived = MutableStateFlow(0)
+
+    /** Goes up as attachments arrive, so a picture that was missing can be looked for again. */
+    val arrivedAttachments: StateFlow<Int> = attachmentsArrived.asStateFlow()
+
     /** Stores picture bytes once and returns the hash an image block keeps. */
     suspend fun putAttachment(bytes: ByteArray, mimeType: String): String =
         withContext(io) { store.putAttachment(bytes, mimeType) }
@@ -339,9 +393,11 @@ class NoteRepository(
         val canUndo: Boolean = false,
         /** Whether [NoteSession.redo] has something to apply again. */
         val canRedo: Boolean = false,
+        val details: NoteDetails = NoteDetails(),
     ) {
         /** No title and no text; a lone divider or picture still counts as content. */
         fun isEmpty(): Boolean = title.isBlank() && blocks.all {
+            if (it.ink.isNotEmpty()) return@all false
             // A drawing with nothing on it and a table of blank cells are as empty as a line with no words.
             when (val kind = it.kind) {
                 is BlockKind.Drawing -> kind.strokes.isEmpty()
@@ -414,6 +470,12 @@ class NoteRepository(
             return result
         }
 
+        /** Takes in changes the store already has, which came from another device: nothing is left to save. */
+        fun receive(bytes: ByteArray) {
+            document.import(bytes)
+            _content.value = read()
+        }
+
         fun newUndoStep() {
             check(!closed) { "the note is closed" }
             document.newUndoStep()
@@ -484,6 +546,7 @@ class NoteRepository(
             folder = document.folder,
             canUndo = document.canUndo,
             canRedo = document.canRedo,
+            details = document.details,
         )
     }
 

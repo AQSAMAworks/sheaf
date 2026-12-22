@@ -41,6 +41,24 @@ data class AppSettings(
     val foldedFolders: Set<FolderId> = emptySet(),
     /** Small vibrations as the finger moves over choices, holds and swipes. */
     val haptics: Boolean = true,
+    /** The first day of a week in the calendar and the drawer. */
+    val weekStart: WeekStart = WeekStart.System,
+    val timeFormat: TimeFormat = TimeFormat.System,
+    /** The typeface of notes that don't choose their own. */
+    val font: NoteFont = NoteFont.Default,
+    /** Show the day, folder and tags of a note under its title. */
+    val showNoteDate: Boolean = true,
+    /** Where a saved PDF or picture goes. */
+    val saveTo: SaveTo = SaveTo.Downloads,
+    /** The folder for [SaveTo.Folder]: a path, or a document tree's address on Android. */
+    val saveFolder: String? = null,
+    /** What a table or a drawing is saved as from inside a note. */
+    val quickSaveFormat: SaveFormat = SaveFormat.Image,
+    /** Ask for the device's unlock when the app opens. */
+    val appLock: Boolean = false,
+    /** Changes on trial, chosen in Settings; see `docs/design/craft.md`. */
+    val experiments: Set<Experiment> = emptySet(),
+    val sync: SyncSettings = SyncSettings(),
 ) {
     /** These settings with [query] remembered as the newest search: trimmed, once, the oldest dropped past the limit. */
     fun withRecentSearch(query: String): AppSettings {
@@ -55,6 +73,64 @@ data class AppSettings(
         const val MAX_RECENT_SEARCH_CHARS = 100
     }
 }
+
+enum class WeekStart { System, Saturday, Sunday, Monday }
+
+enum class TimeFormat { System, Hours12, Hours24 }
+
+/** Where a saved file goes. */
+enum class SaveTo {
+    /** `Downloads/Sheaf`, without asking. */
+    Downloads,
+
+    /** [AppSettings.saveFolder], without asking. */
+    Folder,
+
+    /** The system's own dialog, every time. */
+    Ask,
+}
+
+enum class SaveFormat { Image, Pdf }
+
+/** A change being tried beside the present design. Each is one whole idea, off until someone turns it on. */
+enum class Experiment {
+    /** A calendar in the phone's dock beside Notes and To-dos. */
+    CalendarInDock,
+
+    /** A note without a colour takes one from its first picture. */
+    ColorFromPicture,
+
+    /** Slide down a checklist's boxes to tick several. */
+    PaintTicks,
+}
+
+/** Where notes sync to. */
+enum class SyncProvider {
+    None,
+
+    /** Any WebDAV server: Nextcloud, ownCloud, a NAS. */
+    WebDav,
+    GoogleDrive,
+
+    /** A folder another program keeps in step, such as Syncthing or a drive's own client. */
+    Folder,
+}
+
+/** How this device syncs. Passwords and tokens are never here; the platform's own store keeps them. */
+data class SyncSettings(
+    val provider: SyncProvider = SyncProvider.None,
+    /** Sync by itself as notes change and as the app opens. */
+    val automatic: Boolean = true,
+    /** By itself only on a connection that isn't metered. */
+    val unmeteredOnly: Boolean = false,
+    val webDavUrl: String = "",
+    val webDavUser: String = "",
+    val folder: String? = null,
+    /** The account Google Drive is linked to, to show whose it is. */
+    val driveAccount: String? = null,
+    /** When a sync last finished, or null before the first. */
+    val lastSync: Long? = null,
+)
 
 enum class ThemeMode { System, Light, Dark }
 

@@ -56,6 +56,8 @@ pub struct Block {
     pub depth: u32,
     pub kind: BlockKind,
     pub spans: Vec<Span>,
+    /// What was drawn over the block; see `ink`.
+    pub ink: Vec<Stroke>,
 }
 
 pub(crate) const KIND: &str = "kind";

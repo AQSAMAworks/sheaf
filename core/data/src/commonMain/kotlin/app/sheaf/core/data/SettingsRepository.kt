@@ -2,6 +2,14 @@
 package app.sheaf.core.data
 
 import app.sheaf.core.engine.NoteStore
+import app.sheaf.core.model.Experiment
+import app.sheaf.core.model.NoteFont
+import app.sheaf.core.model.SaveFormat
+import app.sheaf.core.model.SaveTo
+import app.sheaf.core.model.SyncProvider
+import app.sheaf.core.model.SyncSettings
+import app.sheaf.core.model.TimeFormat
+import app.sheaf.core.model.WeekStart
 import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
@@ -93,6 +101,23 @@ internal object SettingsCodec {
             "recentSearches" to recentSearches.joinToString(SEARCH_SEPARATOR),
             "foldedFolders" to foldedFolders.joinToString(" ") { it.value },
             "haptics" to haptics.toString(),
+            "weekStart" to weekStart.name,
+            "timeFormat" to timeFormat.name,
+            "font" to font.name,
+            "showNoteDate" to showNoteDate.toString(),
+            "saveTo" to saveTo.name,
+            "saveFolder" to saveFolder.orEmpty(),
+            "quickSaveFormat" to quickSaveFormat.name,
+            "appLock" to appLock.toString(),
+            "experiments" to experiments.sortedBy { it.ordinal }.joinToString(" ") { it.name },
+            "syncProvider" to sync.provider.name,
+            "syncAutomatic" to sync.automatic.toString(),
+            "syncUnmeteredOnly" to sync.unmeteredOnly.toString(),
+            "webDavUrl" to sync.webDavUrl,
+            "webDavUser" to sync.webDavUser,
+            "syncFolder" to sync.folder.orEmpty(),
+            "driveAccount" to sync.driveAccount.orEmpty(),
+            "lastSync" to (sync.lastSync?.toString() ?: ""),
         )
     }
 
@@ -127,6 +152,27 @@ internal object SettingsCodec {
                 ?: defaults.recentSearches,
             foldedFolders = stored["foldedFolders"]?.split(' ')?.filter { it.isNotEmpty() }?.mapTo(LinkedHashSet(), ::FolderId) ?: defaults.foldedFolders,
             haptics = flag("haptics", defaults.haptics),
+            weekStart = stored.enum("weekStart", WeekStart.entries) ?: defaults.weekStart,
+            timeFormat = stored.enum("timeFormat", TimeFormat.entries) ?: defaults.timeFormat,
+            font = stored.enum("font", NoteFont.entries) ?: defaults.font,
+            showNoteDate = flag("showNoteDate", defaults.showNoteDate),
+            saveTo = stored.enum("saveTo", SaveTo.entries) ?: defaults.saveTo,
+            saveFolder = stored["saveFolder"]?.ifEmpty { null },
+            quickSaveFormat = stored.enum("quickSaveFormat", SaveFormat.entries) ?: defaults.quickSaveFormat,
+            appLock = flag("appLock", defaults.appLock),
+            // A trial that has ended is no longer a name this version knows.
+            experiments = stored["experiments"]?.split(' ')?.mapNotNullTo(LinkedHashSet()) { name -> Experiment.entries.firstOrNull { it.name == name } }
+                ?: defaults.experiments,
+            sync = SyncSettings(
+                provider = stored.enum("syncProvider", SyncProvider.entries) ?: defaults.sync.provider,
+                automatic = flag("syncAutomatic", defaults.sync.automatic),
+                unmeteredOnly = flag("syncUnmeteredOnly", defaults.sync.unmeteredOnly),
+                webDavUrl = stored["webDavUrl"].orEmpty(),
+                webDavUser = stored["webDavUser"].orEmpty(),
+                folder = stored["syncFolder"]?.ifEmpty { null },
+                driveAccount = stored["driveAccount"]?.ifEmpty { null },
+                lastSync = stored["lastSync"]?.toLongOrNull(),
+            ),
         )
     }
 

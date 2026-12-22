@@ -1,0 +1,120 @@
+//! Ink drawn over a note: on its words, its pictures, its tables, or in the margin.
+//!
+//! Text reflows with the width of the window and the size of the letters, so ink can't be kept at a place on the
+//! page. Each stroke belongs to the block it was drawn on, in a mergeable list under that block: x counts from the
+//! page's start edge, with the page [`crate::CANVAS_WIDTH`] units wide, and y from the top of the block in the same units
+//! (negative above it). Ink therefore moves with its block, goes with it when it is deleted, and syncs, merges and
+//! undoes as a drawing's strokes do.
+
+use loro::{LoroList, LoroMap};
+
+use crate::drawing::{self, Stroke};
+use crate::{NoteDoc, SheafError};
+
+/// A block's list of ink. Left in place when the block becomes another kind.
+pub(crate) const INK: &str = "ink";
+/// How far above or below its block's top a point may lie: a few screens, more than one stroke reaches.
+const REACH: i32 = 40_000;
+
+/// Some strokes over one block.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct InkOnBlock {
+    pub block: String,
+    /// The ids of the strokes.
+    pub strokes: Vec<String>,
+}
+
+#[uniffi::export]
+impl NoteDoc {
+    /// Adds `stroke` over block `id` and returns the stroke's id (a new one when it has none). Each stroke is an
+    /// undo step of its own.
+    pub fn add_ink(&self, id: String, stroke: Stroke) -> Result<String, SheafError> {
+        let list = self.meta(&id)?.ensure_mergeable_list(INK)?;
+        let mut stroke = checked(stroke)?;
+        if stroke.id.is_empty() {
+            stroke.id = drawing::new_stroke_id()?;
+        }
+        self.new_undo_step()?;
+        list.push(stroke.encode())?;
+        self.commit();
+        self.new_undo_step()?;
+        Ok(stroke.id)
+    }
+
+    /// Erases strokes over any number of blocks, in one change and one undo step. Blocks and strokes that have gone
+    /// meanwhile are skipped. Returns how many were erased.
+    pub fn erase_ink(&self, ink: Vec<InkOnBlock>) -> Result<u32, SheafError> {
+        self.new_undo_step()?;
+        let mut erased = 0;
+        for on in ink {
+            let Ok(meta) = self.meta(&on.block) else {
+                continue;
+            };
+            if let Some(list) = list_of(&meta) {
+                erased += drawing::erase(&list, &on.strokes)?;
+            }
+        }
+        if erased > 0 {
+            self.commit();
+        }
+        self.new_undo_step()?;
+        Ok(erased)
+    }
+
+    /// Erases all the ink over the note's blocks in one undoable change.
+    pub fn clear_ink(&self) -> Result<(), SheafError> {
+        self.new_undo_step()?;
+        let mut cleared = false;
+        for block in self.blocks() {
+            if let Some(list) = list_of(&self.meta(&block.id)?)
+                && !list.is_empty()
+            {
+                list.delete(0, list.len())?;
+                cleared = true;
+            }
+        }
+        if cleared {
+            self.commit();
+        }
+        self.new_undo_step()?;
+        Ok(())
+    }
+}
+
+/// The ink over the block with this `meta`. Reading never changes the note.
+pub(crate) fn read(meta: &LoroMap) -> Vec<Stroke> {
+    list_of(meta)
+        .map(|list| drawing::read_strokes(&list, -REACH, REACH))
+        .unwrap_or_default()
+}
+
+/// Adds `strokes` to the ink over a block, keeping their ids. The caller commits.
+pub(crate) fn append(meta: &LoroMap, strokes: &[Stroke]) -> Result<(), SheafError> {
+    if strokes.is_empty() {
+        return Ok(());
+    }
+    let list = meta.ensure_mergeable_list(INK)?;
+    for stroke in strokes {
+        let mut stroke = checked(stroke.clone())?;
+        if stroke.id.is_empty() {
+            stroke.id = drawing::new_stroke_id()?;
+        }
+        list.push(stroke.encode())?;
+    }
+    Ok(())
+}
+
+/// Reads one stroke of ink back from its text.
+pub(crate) fn decode(text: &str) -> Option<Stroke> {
+    Stroke::decode_in(text, -REACH, REACH)
+}
+
+fn checked(stroke: Stroke) -> Result<Stroke, SheafError> {
+    stroke.validated_in(-REACH, REACH)
+}
+
+fn list_of(meta: &LoroMap) -> Option<LoroList> {
+    meta.get(INK)
+        .and_then(|v| v.into_container().ok())
+        .and_then(|c| c.into_list().ok())
+}

@@ -95,6 +95,11 @@ data class Block(
     val depth: Int,
     val kind: BlockKind,
     val spans: List<Span>,
+    /**
+     * What was drawn over the block. A page is [DrawingCanvas.WIDTH] units wide; x counts from the page's left edge
+     * and y from the block's top, negative above it.
+     */
+    val ink: List<Stroke> = emptyList(),
 ) {
     val text: String get() = spans.joinToString(separator = "") { it.text }
 }

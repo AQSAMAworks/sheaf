@@ -8,23 +8,28 @@
 //! them with pins, folders and the hashtags written in their text.
 
 mod block;
+mod details;
 mod doc;
 mod drawing;
 mod error;
+mod ink;
 mod links;
 mod markdown;
 mod search;
 mod store;
 mod style;
+mod sync;
 mod table;
 mod tags;
 
 pub use block::{Block, BlockKind, Span};
+pub use details::NoteDetails;
 pub use doc::{Caret, NoteDoc, UNDO_MERGE_MS};
 pub use drawing::{
     CANVAS_WIDTH, InkColor, InkTool, MAX_HEIGHT, MIN_HEIGHT, Stroke, drawing_height,
 };
 pub use error::SheafError;
+pub use ink::InkOnBlock;
 pub use links::Backlink;
 pub use search::Highlight;
 pub use store::{
@@ -32,6 +37,7 @@ pub use store::{
     Tag,
 };
 pub use style::Style;
+pub use sync::{AttachmentInfo, FolderState, LibraryState, NoteState, OutgoingNote, SyncOutcome};
 pub use table::{MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, TableRow};
 
 uniffi::setup_scaffolding!();

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.engine
 
+import app.sheaf.core.model.AttachmentInfo
+import app.sheaf.core.model.LibraryState
+import app.sheaf.core.model.NoteDetails
+import app.sheaf.core.model.OutgoingNote
+import app.sheaf.core.model.SyncOutcome
 import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
@@ -32,6 +37,41 @@ interface NoteStore : AutoCloseable {
     /** Merges changes from another device, creating the note if this device hasn't seen it. */
     fun mergeRemote(id: NoteId, updates: ByteArray): Boolean
 
+    /** The notes with changes [remote] doesn't hold yet. */
+    fun notesToSend(remote: String): List<NoteId>
+
+    /** The whole of a note to write to a remote, or null when it was deleted meanwhile. */
+    fun outgoingNote(id: NoteId): OutgoingNote?
+
+    /** Notes that [remote] holds the changes in [version] of a note. */
+    fun markSent(remote: String, id: NoteId, version: ByteArray)
+
+    /**
+     * Merges a note another device wrote to [remote], keeping the times that device gave it. One deleted here for
+     * good stays deleted. Returns whether anything changed. Bytes that aren't a note fail with nothing changed.
+     */
+    fun receiveNote(remote: String, id: NoteId, bytes: ByteArray, createdAt: Long, updatedAt: Long): Boolean
+
+    /** Folders, the trash and deletions as this device knows them. */
+    fun libraryState(): LibraryState
+
+    /** Takes over whatever in [state] is newer than what this device has. */
+    fun mergeLibrary(state: LibraryState): SyncOutcome
+
+    /** The files on [remote] this device has read or written, each with the version tag it had. */
+    fun seenFiles(remote: String): Map<String, String>
+
+    fun markSeen(remote: String, path: String, tag: String)
+
+    /** Forgets what [remote] holds, so the next sync with it starts from nothing. No note changes. */
+    fun forgetRemote(remote: String)
+
+    /** The attachments this device has and some note uses. Drawings' pictures aren't among them: each device makes its own. */
+    fun attachmentsToSend(): List<AttachmentInfo>
+
+    /** Hashes of attachments some note uses that this device doesn't have. */
+    fun missingAttachments(): List<String>
+
     /** Changes after [since] (empty for all), to send to another device. */
     fun exportNote(id: NoteId, since: ByteArray = ByteArray(0)): ByteArray
 
@@ -57,6 +97,9 @@ interface NoteStore : AutoCloseable {
 
     /** Pins or unpins a note. The pin lives in the note, so it syncs. */
     fun setPinned(id: NoteId, pinned: Boolean)
+
+    /** Sets a note's look, date, lock and reminder. They live in the note, so they sync. */
+    fun setDetails(id: NoteId, details: NoteDetails)
 
     /** Moves a note into [folder], or out of every folder with null. */
     fun moveNote(id: NoteId, folder: FolderId?)

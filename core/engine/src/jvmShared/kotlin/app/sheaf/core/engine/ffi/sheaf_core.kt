@@ -733,6 +733,10 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_sheaf_core_checksum_method_notedoc_details(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_set_details(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_add_stroke(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_add_style(
@@ -800,6 +804,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sheaf_core_checksum_method_notedoc_undo(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_version(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_add_ink(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_clear_ink(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_erase_ink(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_delete_table_column(
     ): Int
@@ -881,6 +891,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_search(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_set_details(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_set_folder_look(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_set_pinned(
@@ -890,6 +902,28 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sheaf_core_checksum_method_notestore_set_settings(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_trash_note(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_attachments_to_send(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_forget_remote(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_library_state(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_mark_seen(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_mark_sent(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_merge_library(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_missing_attachments(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_notes_to_send(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_outgoing_note(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_receive_note(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_seen_files(
     ): Int
     external fun uniffi_sheaf_core_checksum_constructor_notedoc_new(
     ): Int
@@ -926,6 +960,10 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sheaf_core_fn_constructor_notedoc_open(`peer`: Long,`snapshot`: RustBuffer.ByValue,`updates`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sheaf_core_fn_method_notedoc_details(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_set_details(`ptr`: Long,`details`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_add_stroke(`ptr`: Long,`id`: RustBuffer.ByValue,`stroke`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_add_style(`ptr`: Long,`id`: RustBuffer.ByValue,`start`: Int,`end`: Int,`style`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -994,6 +1032,12 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sheaf_core_fn_method_notedoc_version(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_add_ink(`ptr`: Long,`id`: RustBuffer.ByValue,`stroke`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_clear_ink(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_erase_ink(`ptr`: Long,`ink`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_sheaf_core_fn_method_notedoc_delete_table_column(`ptr`: Long,`id`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_delete_table_row(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1080,6 +1124,8 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sheaf_core_fn_method_notestore_search(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_set_details(`ptr`: Long,`id`: RustBuffer.ByValue,`details`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_set_folder_look(`ptr`: Long,`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`icon`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_set_pinned(`ptr`: Long,`id`: RustBuffer.ByValue,`pinned`: Byte,uniffi_out_err: Pointer, 
@@ -1090,6 +1136,28 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_trash_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_attachments_to_send(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_forget_remote(`ptr`: Long,`remote`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_library_state(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_mark_seen(`ptr`: Long,`remote`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`tag`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_mark_sent(`ptr`: Long,`remote`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`version`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_merge_library(`ptr`: Long,`state`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_missing_attachments(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_notes_to_send(`ptr`: Long,`remote`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_outgoing_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_receive_note(`ptr`: Long,`remote`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`bytes`: RustBuffer.ByValue,`createdAt`: Long,`updatedAt`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sheaf_core_fn_method_notestore_seen_files(`ptr`: Long,`remote`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun ffi_sheaf_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sheaf_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -1209,6 +1277,12 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_details() and 0xFFFF) != 62732) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_set_details() and 0xFFFF) != 8130) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_add_stroke() and 0xFFFF) != 61165) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1309,6 +1383,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_version() and 0xFFFF) != 12134) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_add_ink() and 0xFFFF) != 1369) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_clear_ink() and 0xFFFF) != 13505) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_erase_ink() and 0xFFFF) != 64752) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_table_column() and 0xFFFF) != 22651) {
@@ -1431,6 +1514,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_search() and 0xFFFF) != 37052) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_details() and 0xFFFF) != 1572) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_folder_look() and 0xFFFF) != 35717) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1444,6 +1530,39 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_trash_note() and 0xFFFF) != 42992) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_attachments_to_send() and 0xFFFF) != 36282) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_forget_remote() and 0xFFFF) != 53220) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_library_state() and 0xFFFF) != 17552) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_mark_seen() and 0xFFFF) != 34483) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_mark_sent() and 0xFFFF) != 56078) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_merge_library() and 0xFFFF) != 40695) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_missing_attachments() and 0xFFFF) != 55576) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_notes_to_send() and 0xFFFF) != 52588) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_outgoing_note() and 0xFFFF) != 28032) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_receive_note() and 0xFFFF) != 16640) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_seen_files() and 0xFFFF) != 10517) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_constructor_notedoc_new() and 0xFFFF) != 1230) {
@@ -1963,6 +2082,13 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
  */
 public interface NoteDocInterface {
     
+    fun `details`(): NoteDetails
+    
+    /**
+     * Makes the note's details `details`, writing only those that differ. Like a pin, they aren't undoable.
+     */
+    fun `setDetails`(`details`: NoteDetails)
+    
     /**
      * Adds a stroke on top of drawing `id` and returns the stroke's id (the one given, or a new one when it is
      * empty). Each stroke is an undo step of its own, however quickly the next one follows.
@@ -2114,6 +2240,23 @@ public interface NoteDocInterface {
      * An opaque marker of which changes this copy has.
      */
     fun `version`(): kotlin.ByteArray
+    
+    /**
+     * Adds `stroke` over block `id` and returns the stroke's id (a new one when it has none). Each stroke is an
+     * undo step of its own.
+     */
+    fun `addInk`(`id`: kotlin.String, `stroke`: Stroke): kotlin.String
+    
+    /**
+     * Erases all the ink over the note's blocks in one undoable change.
+     */
+    fun `clearInk`()
+    
+    /**
+     * Erases strokes over any number of blocks, in one change and one undo step. Blocks and strokes that have gone
+     * meanwhile are skipped. Returns how many were erased.
+     */
+    fun `eraseInk`(`ink`: List<InkOnBlock>): kotlin.UInt
     
     /**
      * Deletes a column of table `id` with its cells. A table keeps at least one column.
@@ -2287,6 +2430,36 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
             }
         }
     }
+
+    override fun `details`(): NoteDetails {
+            return FfiConverterTypeNoteDetails.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_details(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Makes the note's details `details`, writing only those that differ. Like a pin, they aren't undoable.
+     */
+    @Throws(SheafException::class)override fun `setDetails`(`details`: NoteDetails)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_set_details(
+        it,
+        
+        FfiConverterTypeNoteDetails.lower(`details`),_status)
+}
+    }
+    
+    
 
     
     /**
@@ -2865,6 +3038,61 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 
     
     /**
+     * Adds `stroke` over block `id` and returns the stroke's id (a new one when it has none). Each stroke is an
+     * undo step of its own.
+     */
+    @Throws(SheafException::class)override fun `addInk`(`id`: kotlin.String, `stroke`: Stroke): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_add_ink(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterTypeStroke.lower(`stroke`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Erases all the ink over the note's blocks in one undoable change.
+     */
+    @Throws(SheafException::class)override fun `clearInk`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_clear_ink(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Erases strokes over any number of blocks, in one change and one undo step. Blocks and strokes that have gone
+     * meanwhile are skipped. Returns how many were erased.
+     */
+    @Throws(SheafException::class)override fun `eraseInk`(`ink`: List<InkOnBlock>): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_erase_ink(
+        it,
+        
+        FfiConverterSequenceTypeInkOnBlock.lower(`ink`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Deletes a column of table `id` with its cells. A table keeps at least one column.
      */
     @Throws(SheafException::class)override fun `deleteTableColumn`(`id`: kotlin.String, `column`: kotlin.String)
@@ -3337,6 +3565,11 @@ public interface NoteStoreInterface {
     fun `search`(`query`: kotlin.String, `limit`: kotlin.UInt): List<SearchHit>
     
     /**
+     * Sets a note's look, date, lock and reminder.
+     */
+    fun `setDetails`(`id`: kotlin.String, `details`: NoteDetails)
+    
+    /**
      * Sets a folder's colour and icon, each by its name in the app's own set; `None` clears it.
      */
     fun `setFolderLook`(`id`: kotlin.String, `color`: kotlin.String?, `icon`: kotlin.String?)
@@ -3358,6 +3591,60 @@ public interface NoteStoreInterface {
      * and the list both sending it) never restarts its retention.
      */
     fun `trashNote`(`id`: kotlin.String)
+    
+    /**
+     * The attachments this device has and some note uses, less the pictures of drawings, which every device makes
+     * from the strokes itself.
+     */
+    fun `attachmentsToSend`(): List<AttachmentInfo>
+    
+    /**
+     * Forgets what `remote` holds, so the next sync with it starts from nothing. No note changes.
+     */
+    fun `forgetRemote`(`remote`: kotlin.String)
+    
+    /**
+     * Folders, the trash and deletions as this device knows them, for its own file on a remote.
+     */
+    fun `libraryState`(): LibraryState
+    
+    fun `markSeen`(`remote`: kotlin.String, `path`: kotlin.String, `tag`: kotlin.String)
+    
+    /**
+     * Notes that `remote` holds the changes in `version` of note `id`.
+     */
+    fun `markSent`(`remote`: kotlin.String, `id`: kotlin.String, `version`: kotlin.ByteArray)
+    
+    /**
+     * Takes over whatever in `state` is newer than what this device has.
+     */
+    fun `mergeLibrary`(`state`: LibraryState): SyncOutcome
+    
+    /**
+     * Attachments a note uses that this device doesn't have, such as a picture in a note that just arrived.
+     */
+    fun `missingAttachments`(): List<kotlin.String>
+    
+    /**
+     * The notes with changes `remote` doesn't hold yet. A note never written in isn't one of them.
+     */
+    fun `notesToSend`(`remote`: kotlin.String): List<kotlin.String>
+    
+    /**
+     * The whole of a note, to write to a remote. `None` when it was deleted meanwhile.
+     */
+    fun `outgoingNote`(`id`: kotlin.String): OutgoingNote?
+    
+    /**
+     * Merges a note another device wrote to `remote`, making it here if it is new, and keeps the times that device
+     * gave it. A note deleted here for good stays deleted. Returns whether anything changed here.
+     */
+    fun `receiveNote`(`remote`: kotlin.String, `id`: kotlin.String, `bytes`: kotlin.ByteArray, `createdAt`: kotlin.Long, `updatedAt`: kotlin.Long): kotlin.Boolean
+    
+    /**
+     * The files on `remote` this device has already read or written, each with the version tag it had.
+     */
+    fun `seenFiles`(`remote`: kotlin.String): Map<kotlin.String, kotlin.String>
     
     companion object
 }
@@ -4053,6 +4340,24 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
+     * Sets a note's look, date, lock and reminder.
+     */
+    @Throws(SheafException::class)override fun `setDetails`(`id`: kotlin.String, `details`: NoteDetails)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_set_details(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterTypeNoteDetails.lower(`details`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Sets a folder's colour and icon, each by its name in the app's own set; `None` clears it.
      */
     @Throws(SheafException::class)override fun `setFolderLook`(`id`: kotlin.String, `color`: kotlin.String?, `icon`: kotlin.String?)
@@ -4139,6 +4444,205 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
     
 
     
+    /**
+     * The attachments this device has and some note uses, less the pictures of drawings, which every device makes
+     * from the strokes itself.
+     */
+    @Throws(SheafException::class)override fun `attachmentsToSend`(): List<AttachmentInfo> {
+            return FfiConverterSequenceTypeAttachmentInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_attachments_to_send(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Forgets what `remote` holds, so the next sync with it starts from nothing. No note changes.
+     */
+    @Throws(SheafException::class)override fun `forgetRemote`(`remote`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_forget_remote(
+        it,
+        
+        FfiConverterString.lower(`remote`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Folders, the trash and deletions as this device knows them, for its own file on a remote.
+     */
+    @Throws(SheafException::class)override fun `libraryState`(): LibraryState {
+            return FfiConverterTypeLibraryState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_library_state(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SheafException::class)override fun `markSeen`(`remote`: kotlin.String, `path`: kotlin.String, `tag`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_mark_seen(
+        it,
+        
+        FfiConverterString.lower(`remote`),
+        FfiConverterString.lower(`path`),
+        FfiConverterString.lower(`tag`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Notes that `remote` holds the changes in `version` of note `id`.
+     */
+    @Throws(SheafException::class)override fun `markSent`(`remote`: kotlin.String, `id`: kotlin.String, `version`: kotlin.ByteArray)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_mark_sent(
+        it,
+        
+        FfiConverterString.lower(`remote`),
+        FfiConverterString.lower(`id`),
+        FfiConverterByteArray.lower(`version`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Takes over whatever in `state` is newer than what this device has.
+     */
+    @Throws(SheafException::class)override fun `mergeLibrary`(`state`: LibraryState): SyncOutcome {
+            return FfiConverterTypeSyncOutcome.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_merge_library(
+        it,
+        
+        FfiConverterTypeLibraryState.lower(`state`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Attachments a note uses that this device doesn't have, such as a picture in a note that just arrived.
+     */
+    @Throws(SheafException::class)override fun `missingAttachments`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_missing_attachments(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The notes with changes `remote` doesn't hold yet. A note never written in isn't one of them.
+     */
+    @Throws(SheafException::class)override fun `notesToSend`(`remote`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_notes_to_send(
+        it,
+        
+        FfiConverterString.lower(`remote`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The whole of a note, to write to a remote. `None` when it was deleted meanwhile.
+     */
+    @Throws(SheafException::class)override fun `outgoingNote`(`id`: kotlin.String): OutgoingNote? {
+            return FfiConverterOptionalTypeOutgoingNote.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_outgoing_note(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Merges a note another device wrote to `remote`, making it here if it is new, and keeps the times that device
+     * gave it. A note deleted here for good stays deleted. Returns whether anything changed here.
+     */
+    @Throws(SheafException::class)override fun `receiveNote`(`remote`: kotlin.String, `id`: kotlin.String, `bytes`: kotlin.ByteArray, `createdAt`: kotlin.Long, `updatedAt`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_receive_note(
+        it,
+        
+        FfiConverterString.lower(`remote`),
+        FfiConverterString.lower(`id`),
+        FfiConverterByteArray.lower(`bytes`),
+        FfiConverterLong.lower(`createdAt`),
+        FfiConverterLong.lower(`updatedAt`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The files on `remote` this device has already read or written, each with the version tag it had.
+     */
+    @Throws(SheafException::class)override fun `seenFiles`(`remote`: kotlin.String): Map<kotlin.String, kotlin.String> {
+            return FfiConverterMapStringString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_seen_files(
+        it,
+        
+        FfiConverterString.lower(`remote`),_status)
+}
+    }
+    )
+    }
+    
+
+    
 
     
 
@@ -4187,6 +4691,52 @@ public object FfiConverterTypeNoteStore: FfiConverter<NoteStore, Long> {
 
     override fun write(value: NoteStore, buf: ByteBuffer) {
         buf.putLong(lower(value))
+    }
+}
+
+
+
+/**
+ * An attachment a note uses.
+ */
+data class AttachmentInfo (
+    var `hash`: kotlin.String
+    , 
+    var `mime`: kotlin.String
+    , 
+    var `size`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAttachmentInfo: FfiConverterRustBuffer<AttachmentInfo> {
+    override fun read(buf: ByteBuffer): AttachmentInfo {
+        return AttachmentInfo(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AttachmentInfo) = (
+            FfiConverterString.allocationSize(value.`hash`) +
+            FfiConverterString.allocationSize(value.`mime`) +
+            FfiConverterULong.allocationSize(value.`size`)
+    )
+
+    override fun write(value: AttachmentInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`hash`, buf)
+            FfiConverterString.write(value.`mime`, buf)
+            FfiConverterULong.write(value.`size`, buf)
     }
 }
 
@@ -4259,6 +4809,11 @@ data class Block (
     var `kind`: BlockKind
     , 
     var `spans`: List<Span>
+    , 
+    /**
+     * What was drawn over the block; see `ink`.
+     */
+    var `ink`: List<Stroke>
     
 ){
     
@@ -4280,6 +4835,7 @@ public object FfiConverterTypeBlock: FfiConverterRustBuffer<Block> {
             FfiConverterUInt.read(buf),
             FfiConverterTypeBlockKind.read(buf),
             FfiConverterSequenceTypeSpan.read(buf),
+            FfiConverterSequenceTypeStroke.read(buf),
         )
     }
 
@@ -4288,7 +4844,8 @@ public object FfiConverterTypeBlock: FfiConverterRustBuffer<Block> {
             FfiConverterOptionalString.allocationSize(value.`parent`) +
             FfiConverterUInt.allocationSize(value.`depth`) +
             FfiConverterTypeBlockKind.allocationSize(value.`kind`) +
-            FfiConverterSequenceTypeSpan.allocationSize(value.`spans`)
+            FfiConverterSequenceTypeSpan.allocationSize(value.`spans`) +
+            FfiConverterSequenceTypeStroke.allocationSize(value.`ink`)
     )
 
     override fun write(value: Block, buf: ByteBuffer) {
@@ -4297,6 +4854,7 @@ public object FfiConverterTypeBlock: FfiConverterRustBuffer<Block> {
             FfiConverterUInt.write(value.`depth`, buf)
             FfiConverterTypeBlockKind.write(value.`kind`, buf)
             FfiConverterSequenceTypeSpan.write(value.`spans`, buf)
+            FfiConverterSequenceTypeStroke.write(value.`ink`, buf)
     }
 }
 
@@ -4425,6 +4983,85 @@ public object FfiConverterTypeFolder: FfiConverterRustBuffer<Folder> {
 
 
 /**
+ * A folder as devices tell each other about it. A deleted one keeps only its id and stamp.
+ */
+data class FolderState (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `parent`: kotlin.String?
+    , 
+    var `position`: kotlin.UInt
+    , 
+    var `color`: kotlin.String?
+    , 
+    var `icon`: kotlin.String?
+    , 
+    var `createdAt`: kotlin.Long
+    , 
+    /**
+     * When this state was made, in milliseconds since the Unix epoch. The highest wins.
+     */
+    var `stamp`: kotlin.Long
+    , 
+    var `deleted`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFolderState: FfiConverterRustBuffer<FolderState> {
+    override fun read(buf: ByteBuffer): FolderState {
+        return FolderState(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FolderState) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`parent`) +
+            FfiConverterUInt.allocationSize(value.`position`) +
+            FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterOptionalString.allocationSize(value.`icon`) +
+            FfiConverterLong.allocationSize(value.`createdAt`) +
+            FfiConverterLong.allocationSize(value.`stamp`) +
+            FfiConverterBoolean.allocationSize(value.`deleted`)
+    )
+
+    override fun write(value: FolderState, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`parent`, buf)
+            FfiConverterUInt.write(value.`position`, buf)
+            FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterOptionalString.write(value.`icon`, buf)
+            FfiConverterLong.write(value.`createdAt`, buf)
+            FfiConverterLong.write(value.`stamp`, buf)
+            FfiConverterBoolean.write(value.`deleted`, buf)
+    }
+}
+
+
+
+/**
  * A highlighted range inside a snippet, in UTF-16 code units.
  */
 data class Highlight (
@@ -4460,6 +5097,50 @@ public object FfiConverterTypeHighlight: FfiConverterRustBuffer<Highlight> {
     override fun write(value: Highlight, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`start`, buf)
             FfiConverterUInt.write(value.`end`, buf)
+    }
+}
+
+
+
+/**
+ * Some strokes over one block.
+ */
+data class InkOnBlock (
+    var `block`: kotlin.String
+    , 
+    /**
+     * The ids of the strokes.
+     */
+    var `strokes`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkOnBlock: FfiConverterRustBuffer<InkOnBlock> {
+    override fun read(buf: ByteBuffer): InkOnBlock {
+        return InkOnBlock(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkOnBlock) = (
+            FfiConverterString.allocationSize(value.`block`) +
+            FfiConverterSequenceString.allocationSize(value.`strokes`)
+    )
+
+    override fun write(value: InkOnBlock, buf: ByteBuffer) {
+            FfiConverterString.write(value.`block`, buf)
+            FfiConverterSequenceString.write(value.`strokes`, buf)
     }
 }
 
@@ -4531,6 +5212,173 @@ public object FfiConverterTypeLibraryCounts: FfiConverterRustBuffer<LibraryCount
 
 
 /**
+ * Everything about the library that isn't inside a note.
+ */
+data class LibraryState (
+    var `folders`: List<FolderState>
+    , 
+    var `notes`: List<NoteState>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLibraryState: FfiConverterRustBuffer<LibraryState> {
+    override fun read(buf: ByteBuffer): LibraryState {
+        return LibraryState(
+            FfiConverterSequenceTypeFolderState.read(buf),
+            FfiConverterSequenceTypeNoteState.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LibraryState) = (
+            FfiConverterSequenceTypeFolderState.allocationSize(value.`folders`) +
+            FfiConverterSequenceTypeNoteState.allocationSize(value.`notes`)
+    )
+
+    override fun write(value: LibraryState, buf: ByteBuffer) {
+            FfiConverterSequenceTypeFolderState.write(value.`folders`, buf)
+            FfiConverterSequenceTypeNoteState.write(value.`notes`, buf)
+    }
+}
+
+
+
+/**
+ * A note's look and its other properties. `None` leaves each to the app's own default.
+ */
+data class NoteDetails (
+    /**
+     * A colour of the app's palette by name, or `#rrggbb`. `None` takes the folder's, or the app's own.
+     */
+    var `color`: kotlin.String?
+    , 
+    var `font`: kotlin.String?
+    , 
+    var `paper`: kotlin.String?
+    , 
+    var `emoji`: kotlin.String?
+    , 
+    /**
+     * The day and time the note is about, in milliseconds since the Unix epoch, when it isn't when it was made.
+     */
+    var `date`: kotlin.Long?
+    , 
+    var `locked`: kotlin.Boolean
+    , 
+    /**
+     * When to remind of the note, in milliseconds since the Unix epoch.
+     */
+    var `remindAt`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNoteDetails: FfiConverterRustBuffer<NoteDetails> {
+    override fun read(buf: ByteBuffer): NoteDetails {
+        return NoteDetails(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NoteDetails) = (
+            FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterOptionalString.allocationSize(value.`font`) +
+            FfiConverterOptionalString.allocationSize(value.`paper`) +
+            FfiConverterOptionalString.allocationSize(value.`emoji`) +
+            FfiConverterOptionalLong.allocationSize(value.`date`) +
+            FfiConverterBoolean.allocationSize(value.`locked`) +
+            FfiConverterOptionalLong.allocationSize(value.`remindAt`)
+    )
+
+    override fun write(value: NoteDetails, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterOptionalString.write(value.`font`, buf)
+            FfiConverterOptionalString.write(value.`paper`, buf)
+            FfiConverterOptionalString.write(value.`emoji`, buf)
+            FfiConverterOptionalLong.write(value.`date`, buf)
+            FfiConverterBoolean.write(value.`locked`, buf)
+            FfiConverterOptionalLong.write(value.`remindAt`, buf)
+    }
+}
+
+
+
+/**
+ * What a note's own document doesn't hold: whether it is in the trash, or deleted for good.
+ */
+data class NoteState (
+    var `id`: kotlin.String
+    , 
+    var `trashedAt`: kotlin.Long?
+    , 
+    var `stamp`: kotlin.Long
+    , 
+    var `deleted`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNoteState: FfiConverterRustBuffer<NoteState> {
+    override fun read(buf: ByteBuffer): NoteState {
+        return NoteState(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NoteState) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterOptionalLong.allocationSize(value.`trashedAt`) +
+            FfiConverterLong.allocationSize(value.`stamp`) +
+            FfiConverterBoolean.allocationSize(value.`deleted`)
+    )
+
+    override fun write(value: NoteState, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterOptionalLong.write(value.`trashedAt`, buf)
+            FfiConverterLong.write(value.`stamp`, buf)
+            FfiConverterBoolean.write(value.`deleted`, buf)
+    }
+}
+
+
+
+/**
  * A note as the library lists it.
  */
 data class NoteSummary (
@@ -4579,6 +5427,11 @@ data class NoteSummary (
      * Words in the title and text.
      */
     var `wordCount`: kotlin.UInt
+    , 
+    /**
+     * Its look, date, lock and reminder. A locked note has no preview, picture or to-dos here.
+     */
+    var `details`: NoteDetails
     
 ){
     
@@ -4609,6 +5462,7 @@ public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
             FfiConverterUInt.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterTypeNoteDetails.read(buf),
         )
     }
 
@@ -4626,7 +5480,8 @@ public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
             FfiConverterUInt.allocationSize(value.`openTodos`) +
             FfiConverterUInt.allocationSize(value.`doneTodos`) +
             FfiConverterOptionalString.allocationSize(value.`thumbnail`) +
-            FfiConverterUInt.allocationSize(value.`wordCount`)
+            FfiConverterUInt.allocationSize(value.`wordCount`) +
+            FfiConverterTypeNoteDetails.allocationSize(value.`details`)
     )
 
     override fun write(value: NoteSummary, buf: ByteBuffer) {
@@ -4644,6 +5499,61 @@ public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
             FfiConverterUInt.write(value.`doneTodos`, buf)
             FfiConverterOptionalString.write(value.`thumbnail`, buf)
             FfiConverterUInt.write(value.`wordCount`, buf)
+            FfiConverterTypeNoteDetails.write(value.`details`, buf)
+    }
+}
+
+
+
+/**
+ * A note to send: the whole of it, with its history.
+ */
+data class OutgoingNote (
+    var `bytes`: kotlin.ByteArray
+    , 
+    /**
+     * Which changes `bytes` holds, for [`NoteStore::mark_sent`].
+     */
+    var `version`: kotlin.ByteArray
+    , 
+    var `createdAt`: kotlin.Long
+    , 
+    var `updatedAt`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOutgoingNote: FfiConverterRustBuffer<OutgoingNote> {
+    override fun read(buf: ByteBuffer): OutgoingNote {
+        return OutgoingNote(
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OutgoingNote) = (
+            FfiConverterByteArray.allocationSize(value.`bytes`) +
+            FfiConverterByteArray.allocationSize(value.`version`) +
+            FfiConverterLong.allocationSize(value.`createdAt`) +
+            FfiConverterLong.allocationSize(value.`updatedAt`)
+    )
+
+    override fun write(value: OutgoingNote, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`bytes`, buf)
+            FfiConverterByteArray.write(value.`version`, buf)
+            FfiConverterLong.write(value.`createdAt`, buf)
+            FfiConverterLong.write(value.`updatedAt`, buf)
     }
 }
 
@@ -4819,6 +5729,50 @@ public object FfiConverterTypeStroke: FfiConverterRustBuffer<Stroke> {
             FfiConverterUShort.write(value.`width`, buf)
             FfiConverterSequenceInt.write(value.`points`, buf)
             FfiConverterByteArray.write(value.`pressure`, buf)
+    }
+}
+
+
+
+/**
+ * What a merge changed here.
+ */
+data class SyncOutcome (
+    var `changed`: kotlin.Boolean
+    , 
+    /**
+     * Notes another device deleted for good, now deleted here.
+     */
+    var `deletedNotes`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSyncOutcome: FfiConverterRustBuffer<SyncOutcome> {
+    override fun read(buf: ByteBuffer): SyncOutcome {
+        return SyncOutcome(
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SyncOutcome) = (
+            FfiConverterBoolean.allocationSize(value.`changed`) +
+            FfiConverterSequenceString.allocationSize(value.`deletedNotes`)
+    )
+
+    override fun write(value: SyncOutcome, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`changed`, buf)
+            FfiConverterSequenceString.write(value.`deletedNotes`, buf)
     }
 }
 
@@ -5944,6 +6898,38 @@ public object FfiConverterOptionalTypeNoteSummary: FfiConverterRustBuffer<NoteSu
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeOutgoingNote: FfiConverterRustBuffer<OutgoingNote?> {
+    override fun read(buf: ByteBuffer): OutgoingNote? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeOutgoingNote.read(buf)
+    }
+
+    override fun allocationSize(value: OutgoingNote?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeOutgoingNote.allocationSize(value)
+        }
+    }
+
+    override fun write(value: OutgoingNote?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeOutgoingNote.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>> {
     override fun read(buf: ByteBuffer): List<kotlin.Int> {
         val len = buf.getInt()
@@ -6018,6 +7004,34 @@ public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterByteArray.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeAttachmentInfo: FfiConverterRustBuffer<List<AttachmentInfo>> {
+    override fun read(buf: ByteBuffer): List<AttachmentInfo> {
+        val len = buf.getInt()
+        return List<AttachmentInfo>(len) {
+            FfiConverterTypeAttachmentInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AttachmentInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAttachmentInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AttachmentInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAttachmentInfo.write(it, buf)
         }
     }
 }
@@ -6112,6 +7126,34 @@ public object FfiConverterSequenceTypeFolder: FfiConverterRustBuffer<List<Folder
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeFolderState: FfiConverterRustBuffer<List<FolderState>> {
+    override fun read(buf: ByteBuffer): List<FolderState> {
+        val len = buf.getInt()
+        return List<FolderState>(len) {
+            FfiConverterTypeFolderState.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FolderState>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFolderState.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FolderState>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFolderState.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeHighlight: FfiConverterRustBuffer<List<Highlight>> {
     override fun read(buf: ByteBuffer): List<Highlight> {
         val len = buf.getInt()
@@ -6130,6 +7172,62 @@ public object FfiConverterSequenceTypeHighlight: FfiConverterRustBuffer<List<Hig
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeHighlight.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeInkOnBlock: FfiConverterRustBuffer<List<InkOnBlock>> {
+    override fun read(buf: ByteBuffer): List<InkOnBlock> {
+        val len = buf.getInt()
+        return List<InkOnBlock>(len) {
+            FfiConverterTypeInkOnBlock.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<InkOnBlock>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeInkOnBlock.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<InkOnBlock>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeInkOnBlock.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeNoteState: FfiConverterRustBuffer<List<NoteState>> {
+    override fun read(buf: ByteBuffer): List<NoteState> {
+        val len = buf.getInt()
+        return List<NoteState>(len) {
+            FfiConverterTypeNoteState.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<NoteState>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNoteState.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<NoteState>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNoteState.write(it, buf)
         }
     }
 }

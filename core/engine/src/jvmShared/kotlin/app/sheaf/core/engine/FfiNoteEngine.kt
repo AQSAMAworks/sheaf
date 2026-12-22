@@ -4,6 +4,14 @@ package app.sheaf.core.engine
 
 import app.sheaf.core.engine.ffi.NoteDoc
 import app.sheaf.core.engine.ffi.SheafException
+import app.sheaf.core.model.AttachmentInfo
+import app.sheaf.core.model.FolderState
+import app.sheaf.core.model.InkOnBlock
+import app.sheaf.core.model.LibraryState
+import app.sheaf.core.model.NoteDetails
+import app.sheaf.core.model.NoteState
+import app.sheaf.core.model.OutgoingNote
+import app.sheaf.core.model.SyncOutcome
 import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
@@ -35,6 +43,11 @@ import app.sheaf.core.engine.ffi.InkColor as FfiInkColor
 import app.sheaf.core.engine.ffi.InkTool as FfiInkTool
 import app.sheaf.core.engine.ffi.Stroke as FfiStroke
 import app.sheaf.core.engine.ffi.LibraryCounts as FfiCounts
+import app.sheaf.core.engine.ffi.FolderState as FfiFolderState
+import app.sheaf.core.engine.ffi.InkOnBlock as FfiInkOnBlock
+import app.sheaf.core.engine.ffi.LibraryState as FfiLibraryState
+import app.sheaf.core.engine.ffi.NoteDetails as FfiDetails
+import app.sheaf.core.engine.ffi.NoteState as FfiNoteState
 import app.sheaf.core.engine.ffi.NoteSort as FfiSort
 import app.sheaf.core.engine.ffi.NoteStore as FfiStore
 import app.sheaf.core.engine.ffi.NoteSummary as FfiSummary
@@ -70,6 +83,47 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun mergeRemote(id: NoteId, updates: ByteArray): Boolean = ffi { store.mergeRemote(id.value, updates) }
 
+    override fun notesToSend(remote: String): List<NoteId> = ffi { store.notesToSend(remote).map(::NoteId) }
+
+    override fun outgoingNote(id: NoteId): OutgoingNote? =
+        ffi { store.outgoingNote(id.value)?.let { OutgoingNote(it.bytes, it.version, it.createdAt, it.updatedAt) } }
+
+    override fun markSent(remote: String, id: NoteId, version: ByteArray) = ffi { store.markSent(remote, id.value, version) }
+
+    override fun receiveNote(remote: String, id: NoteId, bytes: ByteArray, createdAt: Long, updatedAt: Long): Boolean =
+        ffi { store.receiveNote(remote, id.value, bytes, createdAt, updatedAt) }
+
+    override fun libraryState(): LibraryState = ffi {
+        val state = store.libraryState()
+        LibraryState(
+            state.folders.map { FolderState(FolderId(it.id), it.name, it.parent?.let(::FolderId), it.position.toInt(), it.color, it.icon, it.createdAt, it.stamp, it.deleted) },
+            state.notes.map { NoteState(NoteId(it.id), it.trashedAt, it.stamp, it.deleted) },
+        )
+    }
+
+    override fun mergeLibrary(state: LibraryState): SyncOutcome = ffi {
+        val outcome = store.mergeLibrary(
+            FfiLibraryState(
+                state.folders.map {
+                    FfiFolderState(it.id.value, it.name, it.parent?.value, it.position.coerceAtLeast(0).u(), it.color, it.icon, it.createdAt, it.stamp, it.deleted)
+                },
+                state.notes.map { FfiNoteState(it.id.value, it.trashedAt, it.stamp, it.deleted) },
+            ),
+        )
+        SyncOutcome(outcome.changed, outcome.deletedNotes.map(::NoteId))
+    }
+
+    override fun seenFiles(remote: String): Map<String, String> = ffi { store.seenFiles(remote) }
+
+    override fun markSeen(remote: String, path: String, tag: String) = ffi { store.markSeen(remote, path, tag) }
+
+    override fun forgetRemote(remote: String) = ffi { store.forgetRemote(remote) }
+
+    override fun attachmentsToSend(): List<AttachmentInfo> =
+        ffi { store.attachmentsToSend().map { AttachmentInfo(it.hash, it.mime, it.size.toLong()) } }
+
+    override fun missingAttachments(): List<String> = ffi { store.missingAttachments() }
+
     override fun exportNote(id: NoteId, since: ByteArray): ByteArray = ffi { store.exportNote(id.value, since) }
 
     override fun note(id: NoteId): NoteSummary? = ffi { store.note(id.value)?.toModel() }
@@ -97,6 +151,8 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
     override fun exportMarkdown(id: NoteId): String = ffi { store.exportMarkdown(id.value) }
 
     override fun setPinned(id: NoteId, pinned: Boolean) = ffi { store.setPinned(id.value, pinned) }
+
+    override fun setDetails(id: NoteId, details: NoteDetails) = ffi { store.setDetails(id.value, details.toFfi()) }
 
     override fun moveNote(id: NoteId, folder: FolderId?) = ffi { store.moveNote(id.value, folder?.value) }
 
@@ -168,6 +224,10 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
 
     override fun setFolder(folder: FolderId?) = ffi { doc.setFolder(folder?.value) }
 
+    override val details: NoteDetails get() = ffi { doc.details().toModel() }
+
+    override fun setDetails(details: NoteDetails) = ffi { doc.setDetails(details.toFfi()) }
+
     override val canUndo: Boolean get() = ffi { doc.canUndo() }
 
     override val canRedo: Boolean get() = ffi { doc.canRedo() }
@@ -200,6 +260,13 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
         ffi { doc.eraseStrokes(id.value, strokes.toList()).toInt() }
 
     override fun clearDrawing(id: BlockId) = ffi { doc.clearDrawing(id.value) }
+
+    override fun addInk(id: BlockId, stroke: Stroke): String = ffi { doc.addInk(id.value, stroke.toFfi()) }
+
+    override fun eraseInk(ink: List<InkOnBlock>): Int =
+        ffi { doc.eraseInk(ink.map { FfiInkOnBlock(it.block.value, it.strokes) }).toInt() }
+
+    override fun clearInk() = ffi { doc.clearInk() }
 
     override fun setTableCell(id: BlockId, row: String, column: String, text: String) =
         ffi { doc.setTableCell(id.value, row, column, text) }
@@ -277,7 +344,12 @@ private fun FfiBlock.toModel() = Block(
     depth = depth.toInt(),
     kind = kind.toModel(),
     spans = spans.map { span -> Span(span.text, span.styles.mapTo(LinkedHashSet()) { it.toModel() }) },
+    ink = ink.map { it.toModel() },
 )
+
+private fun FfiDetails.toModel() = NoteDetails(color, font, paper, emoji, date, locked, remindAt)
+
+private fun NoteDetails.toFfi() = FfiDetails(color, font, paper, emoji, date, locked, remindAt)
 
 private fun FfiCaret.toModel() = Caret(BlockId(block), offset.toInt())
 
@@ -296,6 +368,7 @@ private fun FfiSummary.toModel() = NoteSummary(
     trashedAt = trashedAt,
     thumbnail = thumbnail,
     wordCount = wordCount.toInt(),
+    details = details.toModel(),
 )
 
 private fun FfiCounts.toModel() = LibraryCounts(

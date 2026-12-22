@@ -9,6 +9,8 @@
 //! hide: `![Drawing](sheaf:<hash>)<!-- sheaf-drawing <stroke> <stroke> -->`. Reading the comment back restores
 //! the drawing itself, stroke for stroke; the picture's hash follows from the strokes.
 //!
+//! Ink drawn over a block follows it on a line of its own in such a comment, `<!-- sheaf-ink <stroke> … -->`.
+//!
 //! A table is written as a GitHub pipe table. Its cells are plain text, so marks in them are escaped, a line break
 //! is `<br>` and a space at a cell's edge, which Markdown trims, is `&#32;`. Reading one from elsewhere keeps the
 //! words of styled cells and drops the column alignment, which Sheaf's tables don't have.
@@ -16,6 +18,7 @@
 use std::collections::HashMap;
 
 use crate::drawing::{self, Stroke};
+use crate::ink;
 use crate::table::{self, TableRow};
 use crate::{Block, BlockKind, NoteDoc, SheafError, Span, Style};
 
@@ -23,6 +26,8 @@ use crate::{Block, BlockKind, NoteDoc, SheafError, Span, Style};
 const ATTACHMENT_SCHEME: &str = "sheaf:";
 /// Opens the comment that carries a drawing's strokes.
 const DRAWING_MARK: &str = "<!-- sheaf-drawing";
+/// Opens the comment that carries the ink over the block before it.
+const INK_MARK: &str = "<!-- sheaf-ink";
 /// Indent per nesting level on export; import accepts any consistent indent.
 const INDENT: &str = "    ";
 
@@ -115,6 +120,15 @@ pub(crate) fn write(note: &NoteDoc) -> String {
         out.push_str(&indent);
         out.push_str(line.trim_end_matches(' '));
         out.push('\n');
+        if !block.ink.is_empty() {
+            out.push_str(&indent);
+            out.push_str(INK_MARK);
+            for stroke in &block.ink {
+                out.push(' ');
+                out.push_str(&stroke.encode());
+            }
+            out.push_str(" -->\n");
+        }
     }
     out
 }
@@ -387,6 +401,12 @@ pub(crate) fn read(note: &NoteDoc, markdown: &str) -> Result<(), SheafError> {
         let line = raw.trim_start();
         let after_blank = std::mem::replace(&mut blank_before, false);
 
+        if let Some(strokes) = ink_line(line)
+            && builder.ink(&strokes)?
+        {
+            continue;
+        }
+
         if let Some(fence) = code_fence(line) {
             let language = line[fence.len()..].trim().to_owned();
             let mut code = Vec::new();
@@ -554,6 +574,16 @@ impl<'a> Builder<'a> {
         self.count += 1;
         self.callout_open = false;
         Ok(())
+    }
+
+    /// Puts ink over the last block. False when there is none yet, and the line is then text like any other.
+    fn ink(&mut self, strokes: &[Stroke]) -> Result<bool, SheafError> {
+        let Some((id, _)) = &self.last else {
+            return Ok(false);
+        };
+        ink::append(&self.note.meta(id)?, strokes)?;
+        self.note.commit();
+        Ok(true)
     }
 
     fn continues_quote(&self) -> bool {
@@ -813,6 +843,12 @@ fn drawing_line(line: &str) -> Option<Vec<Stroke>> {
     let start = line.find(DRAWING_MARK)?;
     let body = line[start + DRAWING_MARK.len()..].strip_suffix("-->")?;
     Some(body.split_whitespace().filter_map(Stroke::decode).collect())
+}
+
+/// The strokes of a comment holding the ink over the block before it. Strokes that don't parse are left out.
+fn ink_line(line: &str) -> Option<Vec<Stroke>> {
+    let body = line.strip_prefix(INK_MARK)?.strip_suffix("-->")?;
+    Some(body.split_whitespace().filter_map(ink::decode).collect())
 }
 
 fn image(line: &str) -> Option<&str> {

@@ -26,8 +26,9 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use crate::drawing;
 use crate::links;
 use crate::search::{self, Highlight};
+use crate::sync;
 use crate::table;
-use crate::{BlockKind, NoteDoc, SheafError};
+use crate::{BlockKind, NoteDetails, NoteDoc, SheafError};
 
 /// Updates kept in the log before they are folded into a snapshot.
 pub const COMPACT_AFTER: i64 = 32;
@@ -45,7 +46,7 @@ pub(crate) const SUMMARY: &str = "SELECT n.id, n.title, n.body, n.created_at, n.
      (SELECT f.id FROM folders f WHERE f.id = n.folder), n.open_todos, n.done_todos,
      (SELECT group_concat(label, char(31)) FROM (SELECT label FROM note_tags t WHERE t.note = n.rowid
       ORDER BY label COLLATE NOCASE)),
-     n.thumbnail, n.word_count
+     n.thumbnail, n.word_count, n.color, n.font, n.paper, n.emoji, n.note_date, n.locked, n.remind_at
      FROM notes n";
 const SNIPPET_CHARS: usize = 120;
 
@@ -72,6 +73,8 @@ pub struct NoteSummary {
     pub thumbnail: Option<String>,
     /// Words in the title and text.
     pub word_count: u32,
+    /// Its look, date, lock and reminder. A locked note has no preview, picture or to-dos here.
+    pub details: NoteDetails,
 }
 
 /// The order of a library list.
@@ -365,6 +368,11 @@ impl NoteStore {
     /// Pins or unpins a note.
     pub fn set_pinned(&self, id: String, pinned: bool) -> Result<(), SheafError> {
         self.change_note(&id, |note| note.set_pinned(pinned))
+    }
+
+    /// Sets a note's look, date, lock and reminder.
+    pub fn set_details(&self, id: String, details: NoteDetails) -> Result<(), SheafError> {
+        self.change_note(&id, |note| note.set_details(details))
     }
 
     /// Moves a note into a folder, or out of every folder with `None`.
@@ -681,9 +689,9 @@ impl NoteStore {
     pub fn delete_note(&self, id: String) -> Result<(), SheafError> {
         let mut db = self.db()?;
         let tx = db.transaction()?;
-        let rowid = rowid(&tx, &id)?;
-        tx.execute("DELETE FROM notes_fts WHERE rowid = ?1", [rowid])?;
-        tx.execute("DELETE FROM notes WHERE rowid = ?1", [rowid])?;
+        if !delete_row(&tx, &id)? {
+            return Err(unknown_note(&id));
+        }
         tx.commit()?;
         Ok(())
     }
@@ -740,12 +748,15 @@ impl NoteStore {
                 continue;
             };
             let empty = note.title().trim().is_empty()
-                && note.blocks().iter().all(|b| match &b.kind {
-                    BlockKind::Divider | BlockKind::Image { .. } => false,
-                    // A drawing with nothing on it is as empty as a line with no words.
-                    BlockKind::Drawing { strokes } => strokes.is_empty(),
-                    BlockKind::Table { rows, .. } => table::is_blank(rows),
-                    _ => b.spans.iter().all(|s| s.text.trim().is_empty()),
+                && note.blocks().iter().all(|b| {
+                    b.ink.is_empty()
+                        && match &b.kind {
+                            BlockKind::Divider | BlockKind::Image { .. } => false,
+                            // A drawing with nothing on it is as empty as a line with no words.
+                            BlockKind::Drawing { strokes } => strokes.is_empty(),
+                            BlockKind::Table { rows, .. } => table::is_blank(rows),
+                            _ => b.spans.iter().all(|s| s.text.trim().is_empty()),
+                        }
                 });
             if !empty {
                 continue;
@@ -849,7 +860,11 @@ impl NoteStore {
         })
     }
 
-    fn attachment_file(&self, hash: &str) -> PathBuf {
+    pub(crate) fn attachments_dir(&self) -> &Path {
+        &self.attachments
+    }
+
+    pub(crate) fn attachment_file(&self, hash: &str) -> PathBuf {
         attachment_file(&self.attachments, hash)
     }
 
@@ -983,6 +998,9 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
     if version < 5 {
         links::migrate(db)?;
     }
+    if version < 6 {
+        sync::migrate(db)?;
+    }
     Ok(())
 }
 
@@ -1012,7 +1030,7 @@ fn migrate_folder_order_and_looks(db: &mut Connection) -> Result<(), SheafError>
     Ok(())
 }
 
-fn has_column(db: &Connection, table: &str, column: &str) -> Result<bool, SheafError> {
+pub(crate) fn has_column(db: &Connection, table: &str, column: &str) -> Result<bool, SheafError> {
     let mut stmt = db.prepare(&format!("PRAGMA table_info({table})"))?;
     let names: Vec<String> = stmt
         .query_map([], |r| r.get::<_, String>(1))?
@@ -1059,7 +1077,7 @@ fn check_folder_parent(db: &Connection, id: &str, parent: Option<&str>) -> Resul
 }
 
 /// A folder colour or icon name: trimmed, blank for none, short, and plain letters, digits, `-` and `_`.
-fn folder_look(name: Option<String>) -> Result<Option<String>, SheafError> {
+pub(crate) fn folder_look(name: Option<String>) -> Result<Option<String>, SheafError> {
     let Some(name) = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) else {
         return Ok(None);
     };
@@ -1097,7 +1115,7 @@ pub(crate) fn load_for_migration(
 }
 
 /// Adds the rows of a new, empty note.
-fn insert_note(tx: &Transaction, id: &str) -> Result<(), SheafError> {
+pub(crate) fn insert_note(tx: &Transaction, id: &str) -> Result<(), SheafError> {
     tx.execute(
         "INSERT INTO notes (id, created_at, updated_at) VALUES (?1, ?2, ?2)",
         params![id, now_ms()],
@@ -1139,7 +1157,7 @@ fn index_organization(tx: &Connection, rowid: i64, note: &NoteDoc) -> Result<(),
     Ok(())
 }
 
-fn load(db: &Connection, rowid: i64, peer: u64) -> Result<NoteDoc, SheafError> {
+pub(crate) fn load(db: &Connection, rowid: i64, peer: u64) -> Result<NoteDoc, SheafError> {
     let snapshot: Option<Vec<u8>> = db.query_row(
         "SELECT snapshot FROM notes WHERE rowid = ?1",
         [rowid],
@@ -1159,7 +1177,7 @@ fn load(db: &Connection, rowid: i64, peer: u64) -> Result<NoteDoc, SheafError> {
     Ok(note)
 }
 
-fn save(
+pub(crate) fn save(
     tx: &Transaction,
     attachments: &Path,
     id: &str,
@@ -1195,8 +1213,14 @@ fn save(
         fresh = load(tx, rowid, 0)?;
         &fresh
     };
+    let details = current.details();
     let title = current.title();
-    let body = current.body_text();
+    // A locked note keeps its words to itself: no preview, no search result, no sentence around a link.
+    let body = if details.locked {
+        String::new()
+    } else {
+        current.body_text()
+    };
     tx.execute(
         "UPDATE notes SET title = ?2, body = ?3, updated_at = ?4, version = ?5,
          pending_updates = pending_updates + 1 WHERE rowid = ?1",
@@ -1218,6 +1242,28 @@ fn save(
     index_organization(tx, rowid, current)?;
     index_details(tx, rowid, current)?;
     links::index(tx, rowid, current)?;
+    if details.locked {
+        tx.execute(
+            "UPDATE notes SET thumbnail = NULL, open_todos = 0, done_todos = 0 WHERE rowid = ?1",
+            [rowid],
+        )?;
+        tx.execute("DELETE FROM note_links WHERE note = ?1", [rowid])?;
+        tx.execute("DELETE FROM note_tags WHERE note = ?1", [rowid])?;
+    }
+    tx.execute(
+        "UPDATE notes SET color = ?2, font = ?3, paper = ?4, emoji = ?5, note_date = ?6, locked = ?7,
+         remind_at = ?8 WHERE rowid = ?1",
+        params![
+            rowid,
+            details.color,
+            details.font,
+            details.paper,
+            details.emoji,
+            details.date,
+            details.locked,
+            details.remind_at
+        ],
+    )?;
     if pending + 1 >= COMPACT_AFTER {
         compact(tx, rowid)?;
     }
@@ -1243,7 +1289,8 @@ fn keep_drawing_pictures(
             bytes.len() as u64
         };
         tx.execute(
-            "INSERT OR IGNORE INTO attachments (hash, mime, size, created_at) VALUES (?1, 'image/png', ?2, ?3)",
+            "INSERT INTO attachments (hash, mime, size, created_at, derived) VALUES (?1, 'image/png', ?2, ?3, 1)
+             ON CONFLICT (hash) DO UPDATE SET derived = 1",
             params![hash, size as i64, now_ms()],
         )?;
     }
@@ -1308,7 +1355,29 @@ pub(crate) fn summary(r: &rusqlite::Row) -> rusqlite::Result<NoteSummary> {
             .unwrap_or_default(),
         thumbnail: r.get(11)?,
         word_count: r.get::<_, i64>(12)? as u32,
+        details: NoteDetails {
+            color: r.get(13)?,
+            font: r.get(14)?,
+            paper: r.get(15)?,
+            emoji: r.get(16)?,
+            date: r.get(17)?,
+            locked: r.get(18)?,
+            remind_at: r.get(19)?,
+        },
     })
+}
+
+/// Deletes a note with its history and index entry. False when there is no such note.
+pub(crate) fn delete_row(tx: &Connection, id: &str) -> Result<bool, SheafError> {
+    let rowid: Option<i64> = tx
+        .query_row("SELECT rowid FROM notes WHERE id = ?1", [id], |r| r.get(0))
+        .optional()?;
+    let Some(rowid) = rowid else {
+        return Ok(false);
+    };
+    tx.execute("DELETE FROM notes_fts WHERE rowid = ?1", [rowid])?;
+    tx.execute("DELETE FROM notes WHERE rowid = ?1", [rowid])?;
+    Ok(true)
 }
 
 fn rowid(db: &Connection, id: &str) -> Result<i64, SheafError> {
@@ -1317,7 +1386,7 @@ fn rowid(db: &Connection, id: &str) -> Result<i64, SheafError> {
         .ok_or_else(|| unknown_note(id))
 }
 
-fn decode_vv(bytes: &[u8]) -> Result<VersionVector, SheafError> {
+pub(crate) fn decode_vv(bytes: &[u8]) -> Result<VersionVector, SheafError> {
     if bytes.is_empty() {
         Ok(VersionVector::default())
     } else {
@@ -1333,7 +1402,7 @@ fn unknown_folder(id: &str) -> SheafError {
     SheafError::invalid(format!("no folder with id {id}"))
 }
 
-fn folder_name(name: &str) -> Result<String, SheafError> {
+pub(crate) fn folder_name(name: &str) -> Result<String, SheafError> {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() {
         return Err(SheafError::invalid("a folder needs a name"));
@@ -1352,10 +1421,17 @@ pub(crate) fn escape_like(term: &str) -> String {
         .replace('_', "\\_")
 }
 
-fn is_hash(s: &str) -> bool {
+pub(crate) fn is_hash(s: &str) -> bool {
     s.len() == 64
         && s.bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+/// A note's or a folder's id as [`new_id`] makes them. Checked for ids that come from outside: they name files.
+pub(crate) fn is_id(s: &str) -> bool {
+    s.len() == 32
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// A random peer id for an edit the store makes itself, so it never collides with a device's own edits.
