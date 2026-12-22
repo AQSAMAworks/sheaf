@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Waraqa: a little page with a face; its bookmark is its tongue. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#298A4B00"
+        android:pathData="M41,34H64L77,47V78A6,6 0,0 1,71 84H41A6,6 0,0 1,35 78V40A6,6 0,0 1,41 34Z" />
+    <path
+        android:fillColor="#FFFFFDF6"
+        android:pathData="M38,30H61L74,43V74A6,6 0,0 1,68 80H38A6,6 0,0 1,32 74V36A6,6 0,0 1,38 30Z" />
+    <path
+        android:fillColor="#FFF3DDB0"
+        android:pathData="M61,30L74,43H65A4,4 0,0 1,61 39Z" />
+    <path
+        android:fillColor="#FF2B2118"
+        android:pathData="M41.7,53A3.3,4.4 0,1 1,48.3 53A3.3,4.4 0,1 1,41.7 53Z" />
+    <path
+        android:fillColor="#FF2B2118"
+        android:pathData="M57.7,53A3.3,4.4 0,1 1,64.3 53A3.3,4.4 0,1 1,57.7 53Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M45,51.2A1.2,1.2 0,1 1,47.4 51.2A1.2,1.2 0,1 1,45 51.2Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M61,51.2A1.2,1.2 0,1 1,63.4 51.2A1.2,1.2 0,1 1,61 51.2Z" />
+    <path
+        android:fillColor="#BFFF9E8A"
+        android:pathData="M36.2,60A2.8,1.9 0,1 1,41.8 60A2.8,1.9 0,1 1,36.2 60Z" />
+    <path
+        android:fillColor="#BFFF9E8A"
+        android:pathData="M64.2,60A2.8,1.9 0,1 1,69.8 60A2.8,1.9 0,1 1,64.2 60Z" />
+    <path
+        android:fillColor="#FFE8433F"
+        android:pathData="M50,63.5H60V77L55,73.2L50,77Z" />
+    <path
+        android:pathData="M44,62.5C47.5,66 58.5,66 62,62.5"
+        android:strokeColor="#FF2B2118"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.4" />
+</vector>

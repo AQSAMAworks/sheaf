@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Harvest: an ear of wheat; every grain is a sheet folded down the middle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.89"
+        android:scaleY="0.89">
+    <path
+        android:pathData="M54,86V34"
+        android:strokeColor="#FFC97B1E"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.6" />
+    <path
+        android:fillColor="#FFFFD978"
+        android:pathData="M51.8,74C42.8,75.88 37.79,67.94 39.42,60.25C47.24,59.43 54.61,65.24 51.8,74Z" />
+    <path
+        android:fillColor="#FFF0A52E"
+        android:pathData="M51.8,74C54.61,65.24 47.24,59.43 39.42,60.25L51.8,74Z" />
+    <path
+        android:fillColor="#FFF6B73C"
+        android:pathData="M56.2,74C53.39,65.24 60.76,59.43 68.58,60.25C70.21,67.94 65.2,75.88 56.2,74Z" />
+    <path
+        android:fillColor="#FFD98818"
+        android:pathData="M56.2,74C65.2,75.88 70.21,67.94 68.58,60.25L56.2,74Z" />
+    <path
+        android:fillColor="#FFFFD978"
+        android:pathData="M51.8,63.5C43.15,65.33 38.37,57.73 39.96,50.35C47.47,49.54 54.52,55.09 51.8,63.5Z" />
+    <path
+        android:fillColor="#FFF0A52E"
+        android:pathData="M51.8,63.5C54.52,55.09 47.47,49.54 39.96,50.35L51.8,63.5Z" />
+    <path
+        android:fillColor="#FFF6B73C"
+        android:pathData="M56.2,63.5C53.48,55.09 60.53,49.54 68.04,50.35C69.63,57.73 64.85,65.33 56.2,63.5Z" />
+    <path
+        android:fillColor="#FFD98818"
+        android:pathData="M56.2,63.5C64.85,65.33 69.63,57.73 68.04,50.35L56.2,63.5Z" />
+    <path
+        android:fillColor="#FFFFD978"
+        android:pathData="M51.8,53C43.51,54.78 38.95,47.52 40.49,40.44C47.69,39.65 54.44,44.94 51.8,53Z" />
+    <path
+        android:fillColor="#FFF0A52E"
+        android:pathData="M51.8,53C54.44,44.94 47.69,39.65 40.49,40.44L51.8,53Z" />
+    <path
+        android:fillColor="#FFF6B73C"
+        android:pathData="M56.2,53C53.56,44.94 60.31,39.65 67.51,40.44C69.05,47.52 64.49,54.78 56.2,53Z" />
+    <path
+        android:fillColor="#FFD98818"
+        android:pathData="M56.2,53C64.49,54.78 69.05,47.52 67.51,40.44L56.2,53Z" />
+    <path
+        android:fillColor="#FFFFD978"
+        android:pathData="M51.8,42.5C43.87,44.23 39.53,37.3 41.03,30.54C47.91,29.75 54.35,34.79 51.8,42.5Z" />
+    <path
+        android:fillColor="#FFF0A52E"
+        android:pathData="M51.8,42.5C54.35,34.79 47.91,29.75 41.03,30.54L51.8,42.5Z" />
+    <path
+        android:fillColor="#FFF6B73C"
+        android:pathData="M56.2,42.5C53.65,34.79 60.09,29.75 66.97,30.54C68.47,37.3 64.13,44.23 56.2,42.5Z" />
+    <path
+        android:fillColor="#FFD98818"
+        android:pathData="M56.2,42.5C64.13,44.23 68.47,37.3 66.97,30.54L56.2,42.5Z" />
+    <path
+        android:fillColor="#FFFFE59E"
+        android:pathData="M54,36.5C46.2,32 47.76,23 54,18.5C60.24,23 61.8,32 54,36.5Z" />
+    <path
+        android:fillColor="#FFF3B137"
+        android:pathData="M54,36.5C61.8,32 60.24,23 54,18.5L54,36.5Z" />
+    </group>
+</vector>

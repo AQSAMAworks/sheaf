@@ -4,6 +4,7 @@ package app.sheaf.core.data
 import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AccentSeed
+import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.FolderId
@@ -47,6 +48,7 @@ class SettingsRepositoryTest {
         pureBlack = true,
         recentSearches = listOf("launch plan", "عدس"),
         foldedFolders = setOf(FolderId("one"), FolderId("two")),
+        appIcon = AppIcon.Khatam,
     )
 
     @Test
@@ -92,6 +94,7 @@ class SettingsRepositoryTest {
                     "accent" to "Magenta",
                     "dynamicColor" to "sometimes",
                     "pureBlack" to "true",
+                    "appIcon" to "Papyrus",
                 ),
             )
             assertEquals(AppSettings(sort = NoteSort.Title, pureBlack = true), settings(store).settings.value)

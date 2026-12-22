@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateIntAsState
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Row
@@ -30,9 +32,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Checklist
@@ -101,8 +105,10 @@ import androidx.compose.ui.unit.sp
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.rememberAppIconPainter
 import app.sheaf.core.designsystem.sheafColorScheme
 import app.sheaf.core.model.AccentSeed
+import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.LibraryLayout
@@ -193,6 +199,7 @@ private fun LazyListScope.appearance(settings: AppSettings, onChange: ((AppSetti
             val s = SheafTheme.strings
             SwitchRow(i, n, Icons.Outlined.Contrast, s.pureBlack, s.pureBlackHint, settings.pureBlack) { v -> onChange { it.copy(pureBlack = v) } }
         }
+        add { i, n -> AppIconRow(i, n, settings, onChange) }
         add { i, n -> TextSizeRow(i, n, settings, onChange) }
         add { i, n ->
             val s = SheafTheme.strings
@@ -589,6 +596,78 @@ private fun AccentRow(index: Int, count: Int, settings: AppSettings, enabled: Bo
             }
         },
     )
+}
+
+/**
+ * The app's icons: the chosen one large, with its name and the idea behind it, over all of them to pick from. The
+ * chosen one also squares off inside a ring, so it shows without colour.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AppIconRow(index: Int, count: Int, settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
+    val strings = SheafTheme.strings
+    val current = settings.appIcon
+    SegmentedListItem(shapes = segmentShapes(index, count), colors = rowColors()) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Outlined.Apps, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(strings.appIcon)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Image(rememberAppIconPainter(current), contentDescription = null, modifier = Modifier.size(80.dp).clip(RoundedCornerShape(28)))
+                Column(Modifier.weight(1f)) {
+                    Text(strings.appIconNames[current.ordinal], style = MaterialTheme.typography.titleMedium)
+                    // Always room for two lines, so the icons below don't move from one choice to the next.
+                    Text(
+                        strings.appIconIdeas[current.ordinal],
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        minLines = 2,
+                    )
+                }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                // Two rows of five, or one of ten where each keeps its full size.
+                val columns = if (maxWidth >= AppIconCell * AppIcon.entries.size) AppIcon.entries.size else AppIcon.entries.size / 2
+                val cell = minOf(maxWidth / columns, AppIconCell)
+                Column(Modifier.fillMaxWidth().selectableGroup()) {
+                    AppIcon.entries.chunked(columns).forEach { icons ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            icons.forEach { icon -> AppIconChoice(icon, chosen = icon == current, Modifier.size(cell)) { onChange { it.copy(appIcon = icon) } } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The room each icon takes in the picker, its ring and its gap to the next included. */
+private val AppIconCell = 64.dp
+
+@Composable
+private fun AppIconChoice(icon: AppIcon, chosen: Boolean, modifier: Modifier, onPick: () -> Unit) {
+    val strings = SheafTheme.strings
+    val corner by animateIntAsState(if (chosen) 30 else 50)
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier
+            .padding(2.dp)
+            .clip(shape)
+            .selectable(selected = chosen, role = Role.RadioButton, onClick = onPick)
+            .border(if (chosen) 3.dp else 0.dp, if (chosen) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
+            .padding(5.dp)
+            .semantics {
+                contentDescription = strings.appIconNames[icon.ordinal]
+                stateDescription = if (chosen) strings.selected else strings.notSelected
+            },
+    ) {
+        Image(rememberAppIconPainter(icon), contentDescription = null, modifier = Modifier.fillMaxSize().clip(shape))
+    }
 }
 
 private fun Color.luminanceIsDark(): Boolean = (0.299f * red + 0.587f * green + 0.114f * blue) < 0.5f

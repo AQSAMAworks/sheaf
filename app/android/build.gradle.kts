@@ -55,6 +55,11 @@ android {
         compose = true
     }
 
+    // The app icons are drawn once, where settings and the desktop window read them too.
+    sourceSets.named("main") {
+        res.directories.add("../../core/designsystem/src/commonMain/composeResources")
+    }
+
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }

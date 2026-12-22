@@ -41,6 +41,8 @@ data class AppSettings(
     val foldedFolders: Set<FolderId> = emptySet(),
     /** Small vibrations as the finger moves over choices, holds and swipes. */
     val haptics: Boolean = true,
+    /** The app's icon on the home screen, or on the desktop window. */
+    val appIcon: AppIcon = AppIcon.Sheaf,
 ) {
     /** These settings with [query] remembered as the newest search: trimmed, once, the oldest dropped past the limit. */
     fun withRecentSearch(query: String): AppSettings {
@@ -77,6 +79,12 @@ enum class TextSize(
 enum class PaperStyle { Plain, Lines, Grid }
 
 enum class LibraryLayout { List, Gallery }
+
+/**
+ * The icons the app can wear, [Sheaf] unless the person picks another. Stored by name, and Android's launcher entries
+ * are named after them, so a name never changes once it has shipped.
+ */
+enum class AppIcon { Sheaf, Harvest, Nun, Moons, Bird, Khatam, Dunes, Caret, Pixel, Waraqa }
 
 /** The colour a scheme grows from when it doesn't come from the wallpaper. [argb] is 0xAARRGGBB. */
 enum class AccentSeed(val argb: Long) {

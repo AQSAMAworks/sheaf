@@ -31,6 +31,11 @@ README has the full picture.
   feature depth of a mature notes app, but never copy another app's look, icons, fonts, names or artwork.
   Settled design decisions, with their reasons and the accepted feel, are in `docs/design/craft.md`: read it before
   changing navigation, gestures or motion.
+- App icons: `AppIcon` in `:core:model` lists them. Each is three 108dp vector drawables (`icon_<name>_ground`, `_art`,
+  `_mono`) in `:core:designsystem`'s `composeResources/drawable`, which `:app:android` also reads as resources. A new
+  one also needs its adaptive icon in `mipmap-anydpi`, its `activity-alias` in the manifest, and its name and idea in
+  both string catalogs; `AppIconEntriesTest` and `SheafStringsTest` check. Never rename or remove a shipped alias. Keep
+  the art inside the middle 66dp circle.
 - Markdown: `crates/sheaf-core/src/markdown.rs` is the one converter both ways; change it with a test in
   `tests/markdown.rs` that keeps the round trip (blocks in, same blocks and same Markdown out).
 - Words: every string a person sees comes from `SheafTheme.strings` (`SheafStrings.kt`), in both `EnglishStrings` and
