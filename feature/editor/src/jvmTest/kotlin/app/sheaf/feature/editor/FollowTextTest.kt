@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.EnglishStrings
@@ -46,7 +48,7 @@ class FollowTextTest {
     }
 
     /** Writes [text] at [at] in the first block on the laptop, and brings it here. */
-    private fun arrives(id: NoteId, at: Int, text: String) {
+    private fun arrives(id: NoteId, at: Int, text: String, into: NoteRepository = notes) {
         val there = laptop.openNote(id)
         val first = there.blocks().first()
         val table = first.kind as? BlockKind.Table
@@ -54,7 +56,7 @@ class FollowTextTest {
         laptop.saveNote(id, there)
         there.close()
         val note = laptop.outgoingNote(id)!!
-        runBlocking { notes.receiveNote("dav", id, note.bytes, note.createdAt, note.updatedAt) }
+        runBlocking { into.receiveNote("dav", id, note.bytes, note.createdAt, note.updatedAt) }
     }
 
     @Test
@@ -108,6 +110,30 @@ class FollowTextTest {
                 settle()
                 assertNotNull(onNode(hasText("Please: Buy oat milk") and hasSetTextAction()).fetchSemanticsNode())
             }
+        }
+    }
+
+    @Test
+    fun keysPressedInARowBeforeTheFieldIsDrawnAgainCountOnce() {
+        val id = shared("Buy milk\n")
+        // Edits arrive on whichever thread brings them, so the test can choose the moment.
+        val here = NoteRepository(phone, scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
+        runDesktopComposeUiTest(width = 800, height = 900) {
+            setContent { SheafTheme(strings = EnglishStrings) { NoteEditorScreen(here, id, onBack = {}) } }
+            settle()
+            onNodeWithText("Buy milk").performClick()
+            settle()
+            val field = onNode(isFocused() and hasSetTextAction())
+            field.performTextInputSelection(TextRange(8))
+            settle()
+            val type = field.fetchSemanticsNode().config[SemanticsActions.InsertTextAtCursor].action!!
+            runOnUiThread {
+                arrives(id, 0, "Please: ", into = here)
+                type(AnnotatedString("a"))
+                type(AnnotatedString("b"))
+            }
+            settle()
+            onNodeWithText("Please: Buy milkab").assertExists()
         }
     }
 

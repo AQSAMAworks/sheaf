@@ -1024,6 +1024,9 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
     if version < 6 {
         sync::migrate(db)?;
     }
+    if version < 7 {
+        sync::migrate_heard(db)?;
+    }
     Ok(())
 }
 

@@ -3,13 +3,10 @@ package app.sheaf.feature.editor
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.ScrollableDefaults
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -21,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -92,7 +90,7 @@ internal fun NoteInk(
     val places = remember(controller) { BlockTops() }
     val live = remember { LiveStroke() }
     val erasing = remember { SnapshotStateMap<String, BlockId>() }
-    var stylusSeen by remember { mutableStateOf(false) }
+    val pen = remember { PenSeen() }
     val keys = remember(blocks) { blocks.map { it.id.value } }
     // A gesture reads the page as it is now, so a note changed from another device never restarts a stroke.
     val now by rememberUpdatedState(Triple(blocks, keys, page))
@@ -154,50 +152,41 @@ internal fun NoteInk(
                 }
             }
             .pointerInput(controller) {
-                var glide: Job? = null
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    glide?.cancel()
-                    if (down.type == PointerType.Stylus || down.type == PointerType.Eraser) stylusSeen = true
-                    var scrolls = down.type == PointerType.Touch && stylusSeen
-                    val erases = down.type == PointerType.Eraser || InkChoice.tool == DrawTool.Eraser
-                    val velocity = VelocityTracker()
-                    live.clear()
-                    erasing.clear()
-                    if (!scrolls) if (erases) eraseAt(down.position) else addPoint(down.position, down.type, down.pressure)
-                    down.consume()
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val pressed = event.changes.count { it.pressed }
-                        if (pressed == 0) break
-                        if (pressed >= 2 && !scrolls) {
-                            // A second finger: this was a scroll all along, not a mark.
-                            scrolls = true
-                            live.clear()
-                            erasing.clear()
-                        }
-                        val change = event.changes.firstOrNull { it.id == down.id }
-                        if (scrolls) {
-                            listState.dispatchRawDelta(-event.calculatePan().y)
-                            (change ?: event.changes.first()).let { velocity.addPosition(it.uptimeMillis, it.position) }
-                        } else if (change != null) {
-                            for (h in change.historical) if (erases) eraseAt(h.position) else addPoint(h.position, change.type, change.pressure)
-                            if (erases) eraseAt(change.position) else addPoint(change.position, change.type, change.pressure)
-                        }
-                        event.changes.forEach { it.consume() }
+                inkGestures(pen, object : InkSurface {
+                    private var glide: Job? = null
+                    private var velocity = VelocityTracker()
+
+                    override fun touched() {
+                        glide?.cancel()
+                        velocity = VelocityTracker()
                     }
-                    when {
-                        scrolls -> {
+
+                    override fun clear() {
+                        live.clear()
+                        erasing.clear()
+                    }
+
+                    override fun draw(at: Offset, type: PointerType, pressure: Float) = addPoint(at, type, pressure)
+
+                    override fun erase(at: Offset) = eraseAt(at)
+
+                    override fun move(event: PointerEvent) {
+                        listState.dispatchRawDelta(-event.calculatePan().y)
+                        event.changes.first().let { velocity.addPosition(it.uptimeMillis, it.position) }
+                    }
+
+                    override fun finish(gesture: InkGesture) = when (gesture) {
+                        InkGesture.Move -> {
                             val speed = -velocity.calculateVelocity().y
                             glide = scope.launch { listState.scroll { with(fling) { performFling(speed) } } }
                         }
-                        erases -> {
+                        InkGesture.Erase -> {
                             controller.eraseInk(erasing.entries.groupBy({ it.value }, { it.key }).map { (block, ids) -> InkOnBlock(block, ids) })
                             erasing.clear()
                         }
                         else -> lift()
                     }
-                }
+                })
             }
     }
     Canvas(modifier.clipToBounds().then(input)) {

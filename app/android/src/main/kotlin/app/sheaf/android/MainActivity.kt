@@ -218,8 +218,9 @@ class MainActivity : ComponentActivity() {
     /** Until an opened locked note has had the time to close again, if the app was away for long enough. */
     private fun hideForAMoment() {
         val content = findViewById<View>(android.R.id.content)
-        content.visibility = View.INVISIBLE
-        content.postOnAnimation { content.postOnAnimation { if (!contentHidden) content.visibility = View.VISIBLE } }
+        // Not by its visibility, which would take the caret and the keyboard from a note left for a second.
+        content.alpha = 0f
+        content.postOnAnimation { content.postOnAnimation { content.alpha = 1f } }
     }
 
     private var contentHidden = false

@@ -6,8 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
@@ -82,6 +80,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -228,8 +227,6 @@ internal class LiveStroke {
 /** Points closer than this (in canvas units, squared) to the one before are skipped: the curve smooths over them. */
 private const val MIN_STEP_SQUARED = 4
 
-private enum class Gesture { Draw, Erase, Transform }
-
 /** Where the paper lies in its view, in pixels, and the [strokes] on it; [unit] pixels make one canvas unit. */
 private class PaperSheet(val viewW: Float, val viewH: Float, val margin: Float, widest: Float, val strokes: List<Stroke>) {
     val paperW = minOf(viewW - 2 * margin, widest)
@@ -253,7 +250,7 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
-    var stylusSeen by remember { mutableStateOf(false) }
+    val pen = remember { PenSeen() }
     val density = LocalDensity.current
 
     BoxWithConstraints(
@@ -318,71 +315,44 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
                     }
                 }
                 .pointerInput(id) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        if (down.type == PointerType.Stylus || down.type == PointerType.Eraser) stylusSeen = true
-                        var gesture = when {
-                            down.type == PointerType.Touch && stylusSeen -> Gesture.Transform
-                            down.type == PointerType.Eraser || InkChoice.tool == DrawTool.Eraser -> Gesture.Erase
-                            else -> Gesture.Draw
+                    inkGestures(pen, object : InkSurface {
+                        override fun clear() {
+                            live.clear()
+                            erasing.clear()
                         }
-                        live.clear()
-                        erasing.clear()
-                        when (gesture) {
-                            Gesture.Draw -> addPoint(down.position, down.type, down.pressure)
-                            Gesture.Erase -> eraseAt(toCanvas(down.position))
-                            Gesture.Transform -> Unit
-                        }
-                        down.consume()
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val pressed = event.changes.count { it.pressed }
-                            if (pressed == 0) break
-                            if (pressed >= 2 && gesture != Gesture.Transform) {
-                                // A second finger: this was a pinch or a pan all along, not a mark.
-                                gesture = Gesture.Transform
-                                live.clear()
-                                erasing.clear()
+
+                        override fun draw(at: Offset, type: PointerType, pressure: Float) = addPoint(at, type, pressure)
+
+                        override fun erase(at: Offset) = eraseAt(toCanvas(at))
+
+                        override fun move(event: PointerEvent) {
+                            val pan = event.calculatePan()
+                            val centroid = event.calculateCentroid(useCurrent = true)
+                            val next = (zoom * event.calculateZoom()).coerceIn(1f, 5f)
+                            if (centroid != Offset.Unspecified) {
+                                // Zoom about the fingers: the point under them stays under them.
+                                val k = next / zoom
+                                panX = (centroid.x - now.originX) - k * (centroid.x - now.originX - panX)
+                                panY = (centroid.y - now.originY) - k * (centroid.y - now.originY - panY)
                             }
-                            when (gesture) {
-                                Gesture.Transform -> {
-                                    val factor = event.calculateZoom()
-                                    val pan = event.calculatePan()
-                                    val centroid = event.calculateCentroid(useCurrent = true)
-                                    val next = (zoom * factor).coerceIn(1f, 5f)
-                                    if (centroid != Offset.Unspecified) {
-                                        // Zoom about the fingers: the point under them stays under them.
-                                        val k = next / zoom
-                                        panX = (centroid.x - now.originX) - k * (centroid.x - now.originX - panX)
-                                        panY = (centroid.y - now.originY) - k * (centroid.y - now.originY - panY)
-                                    }
-                                    zoom = next
-                                    panX += pan.x
-                                    panY += pan.y
-                                    clampPan()
-                                }
-                                Gesture.Draw, Gesture.Erase -> {
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: continue
-                                    for (h in change.historical) {
-                                        if (gesture == Gesture.Draw) addPoint(h.position, change.type, change.pressure) else eraseAt(toCanvas(h.position))
-                                    }
-                                    if (gesture == Gesture.Draw) addPoint(change.position, change.type, change.pressure) else eraseAt(toCanvas(change.position))
-                                }
-                            }
-                            event.changes.forEach { it.consume() }
+                            zoom = next
+                            panX += pan.x
+                            panY += pan.y
+                            clampPan()
                         }
-                        when (gesture) {
-                            Gesture.Draw -> {
+
+                        override fun finish(gesture: InkGesture) = when (gesture) {
+                            InkGesture.Draw -> {
                                 live.chosen()?.let { controller.addStroke(id, it) }
                                 live.clear()
                             }
-                            Gesture.Erase -> {
+                            InkGesture.Erase -> {
                                 controller.eraseStrokes(id, erasing.toSet())
                                 erasing.clear()
                             }
-                            Gesture.Transform -> Unit
+                            else -> Unit
                         }
-                    }
+                    })
                 },
         ) {
             live.tick // redraw as the stroke grows

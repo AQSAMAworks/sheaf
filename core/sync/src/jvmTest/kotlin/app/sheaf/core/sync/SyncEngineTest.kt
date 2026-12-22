@@ -279,9 +279,12 @@ class SyncEngineTest {
         val note = phone.notes.importMarkdown("# Whole")
         phone.notes.createFolder("Work")
         phone.sync()
-        for (path in remote.files.keys.toList()) remote.plant(path, remote.files.getValue(path).first.copyOf(9))
-        assertEquals(SkippedFiles(), phone.sync().skipped)
-        assertEquals(0, phone.renamed)
+        // Inside its header, and near its end.
+        for (left in listOf(9, -5)) {
+            for (path in remote.files.keys.toList()) remote.files.getValue(path).first.let { remote.plant(path, it.copyOf(if (left > 0) left else it.size + left)) }
+            assertEquals(SkippedFiles(), phone.sync().skipped)
+            assertEquals(0, phone.renamed)
+        }
         laptop.sync()
         assertContains(laptop.store.exportMarkdown(note), "Whole")
         assertEquals(1, laptop.store.listFolders().size)
@@ -316,6 +319,39 @@ class SyncEngineTest {
     }
 
     @Test
+    fun aFailedUploadAfterAClearedFolderIsNoReasonForANewName() = runBlocking {
+        val ids = (1..2).map { phone.notes.importMarkdown("# Note $it") }
+        phone.sync()
+        // One of its files went, so everything is looked at anew.
+        remote.files.remove(RemoteName.Note(ids[0], phone.id).path)
+        phone.sync()
+        phone.write(ids[1], "more")
+        remote.cursed += RemoteName.Note(ids[1], phone.id).path
+        assertFailsWith<SyncException> { phone.sync() }
+        remote.cursed.clear()
+        phone.sync()
+        assertEquals(0, phone.renamed)
+        assertSame(phone, laptop)
+    }
+
+    @Test
+    fun aLibraryTooBigForTheServerDoesNotKeepTheNotesBack() = runBlocking {
+        repeat(40) { phone.notes.createFolder("Folder $it") }
+        val note = phone.notes.importMarkdown("# Short")
+        remote.takes = 2_000
+        assertEquals(SkippedFiles(refused = 1), phone.sync().skipped)
+        assertFalse(phone.engine.pending())
+        // A deletion nobody can be told of leaves the note's file there.
+        phone.notes.deleteForever(note)
+        phone.sync()
+        assertTrue(RemoteName.Note(note, phone.id).path in remote.files)
+        remote.takes = Int.MAX_VALUE
+        phone.sync(retry = true)
+        assertFalse(RemoteName.Note(note, phone.id).path in remote.files)
+        assertSame(phone, laptop)
+    }
+
+    @Test
     fun picturesTheServerFailsForDoNotKeepTheNotesBack() = runBlocking {
         val pictures = (1..6).map { n -> phone.notes.putAttachment(picture + n.toByte(), "image/png") }
         val album = phone.notes.importMarkdown("# Album")
@@ -323,10 +359,14 @@ class SyncEngineTest {
             edit { pictures.forEach { insertBlock(null, 0, BlockKind.Image(it)) } }
             close()
         }
-        remote.cursed += pictures.map { RemoteName.Attachment(it).path }
+        val more = (1..3).map { phone.notes.importMarkdown("# More $it") }
+        // A note it fails for as well: the others still go.
+        remote.cursed += pictures.map { RemoteName.Attachment(it).path } + RemoteName.Note(more[2], phone.id).path
         assertEquals(SyncProblem.ServerTrouble, assertFailsWith<SyncException> { phone.sync() }.problem)
         laptop.sync()
         assertNotNull(laptop.store.note(album))
+        assertNotNull(laptop.store.note(more[0]))
+        assertNotNull(laptop.store.note(more[1]))
         remote.cursed.clear()
         assertSame(phone, laptop)
     }

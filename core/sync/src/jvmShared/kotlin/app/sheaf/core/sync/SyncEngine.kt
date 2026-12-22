@@ -57,7 +57,10 @@ internal class SyncEngine(
             store.notesToSend(remote).any { id ->
                 val refused = seen[REFUSED + RemoteName.Note(id, device).path]
                 refused == null || store.outgoingNote(id)?.let { refused == fingerprint(it.version) } == false
-            } || store.libraryState().let { it != LibraryState() && OwnMark.of(seen[ownLibrary])?.holds(fingerprint(LibraryFile.encode(it))) != true }
+            } || store.libraryState().let {
+                val print = fingerprint(LibraryFile.encode(it))
+                it != LibraryState() && OwnMark.of(seen[ownLibrary])?.holds(print) != true && seen[REFUSED + ownLibrary] != print
+            }
         }
     }
 
@@ -159,6 +162,8 @@ internal class SyncEngine(
                 if (e.problem !in OneFile && e.problem != SyncProblem.StorageFull) throw e
                 held = held ?: e
             }
+            // The notes that follow have a patience of their own.
+            troubles.set(0)
         }
 
         /**
@@ -249,6 +254,7 @@ internal class SyncEngine(
                     // Deleted since it was listed: the next sync hears why.
                     val bytes = storage.get(file, limit) ?: return@each
                     withContext(Dispatchers.Default) { local { merge(name, bytes) } }
+                    if (name.isOwn) mark = OwnMark(listOf(fingerprint(bytes)), file.tag.ifEmpty { UNTOLD }).text
                     received.incrementAndGet()
                 } catch (e: NewerFormat) {
                     newer.incrementAndGet()
@@ -260,7 +266,7 @@ internal class SyncEngine(
                     unreadable.incrementAndGet()
                     mark = skipMark(UNREADABLE, file.tag)
                 }
-                if (file.tag.isNotEmpty()) note(file.path, mark)
+                if (mark.isNotEmpty()) note(file.path, mark)
             }
         }
 
@@ -291,12 +297,23 @@ internal class SyncEngine(
         /** Writes this device's folders, trash and deletions if they changed. Returns the deleted notes it tells of. */
         private suspend fun sendLibrary(files: Map<String, RemoteFile>): Set<NoteId> {
             val state = local { notes.syncing(NoteStore::libraryState) }
-            if (state != LibraryState()) {
-                val bytes = LibraryFile.encode(state)
-                if (OwnMark.of(seen[ownLibrary])?.holds(fingerprint(bytes)) != true || ownLibrary !in files || ownLibrary in broken) {
+            if (state == LibraryState()) return emptySet()
+            val bytes = LibraryFile.encode(state)
+            val print = fingerprint(bytes)
+            if (OwnMark.of(seen[ownLibrary])?.holds(print) != true || ownLibrary !in files || ownLibrary in broken) {
+                val told = (retry || seen[REFUSED + ownLibrary] != print) && try {
                     putOwn(RemoteName.Library(device), bytes, files)
-                    sent.incrementAndGet()
+                    true
+                } catch (e: TooLargeThere) {
+                    note(REFUSED + ownLibrary, print)
+                    false
                 }
+                if (!told) {
+                    refused.incrementAndGet()
+                    // Nobody was told, so the files of notes deleted here stay.
+                    return emptySet()
+                }
+                sent.incrementAndGet()
             }
             return state.deletedNotes()
         }

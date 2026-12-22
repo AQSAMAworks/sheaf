@@ -522,6 +522,17 @@ fn mark(tx: &Connection, remote: &str, id: &str, holds: VersionVector) -> Result
     Ok(())
 }
 
+/// Version 7: a row remembers when this device heard of it, by its own clock.
+pub(crate) fn migrate_heard(db: &mut Connection) -> Result<(), SheafError> {
+    let tx = db.transaction()?;
+    if !store::has_column(&tx, "sync_rows", "heard_at")? {
+        tx.execute_batch("ALTER TABLE sync_rows ADD COLUMN heard_at INTEGER NOT NULL DEFAULT 0;")?;
+    }
+    tx.execute_batch("PRAGMA user_version = 7;")?;
+    tx.commit()?;
+    Ok(())
+}
+
 /// Version 6: notes get columns for their details, and the store starts to stamp what sync has to tell other
 /// devices. Folders and trashed notes already here are stamped as changed when they were made or trashed.
 pub(crate) fn migrate(db: &mut Connection) -> Result<(), SheafError> {
@@ -554,7 +565,6 @@ pub(crate) fn migrate(db: &mut Connection) -> Result<(), SheafError> {
              stamp INTEGER NOT NULL,
              deleted INTEGER NOT NULL DEFAULT 0,
              trashed_at INTEGER,
-             heard_at INTEGER NOT NULL DEFAULT 0,
              PRIMARY KEY (kind, id)
          ) WITHOUT ROWID;
          CREATE TABLE IF NOT EXISTS sync_sent (

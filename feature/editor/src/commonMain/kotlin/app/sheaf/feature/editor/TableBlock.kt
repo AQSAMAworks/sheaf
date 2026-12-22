@@ -447,7 +447,7 @@ private fun CellField(
         composition = null
         moved = true
     }
-    if (moved) SideEffect { if (focused) tables.onSelection(cell, selection.end) }
+    if (moved && wanted == null) SideEffect { if (focused) tables.onSelection(cell, selection.end) }
     LaunchedEffect(wanted) {
         if (wanted == null) return@LaunchedEffect
         selection = TextRange(wanted.offset.coerceIn(0, text.length))
@@ -494,8 +494,10 @@ private fun CellField(
             composition = composition?.takeIf { it.max <= text.length },
         ),
         onValueChange = { new ->
-            if (tables.onTextChange(cell, new.text, new.selection.end, shown.text)) {
-                shown.text = new.text
+            val stale = tables.text(cell) != shown.text
+            val accepted = tables.onTextChange(cell, new.text, new.selection.end, shown.text)
+            if (accepted || stale) shown.text = new.text
+            if (accepted) {
                 selection = new.selection
                 composition = new.composition
                 tables.onSelection(cell, new.selection.end)

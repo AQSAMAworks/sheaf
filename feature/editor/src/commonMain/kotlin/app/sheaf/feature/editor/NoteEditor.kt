@@ -731,6 +731,8 @@ private fun TitleField(
     // The field keeps its own copy so the keyboard's state survives; the note is told of every change.
     var value by remember { mutableStateOf(title) }
     if (value != title && controller.content.value.title != value) value = title
+    val shown = remember { ShownText(value) }
+    shown.text = value
     LaunchedEffect(focusNow) {
         if (!focusNow) return@LaunchedEffect
         runCatching { requester.requestFocus() }
@@ -745,7 +747,8 @@ private fun TitleField(
             val typed = it.replace('\n', ' ')
             // Another device's title may have arrived since the field was drawn.
             val now = controller.content.value.title
-            val line = if (now == value) typed else rebase(value, typed, typed.length, now)?.text ?: now
+            val line = if (now == shown.text) typed else rebase(shown.text, typed, typed.length, now)?.text ?: now
+            shown.text = typed
             value = line
             controller.setTitle(line)
         },
@@ -1149,7 +1152,8 @@ private fun BlockField(
         composition = null
         moved = true
     }
-    if (moved) SideEffect { if (focused) controller.onSelection(block.id, selection.start, selection.end) }
+    // Not when the caret is about to go somewhere it was asked to: a menu opened there would close.
+    if (moved && caret?.block != block.id) SideEffect { if (focused) controller.onSelection(block.id, selection.start, selection.end) }
     val inline = InlineColors(
         code = colors.surfaceContainerHighest,
         highlight = colors.tertiaryContainer.copy(alpha = .7f),
@@ -1197,9 +1201,11 @@ private fun BlockField(
     BasicTextField(
         value = value,
         onValueChange = { new ->
+            val stale = controller.block(block.id)?.text != shown.text
             val accepted = controller.onTextChange(block.id, new.text, new.selection.end, slashMatches = menu != null && menu.count > 0, shown = shown.text)
+            // The field goes on from what it holds, whatever became of it in the note.
+            if (accepted || stale) shown.text = new.text
             if (accepted) {
-                shown.text = new.text
                 selection = new.selection
                 composition = new.composition
                 controller.onSelection(block.id, new.selection.start, new.selection.end)

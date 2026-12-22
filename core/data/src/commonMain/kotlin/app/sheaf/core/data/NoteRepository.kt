@@ -492,11 +492,16 @@ class NoteRepository(
 
         /** Takes in changes the store already has, which came from another device: nothing is left to save. */
         suspend fun receive(bytes: ByteArray) = withContext(edits) {
-            saving.withLock {
+            // Asked for again and again rather than waited for: a lock handed over while the main thread waits for
+            // [closeAll] would never be let go.
+            while (!saving.tryLock()) delay(5)
+            try {
                 if (!closed && !_gone.value) {
                     document.import(bytes)
                     _content.value = read()
                 }
+            } finally {
+                saving.unlock()
             }
         }
 

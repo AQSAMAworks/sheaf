@@ -419,3 +419,20 @@ fn a_note_trashed_elsewhere_is_kept_from_when_this_device_heard() {
     assert_eq!(b.store.purge_trash(before).unwrap(), 0);
     assert_eq!(b.store.purge_trash(before + 60_000).unwrap(), 1);
 }
+
+#[test]
+fn a_store_from_before_rows_were_heard_of_is_brought_up_to_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
+    let store = NoteStore::open(path.clone()).unwrap();
+    let id = store.import_markdown("old".into()).unwrap();
+    store.trash_note(id).unwrap();
+    drop(store);
+    let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
+    db.execute_batch("ALTER TABLE sync_rows DROP COLUMN heard_at; PRAGMA user_version = 6;")
+        .unwrap();
+    drop(db);
+    let store = NoteStore::open(path).unwrap();
+    store.merge_library(LibraryState::default()).unwrap();
+    assert_eq!(store.purge_trash(i64::MAX).unwrap(), 1);
+}
