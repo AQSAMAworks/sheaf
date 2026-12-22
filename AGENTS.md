@@ -30,37 +30,19 @@ README has the full picture.
 
 ## Agent skills
 
-`agent-skills/` holds skills copied from their authors' own repositories, each folder with its upstream licence and
-a `SOURCE.md` that records the commit, what was included and what was left out.
+Skills live in `.agents/skills/`, where Codex and other agents read them. `.claude/skills/` links to the same folders
+for Claude Code.
 
-| Folder | Source | What it is good for here |
-| --- | --- | --- |
-| `agent-skills/android` | [android/skills](https://github.com/android/skills), Google's official Android skills | Edge-to-edge, R8, ANRs, JNI and intent security, test setup |
-| `agent-skills/tstack` | [tstack](https://github.com/t3dotgg/tstack) by Theo Browne | PR flow: filing, babysitting, reviewing, shipping, modernizing |
-| `agent-skills/mattpocock` | [mattpocock/skills](https://github.com/mattpocock/skills) by Matt Pocock | Specs, tickets, TDD, design, bug diagnosis, code review |
-| `agent-skills/pstack` | [pstack](https://github.com/cursor/plugins/tree/main/pstack) by Lauren Tan | `poteto-mode` and its playbooks (`hillclimb` for iterating on a UI until it is right), principles, review agents |
+- **Working skills** (`babysit-pr`, `diagnosing-bugs`, `file-pr`, `retro`, `takeover` and the rest) are Sheaf's own
+  files, edited in place. Most are shortened from [tstack](https://github.com/t3dotgg/tstack) by Theo Browne and
+  [Matt Pocock's skills](https://github.com/mattpocock/skills), both MIT; the `LICENSE` in a skill's folder names its
+  source.
+- **Android skills** (edge-to-edge, R8, ANRs, JNI and intent security, test setup) are links into
+  `agent-skills/android`, an unmodified copy of Google's [android/skills](https://github.com/android/skills). To update
+  it, copy the new files from upstream, read every changed file, and update its `SOURCE.md`. `r8-analyzer` asks to
+  `pip install protobuf` and runs its own Python scripts.
+- **`ui-hillclimb`** runs a UI/UX overhaul in `skin` or `skeleton` mode with blind review rounds. Each subagent spends
+  the owner's quota.
 
-How each agent finds them:
-
-- **Claude Code** loads the Android, tstack and Matt Pocock skills from `.claude/skills/` (links into
-  `agent-skills/`). pstack runs as a plugin from this repo's own marketplace:
-  `/plugin marketplace add ./` then `/plugin install pstack@sheaf`.
-- **Codex and other agents** that read `.agents/skills/` get every skill there, pstack included.
-- `tdd` exists in both Matt Pocock's set and pstack. The bare name is Matt's; pstack's is `/pstack:tdd`.
-
-Before running these, know that:
-
-- tstack's `full-send` and `catch-up` merge, close or force-push (with lease). Use them on purpose.
-- pstack's `poteto-mode` goes ahead with external actions without asking, its `autopilot-full` playbook merges, and
-  `setup-pstack` writes `~/.claude/rules/pstack-models.md`.
-- Android's `r8-analyzer` asks to `pip install protobuf` and runs its own Python scripts.
-
-Sheaf's own skill:
-
-- **`ui-hillclimb`** (`.agents/skills/ui-hillclimb`, linked from `.claude/skills/`) runs a multi-agent UI/UX
-  overhaul in `skin` or `skeleton` mode: an Opus co-designer and implementer, a blind visual judge, a fresh
-  auditor of code and screenshots, and a pre-ship engineering check. It is adapted from the author's FlagenCare
-  repository. It waits for approval of the stack and mode before touching code, and each subagent spends the
-  owner's quota. pstack's `hillclimb` playbook is the lighter single-agent version.
-
-To update a set, copy the new files from upstream, read every changed file, and update its `SOURCE.md`.
+`full-send` and `catch-up` can merge, close or force-push (with lease), so they run only when the user asks for them.
+Keep a skill to what the code and a capable model don't already supply, and add its link in `.claude/skills/`.

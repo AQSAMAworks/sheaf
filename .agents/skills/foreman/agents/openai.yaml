@@ -1,0 +1,5 @@
+interface:
+  display_name: Foreman
+  short_description: Multi-worker coordinator mode for large engineering plans
+policy:
+  allow_implicit_invocation: false
