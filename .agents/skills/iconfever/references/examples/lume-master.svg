@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Lume app icon master</title>
+  <defs>
+    <linearGradient id="lume-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6B97F2"/><stop offset=".55" stop-color="#2563EB"/><stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="lume-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F6F8FF"/><stop offset="1" stop-color="#FCEADA"/>
+    </linearGradient>
+    <linearGradient id="lume-trail" gradientUnits="userSpaceOnUse" x1="164" y1="433" x2="651" y2="217">
+      <stop offset="0" stop-color="#F5A65B" stop-opacity="0"/><stop offset="1" stop-color="#F5A65B"/>
+    </linearGradient>
+    <radialGradient id="lume-glow"><stop offset="0" stop-color="#FFD2A6" stop-opacity=".9"/><stop offset="1" stop-color="#F5A65B" stop-opacity="0"/></radialGradient>
+    <radialGradient id="lume-shadow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#173EA8" stop-opacity=".55"/><stop offset="1" stop-color="#173EA8" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g id="base"><rect width="1024" height="1024" fill="url(#lume-bg)"/></g>
+  <g id="glyph">
+    <ellipse cx="516" cy="822" rx="300" ry="44" fill="url(#lume-shadow)"/>
+    <path d="M540 268C724 268 812 424 816 592C820 742 700 812 512 812C330 812 208 746 212 600C216 428 344 268 540 268Z" fill="url(#lume-body)"/>
+    <ellipse cx="440" cy="590" rx="34" ry="48" fill="#111827"/>
+    <ellipse cx="596" cy="590" rx="34" ry="48" fill="#111827"/>
+  </g>
+  <g id="light">
+    <path d="M164 433A370 370 0 0 1 651 217" fill="none" stroke="url(#lume-trail)" stroke-width="26" stroke-linecap="round"/>
+    <circle cx="651" cy="217" r="110" fill="url(#lume-glow)"/>
+    <circle cx="651" cy="217" r="40" fill="#F5A65B"/>
+  </g>
+</svg>

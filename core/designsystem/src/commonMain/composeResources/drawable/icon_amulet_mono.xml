@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Amulet: monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M40.50,27.50H67.50Q77.50,27.50 77.50,37.50V70.50Q77.50,80.50 67.50,80.50H40.50Q30.50,80.50 30.50,70.50V37.50Q30.50,27.50 40.50,27.50Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M31,45.5Q39,43 44.5,48.5T55.5,52Q63,50 68.5,43.5L77,37.5M47.5,28Q50,36 46,44.5T52,58Q57,66 53.5,80M52,58Q60,60 66.5,67L76.5,71M44.5,48.5Q38,57 31,64"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M52.5,46.5L58.5,53.5L52.5,60.5L46.5,53.5Z"
+        android:fillColor="#FF000000" />
+</vector>

@@ -230,6 +230,26 @@ interface SheafStrings {
     val accentNames: List<String>
     val pureBlack: String
     val pureBlackHint: String
+    val appIcon: String
+    /** Names of the app's icons, in the order of `AppIcon`. */
+    val appIconNames: List<String>
+    /** The idea behind each icon in a few words, in the same order. */
+    val appIconIdeas: List<String>
+    /** Names of the opening animation styles, in the order of `AppIconAnimation`. */
+    val appIconAnimationNames: List<String>
+    val appIconAll: String
+    val appIconClassic: String
+    val appIconSignature: String
+    val appIconStudio: String
+    val appIconReplay: String
+    val appIconLaunchPreview: String
+    val appIconShapeSquircle: String
+    val appIconShapeCircle: String
+    val appIconShapeRounded: String
+    val appIconShapeMono: String
+    val appIconLaunchAnimation: String
+    val appIconLaunchAnimationHint: String
+    fun appIconCraftedWith(skill: String): String
     val textSize: String
     /** Names of the text sizes, smallest first: small, default, large, extra large. */
     val textSizeNames: List<String>
@@ -840,6 +860,89 @@ object EnglishStrings : SheafStrings {
     override val accentNames = listOf("Verdigris", "Ink", "Plum", "Clay", "Saffron", "Slate")
     override val pureBlack = "Pure black"
     override val pureBlackHint = "A black background in the dark theme"
+    override val appIcon = "App icon"
+    override val appIconNames = listOf(
+        // Classic (10)
+        "Sheaf", "Harvest", "Nun", "Moons", "Bird", "Khatam", "Dunes", "Caret", "Pixel", "Waraqa",
+        // Pure Creativity — Signature (10)
+        "Pulse", "Wax Seal", "Inkwell", "Lantern", "Prism", "Keycap", "Firefly", "Compass", "Fold", "Amulet",
+        // Skill Studio (20)
+        "Monogram", "Nib", "Bind", "Quill",
+        "Ledger", "Spark", "Stack", "Bookmark",
+        "Monolith", "Aperture", "Hourglass", "Echo",
+        "Journal", "Glass", "Typewriter", "Brass",
+        "Owl", "Sprout", "Rocket", "Ghost",
+    )
+    override val appIconIdeas = listOf(
+        // Classic (10)
+        "Pages gathered and tied, like wheat",
+        "Every grain is a folded sheet",
+        "The letter as an inkwell, with its first drop",
+        "For what you write late at night",
+        "One sheet, folded until it flies",
+        "Two square sheets make an eight-pointed star",
+        "Cut paper, the nearest dune ruled like a page",
+        "Three lines, and room for the next word",
+        "Saved right here, on your device",
+        "A little page with a bookmark for a tongue",
+        // Pure Creativity — Signature (10)
+        "A luminous emerald nib pulsing to pull your thumb right in",
+        "Hot crimson wax stamped in gold on warm lined parchment",
+        "Cut crystal brimming with molten golden ink and a poised nib",
+        "An amber paper lantern glowing softly through midnight",
+        "Liquid glass splitting one clear thought into a full spectrum",
+        "A sculpted mechanical keycap with mint glow, begging to be pressed",
+        "A living spark of inspiration caught in a quiet glass jar",
+        "Brushed brass and a ruby needle pointed toward your next idea",
+        "A crisp note curling at the corner to reveal a hidden gleam",
+        "Volcanic obsidian mended with molten gold Kintsugi veins",
+        // Skill Studio (20)
+        "Interlocking paper ribbons folded into a sculpted S",
+        "Pure negative-space fountain nib holding a drop of gold",
+        "Twin geometric page loops woven into an endless knot",
+        "A golden-spiral feather slicing beside a single vermilion drop",
+        "Duotone hardcover notebook cinched with an amber band",
+        "A crisp four-point thought star locked inside focus brackets",
+        "Three stepped note cards topped with a fresh coral check",
+        "A bold navy ribbon cut clean with a hollow golden star",
+        "Architectural white monolith with carved lines and emerald fold",
+        "Six symmetric shutter blades framing a calm emerald core",
+        "Solid-mass platinum hourglass with one golden grain mid-fall",
+        "Symmetric acoustic waves radiating from a cyan writing pillar",
+        "Stitched saddle leather cradling cream parchment and silk",
+        "Frosted liquid glass with specular rim and floating pen",
+        "Emerald-enamel typewriter carriage feeding a fresh sheet",
+        "Machined brushed-gold plaque with an engraved obsidian sheaf",
+        "A wide-eyed night owl keeping watch over your midnight notes",
+        "A fresh idea sprouting right out of a folded paper boat",
+        "A chunky paper rocket blasting upward on a golden plume",
+        "A cheerful ruled-paper ghost floating with starry eyes",
+    )
+    override val appIconAnimationNames = listOf(
+        "Fan bloom",
+        "Ink ripple",
+        "Wax stamp",
+        "Origami unfold",
+        "Lantern glow",
+        "Prism sweep",
+        "Compass spin",
+        "Mascot bounce",
+        "Key punch",
+        "Card fan",
+    )
+    override val appIconAll = "All"
+    override val appIconClassic = "Classic"
+    override val appIconSignature = "Pure creativity"
+    override val appIconStudio = "Skill studio"
+    override val appIconReplay = "Replay motion"
+    override val appIconLaunchPreview = "Preview launch"
+    override val appIconShapeSquircle = "Squircle"
+    override val appIconShapeCircle = "Circle"
+    override val appIconShapeRounded = "Square"
+    override val appIconShapeMono = "Themed"
+    override val appIconLaunchAnimation = "Opening animation"
+    override val appIconLaunchAnimationHint = "Play your chosen icon’s animation when Sheaf opens"
+    override fun appIconCraftedWith(skill: String) = "Skill: $skill"
     override val textSize = "Text size"
     override val textSizeNames = listOf("Small", "Default", "Large", "Extra large")
     override val textSample = "Your notes live on this device, and they are yours."
@@ -1387,6 +1490,89 @@ object ArabicStrings : SheafStrings {
     override val accentNames = listOf("زنجاري", "حبري", "برقوقي", "طيني", "زعفراني", "أردوازي")
     override val pureBlack = "أسود خالص"
     override val pureBlackHint = "خلفية سوداء في السمة الداكنة"
+    override val appIcon = "أيقونة التطبيق"
+    override val appIconNames = listOf(
+        // Classic (10)
+        "حزمة", "حصاد", "نون", "أقمار", "طائر", "خاتم", "كثبان", "مؤشّر", "بكسل", "وُريقة",
+        // Pure Creativity — Signature (10)
+        "نبض", "ختم شمعي", "محبرة", "فانوس", "منشور", "مفتاح", "يراعة", "بوصلة", "طيّة", "تعويذة",
+        // Skill Studio (20)
+        "شعار S", "ريشة", "تجليد", "قلم",
+        "دفتر", "شرارة", "طبقات", "إشارة",
+        "مِسَلّة", "عدسة", "ساعة رملية", "صدى",
+        "مذكرة جلدية", "زجاج سائل", "آلة كاتبة", "نحاس",
+        "بومة", "برعم", "صاروخ", "شبح لطيف",
+    )
+    override val appIconIdeas = listOf(
+        // Classic (10)
+        "أوراق جُمعت ورُبطت كحزمة قمح",
+        "كل حبّة ورقة مطوية",
+        "الحرف محبرة، ونقطته أول قطرة",
+        "لما تكتبه في آخر الليل",
+        "ورقة واحدة طُويت حتى طارت",
+        "ورقتان مربّعتان تصنعان نجمة ثمانية",
+        "ورق مقصوص، وأقرب كثيب مسطّر كالدفتر",
+        "ثلاثة أسطر، ومكان للكلمة التالية",
+        "محفوظة هنا، على جهازك",
+        "ورقة صغيرة لسانها شريط قراءة",
+        // Pure Creativity — Signature (10)
+        "ريشة زمردية نابضة بضوء ذهبي تجذبك للضغط فوراً",
+        "ختم شمعي قرمزي بارز بقلب ذهبي فوق ورق مسطّر",
+        "محبرة بلورية تفيض بحبر ذهبي مصهور وريشة مائلة",
+        "فانوس ورقي دافئ يشعّ نوره العنبري في سكون الليل",
+        "منشور زجاجي يفكّك الفكرة الواحدة إلى طيف لوني ساطع",
+        "زرّ ميكانيكي ثلاثي الأبعاد بإضاءة زمردية يغريك بالضغط",
+        "ومضة إلهام حية مضيئة محفوظة داخل قارورة زجاجية",
+        "بوصلة نحاسية فاخرة بإبرة ياقوتية تشير نحو فكرتك القادمة",
+        "ورقة تلتف زاويتها لتكشف عن بريق سري يثير الفضول",
+        "حجر بركاني أسود مرمّم بعروق ذهب الكينتسوغي المضيئة",
+        // Skill Studio (20)
+        "شريطان ورقيان متعانقان يصنعان حرف S منحوتاً برباط ذهبي",
+        "ريشة هندسية بفراغ سلبي حاد تحضن قطرة حبر ذهبية",
+        "حلقتا أوراق متداخلتان في عقدة ذاكرة لا تنتهي",
+        "ريشة كتابة بمنحنى ذهبي بجانب نقطة حبر قرمزية بارزة",
+        "دفتر بغلاف صلب وحلقات معدنية ورباط كهرماني أنيق",
+        "نجمة أفكار رباعية ساطعة داخل إطار تركيز هندسي",
+        "ثلاث بطاقات ملاحظات متدرّجة تعلوها علامة إنجاز مرجانية",
+        "شريط قراءة كحلي عريض تتوسطه نجمة ذهبية مفرّغة",
+        "لوح ورقي أبيض بكتلة صلبة وطيّة زمردية على خلفية داكنة",
+        "ست شفرات عدسة متماثلة تحيط بنواة تركيز زمردية مضيئة",
+        "ساعة رملية بلاتينية متماثلة تتوسطها حبة ذهب ساقطة",
+        "موجات صوتية متماثلة تنبعث من مؤشر كتابة سماوي مضيء",
+        "مذكرة من الجلد المخيط تحتضن ورقاً عاجياً وشريطاً حريرياً",
+        "زجاج سائل مصقول بحافة لامعة وقلم أبيض طافٍ",
+        "آلة كاتبة مينا زمردية تُخرج ورقة جديدة بذراع نحاسية",
+        "لوح نحاسي مصقول محفور عليه شعار الحزمة باللون الأسود",
+        "بومة ليلية بعينين لامعتين تسهر على ملاحظاتك المتأخرة",
+        "برعم فكرة نضر ينبت مباشرة من قارب ورقي مطوي",
+        "صاروخ ورقي منطلق للأعلى بذيل ذهبي ونجوم متلألئة",
+        "شبح لطيف من ورق مسطّر بعيون لامعة ونجوم عائمة",
+    )
+    override val appIconAnimationNames = listOf(
+        "تفتّح الأوراق",
+        "تموّج الحبر",
+        "ضغطة الختم",
+        "فرد الأوريغامي",
+        "توهّج الفانوس",
+        "وميض المنشور",
+        "دوران البوصلة",
+        "قفزة لطيفة",
+        "نقرة المفتاح",
+        "انزلاق البطاقات",
+    )
+    override val appIconAll = "الكل"
+    override val appIconClassic = "الكلاسيكية"
+    override val appIconSignature = "إبداع خالص"
+    override val appIconStudio = "استوديو المهارات"
+    override val appIconReplay = "إعادة الحركة"
+    override val appIconLaunchPreview = "معاينة الفتح"
+    override val appIconShapeSquircle = "منحني"
+    override val appIconShapeCircle = "دائري"
+    override val appIconShapeRounded = "مربّع"
+    override val appIconShapeMono = "أحادي"
+    override val appIconLaunchAnimation = "أنميشن فتح التطبيق"
+    override val appIconLaunchAnimationHint = "تشغيل حركة الأيقونة المختارة عند فتح التطبيق"
+    override fun appIconCraftedWith(skill: String) = "بمهارة: $skill"
     override val textSize = "حجم النص"
     override val textSizeNames = listOf("صغير", "افتراضي", "كبير", "كبير جدًا")
     override val textSample = "ملاحظاتك تعيش على هذا الجهاز، وهي ملكك."

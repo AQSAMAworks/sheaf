@@ -3,6 +3,7 @@ package app.sheaf.core.data
 
 import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.model.AccentSeed
+import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.FolderId
@@ -93,6 +94,8 @@ internal object SettingsCodec {
             "recentSearches" to recentSearches.joinToString(SEARCH_SEPARATOR),
             "foldedFolders" to foldedFolders.joinToString(" ") { it.value },
             "haptics" to haptics.toString(),
+            "appIcon" to appIcon.name,
+            "launchAnimation" to launchAnimation.toString(),
         )
     }
 
@@ -127,6 +130,8 @@ internal object SettingsCodec {
                 ?: defaults.recentSearches,
             foldedFolders = stored["foldedFolders"]?.split(' ')?.filter { it.isNotEmpty() }?.mapTo(LinkedHashSet(), ::FolderId) ?: defaults.foldedFolders,
             haptics = flag("haptics", defaults.haptics),
+            appIcon = stored.enum("appIcon", AppIcon.entries) ?: defaults.appIcon,
+            launchAnimation = flag("launchAnimation", defaults.launchAnimation),
         )
     }
 

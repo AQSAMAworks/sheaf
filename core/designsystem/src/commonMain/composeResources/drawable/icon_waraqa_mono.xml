@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Waraqa in one colour, for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M38,30H61L74,43V74A6,6 0,0 1,68 80H38A6,6 0,0 1,32 74V36A6,6 0,0 1,38 30ZM41.7,53A3.3,4.4 0,1 1,48.3 53A3.3,4.4 0,1 1,41.7 53ZM57.7,53A3.3,4.4 0,1 1,64.3 53A3.3,4.4 0,1 1,57.7 53ZM44,61.5H62V64.5H60.5V77.5L55,73.5L49.5,77.5V64.5H44Z" />
+</vector>

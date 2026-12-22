@@ -65,6 +65,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -128,6 +130,11 @@ class MainActivity : ComponentActivity() {
                     navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                 )
             }
+            // The launcher's icon follows the setting, at every start too: settings moved to a new phone arrive without
+            // it. Never on a guess: settings that couldn't be read leave the icon as it is.
+            LaunchedEffect(settings) {
+                if (settings.loaded) settings.settings.map { it.appIcon }.distinctUntilChanged().collect { LauncherIcon.show(applicationContext, it) }
+            }
             CompositionLocalProvider(LocalExportDelivery provides exportDelivery) {
             SheafApp(
                 notes = notes,
@@ -140,6 +147,7 @@ class MainActivity : ComponentActivity() {
                 saveExport = { exportZip(it, settings) },
                 commands = commands.receiveAsFlow(),
                 version = version,
+                playLaunchAnimation = true,
             )
             }
             // Housekeeping waits for the first screen to be laid out (two frames, wherever in a frame this starts): by

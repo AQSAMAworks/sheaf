@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Typewriter (macos-app-icon-designer): art. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M37.50,51.00H70.50Q79.00,51.00 79.00,59.50V71.50Q79.00,80.00 70.50,80.00H37.50Q29.00,80.00 29.00,71.50V59.50Q29.00,51.00 37.50,51.00Z"
+        android:fillColor="#44041A18" />
+    <path
+        android:pathData="M43.00,27.00H65.00Q69.50,27.00 69.50,31.50V53.50Q69.50,58.00 65.00,58.00H43.00Q38.50,58.00 38.50,53.50V31.50Q38.50,27.00 43.00,27.00Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="38" android:startY="26"
+                android:endX="70" android:endY="56"
+                android:type="linear">
+                <item android:color="#FFFFFFFF" android:offset="0" />
+                <item android:color="#FFF1F5F9" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M44,35.5H64M44,41.5H60M44,47.5H54"
+        android:strokeColor="#FF0F766E"
+        android:strokeWidth="2.3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M32.40,49.50H75.60Q79.50,49.50 79.50,53.40V53.40Q79.50,57.30 75.60,57.30H32.40Q28.50,57.30 28.50,53.40V53.40Q28.50,49.50 32.40,49.50Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="28" android:startY="49"
+                android:endX="28" android:endY="57"
+                android:type="linear">
+                <item android:color="#FF475569" android:offset="0" />
+                <item android:color="#FF1E293B" android:offset="0.4" />
+                <item android:color="#FF0F172A" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M31.5,51.5V41.5Q31.5,38.5 34.5,38.5H39.5"
+        android:strokeColor="#FFFBBF24"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M37.00,55.00H71.00Q78.50,55.00 78.50,62.50V71.50Q78.50,79.00 71.00,79.00H37.00Q29.50,79.00 29.50,71.50V62.50Q29.50,55.00 37.00,55.00Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="29" android:startY="55"
+                android:endX="79" android:endY="80"
+                android:type="linear">
+                <item android:color="#FF334155" android:offset="0" />
+                <item android:color="#FF1E293B" android:offset="0.5" />
+                <item android:color="#FF0F172A" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M35,56.5H73"
+        android:strokeColor="#55FFFFFF"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M37.00,64.00A3.00,3.00 0 1,0 43.00,64.00A3.00,3.00 0 1,0 37.00,64.00Z"
+        android:fillColor="#FFFFFBEB" />
+    <path
+        android:pathData="M46.30,64.00A3.00,3.00 0 1,0 52.30,64.00A3.00,3.00 0 1,0 46.30,64.00Z"
+        android:fillColor="#FFFFFBEB" />
+    <path
+        android:pathData="M55.70,64.00A3.00,3.00 0 1,0 61.70,64.00A3.00,3.00 0 1,0 55.70,64.00Z"
+        android:fillColor="#FFFFFBEB" />
+    <path
+        android:pathData="M65.00,64.00A3.00,3.00 0 1,0 71.00,64.00A3.00,3.00 0 1,0 65.00,64.00Z"
+        android:fillColor="#FFFFFBEB" />
+    <path
+        android:pathData="M45.20,70.50H62.80Q65.00,70.50 65.00,72.70V72.70Q65.00,74.90 62.80,74.90H45.20Q43.00,74.90 43.00,72.70V72.70Q43.00,70.50 45.20,70.50Z"
+        android:fillColor="#FFFBBF24" />
+</vector>

@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.sheaf.app.isDark
+import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.ThemeMode
@@ -36,10 +37,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.text.intl.Locale
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.FrameWindowScope
@@ -58,6 +64,7 @@ import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.rememberAppIconPainter
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.feature.editor.ExportDelivery
@@ -80,6 +87,7 @@ import kotlinx.coroutines.withContext
 import java.awt.Dimension
 import java.awt.FileDialog
 import java.awt.Frame
+import java.awt.Taskbar
 import java.io.File
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -97,7 +105,7 @@ fun main() {
     // One copy of the app at a time: a second one would hold its own copy of an open note, and its housekeeping
     // (empty notes, unused pictures) could remove what the first one has open. It says so and goes.
     val alone = holdInstanceLock(data)
-    // The language and theme last chosen, read without the store (which the other copy holds open).
+    // The language, theme and icon last chosen, read without the store (which the other copy holds open).
     val appearanceFile = data.resolve("appearance.properties")
     val appearance = readAppearance(appearanceFile)
     if (alone == false) return alreadyOpen(appearance)
@@ -142,7 +150,11 @@ fun main() {
             open?.let { runBlocking { it.notes.closeAll() } }
             exitApplication()
         }
-        Window(onCloseRequest = ::quit, title = "Sheaf", state = state) {
+        // The window wears the icon picked in settings, and the last one picked until they are open.
+        val icon by produceState(appearance.icon, open) { open?.settings?.settings?.collect { value = it.appIcon } }
+        val iconPainter = rememberAppIconPainter(icon, corner = ICON_CORNER)
+        LaunchedEffect(iconPainter) { showInDock(iconPainter) }
+        Window(onCloseRequest = ::quit, title = "Sheaf", state = state, icon = iconPainter) {
             window.minimumSize = Dimension(360, 480)
             val ready = open
             if (ready == null) {
@@ -156,8 +168,8 @@ fun main() {
             val current by settings.settings.collectAsState()
             val strings = appStrings(current.language, Locale.current.toLanguageTag())
             // Kept beside the lock whenever it changes, for the next start and for a second copy of the app.
-            LaunchedEffect(current.language, current.theme) {
-                if (settings.loaded) withContext(Dispatchers.IO) { writeAppearance(appearanceFile, Appearance(current.language, current.theme)) }
+            LaunchedEffect(current.language, current.theme, current.appIcon) {
+                if (settings.loaded) withContext(Dispatchers.IO) { writeAppearance(appearanceFile, Appearance(current.language, current.theme, current.appIcon)) }
             }
             Menus(strings, current.defaultView, onCommand = { commands.trySend(it) }, onLayout = { layout ->
                 scope.launch { settings.update { it.copy(defaultView = layout) } }
@@ -183,6 +195,7 @@ fun main() {
                 version = VERSION,
                 // The menu bar below carries the shortcuts, so the app doesn't answer them a second time.
                 keyShortcuts = false,
+                playLaunchAnimation = true,
             )
             }
         }
@@ -190,6 +203,20 @@ fun main() {
 }
 
 private const val VERSION = "0.1.0"
+
+/** How round the app's icon is on the desktop, as a share of its side. */
+private const val ICON_CORNER = 0.24f
+
+/** Puts [icon] in the Dock on a Mac, which shows no window icons; other systems take the window's. */
+private fun showInDock(icon: Painter) {
+    runCatching {
+        if (!Taskbar.isTaskbarSupported()) return
+        val taskbar = Taskbar.getTaskbar()
+        if (taskbar.isSupported(Taskbar.Feature.ICON_IMAGE)) {
+            taskbar.iconImage = icon.toAwtImage(Density(1f), LayoutDirection.Ltr, Size(512f, 512f))
+        }
+    }.onFailure { System.err.println("Sheaf: the Dock icon could not be changed: ${it.describe()}") }
+}
 
 /** The most text an imported file may hold: far more than any note, short of filling memory. */
 private const val MAX_TEXT_BYTES = 5L * 1024 * 1024
@@ -369,6 +396,7 @@ private fun alreadyOpen(appearance: Appearance) = application {
     DialogWindow(
         onCloseRequest = ::exitApplication,
         title = "Sheaf",
+        icon = rememberAppIconPainter(appearance.icon, corner = ICON_CORNER),
         state = rememberDialogState(size = DpSize(440.dp, 240.dp)),
         resizable = false,
     ) {
@@ -392,10 +420,14 @@ private fun alreadyOpen(appearance: Appearance) = application {
 }
 
 /**
- * The language and theme chosen in the app, kept in a small file beside the lock: a second copy of the app can't
+ * The language, theme and icon chosen in the app, kept in a small file beside the lock: a second copy of the app can't
  * open the store the first one holds, and the first start's window shows before the store opens.
  */
-private class Appearance(val language: AppLanguage = AppLanguage.System, val theme: ThemeMode = ThemeMode.System) {
+private class Appearance(
+    val language: AppLanguage = AppLanguage.System,
+    val theme: ThemeMode = ThemeMode.System,
+    val icon: AppIcon = AppIcon.Sheaf,
+) {
     @androidx.compose.runtime.Composable
     fun strings(): SheafStrings = appStrings(language, Locale.current.toLanguageTag())
 
@@ -407,7 +439,8 @@ private fun readAppearance(file: File): Appearance {
     val saved = runCatching { Properties().apply { file.inputStream().use(::load) } }.getOrNull() ?: return Appearance()
     val language = AppLanguage.entries.firstOrNull { it.name == saved.getProperty("language") } ?: AppLanguage.System
     val theme = ThemeMode.entries.firstOrNull { it.name == saved.getProperty("theme") } ?: ThemeMode.System
-    return Appearance(language, theme)
+    val icon = AppIcon.entries.firstOrNull { it.name == saved.getProperty("icon") } ?: AppIcon.Sheaf
+    return Appearance(language, theme, icon)
 }
 
 /** Saves [appearance], whole or not at all: written beside the file, then moved over it. */
@@ -415,6 +448,7 @@ private fun writeAppearance(file: File, appearance: Appearance) {
     val properties = Properties()
     properties["language"] = appearance.language.name
     properties["theme"] = appearance.theme.name
+    properties["icon"] = appearance.icon.name
     runCatching {
         file.parentFile?.mkdirs()
         val temp = File(file.parentFile, "${file.name}.tmp")

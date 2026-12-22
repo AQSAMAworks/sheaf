@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Typewriter (macos-app-icon-designer): monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M43.00,27.00H65.00Q69.50,27.00 69.50,31.50V47.50Q69.50,52.00 65.00,52.00H43.00Q38.50,52.00 38.50,47.50V31.50Q38.50,27.00 43.00,27.00Z M44,35H64V38H44Z M44,41H59V44H44Z"
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd" />
+    <path
+        android:pathData="M37.00,53.00H71.00Q78.50,53.00 78.50,60.50V71.50Q78.50,79.00 71.00,79.00H37.00Q29.50,79.00 29.50,71.50V60.50Q29.50,53.00 37.00,53.00Z M38.20,63.00A2.80,2.80 0 1,0 43.80,63.00A2.80,2.80 0 1,0 38.20,63.00Z M51.20,63.00A2.80,2.80 0 1,0 56.80,63.00A2.80,2.80 0 1,0 51.20,63.00Z M64.20,63.00A2.80,2.80 0 1,0 69.80,63.00A2.80,2.80 0 1,0 64.20,63.00Z M45.10,70.00H62.90Q65.00,70.00 65.00,72.10V72.10Q65.00,74.20 62.90,74.20H45.10Q43.00,74.20 43.00,72.10V72.10Q43.00,70.00 45.10,70.00Z"
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd" />
+</vector>

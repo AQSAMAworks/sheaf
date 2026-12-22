@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nib (logo-design): monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M54,24.5L75,54L65.5,73.5H42.5L33,54Z M52.4,24.5H55.6V52H52.4Z M48.60,54.50A5.40,5.40 0 1,0 59.40,54.50A5.40,5.40 0 1,0 48.60,54.50Z"
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd" />
+    <path
+        android:pathData="M44.60,75.50H63.40Q66.50,75.50 66.50,78.60V78.60Q66.50,81.70 63.40,81.70H44.60Q41.50,81.70 41.50,78.60V78.60Q41.50,75.50 44.60,75.50Z"
+        android:fillColor="#FF000000" />
+</vector>

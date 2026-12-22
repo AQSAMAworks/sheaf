@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quill (logo-design): art. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:translateX="1.2" android:translateY="2.4">
+    <path
+        android:pathData="M75.5,27.5C60,26.5 44,36 37.5,52.5L45.5,51.5L35.5,58.5C33.5,63.5 32.5,68.5 31.5,73.5L34.5,75.5C43,72 52.5,67 60,59.5L54.5,56.5L63.5,55.5C72,46.5 76.5,36.5 75.5,27.5Z"
+        android:fillColor="#241E293B" />
+    </group>
+    <path
+        android:pathData="M75.5,27.5C60,26.5 44,36 37.5,52.5L45.5,51.5L35.5,58.5C33.5,63.5 32.5,68.5 31.5,73.5L34.5,75.5C43,72 52.5,67 60,59.5L54.5,56.5L63.5,55.5C72,46.5 76.5,36.5 75.5,27.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="32" android:startY="74"
+                android:endX="76" android:endY="27"
+                android:type="linear">
+                <item android:color="#FF0F2F28" android:offset="0" />
+                <item android:color="#FF1A4D41" android:offset="0.55" />
+                <item android:color="#FF0C221D" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M73.5,29.5Q54,48 31.5,75.5"
+        android:strokeColor="#FFFFFBF2"
+        android:strokeWidth="2.3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M62.30,73.00A6.20,6.20 0 1,0 74.70,73.00A6.20,6.20 0 1,0 62.30,73.00Z"
+        android:fillColor="#FFDC2626" />
+    <path
+        android:pathData="M64.70,71.00A1.80,1.80 0 1,0 68.30,71.00A1.80,1.80 0 1,0 64.70,71.00Z"
+        android:fillColor="#88FFFFFF" />
+</vector>

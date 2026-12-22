@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hourglass (icon-draw): monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M36.70,27.50H71.30Q74.50,27.50 74.50,30.70V30.80Q74.50,34.00 71.30,34.00H36.70Q33.50,34.00 33.50,30.80V30.70Q33.50,27.50 36.70,27.50Z"
+        android:fillColor="#FF000000" />
+    <path
+        android:pathData="M36.70,74.00H71.30Q74.50,74.00 74.50,77.20V77.30Q74.50,80.50 71.30,80.50H36.70Q33.50,80.50 33.50,77.30V77.20Q33.50,74.00 36.70,74.00Z"
+        android:fillColor="#FF000000" />
+    <path
+        android:pathData="M38,34H70L57.5,51.5H50.5Z M45.5,38.5H62.5L55.5,48.5H52.5Z"
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd" />
+    <path
+        android:pathData="M50.5,56.5H57.5L70,74H38Z"
+        android:fillColor="#FF000000" />
+    <path
+        android:pathData="M50.80,54.00A3.20,3.20 0 1,0 57.20,54.00A3.20,3.20 0 1,0 50.80,54.00Z"
+        android:fillColor="#FF000000" />
+</vector>

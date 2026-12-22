@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glass (macos-app-icon-designer): ground. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="10" android:startY="8"
+                android:endX="98" android:endY="100"
+                android:type="linear">
+                <item android:color="#FF06B6D4" android:offset="0" />
+                <item android:color="#FF0284C7" android:offset="0.45" />
+                <item android:color="#FF1E3A8A" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="34" android:centerY="34"
+                android:gradientRadius="46"
+                android:type="radial">
+                <item android:color="#8867E8F9" android:offset="0" />
+                <item android:color="#2238BDF8" android:offset="0.6" />
+                <item android:color="#001E3A8A" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="78" android:centerY="76"
+                android:gradientRadius="36"
+                android:type="radial">
+                <item android:color="#66A855F7" android:offset="0" />
+                <item android:color="#001E3A8A" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

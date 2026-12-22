@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.designsystem.AppIconLaunchSplash
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.SheafStrings
@@ -159,6 +160,7 @@ fun SheafApp(
     commands: Flow<AppCommand> = emptyFlow(),
     version: String = "",
     keyShortcuts: Boolean = true,
+    playLaunchAnimation: Boolean = false,
 ) {
     SheafRoot(
         notes = notes,
@@ -173,6 +175,7 @@ fun SheafApp(
         commands = commands,
         version = version,
         keyShortcuts = keyShortcuts,
+        playLaunchAnimation = playLaunchAnimation,
     )
 }
 
@@ -229,8 +232,10 @@ internal fun SheafRoot(
     version: String = "",
     start: ShellStart = ShellStart(),
     keyShortcuts: Boolean = true,
+    playLaunchAnimation: Boolean = false,
 ) {
     val current by settings.settings.collectAsState()
+    var showLaunchSplash by rememberSaveable { mutableStateOf(playLaunchAnimation) }
     val strings = appStrings(current.language, Locale.current.toLanguageTag())
     SheafTheme(
         darkTheme = current.isDark(isSystemInDarkTheme()),
@@ -242,7 +247,15 @@ internal fun SheafRoot(
     ) {
         // The root surface gives every screen the theme's ground and its content colour, so nothing falls back to black.
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
-            Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts)
+            Box(Modifier.fillMaxSize()) {
+                Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts)
+                if (showLaunchSplash && current.launchAnimation) {
+                    AppIconLaunchSplash(
+                        icon = current.appIcon,
+                        onFinished = { showLaunchSplash = false },
+                    )
+                }
+            }
         }
     }
 }

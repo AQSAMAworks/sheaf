@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprout (iconfever): monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M54,48C46,33 32,33 31.5,43.5C31.5,52.5 43.5,56.5 54,48Z"
+        android:fillColor="#FF000000" />
+    <path
+        android:pathData="M54,45C56,30 71,27 76,36.5C78.5,45.5 65.5,53 54,45Z"
+        android:fillColor="#FF000000" />
+    <path
+        android:pathData="M54,59V44"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="4.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M29,61H79L70.5,74.5H37.5Z"
+        android:fillColor="#FF000000" />
+</vector>
