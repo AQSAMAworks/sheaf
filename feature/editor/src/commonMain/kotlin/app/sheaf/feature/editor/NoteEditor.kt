@@ -211,6 +211,8 @@ fun NoteEditor(
             before = height
             val block = controller.selection.value?.block
             if (!shorter || block == null) return@collectLatest
+            // The height can change while the page is being measured, when it can't be scrolled.
+            withFrameNanos { }
             val info = listState.layoutInfo
             val row = info.visibleItemsInfo.firstOrNull { it.key == block.value } ?: return@collectLatest
             val under = row.offset + row.size + clearance - info.viewportEndOffset

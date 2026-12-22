@@ -82,7 +82,7 @@ internal fun PinnedCarousel(
 ) {
     val state = rememberCarouselState { pinned.size }
     val room = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } - Gutter * 2
-    val height = PinnedCardHeight * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+    val height = PinnedCardTodos + PinnedCardWords * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
     val least = MinPinnedWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val shape = MaterialTheme.shapes.extraLarge
     val picked = BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
@@ -222,8 +222,11 @@ private fun PinnedCard(
     }
 }
 
-/** Room for the folder's line, a title and two to-dos at full touch size. */
-private val PinnedCardHeight = 180.dp
+/** Room on a pinned card for two to-dos at full touch size, which larger text still fits in. */
+private val PinnedCardTodos = 96.dp
+
+/** Room for its folder's line, its title and the space around them, which grows with the text. */
+private val PinnedCardWords = 84.dp
 
 private val CardGap = 8.dp
 
