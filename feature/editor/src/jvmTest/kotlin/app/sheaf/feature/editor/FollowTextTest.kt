@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -119,7 +120,7 @@ class FollowTextTest {
         // Edits arrive on whichever thread brings them, so the test can choose the moment.
         val here = NoteRepository(phone, scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
         runDesktopComposeUiTest(width = 800, height = 900) {
-            setContent { SheafTheme(strings = EnglishStrings) { NoteEditorScreen(here, id, onBack = {}) } }
+            setContent { SheafTheme(strings = EnglishStrings) { NoteEditorScreen(here, id, onBack = {}, onOpenNote = {}) } }
             settle()
             onNodeWithText("Buy milk").performClick()
             settle()
@@ -134,6 +135,12 @@ class FollowTextTest {
             }
             settle()
             onNodeWithText("Please: Buy milkab").assertExists()
+            // The toolbar knows where the caret went too.
+            onNodeWithContentDescription(EnglishStrings.format).performClick()
+            settle()
+            onNodeWithContentDescription(EnglishStrings.linkToNote).performClick()
+            settle()
+            onNodeWithText("Please: Buy milkab[[").assertExists()
         }
     }
 

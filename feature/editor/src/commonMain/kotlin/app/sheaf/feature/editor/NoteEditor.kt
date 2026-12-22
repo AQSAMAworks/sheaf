@@ -1180,6 +1180,7 @@ private fun BlockField(
         composition = null
         // The row may not be attached yet on the frame it appears; it asks again when it is.
         runCatching { requester.requestFocus() }
+        if (focused) controller.onSelection(block.id, caret.offset, caret.offset)
         controller.focusConsumed()
     }
 

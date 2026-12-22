@@ -453,6 +453,7 @@ private fun CellField(
         selection = TextRange(wanted.offset.coerceIn(0, text.length))
         composition = null
         runCatching { requester.requestFocus() }
+        if (focused) tables.onSelection(cell, selection.end)
         tables.focusConsumed()
     }
     fun onKey(event: KeyEvent): Boolean {

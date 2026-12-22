@@ -93,8 +93,9 @@ internal class NoteFile(val createdAt: Long, val updatedAt: Long, val snapshot: 
             .array()
     }
 
+    /** [bytes] is the note's length; files written before it was have none. */
     @Serializable
-    private class Header(val created: Long, val updated: Long, val bytes: Int)
+    private class Header(val created: Long, val updated: Long, val bytes: Int? = null)
 
     companion object {
         private val Magic = "SHEAF\u0000".encodeToByteArray()
@@ -115,7 +116,7 @@ internal class NoteFile(val createdAt: Long, val updatedAt: Long, val snapshot: 
                 throw Damaged(e)
             }
             // Cut short by an upload that broke off, where the storage shows such a file.
-            if (header.bytes != buffer.remaining()) throw Damaged()
+            if (header.bytes != null && header.bytes != buffer.remaining()) throw Damaged()
             return NoteFile(header.created.coerceIn(Times), header.updated.coerceIn(Times), ByteArray(buffer.remaining()).also(buffer::get))
         }
     }

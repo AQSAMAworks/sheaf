@@ -8,9 +8,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
 import java.net.URI
 import java.net.URLEncoder
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -48,6 +50,17 @@ class StorageTest {
         assertNull(phone.store.note(gone))
         assertEquals(SyncReport(0, 0, SkippedFiles(), heardAll = true), phone.sync())
         assertEquals(SyncReport(0, 0, SkippedFiles(), heardAll = true), laptop.sync())
+    }
+
+    @Test
+    fun aNoteFileFromBeforeItsLengthWasWrittenIsRead() {
+        val note = NoteFile(1, 2, byteArrayOf(7, 8, 9))
+        val header = """{"created":1,"updated":2}""".encodeToByteArray()
+        val old = ByteBuffer.allocate(12 + header.size + 3)
+            .put("SHEAF\u0000".encodeToByteArray()).putShort(1).putInt(header.size).put(header).put(note.snapshot).array()
+        assertContentEquals(note.snapshot, NoteFile.decode(old).snapshot)
+        assertContentEquals(note.snapshot, NoteFile.decode(note.encode()).snapshot)
+        assertFailsWith<Damaged> { NoteFile.decode(note.encode().dropLast(1).toByteArray()) }
     }
 
     @Test

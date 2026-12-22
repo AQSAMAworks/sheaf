@@ -108,6 +108,8 @@ fn listing_trash_restore_and_delete() {
     let gone = store.create_note().unwrap();
     let note = store.load_note(keep.clone(), 1).unwrap();
     write(&note, "Keep", &["a   long\n\nbody"]);
+    // Times are in milliseconds; this save is later than both notes.
+    std::thread::sleep(std::time::Duration::from_millis(3));
     store.save_note(keep.clone(), note).unwrap();
 
     let listed = store.list_notes(false).unwrap();
