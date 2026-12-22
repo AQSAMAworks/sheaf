@@ -416,6 +416,7 @@ private fun StatusCard(state: SyncState, controls: SyncControls, onSignIn: () ->
                         (state as? SyncState.Idle)?.skipped?.let {
                             if (it.unreadable > 0) add(strings.syncSkipped(it.unreadable))
                             if (it.newer > 0) add(strings.syncNewer(it.newer))
+                            if (it.refused > 0) add(strings.syncRefused(it.refused))
                         }
                     }
                     lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }

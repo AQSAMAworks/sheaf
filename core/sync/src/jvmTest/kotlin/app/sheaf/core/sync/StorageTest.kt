@@ -46,8 +46,8 @@ class StorageTest {
         assertContains(phone.store.exportMarkdown(note), "from the laptop")
         assertContains(laptop.store.exportMarkdown(note), "from the phone")
         assertNull(phone.store.note(gone))
-        assertEquals(SyncReport(0, 0, SkippedFiles()), phone.sync())
-        assertEquals(SyncReport(0, 0, SkippedFiles()), laptop.sync())
+        assertEquals(SyncReport(0, 0, SkippedFiles(), heardAll = true), phone.sync())
+        assertEquals(SyncReport(0, 0, SkippedFiles(), heardAll = true), laptop.sync())
     }
 
     @Test
@@ -273,6 +273,42 @@ class StorageTest {
             assertNull(auth(server).signIn(browser(server) { "state=${it["state"]}&error=access_denied" }))
         }
         Unit
+    }
+
+    @Test
+    fun theTagAFileIsWrittenWithIsTheOneItIsListedWith() = runBlocking {
+        suspend fun check(storage: RemoteStorage, path: String) {
+            val first = storage.put(path, byteArrayOf(1), null, "$path.part")
+            assertEquals(first, storage.list().single { it.path == path }.tag)
+            val second = storage.put(path, byteArrayOf(1, 2), storage.list().single { it.path == path }, "$path.part")
+            assertEquals(second, storage.list().single { it.path == path }.tag)
+            assertTrue(first.isNotEmpty() && second.isNotEmpty() && first != second)
+        }
+        check(FolderStorage(Files.createTempDirectory("sheaf-tags").toFile()), "notes/a")
+        for (moves in listOf(true, false)) WebDavServer(canMove = moves).use { check(dav(it), "notes/a") }
+        DriveServer().use { check(DriveStorage(http, auth(it), "refresh-1", it.hosts), "notes/a") }
+    }
+
+    @Test
+    fun aServerSaysWhichFileIsTooBig() = runBlocking {
+        for (moves in listOf(true, false)) WebDavServer(canMove = moves).use { server ->
+            val storage = dav(server)
+            server.takes = 10
+            assertFailsWith<TooLargeThere> { storage.put("notes/a", ByteArray(11), null, "notes/a.part") }
+            storage.put("notes/a", ByteArray(10), null, "notes/a.part")
+            assertEquals(listOf("notes/a"), storage.list().map { it.path })
+        }
+    }
+
+    @Test
+    fun driveNeverUsesOneAccountsTokenForAnother() = runBlocking {
+        DriveServer().use { server ->
+            val auth = auth(server)
+            assertEquals("access-1", auth.token("refresh-1"))
+            server.refresh = "refresh-2"
+            server.access = "access-2"
+            assertEquals("access-2", auth.token("refresh-2"))
+        }
     }
 
     @Test

@@ -58,8 +58,11 @@ enum class SyncStage { Looking, Receiving, Sending }
 /** [done] of [total] files of the present stage; both 0 while it isn't known yet. */
 data class SyncProgress(val stage: SyncStage, val done: Int = 0, val total: Int = 0)
 
-/** Files a sync left alone: [unreadable] ones are damaged or too big, [newer] ones come from a newer Sheaf. */
-data class SkippedFiles(val unreadable: Int = 0, val newer: Int = 0)
+/**
+ * Files a sync left alone: [unreadable] ones are damaged or too big, [newer] ones come from a newer Sheaf, and
+ * [refused] ones are bigger than the server takes.
+ */
+data class SkippedFiles(val unreadable: Int = 0, val newer: Int = 0, val refused: Int = 0)
 
 sealed interface SyncState {
     /** Not set up. */

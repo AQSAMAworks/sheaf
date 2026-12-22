@@ -48,6 +48,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -68,6 +70,8 @@ import kotlin.time.Duration.Companion.seconds
  * @param io where disk work runs (Dispatchers.IO in the app).
  * @param now the time in milliseconds since the Unix epoch, for the trash's retention.
  * @param lingerDelay how long a note stays open after its last handle lets go.
+ * @param edits where screens edit notes (Dispatchers.Main in the app). What another device wrote goes into an open note
+ * there too, so it never lands between a field's text being compared and changed.
  */
 class NoteRepository(
     private val store: NoteStore,
@@ -77,6 +81,7 @@ class NoteRepository(
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     /** How long a note stays open after its last handle lets go, in case a screen opens it again. */
     private val lingerDelay: Duration = 1.seconds,
+    private val edits: CoroutineContext = EmptyCoroutineContext,
 ) {
     /** Goes up after every write, so the flows know to query again. */
     private val revision = MutableStateFlow(0L)
@@ -325,19 +330,24 @@ class NoteRepository(
     suspend fun receiveNote(remote: String, id: NoteId, bytes: ByteArray, createdAt: Long, updatedAt: Long): Boolean {
         // What is typed and not saved yet goes in first, so the merge is of everything there is.
         registry.withLock { live[id] }?.flush()
-        val merged = withContext(io) { store.receiveNote(remote, id, bytes, createdAt, updatedAt) }
-        if (!merged) return false
-        registry.withLock { live[id]?.takeUnless { it.closed || it.gone.value }?.receive(bytes) }
-        changed()
-        return true
+        // Once it is in the store, the open editor and the lists hear of it even if the sync is stopped just then.
+        return withContext(NonCancellable) {
+            val merged = withContext(io) { store.receiveNote(remote, id, bytes, createdAt, updatedAt) }
+            if (merged) {
+                // Not under the registry: closing every note holds it, and the main thread may be waiting for that.
+                registry.withLock { live[id] }?.receive(bytes)
+                changed()
+            }
+            merged
+        }
     }
 
     /** Takes over newer folders, trash and deletions; an editor holding a note that was deleted is told. */
-    suspend fun mergeLibrary(state: LibraryState): Boolean {
+    suspend fun mergeLibrary(state: LibraryState): Boolean = withContext(NonCancellable) {
         val outcome = withContext(io) { store.mergeLibrary(state) }
         if (outcome.changed) changed()
         if (outcome.deletedNotes.isNotEmpty()) markGone()
-        return outcome.changed
+        outcome.changed
     }
 
     /** Keeps an attachment that arrived, if its bytes are the ones [hash] names. False when they are not. */
@@ -481,9 +491,13 @@ class NoteRepository(
         }
 
         /** Takes in changes the store already has, which came from another device: nothing is left to save. */
-        fun receive(bytes: ByteArray) {
-            document.import(bytes)
-            _content.value = read()
+        suspend fun receive(bytes: ByteArray) = withContext(edits) {
+            saving.withLock {
+                if (!closed && !_gone.value) {
+                    document.import(bytes)
+                    _content.value = read()
+                }
+            }
         }
 
         fun newUndoStep() {
@@ -524,7 +538,7 @@ class NoteRepository(
 
         /**
          * Saves what is left and closes the document; a note made this run, left empty and asked to be discarded
-         * ([discard]) is deleted. Runs under [registry], after the note has left [live].
+         * ([discard]) is deleted, or goes to the trash if another device may have it by now. Runs under [registry], after the note has left [live].
          */
         suspend fun finish(discard: Boolean) {
             pendingSave?.cancel()
@@ -535,7 +549,7 @@ class NoteRepository(
                     closed = true
                     document.close()
                     val delete = discard && empty && !_gone.value && id in createdHere
-                    if (delete) store.deleteNote(id)
+                    if (delete) store.discardNote(id)
                     delete
                 }
             }
@@ -736,7 +750,8 @@ class NoteRepository(
 
     /**
      * The housekeeping for app start: deletes notes kept in the trash longer than [trashDays] (none for 0, and
-     * none for null: the settings couldn't be read, so how long to keep them isn't known), notes left empty, then
+     * none for null: the settings couldn't be read, so how long to keep them isn't known; or notes are synced, and one
+     * may have been taken out of the trash on another device: then the sync does it), notes left empty, then
      * pictures no note uses. Failures are left to the scope's handler, so housekeeping never stops the app.
      *
      * Run it once the first screen has been shown, so a note the app reopens as it comes back has already asked

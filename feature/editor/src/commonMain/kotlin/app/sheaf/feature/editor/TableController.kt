@@ -96,9 +96,16 @@ class TableController internal constructor(private val editor: EditorController)
     /**
      * The field of [cell] now holds [text] with the caret at [caret]. Returns false when the change was refused, so the
      * field redraws from the note. A line break at the end of what was typed is a soft keyboard's Enter: see [onEnter].
+     * [shown] is as in [EditorController.onTextChange].
      */
-    fun onTextChange(cell: TableCell, text: String, caret: Int): Boolean {
+    fun onTextChange(cell: TableCell, text: String, caret: Int, shown: String? = null): Boolean {
         val old = text(cell) ?: return false
+        if (shown != null && shown != old) {
+            if (text == shown) return false
+            val meant = rebase(shown, text, caret, old) ?: return false
+            if (onTextChange(cell, meant.text, meant.caret)) requestFocus(cell, meant.caret)
+            return false
+        }
         if (text == old) return true
         if (editor.readOnly) return false
         val change = diff(old, text, caret)
@@ -330,7 +337,7 @@ class TableController internal constructor(private val editor: EditorController)
     private fun table(id: BlockId): BlockKind.Table? = editor.block(id)?.kind as? BlockKind.Table
 
     /** The text of [cell], or null once its row, its column or the table is gone. */
-    private fun text(cell: TableCell): String? = table(cell.table)?.cell(cell.row, cell.column)
+    internal fun text(cell: TableCell): String? = table(cell.table)?.cell(cell.row, cell.column)
 
     private fun place(cell: TableCell): Pair<Int, Int>? {
         val table = table(cell.table) ?: return null

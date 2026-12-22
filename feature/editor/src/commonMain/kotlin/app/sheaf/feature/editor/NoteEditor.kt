@@ -60,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -741,7 +742,10 @@ private fun TitleField(
     BasicTextField(
         value = value,
         onValueChange = {
-            val line = it.replace('\n', ' ')
+            val typed = it.replace('\n', ' ')
+            // Another device's title may have arrived since the field was drawn.
+            val now = controller.content.value.title
+            val line = if (now == value) typed else rebase(value, typed, typed.length, now)?.text ?: now
             value = line
             controller.setTitle(line)
         },
@@ -1137,6 +1141,15 @@ private fun BlockField(
     // The engine holds the text; the field only keeps where the caret is and what the keyboard is composing.
     var selection by remember(block.id) { mutableStateOf(TextRange(block.text.length)) }
     var composition by remember(block.id) { mutableStateOf<TextRange?>(null) }
+    var focused by remember { mutableStateOf(false) }
+    var moved = false
+    val shown = rememberShownText(block.id, block.text, { controller.block(block.id)?.text }) { edit ->
+        selection = TextRange(edit.follow(selection.start), edit.follow(selection.end))
+        // The keyboard starts the word it was composing again.
+        composition = null
+        moved = true
+    }
+    if (moved) SideEffect { if (focused) controller.onSelection(block.id, selection.start, selection.end) }
     val inline = InlineColors(
         code = colors.surfaceContainerHighest,
         highlight = colors.tertiaryContainer.copy(alpha = .7f),
@@ -1165,7 +1178,6 @@ private fun BlockField(
     }
 
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    var focused by remember { mutableStateOf(false) }
 
     // The "/" menu, the notes to link to or a sum's result, when one is open in this block.
     val menu = rememberCaretMenu(controller, block.id, readOnly)
@@ -1185,8 +1197,9 @@ private fun BlockField(
     BasicTextField(
         value = value,
         onValueChange = { new ->
-            val accepted = controller.onTextChange(block.id, new.text, new.selection.end, slashMatches = menu != null && menu.count > 0)
+            val accepted = controller.onTextChange(block.id, new.text, new.selection.end, slashMatches = menu != null && menu.count > 0, shown = shown.text)
             if (accepted) {
+                shown.text = new.text
                 selection = new.selection
                 composition = new.composition
                 controller.onSelection(block.id, new.selection.start, new.selection.end)

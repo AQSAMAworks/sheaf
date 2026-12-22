@@ -6,10 +6,13 @@ import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.NoteDetails
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,6 +50,46 @@ class TwoDevicesTest {
         laptop.mergeLibrary(phone.libraryState())
         assertEquals(null, laptop.note(id))
         editor.close()
+    }
+
+    @Test
+    fun aSyncStoppedAsANoteArrivesStillTellsItsEditor() = runTest {
+        val (phone, laptop) = store() to store()
+        val main = StandardTestDispatcher(testScheduler, "main")
+        val here = NoteRepository(phone, backgroundScope, StandardTestDispatcher(testScheduler), edits = main)
+        val id = here.importMarkdown("Tickets")
+        laptop.receiveNote("dav", id, phone.outgoingNote(id)!!.bytes, 1, 2)
+        val there = laptop.openNote(id)
+        there.insertBlock(null, 1, BlockKind.Paragraph, "from the laptop")
+        laptop.saveNote(id, there)
+        val editor = here.open(id)
+        val note = laptop.outgoingNote(id)!!
+        val sync = backgroundScope.launch { here.receiveNote("dav", id, note.bytes, note.createdAt, note.updatedAt) }
+        // Stopped once the store has it: the file won't be read again, so the editor must hear now.
+        while ("laptop" !in phone.exportMarkdown(id)) yield()
+        assertEquals(1, editor.content.value.blocks.size)
+        sync.cancel()
+        delay(5_000)
+        assertEquals(listOf("Tickets", "from the laptop"), editor.content.value.blocks.map { it.text })
+        editor.close()
+    }
+
+    @Test
+    fun anEmptyNoteAnotherDeviceMayHaveGoesToTheTrash() = runTest {
+        val (phone, laptop) = store() to store()
+        val here = repository(phone)
+        val id = here.createNote()
+        val editor = here.open(id)
+        editor.edit { insertBlock(null, 0, BlockKind.Paragraph, "x") }
+        editor.edit { deleteBlock(blocks().single().id) }
+        editor.flush()
+        val note = phone.outgoingNote(id)!!
+        laptop.receiveNote("dav", id, note.bytes, note.createdAt, note.updatedAt)
+        phone.markSent("dav", id, note.version)
+        editor.release(discardIfEmpty = true)
+        delay(5_000)
+        assertTrue(phone.note(id)!!.trashed)
+        assertFalse(phone.libraryState().notes.single().deleted)
     }
 
     @Test

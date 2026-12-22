@@ -191,6 +191,8 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun purgeTrash(olderThanMillis: Long): Int = ffi { store.purgeTrash(olderThanMillis).toInt() }
 
+    override fun discardNote(id: NoteId): Boolean = ffi { store.discardNote(id.value) }
+
     override fun removeEmptyNotes(createdBeforeMillis: Long, keep: Set<NoteId>): List<NoteId> =
         ffi { store.removeEmptyNotes(createdBeforeMillis, keep.map { it.value }).map(::NoteId) }
 

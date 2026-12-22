@@ -13,6 +13,9 @@ interface DeviceLock {
 
     /** Asks for it, saying [reason]; true when the person passed. */
     suspend fun unlock(reason: String): Boolean
+
+    /** A locked note was opened and is on the screen now, or no longer: its picture belongs in no list of recent apps. */
+    fun showsLocked(shown: Boolean) = Unit
 }
 
 /** No unlock to ask for: nothing can be locked here, and what another device locked stays closed. */

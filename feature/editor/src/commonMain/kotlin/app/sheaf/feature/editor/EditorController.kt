@@ -328,11 +328,19 @@ class EditorController(
      * The text field of [id] now holds [text] with the caret at [caret] (UTF-16). Returns false when the change
      * was refused (the block is gone, or the note is [readOnly]), so the field can redraw from [content].
      * [slashMatches] says whether the open menu ([slash]) lists anything: when it lists nothing, Enter closes it and breaks
-     * the line as usual rather than being kept for a choice.
+     * the line as usual rather than being kept for a choice. [shown] is the text the field held before this change: when
+     * another device's edit has reached the note since, the change is made to that text and the field redraws.
      */
-    fun onTextChange(id: BlockId, text: String, caret: Int, slashMatches: Boolean = true): Boolean {
+    fun onTextChange(id: BlockId, text: String, caret: Int, slashMatches: Boolean = true, shown: String? = null): Boolean {
         val block = block(id) ?: return false
         val old = block.text
+        if (shown != null && shown != old) {
+            if (text == shown) return false
+            val meant = rebase(shown, text, caret, old) ?: return false
+            _focus.value = null
+            if (onTextChange(id, meant.text, meant.caret, slashMatches) && _focus.value == null) requestFocus(id, meant.caret)
+            return false
+        }
         // Moving the caret or the selection is fine in a note only being read; changing its text isn't.
         if (text == old) return true
         if (readOnly) return false

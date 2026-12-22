@@ -52,6 +52,7 @@ interface SyncStrings {
     fun syncLast(elapsed: Elapsed): String
     fun syncSkipped(files: Int): String
     fun syncNewer(files: Int): String
+    fun syncRefused(files: Int): String
     val syncNow: String
     val syncStop: String
     val syncSignInAgain: String
@@ -145,6 +146,8 @@ internal object EnglishSyncStrings : SyncStrings {
     override fun syncSkipped(files: Int) =
         if (files == 1) "One file couldn’t be read and was left alone." else "$files files couldn’t be read and were left alone."
     override fun syncNewer(files: Int) = "Some notes come from a newer Sheaf. Update the app here to see them."
+    override fun syncRefused(files: Int) =
+        if (files == 1) "One file is bigger than the server takes, so it stays only here." else "$files files are bigger than the server takes, so they stay only here."
     override val syncNow = "Sync now"
     override val syncStop = "Stop"
     override val syncSignInAgain = "Sign in again"
@@ -242,6 +245,13 @@ internal object ArabicSyncStrings : SyncStrings {
         ArabicPlural.Other -> "تعذرت قراءة $files ملف فتُركت كما هي."
     }
     override fun syncNewer(files: Int) = "بعض الملاحظات كُتبت بإصدار أحدث من Sheaf. حدّث التطبيق هنا لتراها."
+    override fun syncRefused(files: Int) = when (arabicPlural(files.toLong())) {
+        ArabicPlural.Zero, ArabicPlural.One -> "ملف واحد أكبر مما يقبله الخادم، فبقي على هذا الجهاز فقط."
+        ArabicPlural.Two -> "ملفان أكبر مما يقبله الخادم، فبقيا على هذا الجهاز فقط."
+        ArabicPlural.Few -> "$files ملفات أكبر مما يقبله الخادم، فبقيت على هذا الجهاز فقط."
+        ArabicPlural.Many -> "$files ملفًا أكبر مما يقبله الخادم، فبقيت على هذا الجهاز فقط."
+        ArabicPlural.Other -> "$files ملف أكبر مما يقبله الخادم، فبقيت على هذا الجهاز فقط."
+    }
     override val syncNow = "زامن الآن"
     override val syncStop = "إيقاف"
     override val syncSignInAgain = "سجّل الدخول من جديد"

@@ -170,7 +170,8 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(settings) {
                 if (settings.loaded) settings.settings.map { it.appIcon }.distinctUntilChanged().collect { LauncherIcon.show(applicationContext, it) }
             }
-            LaunchedEffect(current.appLock) { hideInRecents(current.appLock) }
+            val guarded = current.appLock || deviceUnlock.lockedShown > 0
+            LaunchedEffect(guarded) { hideInRecents(guarded) }
             // Once the lock's own page has taken the place of the notes, the window that [onStart] hid can show it.
             val passed = Lock.passed
             SideEffect { if (contentHidden && !passed) showContent() }
@@ -211,7 +212,14 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         val on = Notes.ready()?.settings?.settings?.value?.appLock == true && deviceUnlock.available
         // The window still holds what it last drew. Compose would only cover it a frame later, so it is hidden here.
-        if (Lock.appeared(on, asking = deviceUnlock.asking)) hideContent()
+        if (Lock.appeared(on, asking = deviceUnlock.asking)) hideContent() else if (deviceUnlock.lockedShown > 0) hideForAMoment()
+    }
+
+    /** Until an opened locked note has had the time to close again, if the app was away for long enough. */
+    private fun hideForAMoment() {
+        val content = findViewById<View>(android.R.id.content)
+        content.visibility = View.INVISIBLE
+        content.postOnAnimation { content.postOnAnimation { if (!contentHidden) content.visibility = View.VISIBLE } }
     }
 
     private var contentHidden = false
@@ -238,6 +246,8 @@ class MainActivity : ComponentActivity() {
         val open = Notes.ready() ?: return
         val context = applicationContext
         val leaving = !isChangingConfigurations
+        // At once: by the time the saving is done, the app may be in front again.
+        if (leaving) open.sync.onLeavingForeground()
         val saving = open.notes.flushAll()
         open.scope.launch {
             saving.join()
@@ -533,8 +543,7 @@ internal object Notes {
          */
         fun maintainOnce() {
             if (!maintained.compareAndSet(false, true)) return
-            val trashDays = settings.settings.value.trashDays.takeIf { settings.loaded }
-            scope.launch { notes.startupMaintenance(trashDays) }
+            scope.launch { notes.startupMaintenance(settings.trashDaysAtStart) }
         }
     }
 
@@ -554,7 +563,7 @@ internal object Notes {
                 val settings = SettingsRepository(store, scope, Dispatchers.IO)
                 val app = context.applicationContext
                 val bell = ReminderAlarms(app) { appStrings(settings.settings.value.language, Locale.getDefault().toLanguageTag()) }
-                Open(NoteRepository(store, scope, Dispatchers.IO), settings, scope, AndroidSyncPlatform(app), bell)
+                Open(NoteRepository(store, scope, Dispatchers.IO, edits = Dispatchers.Main), settings, scope, AndroidSyncPlatform(app), bell)
             }.also { instance = it }
         }
     }

@@ -127,14 +127,13 @@ fun main() {
             runCatching {
                 val store = noteEngine().openStore(data.resolve("notes").path)
                 val settings = SettingsRepository(store = store, scope = scope, io = Dispatchers.IO)
-                val notes = NoteRepository(store = store, scope = scope, io = Dispatchers.IO)
+                val notes = NoteRepository(store = store, scope = scope, io = Dispatchers.IO, edits = Dispatchers.Main)
                 Opened(notes, settings, SyncManager(notes, settings, scope, syncPlatform(data, settings))).also { open ->
                     // Once per start: the trash past its retention (only when the settings could be read), empty
                     // notes left behind, then pictures no note uses. The desktop app never reopens a note as it
                     // starts, so nothing is open yet. Skipped when the file system can't say whether another copy
                     // of the app is running: housekeeping can wait for a start that knows.
-                    val trashDays = settings.settings.value.trashDays.takeIf { settings.loaded }
-                    if (alone == true) scope.launch { open.notes.startupMaintenance(trashDays) }
+                    if (alone == true) scope.launch { open.notes.startupMaintenance(settings.trashDaysAtStart) }
                 }
             },
         )

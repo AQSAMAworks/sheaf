@@ -843,6 +843,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_delete_note(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_discard_note(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_duplicate_note(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_export_markdown(
@@ -1076,6 +1078,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_delete_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_discard_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_sheaf_core_fn_method_notestore_duplicate_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_export_markdown(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1442,6 +1446,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_delete_note() and 0xFFFF) != 21793) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_discard_note() and 0xFFFF) != 46948) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_duplicate_note() and 0xFFFF) != 18472) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1490,13 +1497,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_place_folder() and 0xFFFF) != 6989) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_purge_trash() and 0xFFFF) != 17044) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_purge_trash() and 0xFFFF) != 16689) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_put_attachment() and 0xFFFF) != 27670) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_empty_notes() and 0xFFFF) != 16791) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_empty_notes() and 0xFFFF) != 21037) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_unused_attachments() and 0xFFFF) != 3231) {
@@ -3444,6 +3451,12 @@ public interface NoteStoreInterface {
     fun `deleteNote`(`id`: kotlin.String)
     
     /**
+     * Lets go of a note left with nothing in it. One no other device can have is deleted for good; one that was
+     * sent somewhere goes to the trash, since someone may be writing in it there. Returns whether it was deleted.
+     */
+    fun `discardNote`(`id`: kotlin.String): kotlin.Boolean
+    
+    /**
      * A copy of a note: the same title, blocks and folder, not pinned, with a history of its own. Returns the
      * copy's id.
      */
@@ -3527,7 +3540,8 @@ public interface NoteStoreInterface {
     
     /**
      * Deletes for good every note trashed before `older_than_ms` (milliseconds since the Unix epoch), as
-     * [`NoteStore::delete_note`] does. Returns how many.
+     * [`NoteStore::delete_note`] does. Returns how many. A note another device trashed counts from when this device
+     * heard of it, so one with its clock set wrong can't have it deleted here on arrival.
      */
     fun `purgeTrash`(`olderThanMs`: kotlin.Long): kotlin.UInt
     
@@ -3542,6 +3556,9 @@ public interface NoteStoreInterface {
      * `created_before_ms`. A pin alone is not content: a note made with + in the pinned view and never written
      * in goes too. Notes in `keep` (open in an editor) stay, and so does a note that can't be read. Returns the
      * ids deleted.
+     *
+     * Nobody asked for these to go, so other devices are not told: a note one of them has meanwhile written in
+     * comes back from there. One emptied here stays until the devices it was sent to have heard of that.
      */
     fun `removeEmptyNotes`(`createdBeforeMs`: kotlin.Long, `keep`: List<kotlin.String>): List<kotlin.String>
     
@@ -3903,6 +3920,25 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 
     
     /**
+     * Lets go of a note left with nothing in it. One no other device can have is deleted for good; one that was
+     * sent somewhere goes to the trash, since someone may be writing in it there. Returns whether it was deleted.
+     */
+    @Throws(SheafException::class)override fun `discardNote`(`id`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_discard_note(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * A copy of a note: the same title, blocks and folder, not pinned, with a history of its own. Returns the
      * copy's id.
      */
@@ -4196,7 +4232,8 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
     
     /**
      * Deletes for good every note trashed before `older_than_ms` (milliseconds since the Unix epoch), as
-     * [`NoteStore::delete_note`] does. Returns how many.
+     * [`NoteStore::delete_note`] does. Returns how many. A note another device trashed counts from when this device
+     * heard of it, so one with its clock set wrong can't have it deleted here on arrival.
      */
     @Throws(SheafException::class)override fun `purgeTrash`(`olderThanMs`: kotlin.Long): kotlin.UInt {
             return FfiConverterUInt.lift(
@@ -4238,6 +4275,9 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
      * `created_before_ms`. A pin alone is not content: a note made with + in the pinned view and never written
      * in goes too. Notes in `keep` (open in an editor) stay, and so does a note that can't be read. Returns the
      * ids deleted.
+     *
+     * Nobody asked for these to go, so other devices are not told: a note one of them has meanwhile written in
+     * comes back from there. One emptied here stays until the devices it was sent to have heard of that.
      */
     @Throws(SheafException::class)override fun `removeEmptyNotes`(`createdBeforeMs`: kotlin.Long, `keep`: List<kotlin.String>): List<kotlin.String> {
             return FfiConverterSequenceString.lift(

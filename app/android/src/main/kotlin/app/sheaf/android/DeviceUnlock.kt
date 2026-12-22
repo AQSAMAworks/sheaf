@@ -11,6 +11,9 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.withResumed
 import app.sheaf.core.designsystem.DeviceLock
@@ -67,6 +70,14 @@ internal class DeviceUnlock(private val activity: ComponentActivity, private val
     /** Whether the system is asking right now. */
     val asking: Boolean get() = pending().request != null
 
+    /** Opened locked notes on the screen now; two for a moment while one takes the other's place. */
+    var lockedShown by mutableIntStateOf(0)
+        private set
+
+    override fun showsLocked(shown: Boolean) {
+        lockedShown += if (shown) 1 else -1
+    }
+
     override suspend fun unlock(reason: String): Boolean {
         if (!available) return false
         // The prompt is refused to an activity that isn't in front yet.
@@ -107,9 +118,9 @@ internal class DeviceUnlock(private val activity: ComponentActivity, private val
 }
 
 /**
- * Keeps the app's picture out of recent apps while the app lock is on. Android 13 can do just that, and leaves the
- * person free to take screenshots. Before it the only way is to mark the window secure, which stops screenshots and
- * screen sharing too; the settings say so.
+ * Keeps the app's picture out of recent apps while the app lock is on or a locked note is open. Android 13 can do just
+ * that, and leaves the person free to take screenshots. Before it the only way is to mark the window secure, which
+ * stops screenshots and screen sharing too; the settings say so.
  */
 internal fun Activity.hideInRecents(hide: Boolean) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

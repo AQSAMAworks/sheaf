@@ -28,8 +28,9 @@ internal interface RemoteStorage {
     /**
      * Writes a whole file, making the folders it needs. A reader sees all of it or none of it, where the storage
      * can do that: [part] is a path to write it under first. [existing] is the file as listed, if it was there.
+     * Returns the tag it has now, empty when the storage can't tell. Fails with [TooLargeThere] when the server says so.
      */
-    suspend fun put(path: String, bytes: ByteArray, existing: RemoteFile?, part: String)
+    suspend fun put(path: String, bytes: ByteArray, existing: RemoteFile?, part: String): String
 
     /** Deletes the file. One that has already gone is fine. */
     suspend fun delete(file: RemoteFile)
@@ -37,6 +38,9 @@ internal interface RemoteStorage {
 
 /** A file bigger than anything Sheaf writes. */
 internal class TooLarge : Exception()
+
+/** A file bigger than the server takes. Only that file is concerned. */
+internal class TooLargeThere : Exception()
 
 /** All of the stream, or [TooLarge] once it passes [limit]: what a server says about a size is not believed. */
 internal fun InputStream.readUpTo(limit: Int): ByteArray {

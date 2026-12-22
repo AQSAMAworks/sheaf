@@ -37,7 +37,7 @@ class SyncJob : JobService() {
     /** The connection went, or time is up: Android asks again later, and the sync goes on from where it was. */
     override fun onStopJob(params: JobParameters): Boolean {
         work?.cancel()
-        Notes.ready()?.sync?.stop()
+        Notes.ready()?.sync?.stopInBackground()
         return true
     }
 

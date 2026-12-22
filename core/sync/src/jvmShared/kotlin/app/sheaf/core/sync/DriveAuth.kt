@@ -49,6 +49,9 @@ internal class DriveAuth(
 ) {
     private val asking = Mutex()
     private var access: String? = null
+
+    /** Whose [access] is: a sync still ending for one account must not leave its token to the next. */
+    private var owner: String? = null
     private var expires = 0L
 
     /** The refresh token to keep, or null when the person closed the page or said no. */
@@ -77,18 +80,20 @@ internal class DriveAuth(
         val token = ask("grant_type" to "authorization_code", "code" to code, "code_verifier" to verifier, "redirect_uri" to returned.redirect)
         // The person can untick the box that lets Sheaf keep its files there.
         if (SCOPE !in token.scope.split(' ')) throw SyncException(SyncProblem.NoPermission)
-        keep(token)
-        return token.refresh ?: throw SyncException(SyncProblem.SignInNeeded)
+        val refresh = token.refresh ?: throw SyncException(SyncProblem.SignInNeeded)
+        asking.withLock { keep(token, refresh) }
+        return refresh
     }
 
     /** A token for one request. [stale] is one Drive just refused. */
     suspend fun token(refresh: String, stale: String? = null): String = asking.withLock {
-        access?.takeIf { it != stale && now() < expires }
-            ?: ask("grant_type" to "refresh_token", "refresh_token" to refresh).also(::keep).access
+        access?.takeIf { owner == refresh && it != stale && now() < expires }
+            ?: ask("grant_type" to "refresh_token", "refresh_token" to refresh).also { keep(it, refresh) }.access
     }
 
-    private fun keep(token: Token) {
+    private fun keep(token: Token, refresh: String) {
         access = token.access
+        owner = refresh
         expires = now() + (token.seconds - 60).coerceAtLeast(0) * 1000
     }
 

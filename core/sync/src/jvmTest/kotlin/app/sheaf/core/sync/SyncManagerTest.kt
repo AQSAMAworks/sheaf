@@ -6,6 +6,7 @@ import app.sheaf.core.data.SettingsRepository
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.SyncSettings
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,7 +37,11 @@ class SyncManagerTest {
         val settings = SettingsRepository(store, scope, Dispatchers.IO)
         var picked: String? = "/first"
         var network = true
+        val released = ArrayList<String>()
         val platform = object : SyncPlatform() {
+            override fun releaseFolder(folder: String) {
+                released += folder
+            }
             override val directory = this@Phone.directory.resolve("sync")
             override val secrets = FileSecrets(directory.resolve("secrets.json"))
             override val driveClient: DriveClient? = null
@@ -89,6 +94,7 @@ class SyncManagerTest {
         manager.onForeground()
         delay(500)
         assertEquals(0, puts())
+        manager.onLeavingForeground()
         assertFalse(manager.onBackground())
         manager.syncNow()
         withTimeout(20.seconds) { while (puts() < 1) delay(20) }
@@ -162,5 +168,93 @@ class SyncManagerTest {
             assertEquals(2, server.files.keys.count { it.endsWith(".sheaf") })
             assertFalse(manager.onBackground())
         }
+    }
+
+    @Test
+    fun aBackgroundJobEndingDoesNotStopTheSyncInFront() = test {
+        manager.connectFolder()
+        until { it is SyncState.Idle && it.last != null }
+        settings.update { it.copy(sync = it.sync.copy(lastSync = null)) }
+        storage.gate = CompletableDeferred()
+        manager.onForeground()
+        until { it is SyncState.Running }
+        // The job for the last time the app was left ends now, and so does the work of leaving.
+        manager.stopInBackground()
+        assertFalse(manager.onBackground())
+        delay(100)
+        assertIs<SyncState.Running>(manager.state.value)
+        storage.gate!!.complete(Unit)
+        assertTrue(assertIs<SyncState.Idle>(until { it is SyncState.Idle }).last != null)
+
+        settings.update { it.copy(sync = it.sync.copy(lastSync = null)) }
+        storage.gate = CompletableDeferred()
+        manager.onLeavingForeground()
+        manager.syncNow()
+        until { it is SyncState.Running }
+        manager.stopInBackground()
+        until { it is SyncState.Idle }
+        storage.gate = null
+    }
+
+    @Test
+    fun whatIsWrittenDuringASyncGoesWithIt() = test {
+        manager.connectFolder()
+        until { it is SyncState.Idle && it.last != null }
+        settings.update { it.copy(sync = it.sync.copy(automatic = false)) }
+        // After the notes to send were counted, as the library or a note goes up.
+        notes.importMarkdown("# One")
+        storage.onPut = { storage.onPut = null; runBlocking { notes.importMarkdown("# Two") } }
+        manager.syncNow()
+        withTimeout(20.seconds) { while (puts() < 2) delay(20) }
+    }
+
+    @Test
+    fun theTrashIsClearedOnlyOnceTheOthersWereHeard() = test {
+        val other = Device("laptop", storage)
+        val id = notes.importMarkdown("# Taken back")
+        manager.connectFolder()
+        until { it is SyncState.Idle && it.last != null }
+        other.sync()
+        var now = System.currentTimeMillis()
+        store.trashNote(id)
+        manager.syncNow()
+        withTimeout(20.seconds) { while (manager.state.value.let { it !is SyncState.Idle } || store.libraryState().notes.isEmpty()) delay(20) }
+        other.sync()
+        other.notes.restore(id)
+        other.sync()
+
+        // Months later the app starts: only the sync, not the start itself, may clear the trash.
+        now += 90L * 24 * 60 * 60 * 1000
+        val later = NoteRepository(store, scope, Dispatchers.IO, now = { now })
+        assertNull(settings.trashDaysAtStart)
+        later.startupMaintenance(settings.trashDaysAtStart)
+        assertTrue(store.note(id)!!.trashed)
+        val again = SyncManager(later, settings, scope, platform)
+        again.syncNow()
+        withTimeout(20.seconds) { while (store.note(id)?.trashed != false) delay(20) }
+
+        // One nobody took back goes with that sync's successor, and the others are told.
+        store.trashNote(id)
+        val last = SyncManager(later, settings, scope, platform)
+        last.syncNow()
+        withTimeout(20.seconds) { while (store.note(id) != null) delay(20) }
+        last.state.first { it is SyncState.Idle }
+        delay(200)
+        other.sync()
+        assertNull(other.store.note(id))
+    }
+
+    @Test
+    fun aFolderFilesAreSavedInTooIsNotLetGo() = test {
+        settings.update { it.copy(saveFolder = "/first#Notes") }
+        manager.connectFolder()
+        until { it is SyncState.Idle && it.last != null }
+        manager.disconnect()
+        assertEquals(emptyList(), released)
+        settings.update { it.copy(saveFolder = null) }
+        manager.connectFolder()
+        until { it is SyncState.Idle && it.last != null }
+        manager.disconnect()
+        assertEquals(listOf("/first"), released)
     }
 }

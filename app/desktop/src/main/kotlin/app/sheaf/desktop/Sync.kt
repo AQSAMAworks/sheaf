@@ -52,6 +52,7 @@ internal fun FrameWindowScope.SyncWithFocus(sync: SyncManager, scope: CoroutineS
             override fun windowActivated(e: WindowEvent?) = sync.onForeground()
 
             override fun windowDeactivated(e: WindowEvent?) {
+                sync.onLeavingForeground()
                 scope.launch { if (sync.onBackground()) sync.runInBackground() }
             }
         }

@@ -56,14 +56,17 @@ internal class DriveStorage(
         return if (reply.code == 404) null else reply.orThrow().body
     }
 
-    override suspend fun put(path: String, bytes: ByteArray, existing: RemoteFile?, part: String) {
+    override suspend fun put(path: String, bytes: ByteArray, existing: RemoteFile?, part: String): String {
         // Drive shows a file only once all of it has arrived, so nothing is written under [part].
-        if (existing != null && write(existing.handle, null, bytes)) return
-        write(null, PREFIX + path, bytes)
+        existing?.let { write(it.handle, null, bytes) }?.let { return it }
+        return write(null, PREFIX + path, bytes) ?: throw SyncException(SyncProblem.ServerTrouble)
     }
 
-    /** Uploads in one session: first what it is, then the bytes, to an address Drive gives. False when [id] has gone. */
-    private suspend fun write(id: String?, name: String?, bytes: ByteArray): Boolean {
+    /**
+     * Uploads in one session: first what it is, then the bytes, to an address Drive gives. Returns the
+     * file's tag; null when [id] has gone.
+     */
+    private suspend fun write(id: String?, name: String?, bytes: ByteArray): String? {
         val about = buildJsonObject {
             if (name != null) {
                 put("name", name)
@@ -71,14 +74,13 @@ internal class DriveStorage(
             }
         }
         val url = hosts.api.newBuilder().addPathSegments("upload/drive/v3/files").apply { if (id != null) addPathSegment(id) }
-            .addQueryParameter("uploadType", "resumable").addQueryParameter("fields", "id").build()
+            .addQueryParameter("uploadType", "resumable").addQueryParameter("fields", "id,md5Checksum").build()
         val session = send { url(url).method(if (id == null) "POST" else "PATCH", about.toString().toRequestBody(JsonType)) }
-        if (id != null && session.code == 404) return false
+        if (id != null && session.code == 404) return null
         val target = session.orThrow().header("Location")?.let(url::resolve)
         // The notes go only where the question went.
         if (target == null || target.host != url.host || target.isHttps != url.isHttps) throw SyncException(SyncProblem.ServerTrouble)
-        send { url(target).put(bytes.toRequestBody(Binary)) }.orThrow()
-        return true
+        return read(Entry.serializer(), send { url(target).put(bytes.toRequestBody(Binary)) }.orThrow()).md5
     }
 
     override suspend fun delete(file: RemoteFile) {

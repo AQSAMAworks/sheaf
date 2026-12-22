@@ -265,6 +265,11 @@ impl NoteStore {
                 note.deleted,
                 note.trashed_at,
             )?;
+            // By this device's own clock, for [`NoteStore::purge_trash`].
+            tx.execute(
+                "UPDATE sync_rows SET heard_at = ?2 WHERE kind = 'note' AND id = ?1",
+                params![note.id, store::now_ms()],
+            )?;
         }
         tx.commit()?;
         Ok(outcome)
@@ -466,6 +471,39 @@ fn settle_trash(tx: &Connection, id: &str) -> Result<(), SheafError> {
     Ok(())
 }
 
+/// Whether some remote, and so maybe another device, holds the note.
+pub(crate) fn is_shared(tx: &Connection, id: &str) -> Result<bool, SheafError> {
+    Ok(tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sync_sent WHERE note = ?1)",
+        [id],
+        |r| r.get(0),
+    )?)
+}
+
+/// Whether every remote that holds the note holds all of it.
+pub(crate) fn all_sent(tx: &Connection, id: &str, note: &NoteDoc) -> Result<bool, SheafError> {
+    let here = store::decode_vv(&note.version())?;
+    let sent: Vec<Vec<u8>> = tx
+        .prepare_cached("SELECT version FROM sync_sent WHERE note = ?1")?
+        .query_map([id], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for version in sent {
+        if !store::decode_vv(&version)?.includes_vv(&here) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Takes back what a deletion told other devices, for a note only tidied away here.
+pub(crate) fn forget_deletion(tx: &Connection, id: &str) -> Result<(), SheafError> {
+    tx.execute(
+        "DELETE FROM sync_rows WHERE kind = 'note' AND id = ?1",
+        [id],
+    )?;
+    Ok(())
+}
+
 fn mark(tx: &Connection, remote: &str, id: &str, holds: VersionVector) -> Result<(), SheafError> {
     let known: Option<Vec<u8>> = tx
         .query_row(
@@ -516,6 +554,7 @@ pub(crate) fn migrate(db: &mut Connection) -> Result<(), SheafError> {
              stamp INTEGER NOT NULL,
              deleted INTEGER NOT NULL DEFAULT 0,
              trashed_at INTEGER,
+             heard_at INTEGER NOT NULL DEFAULT 0,
              PRIMARY KEY (kind, id)
          ) WITHOUT ROWID;
          CREATE TABLE IF NOT EXISTS sync_sent (

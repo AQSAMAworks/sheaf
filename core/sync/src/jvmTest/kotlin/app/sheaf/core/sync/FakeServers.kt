@@ -62,6 +62,9 @@ internal class WebDavServer(private val root: String = "/dav/", private val user
     /** Folders end with a slash and hold null. Paths are decoded. */
     val files: MutableMap<String, Pair<ByteArray?, String>> = Collections.synchronizedMap(TreeMap<String, Pair<ByteArray?, String>>().also { it[root] = null to "" })
     private var version = 0
+
+    /** The biggest upload it takes. */
+    @Volatile var takes = Int.MAX_VALUE
     private val expected = "Basic " + Base64.getEncoder().encodeToString("$user:$password".encodeToByteArray())
 
     @Synchronized
@@ -85,7 +88,7 @@ internal class WebDavServer(private val root: String = "/dav/", private val user
                 parent !in files -> exchange.reply(409)
                 else -> exchange.reply(201).also { files["$path/".replace("//", "/")] = null to "" }
             }
-            "PUT" -> if (parent !in files) exchange.reply(409) else exchange.reply(201).also { files[path] = body to "\"${++version}\"" }
+            "PUT" -> if (body.size > takes) exchange.reply(413) else if (parent !in files) exchange.reply(409) else exchange.reply(201).also { files[path] = body to "\"${++version}\"" }
             "GET" -> files[path]?.first?.let { exchange.reply(200, it) } ?: exchange.reply(404)
             "DELETE" -> if (files.remove(path) != null) exchange.reply(204) else exchange.reply(404)
             "MOVE" -> {
@@ -141,7 +144,7 @@ internal class DriveServer : LocalServer() {
             val (id, name) = sessions.getValue(path.removePrefix("/session/"))
             val key = id ?: "f${files.size + 1}-${++clock}"
             if (id != null) files.getValue(id).run { bytes = body; at = ++clock } else files[key] = Stored(name!!, body, ++clock)
-            return exchange.reply(200, "{\"id\":\"$key\"}".encodeToByteArray())
+            return exchange.reply(200, "{\"id\":\"$key\",\"md5Checksum\":\"${md5(body)}\"}".encodeToByteArray())
         }
         if (exchange.requestHeaders.getFirst("Authorization") != "Bearer $access") return exchange.reply(401)
         val id = path.substringAfter("/drive/v3/files", "").removePrefix("/")
@@ -160,14 +163,15 @@ internal class DriveServer : LocalServer() {
                 val from = query["pageToken"]?.toInt() ?: 0
                 val all = files.entries.toList()
                 val page = all.drop(from).take(pageSize).joinToString(",") { (key, file) ->
-                    val md5 = java.security.MessageDigest.getInstance("MD5").digest(file.bytes).joinToString("") { "%02x".format(it) }
-                    """{"id":"$key","name":"${file.name}","md5Checksum":"$md5","size":"${file.bytes.size}","modifiedTime":"2026-01-01T00:00:${file.at.toString().padStart(6, '0')}Z"}"""
+                    """{"id":"$key","name":"${file.name}","md5Checksum":"${md5(file.bytes)}","size":"${file.bytes.size}","modifiedTime":"2026-01-01T00:00:${file.at.toString().padStart(6, '0')}Z"}"""
                 }
                 val next = if (from + pageSize < all.size) "\"nextPageToken\":\"${from + pageSize}\"," else ""
                 exchange.reply(200, "{$next\"files\":[$page]}".encodeToByteArray())
             }
         }
     }
+
+    private fun md5(bytes: ByteArray) = java.security.MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private fun token(exchange: HttpExchange, form: Map<String, String>) {
         val good = when (form["grant_type"]) {

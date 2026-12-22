@@ -235,6 +235,13 @@ fun NoteEditorScreen(
         if (details.locked && !holder.unlocked) {
             LockedNote(onOpened = { holder.unlocked = true }, onBack = onBack, modifier = modifier)
         } else {
+            if (details.locked) {
+                val lock = LocalDeviceLock.current
+                DisposableEffect(lock) {
+                    lock.showsLocked(true)
+                    onDispose { lock.showsLocked(false) }
+                }
+            }
             EditorScreen(
                 notes, id, holder, onBack, modifier, details.over(settings), settings, startDrawing, onDrawingStarted, folderPicker, onShare, onNew, onDuplicated,
                 onTrashed, onOpenNote, fromNote, pickImage, wide,

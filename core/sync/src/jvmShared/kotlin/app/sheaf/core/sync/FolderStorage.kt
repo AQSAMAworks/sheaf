@@ -25,7 +25,7 @@ internal class FolderStorage(private val root: File) : RemoteStorage {
             if (!dir.exists()) return@flatMap emptyList()
             val children = dir.listFiles() ?: throw SyncException(SyncProblem.NoPermission)
             children.filter { it.isFile }.map { file ->
-                RemoteFile(if (folder.isEmpty()) file.name else "$folder/${file.name}", "${file.length()}-${Files.getLastModifiedTime(file.toPath())}", file.length())
+                RemoteFile(if (folder.isEmpty()) file.name else "$folder/${file.name}", file.tag(), file.length())
             }
         }
     }
@@ -44,13 +44,17 @@ internal class FolderStorage(private val root: File) : RemoteStorage {
         val temp = home.resolve(part)
         Files.createDirectories(target.parentFile.toPath())
         temp.writeBytes(bytes)
+        // Moving keeps the time.
+        val tag = temp.tag()
         try {
             Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } catch (e: AtomicMoveNotSupportedException) {
             Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
-        Unit
+        tag
     }
+
+    private fun File.tag() = "${length()}-${Files.getLastModifiedTime(toPath())}"
 
     override suspend fun delete(file: RemoteFile) = onDisk {
         Files.deleteIfExists(home.resolve(file.path).toPath())

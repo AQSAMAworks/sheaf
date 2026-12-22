@@ -696,21 +696,41 @@ impl NoteStore {
         Ok(())
     }
 
+    /// Lets go of a note left with nothing in it. One no other device can have is deleted for good; one that was
+    /// sent somewhere goes to the trash, since someone may be writing in it there. Returns whether it was deleted.
+    pub fn discard_note(&self, id: String) -> Result<bool, SheafError> {
+        let mut db = self.db()?;
+        let tx = db.transaction()?;
+        let shared = sync::is_shared(&tx, &id)?;
+        let found = if shared {
+            tx.execute(
+                "UPDATE notes SET trashed_at = coalesce(trashed_at, ?2) WHERE id = ?1",
+                params![id, now_ms()],
+            )? > 0
+        } else {
+            delete_row(&tx, &id)?
+        };
+        if !found {
+            return Err(unknown_note(&id));
+        }
+        tx.commit()?;
+        Ok(!shared)
+    }
+
     /// Deletes for good every note trashed before `older_than_ms` (milliseconds since the Unix epoch), as
-    /// [`NoteStore::delete_note`] does. Returns how many.
+    /// [`NoteStore::delete_note`] does. Returns how many. A note another device trashed counts from when this device
+    /// heard of it, so one with its clock set wrong can't have it deleted here on arrival.
     pub fn purge_trash(&self, older_than_ms: i64) -> Result<u32, SheafError> {
         let mut db = self.db()?;
         let tx = db.transaction()?;
+        let due = "trashed_at IS NOT NULL AND trashed_at < ?1 AND NOT EXISTS
+                 (SELECT 1 FROM sync_rows s WHERE s.kind = 'note' AND s.id = notes.id AND s.heard_at >= ?1)";
         tx.execute(
-            "DELETE FROM notes_fts WHERE rowid IN
-                 (SELECT rowid FROM notes WHERE trashed_at IS NOT NULL AND trashed_at < ?1)",
+            &format!("DELETE FROM notes_fts WHERE rowid IN (SELECT rowid FROM notes WHERE {due})"),
             [older_than_ms],
         )?;
         // Updates, tags, links and attachment uses go with each note (ON DELETE CASCADE).
-        let purged = tx.execute(
-            "DELETE FROM notes WHERE trashed_at IS NOT NULL AND trashed_at < ?1",
-            [older_than_ms],
-        )?;
+        let purged = tx.execute(&format!("DELETE FROM notes WHERE {due}"), [older_than_ms])?;
         tx.commit()?;
         Ok(purged as u32)
     }
@@ -720,6 +740,9 @@ impl NoteStore {
     /// `created_before_ms`. A pin alone is not content: a note made with + in the pinned view and never written
     /// in goes too. Notes in `keep` (open in an editor) stay, and so does a note that can't be read. Returns the
     /// ids deleted.
+    ///
+    /// Nobody asked for these to go, so other devices are not told: a note one of them has meanwhile written in
+    /// comes back from there. One emptied here stays until the devices it was sent to have heard of that.
     pub fn remove_empty_notes(
         &self,
         created_before_ms: i64,
@@ -758,11 +781,11 @@ impl NoteStore {
                             _ => b.spans.iter().all(|s| s.text.trim().is_empty()),
                         }
                 });
-            if !empty {
+            if !empty || !sync::all_sent(&tx, &id, &note)? {
                 continue;
             }
-            tx.execute("DELETE FROM notes_fts WHERE rowid = ?1", [rowid])?;
-            tx.execute("DELETE FROM notes WHERE rowid = ?1", [rowid])?;
+            delete_row(&tx, &id)?;
+            sync::forget_deletion(&tx, &id)?;
             removed.push(id);
         }
         tx.commit()?;
@@ -1452,7 +1475,7 @@ fn new_id() -> Result<String, SheafError> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)

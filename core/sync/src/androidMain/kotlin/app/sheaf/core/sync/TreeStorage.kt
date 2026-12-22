@@ -34,7 +34,9 @@ internal class TreeStorage(private val resolver: ContentResolver, private val tr
     }
 
     /** Without a time, a file has no tag and is read every time: it is only a local read. */
-    private fun Doc.toFile(folder: String) = RemoteFile(folder + name, if (modified > 0) "${size ?: ""}-$modified" else "", size, id)
+    private fun Doc.toFile(folder: String) = RemoteFile(folder + name, tag(size, modified), size, id)
+
+    private fun tag(size: Long?, modified: Long) = if (modified > 0) "${size ?: ""}-$modified" else ""
 
     override suspend fun get(file: RemoteFile, limit: Int): ByteArray? = onDisk {
         try {
@@ -58,6 +60,9 @@ internal class TreeStorage(private val resolver: ContentResolver, private val tr
         }
         // "wt" cuts off what a longer older version would leave behind.
         (resolver.openOutputStream(target, "wt") ?: throw SyncException(SyncProblem.NoPermission)).use { it.write(bytes) }
+        resolver.query(target, arrayOf(Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED), null, null, null)?.use {
+            if (it.moveToFirst()) tag(if (it.isNull(0)) null else it.getLong(0), if (it.isNull(1)) 0 else it.getLong(1)) else null
+        }.orEmpty()
     }
 
     override suspend fun delete(file: RemoteFile) = onDisk {

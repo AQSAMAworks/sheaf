@@ -49,8 +49,7 @@ internal class WebDavStorage(
         propfind(home.child(folder), depth = 1)?.filterNot { it.folder }?.mapNotNull { entry ->
             // Only the name counts: servers behind a proxy give addresses of their own.
             val name = home.resolve(entry.href)?.pathSegments?.lastOrNull { it.isNotEmpty() } ?: return@mapNotNull null
-            val tag = entry.etag.ifEmpty { if (entry.modified.isEmpty()) "" else "${entry.length ?: ""}-${entry.modified}" }
-            RemoteFile(folder + name, tag, entry.length)
+            RemoteFile(folder + name, entry.tag, entry.length)
         }
 
     override suspend fun get(file: RemoteFile, limit: Int): ByteArray? {
@@ -61,29 +60,33 @@ internal class WebDavStorage(
         }
     }
 
-    override suspend fun put(path: String, bytes: ByteArray, existing: RemoteFile?, part: String) {
+    override suspend fun put(path: String, bytes: ByteArray, existing: RemoteFile?, part: String): String {
         val body = bytes.toRequestBody(Binary)
         if (moves) {
             upload(part, body)
             val moved = send(home.child(part)) {
                 header("Destination", home.child(path).toString()).header("Overwrite", "T").method("MOVE", null)
             }
-            if (moved.ok) return
+            if (moved.ok) return tagOf(path)
             if (moved.code == 401 || moved.code == 507) moved.orThrow()
             moves = false
             send(home.child(part)) { delete() }
         }
-        upload(path, body)
+        return upload(path, body).header("ETag").orEmpty().ifEmpty { tagOf(path) }
     }
 
-    private suspend fun upload(path: String, body: RequestBody) {
+    /** The tag of the file at [path], just written. */
+    private suspend fun tagOf(path: String): String = propfind(home.child(path), depth = 0)?.firstOrNull { !it.folder }?.tag.orEmpty()
+
+    private suspend fun upload(path: String, body: RequestBody): Reply {
         var reply = send(home.child(path)) { put(body) }
         // The folder isn't there yet: 409 says so by the standard, 404 and 403 in practice.
         if (reply.code == 409 || reply.code == 404 || (reply.code == 403 && propfind(home, 0) == null)) {
             makeFolders()
             reply = send(home.child(path)) { put(body) }
         }
-        reply.orThrow()
+        if (reply.code == 413) throw TooLargeThere()
+        return reply.orThrow()
     }
 
     override suspend fun delete(file: RemoteFile) {
@@ -185,7 +188,10 @@ private fun Reply.orThrow(): Reply {
 }
 
 /** One `response` of a multistatus: a file or a folder. */
-internal class DavEntry(val href: String, val folder: Boolean, val etag: String, val length: Long?, val modified: String)
+internal class DavEntry(val href: String, val folder: Boolean, val etag: String, val length: Long?, val modified: String) {
+    /** Changes with the content: the server's own tag, or the length and time for one without. */
+    val tag: String get() = etag.ifEmpty { if (modified.isEmpty()) "" else "${length ?: ""}-$modified" }
+}
 
 /**
  * Reads a PROPFIND's answer. A document that declares types or entities is refused before it is parsed: no WebDAV

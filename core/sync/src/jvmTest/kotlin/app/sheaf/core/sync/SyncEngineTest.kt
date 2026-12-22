@@ -4,6 +4,7 @@ package app.sheaf.core.sync
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.NoteId
 import kotlinx.coroutines.runBlocking
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
@@ -80,8 +81,8 @@ class SyncEngineTest {
         assertSame(phone, laptop)
         remote.log.clear()
         assertFalse(phone.engine.pending())
-        assertEquals(SyncReport(0, 0, SkippedFiles()), phone.sync())
-        assertEquals(SyncReport(0, 0, SkippedFiles()), laptop.sync())
+        assertEquals(SyncReport(0, 0, SkippedFiles(), heardAll = true), phone.sync())
+        assertEquals(SyncReport(0, 0, SkippedFiles(), heardAll = true), laptop.sync())
         assertEquals(emptyList(), remote.transfers())
     }
 
@@ -217,6 +218,115 @@ class SyncEngineTest {
         laptop.notes.importMarkdown("# More")
         (1..5).forEach { phone.write(ids[it - 1], "again") }
         assertEquals(SyncProblem.ServerTrouble, assertFailsWith<SyncException> { phone.sync() }.problem)
+        remote.cursed.clear()
+        assertSame(phone, laptop)
+    }
+
+    @Test
+    fun aCopiedDataFolderBecomesADeviceOfItsOwn() = runBlocking {
+        val note = phone.notes.importMarkdown("# Shared")
+        phone.notes.createFolder("Work")
+        assertSame(phone, laptop)
+        // The same folder on another computer: the same notes, and the same name on the remote.
+        val folder = Files.createTempDirectory("sheaf-copy").toFile()
+        phone.directory.copyRecursively(folder, overwrite = true)
+        val copy = Device("phone", remote, folder)
+        assertEquals(phone.id, copy.id)
+
+        phone.write(note, "from the phone")
+        phone.notes.createFolder("Phone")
+        val onlyThere = phone.notes.importMarkdown("# Only on the phone")
+        phone.sync()
+        copy.write(note, "from the copy")
+        copy.notes.createFolder("Copy")
+        copy.sync()
+        assertEquals(1, copy.renamed)
+        assertEquals(0, phone.renamed)
+        assertSame(phone, copy, laptop)
+        for (device in listOf(phone, copy, laptop)) {
+            val text = device.store.exportMarkdown(note)
+            assertContains(text, "from the phone")
+            assertContains(text, "from the copy")
+            assertNotNull(device.store.note(onlyThere))
+            assertEquals(setOf("Work", "Phone", "Copy"), device.store.listFolders().map { it.name }.toSet())
+        }
+        remote.log.clear()
+        listOf(phone, copy, laptop).forEach { it.sync() }
+        assertEquals(emptyList(), remote.transfers())
+    }
+
+    @Test
+    fun aDataFolderFromABackupGetsBackWhatCameAfterIt() = runBlocking {
+        val note = phone.notes.importMarkdown("# Shared")
+        phone.sync()
+        val folder = Files.createTempDirectory("sheaf-backup").toFile()
+        phone.directory.copyRecursively(folder, overwrite = true)
+        phone.write(note, "after the backup")
+        val later = phone.notes.importMarkdown("# Made after")
+        phone.sync()
+
+        val restored = Device("phone", remote, folder)
+        restored.write(note, "after the restore")
+        restored.sync()
+        assertContains(restored.store.exportMarkdown(note), "after the backup")
+        assertNotNull(restored.store.note(later))
+        assertSame(restored, laptop)
+        assertContains(laptop.store.exportMarkdown(note), "after the restore")
+    }
+
+    @Test
+    fun aFileOfItsOwnCutShortIsWrittenAgain() = runBlocking {
+        val note = phone.notes.importMarkdown("# Whole")
+        phone.notes.createFolder("Work")
+        phone.sync()
+        for (path in remote.files.keys.toList()) remote.plant(path, remote.files.getValue(path).first.copyOf(9))
+        assertEquals(SkippedFiles(), phone.sync().skipped)
+        assertEquals(0, phone.renamed)
+        laptop.sync()
+        assertContains(laptop.store.exportMarkdown(note), "Whole")
+        assertEquals(1, laptop.store.listFolders().size)
+    }
+
+    @Test
+    fun whatIsTooBigForTheServerStaysAndTheRestGoes() = runBlocking {
+        val pictures = (1..6).map { n -> phone.notes.putAttachment(picture + ByteArray(20_000) { (it * n).toByte() }, "image/png") }
+        val album = phone.notes.importMarkdown("# Album")
+        phone.notes.open(album).run {
+            edit { pictures.forEach { insertBlock(null, 0, BlockKind.Image(it)) } }
+            close()
+        }
+        val long = phone.notes.importMarkdown("# Long\n\n" + (1..4000).joinToString(" ") { "${it * 7919}" })
+        val short = phone.notes.importMarkdown("# Short")
+        remote.takes = 10_000
+        assertEquals(SkippedFiles(refused = 7), phone.sync().skipped)
+        laptop.sync()
+        assertNotNull(laptop.store.note(album))
+        assertNotNull(laptop.store.note(short))
+        assertNull(laptop.store.note(long))
+        // Said again each time, but sent again only when the person asks or the note changes.
+        assertFalse(phone.engine.pending())
+        remote.log.clear()
+        assertEquals(SkippedFiles(refused = 7), phone.sync().skipped)
+        assertEquals(emptyList(), remote.transfers())
+        phone.write(long, "more")
+        assertTrue(phone.engine.pending())
+        remote.takes = Int.MAX_VALUE
+        assertEquals(SkippedFiles(), phone.sync(retry = true).skipped)
+        assertSame(phone, laptop)
+    }
+
+    @Test
+    fun picturesTheServerFailsForDoNotKeepTheNotesBack() = runBlocking {
+        val pictures = (1..6).map { n -> phone.notes.putAttachment(picture + n.toByte(), "image/png") }
+        val album = phone.notes.importMarkdown("# Album")
+        phone.notes.open(album).run {
+            edit { pictures.forEach { insertBlock(null, 0, BlockKind.Image(it)) } }
+            close()
+        }
+        remote.cursed += pictures.map { RemoteName.Attachment(it).path }
+        assertEquals(SyncProblem.ServerTrouble, assertFailsWith<SyncException> { phone.sync() }.problem)
+        laptop.sync()
+        assertNotNull(laptop.store.note(album))
         remote.cursed.clear()
         assertSame(phone, laptop)
     }

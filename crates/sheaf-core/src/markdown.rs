@@ -886,6 +886,8 @@ pub(crate) fn parse_inline(source: &str) -> Inline {
     let mut out = Inline::default();
     // Open marks: (mark, UTF-16 offset where its text starts).
     let mut open: Vec<(&'static str, u32)> = Vec::new();
+    // Counted on from the last character, not from the start each time: a pasted page can be one line.
+    let (mut at, mut counted) = (0, 0);
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
@@ -894,7 +896,8 @@ pub(crate) fn parse_inline(source: &str) -> Inline {
         } else {
             String::new()
         };
-        let at = utf16_len(&out.text);
+        at += utf16_len(&out.text[counted..]);
+        counted = out.text.len();
 
         if c == '\\' && chars.get(i + 1).is_some_and(|n| n.is_ascii_punctuation()) {
             out.text.push(chars[i + 1]);

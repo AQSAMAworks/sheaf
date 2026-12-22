@@ -61,6 +61,13 @@ class SettingsRepository(
      */
     val loaded: Boolean = read.isSuccess
 
+    /**
+     * How long the trash is kept, for the housekeeping as the app starts ([NoteRepository.startupMaintenance]). Null
+     * when that isn't known, and when notes are synced: one may have been taken out of the trash on another device, so
+     * the trash waits for a sync to say.
+     */
+    val trashDaysAtStart: Int? get() = settings.value.takeIf { loaded && it.sync.provider == SyncProvider.None }?.trashDays
+
     /** Changes the settings. Collectors see the change at once; what changed is stored on [io]. */
     suspend fun update(transform: (AppSettings) -> AppSettings) {
         writing.withLock {

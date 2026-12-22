@@ -335,3 +335,87 @@ fn a_library_from_before_sync_tells_its_folders_and_its_trash() {
     assert_eq!(b.store.list_folders().unwrap()[0].id, work);
     assert!(b.store.note(id).unwrap().unwrap().trashed);
 }
+
+/// Empties the note, as someone who deletes its every word does.
+fn clear(device: &Device, id: &str) {
+    let note = device.store.load_note(id.into(), rand_peer()).unwrap();
+    note.set_title(String::new()).unwrap();
+    for block in note.blocks() {
+        note.delete_block(block.id).unwrap();
+    }
+    device.store.save_note(id.into(), note).unwrap();
+}
+
+#[test]
+fn tidying_an_empty_note_away_never_deletes_what_another_device_writes_in_it() {
+    let (a, b) = (device(), device());
+    let id = a.store.import_markdown("draft".into()).unwrap();
+    clear(&a, &id);
+    send(&a, &b);
+    assert_eq!(
+        b.store.remove_empty_notes(i64::MAX, vec![]).unwrap(),
+        std::slice::from_ref(&id)
+    );
+    assert!(b.store.library_state().unwrap().notes.is_empty());
+
+    add_line(&a, &id, "written meanwhile");
+    send(&b, &a);
+    assert!(markdown(&a, &id).contains("written meanwhile"));
+    send(&a, &b);
+    assert_eq!(markdown(&b, &id), markdown(&a, &id));
+
+    // Emptied here and not told yet: it stays until the others know.
+    clear(&b, &id);
+    assert!(
+        b.store
+            .remove_empty_notes(i64::MAX, vec![])
+            .unwrap()
+            .is_empty()
+    );
+    send(&b, &a);
+    assert_eq!(
+        b.store.remove_empty_notes(i64::MAX, vec![]).unwrap().len(),
+        1
+    );
+}
+
+#[test]
+fn a_note_left_empty_is_deleted_only_while_no_other_device_can_have_it() {
+    let (a, b) = (device(), device());
+    let alone = a.store.create_note().unwrap();
+    assert!(a.store.discard_note(alone.clone()).unwrap());
+    assert!(a.store.note(alone).unwrap().is_none());
+
+    let id = a.store.import_markdown("draft".into()).unwrap();
+    clear(&a, &id);
+    send(&a, &b);
+    add_line(&b, &id, "written meanwhile");
+    assert!(!a.store.discard_note(id.clone()).unwrap());
+    assert!(a.store.note(id.clone()).unwrap().unwrap().trashed);
+    send(&a, &b);
+    send(&b, &a);
+    a.store.restore_note(id.clone()).unwrap();
+    assert!(markdown(&a, &id).contains("written meanwhile"));
+}
+
+#[test]
+fn a_note_trashed_elsewhere_is_kept_from_when_this_device_heard() {
+    let (a, b) = (device(), device());
+    let id = a.store.import_markdown("old".into()).unwrap();
+    send(&a, &b);
+    // Another device whose clock is years behind.
+    let mut state = a.store.library_state().unwrap();
+    state.notes = vec![sheaf_core::NoteState {
+        id: id.clone(),
+        trashed_at: Some(1_000),
+        stamp: 1_000,
+        deleted: false,
+    }];
+    let before = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    b.store.merge_library(state).unwrap();
+    assert_eq!(b.store.purge_trash(before).unwrap(), 0);
+    assert_eq!(b.store.purge_trash(before + 60_000).unwrap(), 1);
+}

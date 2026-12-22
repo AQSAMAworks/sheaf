@@ -83,6 +83,12 @@ class SyncManager internal constructor(
     @Volatile private var stuck = false
     private var inFront: Job? = null
 
+    /** Whether the app is in front now, whatever is still being done about its having left. */
+    @Volatile private var front = false
+
+    /** Whether a sync has brought the news since the app started, and the trash was cleared of what is due. */
+    @Volatile private var purged = false
+
     init {
         scope.launch {
             // The value now is no change; what was unsent before is picked up as the app comes to the front.
@@ -96,6 +102,7 @@ class SyncManager internal constructor(
 
     /** The app came to the front. */
     fun onForeground() {
+        front = true
         inFront?.cancel()
         inFront = scope.launch {
             if (place.lastSync.let { it == null || now() - it !in 0..timing.fresh.inWholeMilliseconds } || pending()) runAlone(evenTooSoon = true)
@@ -106,15 +113,20 @@ class SyncManager internal constructor(
         }
     }
 
+    /** The app is leaving the front: said at once, before [onBackground], which may take its time. */
+    fun onLeavingForeground() {
+        front = false
+        inFront?.cancel()
+    }
+
     /**
-     * The app left the front. Returns whether something is left to send; the caller decides how, since a phone may
-     * stop the app at any moment.
+     * After [onLeavingForeground]. Returns whether something is left to send; the caller decides how, since a phone may
+     * stop the app at any moment. False when the app is in front again by now.
      */
     suspend fun onBackground(): Boolean {
-        inFront?.cancel()
-        if (!place.automatic || !place.provider.on || stuck) return false
+        if (front || !place.automatic || !place.provider.on || stuck) return false
         notes.flushAll().join()
-        return pending()
+        return pending() && !front
     }
 
     /** One sync nobody asked for, for a background job or an app about to quit. False when it is worth trying again later. */
@@ -132,6 +144,11 @@ class SyncManager internal constructor(
 
     override fun stop() {
         running?.cancel()
+    }
+
+    /** The system ended the background job. A sync the person can see in the app goes on. */
+    fun stopInBackground() {
+        if (!front) stop()
     }
 
     private fun mayRunAlone(): Boolean = place.provider.on && place.automatic && !stuck &&
@@ -168,7 +185,12 @@ class SyncManager internal constructor(
         if (!here.provider.on) return
         _state.value = SyncState.Running(SyncProgress(SyncStage.Looking))
         val outcome = try {
-            Result.success(engine(open(here)).run(retry = asked))
+            val engine = engine(open(here))
+            var report = engine.run(retry = asked)
+            if (report.heardAll) clearTrash()
+            // What was written while it ran, once: a note the place won't take must not keep it going for ever.
+            if (engine.pending()) report = engine.run().let { it.copy(received = report.received + it.received, sent = report.sent + it.sent) }
+            Result.success(report)
         } catch (e: CancellationException) {
             _state.value = SyncState.Idle(here.lastSync)
             throw e
@@ -179,6 +201,16 @@ class SyncManager internal constructor(
             Result.failure(e)
         }
         withContext(NonCancellable) { finish(outcome, here) }
+    }
+
+    /**
+     * The trash past its retention goes only now, with every device's news read: a note taken out of the trash elsewhere
+     * must not be deleted by a device that hasn't heard.
+     */
+    private suspend fun clearTrash() {
+        if (purged || !settings.loaded) return
+        purged = true
+        notes.purgeTrash(settings.settings.value.trashDays)
     }
 
     private suspend fun finish(outcome: Result<SyncReport>, here: SyncSettings) {
@@ -209,7 +241,7 @@ class SyncManager internal constructor(
     }
 
     private suspend fun engine(storage: RemoteStorage) = withContext(Dispatchers.IO) {
-        SyncEngine(notes, storage, platform.deviceId(), REMOTE) { progress ->
+        SyncEngine(notes, storage, platform.deviceId(), REMOTE, platform::newDeviceId) { progress ->
             _state.value.let { if (it is SyncState.Running) _state.value = SyncState.Running(progress) }
         }
     }
@@ -245,7 +277,7 @@ class SyncManager internal constructor(
             storage.put(probe, "Sheaf".encodeToByteArray(), null, "$probe.part")
             storage.list().firstOrNull { it.path == probe }?.let { storage.delete(it) }
         } catch (e: SyncException) {
-            if (folder != place.folder) platform.releaseFolder(folder)
+            if (folder != place.folder) release(folder)
             throw e
         }
         adopt(SyncProvider.Folder, { it.copy(folder = folder) })
@@ -346,8 +378,13 @@ class SyncManager internal constructor(
         notes.syncing { it.forgetRemote(REMOTE) }
         platform.secrets.set(WEBDAV_PASSWORD, null)
         platform.secrets.set(DRIVE_TOKEN, null)
-        before.folder?.takeIf { it != keepFolder }?.let(platform::releaseFolder)
+        before.folder?.takeIf { it != keepFolder }?.let(::release)
         Unit
+    }
+
+    /** Lets go of [folder], unless exported files are saved there too: Android gives a folder once, for both. */
+    private fun release(folder: String) {
+        if (settings.settings.value.saveFolder?.substringBefore('#') != folder.substringBefore('#')) platform.releaseFolder(folder)
     }
 
     override fun folderName(folder: String): String = platform.folderName(folder)
@@ -366,7 +403,7 @@ private object NoStorage : RemoteStorage {
 
     override suspend fun get(file: RemoteFile, limit: Int): ByteArray? = null
 
-    override suspend fun put(path: String, bytes: ByteArray, existing: RemoteFile?, part: String) = throw SyncException(SyncProblem.FolderMissing)
+    override suspend fun put(path: String, bytes: ByteArray, existing: RemoteFile?, part: String): String = throw SyncException(SyncProblem.FolderMissing)
 
     override suspend fun delete(file: RemoteFile) = Unit
 }

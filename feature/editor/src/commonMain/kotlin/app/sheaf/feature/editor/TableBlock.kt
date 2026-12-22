@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -439,6 +440,14 @@ private fun CellField(
     var selection by remember { mutableStateOf(TextRange(wanted?.offset?.coerceAtMost(text.length) ?: text.length)) }
     var composition by remember { mutableStateOf<TextRange?>(null) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var focused by remember { mutableStateOf(false) }
+    var moved = false
+    val shown = rememberShownText(cell, text, { tables.text(cell) }) { edit ->
+        selection = TextRange(edit.follow(selection.start), edit.follow(selection.end))
+        composition = null
+        moved = true
+    }
+    if (moved) SideEffect { if (focused) tables.onSelection(cell, selection.end) }
     LaunchedEffect(wanted) {
         if (wanted == null) return@LaunchedEffect
         selection = TextRange(wanted.offset.coerceIn(0, text.length))
@@ -485,7 +494,8 @@ private fun CellField(
             composition = composition?.takeIf { it.max <= text.length },
         ),
         onValueChange = { new ->
-            if (tables.onTextChange(cell, new.text, new.selection.end)) {
+            if (tables.onTextChange(cell, new.text, new.selection.end, shown.text)) {
+                shown.text = new.text
                 selection = new.selection
                 composition = new.composition
                 tables.onSelection(cell, new.selection.end)
@@ -493,7 +503,10 @@ private fun CellField(
         },
         modifier = modifier
             .focusRequester(requester)
-            .onFocusChanged { if (it.isFocused) tables.onSelection(cell, selection.end) else tables.onBlur(cell) }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) tables.onSelection(cell, selection.end) else tables.onBlur(cell)
+            }
             .onPreviewKeyEvent(::onKey),
         textStyle = style,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

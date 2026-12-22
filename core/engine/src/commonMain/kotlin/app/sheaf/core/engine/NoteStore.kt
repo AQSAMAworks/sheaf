@@ -151,6 +151,12 @@ interface NoteStore : AutoCloseable {
     fun restoreNote(id: NoteId)
 
     /**
+     * Lets go of a note left with nothing in it: deleted for good when no other device can have it, else moved to the
+     * trash. Returns whether it was deleted.
+     */
+    fun discardNote(id: NoteId): Boolean
+
+    /**
      * Deletes for good the notes with nothing in them (no title, no text, no divider or picture; a pin alone is not
      * content) that are outside the trash and made before [createdBeforeMillis], except those in [keep] and any
      * that can't be read. Returns their ids.

@@ -7,18 +7,25 @@ import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.LibraryState
 import app.sheaf.core.model.NoteId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
 
-/** One device: a real store in a folder of its own, syncing with [storage]. */
-internal class Device(val name: String, private val storage: RemoteStorage) {
-    val store: NoteStore = noteEngine().openStore(Files.createTempDirectory("sheaf-sync").toString())
+/** One device: a real store in a folder of its own ([directory]), syncing with [storage]. */
+internal class Device(val name: String, private val storage: RemoteStorage, val directory: File = Files.createTempDirectory("sheaf-sync").toFile()) {
+    val store: NoteStore = noteEngine().openStore(directory.path)
     val notes = NoteRepository(store, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO)
-    val id = name.first().code.toString(16).padStart(16, '0')
-    val engine = SyncEngine(notes, storage, id, "main")
+    var id = name.first().code.toString(16).padStart(16, '0')
+        private set
+
+    /** How often this device took another name. */
+    var renamed = 0
+    val engine = SyncEngine(notes, storage, id, "main", rename = { id = "${++renamed}".padEnd(15, 'e') + name.first().code % 10; id })
 
     suspend fun sync(retry: Boolean = false) = engine.run(retry)
 
@@ -51,11 +58,20 @@ internal suspend fun assertSame(vararg devices: Device) {
 /** Storage in memory that counts what it is asked and can break off. */
 internal class MemoryStorage : RemoteStorage {
     val files = LinkedHashMap<String, Pair<ByteArray, String>>()
-    val log = ArrayList<String>()
+    val log = CopyOnWriteArrayList<String>()
     private var version = 0
 
     /** Requests left before the connection drops; null for never. */
     var left: Int? = null
+
+    /** Holds back a listing until it is completed. */
+    @Volatile var gate: CompletableDeferred<Unit>? = null
+
+    /** Runs before a file is written. */
+    @Volatile var onPut: (() -> Unit)? = null
+
+    /** The biggest file it accepts. */
+    var takes = Int.MAX_VALUE
 
     /** Paths this storage fails for, however often it is asked. */
     val cursed = HashSet<String>()
@@ -73,9 +89,12 @@ internal class MemoryStorage : RemoteStorage {
         files[path] = bytes to "v${++version}"
     }
 
-    override suspend fun list(): List<RemoteFile> = synchronized(this) {
-        step("list")
-        files.map { (path, file) -> RemoteFile(path, file.second, file.first.size.toLong()) }
+    override suspend fun list(): List<RemoteFile> {
+        gate?.await()
+        return synchronized(this) {
+            step("list")
+            files.map { (path, file) -> RemoteFile(path, file.second, file.first.size.toLong()) }
+        }
     }
 
     override suspend fun get(file: RemoteFile, limit: Int): ByteArray? = synchronized(this) {
@@ -83,11 +102,14 @@ internal class MemoryStorage : RemoteStorage {
         files[file.path]?.first
     }
 
-    override suspend fun put(path: String, bytes: ByteArray, existing: RemoteFile?, part: String) = synchronized(this) {
+    override suspend fun put(path: String, bytes: ByteArray, existing: RemoteFile?, part: String): String = synchronized(this) {
+        onPut?.invoke()
         step("put", path)
+        if (bytes.size > takes) throw TooLargeThere()
         // Cut off after the write as well: it arrived, and the answer didn't.
         plant(path, bytes)
         if (left == 0) throw SyncException(SyncProblem.Offline)
+        files.getValue(path).second
     }
 
     override suspend fun delete(file: RemoteFile): Unit = synchronized(this) {
