@@ -1,0 +1,5 @@
+interface:
+  display_name: App craft
+  short_description: Structure, screens and interaction design for an app
+policy:
+  allow_implicit_invocation: true
