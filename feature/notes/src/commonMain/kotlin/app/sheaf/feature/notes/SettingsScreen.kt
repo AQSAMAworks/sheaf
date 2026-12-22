@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,13 +56,13 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.RadioButton
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
@@ -195,6 +194,10 @@ private fun LazyListScope.appearance(settings: AppSettings, onChange: ((AppSetti
             SwitchRow(i, n, Icons.Outlined.Contrast, s.pureBlack, s.pureBlackHint, settings.pureBlack) { v -> onChange { it.copy(pureBlack = v) } }
         }
         add { i, n -> TextSizeRow(i, n, settings, onChange) }
+        add { i, n ->
+            val s = SheafTheme.strings
+            SwitchRow(i, n, Icons.Rounded.Vibration, s.haptics, s.hapticsHint, settings.haptics) { v -> onChange { it.copy(haptics = v) } }
+        }
         add { i, n ->
             val s = SheafTheme.strings
             ChoiceRow(i, n, Icons.Outlined.Texture, s.paper, paperOptions(s), settings.paper) { v ->

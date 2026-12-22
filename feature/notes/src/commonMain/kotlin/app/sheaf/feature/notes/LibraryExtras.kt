@@ -7,13 +7,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,13 +22,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +49,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.FolderColor
 import app.sheaf.core.designsystem.SheafTheme
@@ -103,10 +99,13 @@ internal fun PinnedCarousel(
     // One note takes the whole width and two share it, with nothing to scroll; from three on, two show whole and the
     // third peeks in.
     if (pinned.size == 1 || (pinned.size == 2 && (room - CardGap) / 2 >= least)) {
-        Row(modifier.fillMaxWidth().height(height).padding(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+        // Words alone take the height they need, up to the full card's: a pinned one-liner is a line, not a poster.
+        val tall = pinned.any { it.thumbnail != null || it.openTodos > 0 }
+        val frameHeight = if (tall) Modifier.height(height) else Modifier.height(IntrinsicSize.Min)
+        Row(modifier.fillMaxWidth().then(frameHeight).padding(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
             pinned.forEach { note ->
                 val frame = if (note.id in selection) Modifier.border(picked, shape) else Modifier
-                card(note, { 1f }, Modifier.weight(1f).clip(shape).then(frame))
+                card(note, { 1f }, Modifier.weight(1f).fillMaxHeight().clip(shape).then(frame))
             }
         }
         return
@@ -146,76 +145,79 @@ private fun PinnedCard(
     modifier: Modifier = Modifier,
     words: () -> Float = { 1f },
 ) {
-    val strings = SheafTheme.strings
-    val colors = MaterialTheme.colorScheme
-    val picture = note.thumbnail
-    val wash = FolderColor.of(folder?.color)?.let { colors.folderWash(it) } ?: SheafTheme.extras.listContainer
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(if (selected) colors.secondaryContainer else wash)
-            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = strings.noteActions)
-            .semantics(mergeDescendants = true) {
-                if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
-            },
-    ) {
-        if (picture != null) {
-            NoteThumbnail(notes, picture, size = null, modifier = Modifier.fillMaxSize())
-            // A scrim under the words, top and bottom, so the folder and the title read over any picture.
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.5f),
-                        0.4f to Color.Black.copy(alpha = 0.08f),
-                        0.55f to Color.Black.copy(alpha = 0.16f),
-                        1f to Color.Black.copy(alpha = 0.68f),
-                    ),
-                ),
-            )
-        }
-        val ink = if (picture != null) Color.White else colors.onSurface
-        val quiet = if (picture != null) Color.White.copy(alpha = 0.86f) else colors.onSurfaceVariant
-        val total = note.openTodos + note.doneTodos
-        val title: @Composable (Modifier) -> Unit = { mod ->
-            Text(note.title.ifBlank { strings.untitled }, style = rowTitleStyle(), color = ink, maxLines = if (total > 0) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = mod)
-        }
-        Column(Modifier.fillMaxSize().graphicsLayer { alpha = words() }.padding(16.dp)) {
-            Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (selecting) SelectionMark(selected, Modifier.size(20.dp).then(if (picture != null) Modifier.background(Color.White, CircleShape) else Modifier))
-                if (folder != null) Icon(folderIcon(folder), contentDescription = null, tint = if (picture != null) quiet else folderTint(folder, quiet), modifier = Modifier.size(16.dp))
-                Text(
-                    folder?.name ?: strings.pinnedSection,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = quiet,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (total > 0) TodoProgress(note.doneTodos, total, ink = quiet)
-            }
+    SelectedInk(selected) {
+        val strings = SheafTheme.strings
+        val colors = MaterialTheme.colorScheme
+        val picture = note.thumbnail
+        val wash = FolderColor.of(folder?.color)?.let { colors.folderWash(it) } ?: SheafTheme.extras.listContainer
+        Box(
+            modifier
+                .fillMaxSize()
+                .background(if (selected) colors.secondaryContainer else wash)
+                .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = strings.noteActions)
+                .semantics(mergeDescendants = true) {
+                    if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
+                },
+        ) {
             if (picture != null) {
-                Spacer(Modifier.weight(1f))
-                title(Modifier)
-            } else {
-                title(Modifier.padding(top = 6.dp))
-                if (total > 0) {
-                    val next = rememberTodos(notes, note)?.let { all -> remember(all) { ticks.inPlace(note.id, all) } }?.let { ticks.next(it, PINNED_TODOS) }
-                    if (next != null && next.isEmpty()) {
-                        Text(strings.noTodosLeft, style = MaterialTheme.typography.bodyMedium, color = quiet, modifier = Modifier.padding(top = 6.dp))
-                    }
-                    Column(Modifier.offset(x = (-2).dp)) {
-                        next.orEmpty().forEach { item ->
-                            TodoLine(item, ticks.done(item), onSet = { ticks.set(note.id, item, it) }, maxLines = 1, enabled = !selecting, gap = 8.dp)
-                        }
-                    }
-                } else if (note.preview.isNotBlank()) {
+                NoteThumbnail(notes, picture, size = null, modifier = Modifier.fillMaxSize())
+                // A scrim under the words, top and bottom, so the folder and the title read over any picture.
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.5f),
+                            0.4f to Color.Black.copy(alpha = 0.08f),
+                            0.55f to Color.Black.copy(alpha = 0.16f),
+                            1f to Color.Black.copy(alpha = 0.68f),
+                        ),
+                    ),
+                )
+            }
+            val ink = if (picture != null) Color.White else colors.onSurface
+            val quiet = if (picture != null) Color.White.copy(alpha = 0.86f) else colors.onSurfaceVariant
+            val total = note.openTodos + note.doneTodos
+            val title: @Composable (Modifier) -> Unit = { mod ->
+                Text(note.headline.ifBlank { strings.untitled }, style = rowTitleStyle(), color = ink, maxLines = if (total > 0) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = mod)
+            }
+            Column(Modifier.fillMaxSize().graphicsLayer { alpha = words() }.padding(16.dp)) {
+                Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (selecting) SelectionMark(selected, Modifier.size(20.dp).then(if (picture != null) Modifier.background(Color.White, CircleShape) else Modifier))
+                    if (folder != null) Icon(folderIcon(folder), contentDescription = null, tint = if (picture != null) quiet else folderTint(folder, quiet), modifier = Modifier.size(16.dp))
                     Text(
-                        rowPreview(note.preview, note.tags),
-                        style = MaterialTheme.typography.bodyMedium,
+                        folder?.name ?: strings.pinnedSection,
+                        style = MaterialTheme.typography.labelMedium,
                         color = quiet,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.weight(1f),
                     )
+                    if (total > 0) TodoProgress(note.doneTodos, total, ink = quiet)
+                }
+                if (picture != null) {
+                    Spacer(Modifier.weight(1f))
+                    title(Modifier)
+                } else {
+                    title(Modifier.padding(top = 6.dp))
+                    if (total > 0) {
+                        val next = rememberTodos(notes, note)?.let { all -> remember(all) { ticks.inPlace(note.id, all) } }?.let { ticks.next(it, PINNED_TODOS) }
+                        if (next != null && next.isEmpty()) {
+                            Text(strings.noTodosLeft, style = MaterialTheme.typography.bodyMedium, color = quiet, modifier = Modifier.padding(top = 6.dp))
+                        }
+                        Column(Modifier.offset(x = (-2).dp)) {
+                            next.orEmpty().forEach { item ->
+                                TodoLine(item, ticks.done(item), onSet = { ticks.set(note.id, item, it) }, maxLines = 1, enabled = !selecting, gap = 8.dp)
+                            }
+                        }
+                    } else if (note.underHeadline.isNotBlank()) {
+                        Text(
+                            rowPreview(note.underHeadline, note.tags),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = quiet,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
         }
@@ -238,33 +240,6 @@ private val MinPinnedWidth = 140.dp
 
 /** To-dos a pinned card shows. */
 private const val PINNED_TODOS = 2
-
-/**
- * A few notes to pick up again, as one line of chips over a long list on a phone: a tap away without scrolling, and
- * without pushing the list itself down. The line scrolls sideways to the screen's edge when the titles are long.
- */
-@Composable
-internal fun JumpBackIn(recent: List<NoteSummary>, onOpen: (NoteId) -> Unit, modifier: Modifier = Modifier) {
-    val strings = SheafTheme.strings
-    val colors = MaterialTheme.colorScheme
-    LazyRow(
-        modifier.fillMaxWidth().semantics { contentDescription = strings.jumpBackIn },
-        contentPadding = PaddingValues(horizontal = Gutter),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        item { Icon(Icons.Rounded.History, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.padding(end = 2.dp).size(20.dp)) }
-        items(recent, key = { it.id.value }) { note ->
-            AssistChip(
-                onClick = { onOpen(note.id) },
-                label = { Text(note.title.ifBlank { strings.untitled }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp)) },
-                shape = CircleShape,
-                colors = AssistChipDefaults.assistChipColors(containerColor = SheafTheme.extras.listContainer),
-                border = null,
-            )
-        }
-    }
-}
 
 /**
  * A small still life of Material shapes behind an empty view's icon: a soft nine-sided cookie, a sunny burst and a

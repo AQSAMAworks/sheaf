@@ -39,6 +39,8 @@ data class AppSettings(
     val recentSearches: List<String> = emptyList(),
     /** Folders whose inner folders are folded away in the drawer. */
     val foldedFolders: Set<FolderId> = emptySet(),
+    /** Small vibrations as the finger moves over choices, holds and swipes. */
+    val haptics: Boolean = true,
 ) {
     /** These settings with [query] remembered as the newest search: trimmed, once, the oldest dropped past the limit. */
     fun withRecentSearch(query: String): AppSettings {

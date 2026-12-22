@@ -349,7 +349,7 @@ internal fun rememberNoteDrag(notes: NoteRepository, state: NotesPaneState, list
                 payload = {
                     val picked = state.selection
                     val ids = if (note.id in picked) current.filter { it.id in picked }.map { it.id }.ifEmpty { listOf(note.id) } else listOf(note.id)
-                    NoteDragPayload(ids, note.title.ifBlank { strings.untitled })
+                    NoteDragPayload(ids, note.headline.ifBlank { strings.untitled })
                 },
                 prepare = { ids -> scope.prepareMarkdown(ids) { notes.exportMarkdown(it) } },
                 transfer = { text, label -> noteTransferData(text, label, onEnd = drag::end) },

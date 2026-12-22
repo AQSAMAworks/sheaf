@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.BlockId
@@ -222,55 +223,59 @@ internal fun TodoCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val strings = SheafTheme.strings
-    val colors = MaterialTheme.colorScheme
-    val items = rememberTodos(notes, note)?.let { all -> remember(all) { ticks.inPlace(note.id, all) } }?.filter(ticks::shows)
-    var all by rememberSaveable(note.id.value) { mutableStateOf(false) }
-    val highlighted = selected || active
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = if (highlighted) colors.secondaryContainer else SheafTheme.extras.listContainer,
-            contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
-        ),
-        border = if (selecting && selected) BorderStroke(2.dp, colors.primary) else null,
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .combinedClickable(role = Role.Button, onClick = onOpen, onLongClick = onLongClick, onLongClickLabel = strings.noteActions)
-                .semantics(mergeDescendants = true) {
-                    if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
-                }
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    // The outline and the badges lie outside the fill, so they keep the theme's own colour.
+    val accent = MaterialTheme.colorScheme.primary
+    SelectedInk(selected || active) {
+        val strings = SheafTheme.strings
+        val colors = MaterialTheme.colorScheme
+        val items = rememberTodos(notes, note)?.let { all -> remember(all) { ticks.inPlace(note.id, all) } }?.filter(ticks::shows)
+        var all by rememberSaveable(note.id.value) { mutableStateOf(false) }
+        val highlighted = selected || active
+        Card(
+            modifier = modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(
+                containerColor = if (highlighted) colors.secondaryContainer else SheafTheme.extras.listContainer,
+                contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
+            ),
+            border = if (selecting && selected) BorderStroke(2.dp, accent) else null,
         ) {
-            when {
-                selecting -> SelectionMark(selected)
-                folder != null -> FolderGlyph(folder, selected = true)
-                else -> Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = null, tint = colors.onSurfaceVariant)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(note.title.ifBlank { strings.untitled }, style = rowTitleStyle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (folder != null) {
-                    Text(folder.name, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(role = Role.Button, onClick = onOpen, onLongClick = onLongClick, onLongClickLabel = strings.noteActions)
+                    .semantics(mergeDescendants = true) {
+                        if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
+                    }
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when {
+                    selecting -> SelectionMark(selected)
+                    folder != null -> FolderGlyph(folder, selected = true)
+                    else -> Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = null, tint = colors.onSurfaceVariant)
                 }
-            }
-            TodoProgress(note.doneTodos, note.openTodos + note.doneTodos)
-        }
-        if (!items.isNullOrEmpty()) {
-            // One past the limit shows as itself: a button standing for a single to-do would take its place.
-            val folds = items.size > TODOS_FOLDED + 1
-            Column(Modifier.animateContentSize().padding(start = 18.dp, end = 8.dp, bottom = 8.dp)) {
-                (if (folds && !all) items.take(TODOS_FOLDED) else items).forEach { item ->
-                    TodoLine(item, ticks.done(item), onSet = { ticks.set(note.id, item, it) }, enabled = !selecting, modifier = Modifier.padding(start = (item.depth * 20).dp))
+                Column(Modifier.weight(1f)) {
+                    Text(note.headline.ifBlank { strings.untitled }, style = rowTitleStyle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (folder != null) {
+                        Text(folder.name, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                if (folds) {
-                    TextButton(onClick = { all = !all }) {
-                        Text(if (all) strings.showFewer else strings.moreTodos(items.size - TODOS_FOLDED))
+                TodoProgress(note.doneTodos, note.openTodos + note.doneTodos)
+            }
+            if (!items.isNullOrEmpty()) {
+                // One past the limit shows as itself: a button standing for a single to-do would take its place.
+                val folds = items.size > TODOS_FOLDED + 1
+                Column(Modifier.animateContentSize().padding(start = 18.dp, end = 8.dp, bottom = 8.dp)) {
+                    (if (folds && !all) items.take(TODOS_FOLDED) else items).forEach { item ->
+                        TodoLine(item, ticks.done(item), onSet = { ticks.set(note.id, item, it) }, enabled = !selecting, modifier = Modifier.padding(start = (item.depth * 20).dp))
+                    }
+                    if (folds) {
+                        TextButton(onClick = { all = !all }) {
+                            Text(if (all) strings.showFewer else strings.moreTodos(items.size - TODOS_FOLDED))
+                        }
                     }
                 }
             }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.LayoutDirection
@@ -28,6 +29,8 @@ val LocalSheafStrings = staticCompositionLocalOf<SheafStrings> { EnglishStrings 
  * Colour comes from the wallpaper when [dynamicColor] is on and the platform offers it (Android 12 and later);
  * otherwise it grows from [seed]. [pureBlack] puts the dark theme on a true black ground.
  *
+ * With [haptics] off, nothing inside vibrates.
+ *
  * The layout direction follows [strings], so Arabic lays out right to left on every platform (desktop Compose
  * doesn't take the direction from the locale), and Arabic gets its own type tuning.
  */
@@ -39,6 +42,7 @@ fun SheafTheme(
     seed: Color = SheafSeed,
     pureBlack: Boolean = false,
     strings: SheafStrings = sheafStrings(Locale.current.toLanguageTag()),
+    haptics: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val wallpaper = if (dynamicColor) platformDynamicColorScheme(darkTheme) else null
@@ -50,7 +54,9 @@ fun SheafTheme(
     val extras = remember(scheme) { scheme.sheafExtras() }
     val legacyColors = remember(scheme, darkTheme) { scheme.toSheafColors(darkTheme) }
     val legacyType = remember(typography) { typography.toSheafTypography() }
+    val device = LocalHapticFeedback.current
     CompositionLocalProvider(
+        LocalHapticFeedback provides remember(device, haptics) { GatedHaptics(device, haptics) },
         LocalSheafExtras provides extras,
         LocalSheafColors provides legacyColors,
         LocalSheafTypography provides legacyType,

@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
+import app.sheaf.core.designsystem.SheafSnackbarHost
 import app.sheaf.core.data.createFromTemplate
 import app.sheaf.feature.notes.NoteTemplateKind
 import app.sheaf.feature.notes.QuickStart
@@ -56,7 +57,6 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.PermanentDrawerSheet
 import androidx.compose.material3.PermanentNavigationDrawer
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.SnackbarDuration
@@ -238,6 +238,7 @@ internal fun SheafRoot(
         seed = Color(current.accent.argb),
         pureBlack = current.pureBlack,
         strings = strings,
+        haptics = current.haptics,
     ) {
         // The root surface gives every screen the theme's ground and its content colour, so nothing falls back to black.
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
@@ -321,10 +322,8 @@ private fun Shell(
         fun show(view: NoteView) {
             route = route.show(view, layout.twoPane)
             pane.closeSearch()
-            scope.launch {
-                pane.reset()
-                drawer.close()
-            }
+            pane.reset()
+            scope.launch { drawer.close() }
         }
 
         fun open(id: NoteId) {
@@ -493,7 +492,7 @@ private fun Shell(
             open(id)
         }
 
-        val backStep = backStep(drawer.isOpen, pane.selecting, pane.searching, route, menuOpen = pane.creating)
+        val backStep = backStep(drawer.isOpen, pane.selecting, pane.searching, route, menuOpen = pane.menuOpen)
         BackHandler(enabled = backStep != BackStep.None) {
             when (backStep) {
                 BackStep.CloseDrawer -> scope.launch { drawer.close() }
@@ -519,7 +518,7 @@ private fun Shell(
         fun escape(event: KeyEvent): Boolean {
             if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) return false
             val editing = detailFocus.editing(route.detail?.key)
-            when (escapeStep(drawer.isOpen, editing, pane.searching, pane.selecting, route, layout, menuOpen = pane.creating)) {
+            when (escapeStep(drawer.isOpen, editing, pane.searching, pane.selecting, route, layout, menuOpen = pane.menuOpen)) {
                 EscapeStep.CloseDrawer -> scope.launch { drawer.close() }
                 EscapeStep.CloseMenu -> pane.closeMenu()
                 EscapeStep.LeaveField -> {
@@ -548,9 +547,7 @@ private fun Shell(
                 onViewChange = ::show,
                 modifier = mod,
                 singleColumnGallery = layout.twoPane,
-                // The rail and the always-open drawer carry the way in and the new-note buttons themselves.
                 onMenu = if (layout == ShellLayout.Compact) ({ scope.launch { drawer.open() } }) else null,
-                showFab = layout == ShellLayout.Compact,
                 onTrashed = { ids -> if (route.openNote in ids) closeDetail() },
                 actionScope = scope,
                 phone = layout == ShellLayout.Compact,
@@ -624,8 +621,13 @@ private fun Shell(
                 current = if (route.detail == DetailKey.Settings) null else route.view.toView(),
                 onSelect = ::show,
                 onSettings = ::openSettings,
-                onNewNote = if (permanent) ::newNote else null,
-                onTemplate = if (permanent) ::fromTemplate else null,
+                onOpen = { id ->
+                    open(id)
+                    scope.launch { drawer.close() }
+                },
+                onNewNote = ::newNote,
+                onTemplate = ::fromTemplate,
+                permanent = permanent,
                 onManageFolders = ::manageFolders,
                 // The always-open drawer sits beside the list, whose snackbar says how a folder move went; a modal
                 // drawer covers the list, so it shows its own.
@@ -687,10 +689,12 @@ private fun Shell(
                 .focusable(),
         ) {
             when (layout) {
-                ShellLayout.Compact -> ModalNavigationDrawer(
-                    drawerState = drawer,
+                ShellLayout.Compact -> PushDrawer(
+                    drawer = drawer,
+                    width = modalDrawerWidth(width),
                     gesturesEnabled = route.detail == null || drawer.isOpen,
-                    drawerContent = { ModalDrawerSheet(drawerState = drawer, modifier = Modifier.width(modalDrawerWidth(width))) { drawerContent(false) } },
+                    onClose = { scope.launch { drawer.close() } },
+                    content = { drawerContent(false) },
                 ) {
                     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                     // A note grows out of its row or card and shrinks back into it; settings and folders slide in.
@@ -729,7 +733,7 @@ private fun Shell(
                 ShellLayout.Medium -> ModalNavigationDrawer(
                     drawerState = drawer,
                     gesturesEnabled = drawer.isOpen,
-                    drawerContent = { ModalDrawerSheet(drawerState = drawer, modifier = Modifier.width(modalDrawerWidth(width))) { drawerContent(false) } },
+                    drawerContent = { ModalDrawerSheet(drawerState = drawer, modifier = Modifier.width(modalDrawerWidth(width)), drawerContainerColor = SheafTheme.extras.ground) { drawerContent(false) } },
                 ) {
                     Row(Modifier.fillMaxSize()) {
                         LibraryRail(
@@ -771,7 +775,7 @@ private fun Shell(
             }
             // On a phone the list (and its snackbars) is hidden under a note or settings; show them here instead.
             if (!layout.twoPane && route.detail != null) {
-                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+                SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
             }
             // On a phone, notes dragged to the start edge open the drawer, so the folders come into reach.
             if (layout == ShellLayout.Compact && drag.payload != null && !drawer.isOpen) {

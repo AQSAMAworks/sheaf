@@ -273,8 +273,6 @@ interface SheafStrings {
     /** Where an editor stood when its note was deleted meanwhile (emptied from the trash, say). */
     val noteGone: String
     // Round 2: library and shell
-    /** The new-note button that opens a small menu of what to make. */
-    val createMenu: String
     /** The plain note in that menu, beside [checklist]. */
     val noteKind: String
     /** The small and large letter at the ends of the text size slider. */
@@ -418,12 +416,44 @@ interface SheafStrings {
     val topLevel: String
     /** A folder's drag handle, read aloud. */
     val reorderFolder: String
+    // The phone's dock, the drawer's tiles and week, and the block handle
+    /** What a hold on an item of the dock does, read aloud: opens its card. */
+    val peek: String
+    /** Over the open to-dos, in the dock's card. */
+    val nextUp: String
+    /** Over the ways to start a note, in the dock's card. */
+    val startWith: String
+    /** Goes back to the top of the list, from its name in the top bar. */
+    val scrollToTop: String
+    /** The last seven days in the drawer, a day at a time. */
+    val yourWeek: String
+    val nothingThatDay: String
+    /** One letter or so for a weekday, 1 (Monday) to 7, over its bar in the week. */
+    fun weekdayLetter(day: Int): String
+    /** The to-dos tile: "7 left". */
+    fun leftToDo(count: Int): String
+    val allDone: String
+    /** A to-do ticked from the dock without opening its note, with Undo. */
+    fun ticked(text: String): String
+    val nothingPinned: String
+    /** The notes in no folder, as something to do: "3 to file". */
+    fun toFile(count: Int): String
+    /** "5 more" under the day's first notes. */
+    fun moreNotes(count: Int): String
+    /** A block's handle in the editor: tap for its menu, drag to move it. */
+    val blockActions: String
+    /** The toolbar button that moves the line it is on: held, it follows the finger up and down. */
+    val slideToMove: String
+    val duplicateLine: String
+    val deleteLine: String
+    val haptics: String
+    val hapticsHint: String
     /** Notes dropped on Pinned: "Note pinned", "3 notes pinned". */
     fun pinnedCount(count: Int): String
     /** The smart view of notes with a picture or a drawing, and what it says while empty. */
     val picturesView: String
     val emptyPictures: String
-    /** A few notes to pick up again, over the list on a phone. */
+    /** Over a few notes to pick up again, in the dock's card. */
     val jumpBackIn: String
     /** Today's date over All notes: "Monday, December 21". Weekdays 1 (Monday) to 7, months 1 to 12. */
     fun todayHeader(weekday: Int, day: Int, month: Int): String
@@ -862,7 +892,6 @@ object EnglishStrings : SheafStrings {
     }
     override val noteGone = "This note is no longer here."
     // Round 2: library and shell
-    override val createMenu = "Create a note or checklist"
     override val noteKind = "Note"
     override val textSizeGlyph = "A"
     override val showAll = "Show all"
@@ -997,6 +1026,25 @@ object EnglishStrings : SheafStrings {
     override fun moveFolderInto(name: String) = "Move “$name” into"
     override val topLevel = "Top level"
     override val reorderFolder = "Drag to reorder"
+    override val peek = "Show more"
+    override val nextUp = "Next up"
+    override val startWith = "Start with"
+    override val scrollToTop = "Scroll to top"
+    override val yourWeek = "Your week"
+    override val nothingThatDay = "Nothing written that day"
+    override fun weekdayLetter(day: Int) = listOf("M", "T", "W", "T", "F", "S", "S")[day - 1]
+    override fun leftToDo(count: Int) = "$count left"
+    override val allDone = "All done"
+    override fun ticked(text: String) = "Done: $text"
+    override val nothingPinned = "Nothing pinned"
+    override fun toFile(count: Int) = "$count to file"
+    override fun moreNotes(count: Int) = "$count more"
+    override val blockActions = "Line options"
+    override val slideToMove = "Move line: hold and slide"
+    override val duplicateLine = "Duplicate line"
+    override val deleteLine = "Delete line"
+    override val haptics = "Vibrations"
+    override val hapticsHint = "A small tick as you slide, hold and swipe"
     override fun pinnedCount(count: Int) = if (count == 1) "Note pinned" else "$count notes pinned"
     override val picturesView = "Media"
     override val emptyPictures = "Notes with a picture or a drawing show up here."
@@ -1400,7 +1448,6 @@ object ArabicStrings : SheafStrings {
     }
     override val noteGone = "لم تعد هذه الملاحظة موجودة."
     // Round 2: library and shell
-    override val createMenu = "إنشاء ملاحظة أو قائمة مهام"
     override val noteKind = "ملاحظة"
     override val textSizeGlyph = "أ"
     override val showAll = "عرض الكل"
@@ -1549,6 +1596,25 @@ object ArabicStrings : SheafStrings {
     override fun moveFolderInto(name: String) = "نقل «$name» إلى"
     override val topLevel = "المستوى الأعلى"
     override val reorderFolder = "اسحب لإعادة الترتيب"
+    override val peek = "عرض المزيد"
+    override val nextUp = "التالي"
+    override val startWith = "ابدأ بـ"
+    override val scrollToTop = "العودة إلى الأعلى"
+    override val yourWeek = "أسبوعك"
+    override val nothingThatDay = "لم يُكتب شيء في هذا اليوم"
+    override fun weekdayLetter(day: Int) = listOf("ن", "ث", "ر", "خ", "ج", "س", "ح")[day - 1]
+    override fun leftToDo(count: Int) = if (count == 1) "مهمة متبقية" else "المتبقي $count"
+    override val allDone = "اكتمل الكل"
+    override fun ticked(text: String) = "تم: $text"
+    override val nothingPinned = "لا شيء مثبّت"
+    override fun toFile(count: Int) = "$count بلا مجلد"
+    override fun moreNotes(count: Int) = "و$count أخرى"
+    override val blockActions = "خيارات السطر"
+    override val slideToMove = "نقل السطر: اضغط مطوّلًا ثم حرّك"
+    override val duplicateLine = "تكرار السطر"
+    override val deleteLine = "حذف السطر"
+    override val haptics = "الاهتزازات"
+    override val hapticsHint = "نقرة خفيفة عند التحريك والضغط المطوّل والسحب"
     override fun pinnedCount(count: Int) = when (arabicPlural(count.toLong())) {
         ArabicPlural.Zero -> "لم تُثبَّت أي ملاحظة"
         ArabicPlural.One -> "ثُبّتت الملاحظة"

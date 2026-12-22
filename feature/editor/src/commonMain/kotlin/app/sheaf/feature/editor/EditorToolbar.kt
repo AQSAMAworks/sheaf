@@ -3,12 +3,18 @@ package app.sheaf.feature.editor
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.animate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,37 +29,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
-import kotlinx.coroutines.flow.first
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentDecrease
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentIncrease
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatItalic
 import androidx.compose.material.icons.rounded.FormatListNumbered
@@ -64,35 +58,35 @@ import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TableRows
-import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.FloatingToolbarScrollBehavior
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -100,27 +94,48 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.hold
+import app.sheaf.core.designsystem.tick
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.TextStyle as InlineStyle
+import kotlin.math.abs
+import kotlinx.coroutines.flow.first
 
 /**
  * What the toolbar knows about the caret: the focused block's kind, whether text is selected, and the styles that
@@ -163,8 +178,9 @@ internal fun selectionStyles(content: NoteRepository.NoteContent, selection: Sel
 }
 
 /**
- * The phone's toolbar: a thin bar docked at the bottom edge, above the keyboard, so it never covers a line being
- * written or read. While typing it holds Aa, checklist, bulleted and numbered lists, a picture and a key that hides
+ * The phone's toolbar: a pill at the bottom, above the keyboard, with room of its own so it never covers a line being
+ * written or read. While typing it holds Aa, checklist, bulleted and numbered lists, a picture, a grip that moves the
+ * line it is on (see [MoveLineGrip]) and a key that hides
  * the keyboard (with text selected, bold, italic, underline and strikethrough take the lists' place); otherwise the
  * ways to continue the note, and the new-note button when the app gives one ([onNew]). Aa
  * swaps the row for the format panel in place. Nothing here opens a popup, so the text keeps focus and the
@@ -185,7 +201,12 @@ internal fun DockedEditorToolbar(
 ) {
     val strings = SheafTheme.strings
     val inTable = editor.tables.cell.collectAsState().value != null
-    Surface(modifier.fillMaxWidth().keepsTextFocus(), color = SheafTheme.extras.paperFloat) {
+    Surface(
+        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp).keepsTextFocus(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = SheafTheme.extras.paperFloat,
+        shadowElevation = 3.dp,
+    ) {
         AnimatedContent(
             targetState = panelOpen && !inTable,
             transitionSpec = { (fadeIn() + expandVertically()) togetherWith (fadeOut() + shrinkVertically()) },
@@ -259,7 +280,72 @@ private fun RowScope.QuickActions(editor: EditorController, onFormat: () -> Unit
             editor.toggleKind(BlockKind.Numbered)
         }
         if (onInsertImage != null) ToolButton(Icons.Rounded.AddPhotoAlternate, strings.insertImage, onClick = onInsertImage)
-        ToolButton(Icons.Rounded.Draw, strings.insertDrawing) { editor.insertDrawing() }
+        MoveLineGrip(editor)
+    }
+}
+
+/**
+ * Moves the line with the caret from under the thumb, with the keyboard still up: hold it and slide up or down, and
+ * the line steps past its neighbours with the finger, a tick for each. A screen reader gets Move up and Move down.
+ */
+@Composable
+private fun MoveLineGrip(editor: EditorController) {
+    val strings = SheafTheme.strings
+    val haptics = LocalHapticFeedback.current
+    val scheme = MaterialTheme.colorScheme
+    var held by remember { mutableStateOf(false) }
+    val lift by animateFloatAsState(if (held) 1.12f else 1f, label = "grip")
+    Box(
+        Modifier
+            .size(ControlHeight)
+            .graphicsLayer { scaleX = lift; scaleY = lift }
+            .clip(CircleShape)
+            .background(if (held) scheme.primaryContainer else Color.Transparent)
+            .pointerInput(editor) {
+                val step = LineStep.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    held = true
+                    haptics.hold()
+                    val travel = LineTravel(step)
+                    try {
+                        drag(down.id) { change ->
+                            val steps = travel.by(change.positionChange().y)
+                            change.consume()
+                            val line = editor.selection.value?.block ?: return@drag
+                            repeat(abs(steps)) { if (if (steps < 0) editor.moveUp(line) else editor.moveDown(line)) haptics.tick() }
+                        }
+                    } finally {
+                        held = false
+                    }
+                }
+            }
+            .semantics {
+                contentDescription = strings.slideToMove
+                role = Role.Button
+                customActions = listOf(
+                    CustomAccessibilityAction(strings.moveUp) { editor.selection.value?.block?.let(editor::moveUp) == true },
+                    CustomAccessibilityAction(strings.moveDown) { editor.selection.value?.block?.let(editor::moveDown) == true },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Rounded.SwapVert, contentDescription = null, tint = if (held) scheme.onPrimaryContainer else scheme.onSurfaceVariant) }
+}
+
+/** How far the finger slides for the line to move by one. */
+private val LineStep = 30.dp
+
+/** Turns a finger's travel into whole steps of [step], keeping what is left over, so turning back undoes a step after the same distance. */
+internal class LineTravel(private val step: Float) {
+    private var left = 0f
+
+    /** The steps [delta] completes: negative upwards. */
+    fun by(delta: Float): Int {
+        left += delta
+        val steps = (left / step).toInt()
+        left -= steps * step
+        return steps
     }
 }
 

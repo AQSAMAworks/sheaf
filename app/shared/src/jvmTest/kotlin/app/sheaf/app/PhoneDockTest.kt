@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.app
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.swipeLeft
+import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.designsystem.EnglishStrings
+import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.NoteId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The phone's dock by touch: a tap goes, a hold opens a card, and the same finger lets go on a row to do it. */
+@OptIn(ExperimentalTestApi::class)
+class PhoneDockTest {
+    private class App(val notes: NoteRepository, val settings: SettingsRepository, val list: NoteId)
+
+    private fun app(layout: LibraryLayout = LibraryLayout.List, language: AppLanguage = AppLanguage.English): App {
+        val store = noteEngine().openStore(Files.createTempDirectory("sheaf-dock").toString())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val notes = NoteRepository(store, scope = scope, io = Dispatchers.IO)
+        val settings = SettingsRepository(store, scope, Dispatchers.IO)
+        return runBlocking {
+            settings.update { it.copy(language = language, defaultView = layout) }
+            notes.importMarkdown("# Plain\n\nWords\n")
+            App(notes, settings, notes.importMarkdown("# Shopping\n\n- [ ] Milk\n- [ ] Bread\n"))
+        }
+    }
+
+    private fun run(app: App, block: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(width = 400, height = 800) {
+        setContent { SheafRoot(notes = app.notes, settings = app.settings) }
+        settle()
+        block()
+    }
+
+    /** Holds [item], slides onto the card's row saying [row], and lets go there. */
+    private fun ComposeUiTest.holdAndSlideTo(item: String, row: String) {
+        val from = onNodeWithTag(item).fetchSemanticsNode().boundsInRoot.center
+        val root = onAllNodes(isRoot()).onFirst()
+        root.performTouchInput { down(from) }
+        mainClock.advanceTimeBy(600)
+        settle()
+        onNodeWithTag("peek-card").assertIsDisplayed()
+        val to: Offset = onAllNodes(hasText(row) and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("peek-card"))).onFirst().fetchSemanticsNode().boundsInRoot.center
+        root.performTouchInput {
+            moveTo(from + (to - from) / 2f)
+            moveTo(to)
+            up()
+        }
+        settle()
+    }
+
+    private fun open(app: App) = runBlocking { app.notes.notes.first().first { it.id == app.list }.openTodos }
+
+    @Test
+    fun aTapGoesToTheTodosAndBack() = run(app()) {
+        onNodeWithTag("dock:todos").performClick()
+        settle()
+        onNodeWithText(EnglishStrings.todosLeft(2, 1).replace(' ', '\u00A0')).assertIsDisplayed()
+        onNodeWithTag("dock:notes").performClick()
+        settle()
+        onNodeWithText("Plain").assertIsDisplayed()
+    }
+
+    @Test
+    fun aTodoIsTickedFromTheListWithoutOpeningItsNoteAndUndone() {
+        val app = app()
+        run(app) {
+            holdAndSlideTo("dock:todos", "Milk")
+            assertEquals(1, open(app))
+            onNodeWithTag("dock:todos").assertIsDisplayed()
+            onNodeWithText(EnglishStrings.ticked("Milk")).assertIsDisplayed()
+            onNodeWithText(EnglishStrings.undoAction).performClick()
+            settle()
+            assertEquals(2, open(app))
+        }
+    }
+
+    @Test
+    fun aHeldCreateButtonSlidesToAChecklist() {
+        val app = app()
+        run(app) {
+            holdAndSlideTo("dock:create", EnglishStrings.checklist)
+            onNodeWithTag("dock:create").assertDoesNotExist()
+            onNode(isFocused() and hasSetTextAction()).performTextInput("Olives")
+            settle()
+            val made = runBlocking { app.notes.notes.first() }.first { it.id != app.list && it.title != "Plain" }
+            assertEquals(1, runBlocking { app.notes.open(made.id) }.content.value.blocks.count { it.kind is BlockKind.Todo && it.text == "Olives" })
+        }
+    }
+
+    @Test
+    fun aCardOpensOverTheFingerInEitherDirection() {
+        for (language in listOf(AppLanguage.English, AppLanguage.Arabic)) run(app(language = language)) {
+            val button = onNodeWithTag("dock:create").fetchSemanticsNode().boundsInRoot
+            onAllNodes(isRoot()).onFirst().performTouchInput { down(button.center) }
+            mainClock.advanceTimeBy(600)
+            settle()
+            val card = onNodeWithTag("peek-card").fetchSemanticsNode().boundsInRoot
+            assertEquals(language == AppLanguage.Arabic, button.center.x < 200f, "the button is mirrored")
+            assertEquals(button.center.x < 200f, card.center.x < 200f, "the card is at $card in $language")
+            onAllNodes(isRoot()).onFirst().performTouchInput { up() }
+        }
+    }
+
+    @Test
+    fun searchOpensUnderTheThumb() = run(app()) {
+        onNodeWithTag("dock:search").performClick()
+        settle()
+        val field = onNode(hasSetTextAction()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(true, field.top > 600f, "the field is at ${field.top}")
+    }
+
+    @Test
+    fun aGalleryCardSwipesToTheTrash() {
+        val app = app(LibraryLayout.Gallery)
+        run(app) {
+            onNodeWithText("Plain").performTouchInput { swipeLeft(startX = centerX + 60f, endX = centerX - 200f) }
+            settle()
+            assertEquals(listOf("Shopping"), runBlocking { app.notes.notes.first().map { it.title } })
+            onNodeWithText(EnglishStrings.movedToTrash(1)).assertIsDisplayed()
+        }
+    }
+
+    private fun ComposeUiTest.settle() = repeat(5) {
+        awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
+        waitForIdle()
+    }
+}

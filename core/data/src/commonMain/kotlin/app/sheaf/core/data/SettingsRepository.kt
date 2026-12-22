@@ -92,6 +92,7 @@ internal object SettingsCodec {
             // One key; the searches are joined by the unit separator, which no one types into a search.
             "recentSearches" to recentSearches.joinToString(SEARCH_SEPARATOR),
             "foldedFolders" to foldedFolders.joinToString(" ") { it.value },
+            "haptics" to haptics.toString(),
         )
     }
 
@@ -125,6 +126,7 @@ internal object SettingsCodec {
                 ?.take(AppSettings.MAX_RECENT_SEARCHES)
                 ?: defaults.recentSearches,
             foldedFolders = stored["foldedFolders"]?.split(' ')?.filter { it.isNotEmpty() }?.mapTo(LinkedHashSet(), ::FolderId) ?: defaults.foldedFolders,
+            haptics = flag("haptics", defaults.haptics),
         )
     }
 
