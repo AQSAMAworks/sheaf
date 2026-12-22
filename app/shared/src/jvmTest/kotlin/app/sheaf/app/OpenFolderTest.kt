@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.time.Duration
 
 /** A folder opened from the drawer shows its notes and the folders inside it, in every layout of the library. */
 @OptIn(ExperimentalTestApi::class)
@@ -42,7 +43,7 @@ class OpenFolderTest {
     private fun open(width: Int, layout: LibraryLayout) {
         val store = noteEngine().openStore(Files.createTempDirectory("sheaf-folder").toString())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val notes = NoteRepository(store, scope = scope, io = Dispatchers.IO)
+        val notes = NoteRepository(store, scope = scope, io = Dispatchers.IO, saveDelay = Duration.ZERO)
         val settings = SettingsRepository(store, scope, Dispatchers.IO)
         runBlocking {
             settings.update { it.copy(language = AppLanguage.English, defaultView = layout) }
@@ -67,8 +68,5 @@ class OpenFolderTest {
         }
     }
 
-    private fun ComposeUiTest.settle() = repeat(5) {
-        awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
-        waitForIdle()
-    }
+    private fun ComposeUiTest.settle() = settleUi()
 }

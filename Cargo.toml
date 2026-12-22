@@ -18,9 +18,27 @@ getrandom = "0.4"
 tempfile = "3.27"
 tiny-skia = "0.12"
 
+[profile.dev]
+debug = "line-tables-only"
+
+# Drop DWARF info for third-party crates so linking is fast and target/ + CI caches stay small.
+[profile.dev.package."*"]
+debug = 0
+
+# Optimize only the hot CRDT and rasterizer crates so dev/test runs stay snappy without slowing cold builds.
+[profile.dev.package.loro]
+opt-level = 2
+[profile.dev.package.loro-internal]
+opt-level = 2
+[profile.dev.package.loro-rle]
+opt-level = 2
+[profile.dev.package.generic-btree]
+opt-level = 2
+[profile.dev.package.tiny-skia]
+opt-level = 2
+
 [profile.release]
-lto = "fat"
-codegen-units = 1
+lto = "thin"
 opt-level = 3
 strip = "symbols"
 panic = "abort"

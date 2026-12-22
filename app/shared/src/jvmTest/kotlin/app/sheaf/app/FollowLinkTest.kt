@@ -28,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.time.Duration
 
 /** Following a link through the whole app, on a phone and on a desktop window. */
 @OptIn(ExperimentalTestApi::class)
@@ -37,7 +38,7 @@ class FollowLinkTest {
         for (width in listOf(400, 1280)) {
             val store = noteEngine().openStore(Files.createTempDirectory("sheaf-follow").toString())
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val notes = NoteRepository(store, scope = scope, io = Dispatchers.IO)
+            val notes = NoteRepository(store, scope = scope, io = Dispatchers.IO, saveDelay = Duration.ZERO)
             val settings = SettingsRepository(store, scope, Dispatchers.IO)
             val from = runBlocking {
                 settings.update { it.copy(language = AppLanguage.English) }
@@ -68,8 +69,5 @@ class FollowLinkTest {
         }
     }
 
-    private fun ComposeUiTest.settle() = repeat(5) {
-        awaitQuietBackground(checks = 3, everyMillis = 15, atMostMillis = 2000)
-        waitForIdle()
-    }
+    private fun ComposeUiTest.settle() = settleUi()
 }

@@ -1,8 +1,9 @@
 name: CI
 
-# Five jobs that don't wait for each other. The four Gradle ones together compile, lint and test all that
-# `./gradlew build` does, leaving out only the packaging of library files nobody uses. Each keeps its own Gradle build
-# cache, for pull requests as well, so a push redoes only what it touched.
+# Five parallel jobs that don't wait for each other. Together they compile, lint, check bindings and test
+# everything `./gradlew build` and `cargo test --workspace` cover. Each job keeps its own dedicated Rust and
+# Gradle caches so debug and release builds never clobber one another, and `Android release (R8)` publishes
+# its signed arm64-v8a APK directly so every green PR or main push is immediately installable on a phone.
 
 on:
   push:
@@ -43,30 +44,10 @@ jobs:
           ./scripts/generate-bindings.sh
           git diff --exit-code -- core/engine/src/jvmShared/kotlin
 
-  gradle:
-    name: ${{ matrix.name }}
+  android-debug:
+    name: Android debug and lint
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - id: android-debug
-            name: Android debug and lint
-            android: true
-            tasks: :app:android:assembleDebug :app:android:lint :app:android:test
-          - id: android-release
-            name: Android release (R8)
-            android: true
-            # Also compiles the shared code on its own, so it can't lean on something only one platform has.
-            tasks: :app:android:assembleRelease compileCommonMainKotlinMetadata
-          # The core, the notes and editor screens and the desktop app.
-          - id: core-editor
-            name: Tests (core, editor, desktop)
-            tasks: jvmTest allTests :app:desktop:build -x :app:shared:jvmTest -x :app:shared:allTests
-          - id: app-screens
-            name: Tests (app screens)
-            tasks: :app:shared:jvmTest :app:shared:allTests
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
 
@@ -80,40 +61,191 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ${{ matrix.android && 'android' || 'desktop' }}
+          shared-key: android-debug
 
-      - name: Install cargo-ndk
-        if: matrix.android
-        run: command -v cargo-ndk || cargo install cargo-ndk --version 4.1.2 --locked
+      - uses: ./.github/actions/install-cargo-ndk
 
       - uses: gradle/actions/setup-gradle@v6
         with:
-          # Pull requests save their build cache too: without it every push would compile everything again.
           cache-read-only: false
 
-      - name: Fonts for the screenshot harness
-        if: ${{ !matrix.android }}
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-roboto fonts-noto-core >/dev/null
-
-      - name: Build and test
-        run: ./gradlew ${{ matrix.tasks }} --continue --stacktrace -Psheaf.androidAbis=arm64-v8a
+      - name: Build, lint and test
+        run: ./gradlew :app:android:assembleDebug :app:android:lint :app:android:test --continue --stacktrace -Psheaf.androidAbis=arm64-v8a
 
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-reports-${{ matrix.id }}
+          name: test-reports-android-debug
+          path: '**/build/reports/tests/'
+          if-no-files-found: ignore
+          retention-days: 3
+
+  android-release:
+    name: Android release (R8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android-release
+
+      - uses: ./.github/actions/install-cargo-ndk
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
+
+      - name: Build release APK and common metadata
+        # Android debug already runs full `:app:android:lint`, which covers every vital check.
+        run: ./gradlew :app:android:assembleRelease compileCommonMainKotlinMetadata -x lintVitalRelease --continue --stacktrace -Psheaf.androidAbis=arm64-v8a
+
+      - name: Prepare preview APK
+        id: apk
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          sha=$(git rev-parse --short HEAD)
+          if [ -n "$PR_NUMBER" ]; then
+            label="pr-$PR_NUMBER"
+          else
+            label=$(printf '%s' "$REF_NAME" | tr -c 'A-Za-z0-9._-' '-')
+          fi
+          name="sheaf-release-$label-$sha"
+          mkdir -p out
+          cp app/android/build/outputs/apk/release/*.apk "out/$name.apk"
+          size=$(awk -v b="$(stat -c%s "out/$name.apk")" 'BEGIN { printf "%.1f MiB", b / 1048576 }')
+          digest=$(sha256sum "out/$name.apk" | awk '{print $1}')
+          {
+            echo "name=$name"
+            echo "size=$size"
+            echo "sha256=$digest"
+          } >> "$GITHUB_OUTPUT"
+
+      # Uploaded as a bare APK (no zip wrapper) so any green CI run installs directly on a phone.
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          path: out/${{ steps.apk.outputs.name }}.apk
+          archive: false
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Preview APK summary
+        env:
+          NAME: ${{ steps.apk.outputs.name }}
+          URL: ${{ steps.upload.outputs.artifact-url }}
+          SIZE: ${{ steps.apk.outputs.size }}
+          SHA256: ${{ steps.apk.outputs.sha256 }}
+        run: |
+          {
+            echo "### Preview APK ready"
+            echo
+            echo "[**$NAME.apk**]($URL) ($SIZE · \`arm64-v8a\` · release, kept for 3 days)"
+            echo
+            echo "- SHA-256: \`$SHA256\`"
+            echo "- Signed with the repository's public preview key, so newer builds install over older ones and keep your notes."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  core-editor:
+    name: Tests (core, editor, desktop)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: desktop
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
+
+      - uses: ./.github/actions/install-fonts
+
+      - name: Build and test
+        run: ./gradlew jvmTest allTests :app:desktop:build -x :app:shared:jvmTest -x :app:shared:allTests --continue --stacktrace
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-core-editor
           path: '**/build/reports/tests/'
           if-no-files-found: ignore
           retention-days: 3
 
       - name: Upload design screenshots
-        if: ${{ always() && !matrix.android }}
+        if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: hillclimb-screenshots-${{ matrix.id }}
-          path: |
-            app/shared/build/hillclimb/
-            feature/editor/build/hillclimb/
+          name: hillclimb-screenshots-core-editor
+          path: feature/editor/build/hillclimb/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  app-screens:
+    name: Tests (app screens)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: desktop
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
+
+      - uses: ./.github/actions/install-fonts
+
+      - name: Build and test
+        run: ./gradlew :app:shared:jvmTest :app:shared:allTests --continue --stacktrace
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-app-screens
+          path: '**/build/reports/tests/'
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload design screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hillclimb-screenshots-app-screens
+          path: app/shared/build/hillclimb/
           if-no-files-found: ignore
           retention-days: 7

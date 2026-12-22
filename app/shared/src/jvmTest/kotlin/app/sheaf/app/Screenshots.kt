@@ -31,6 +31,7 @@ import app.sheaf.core.model.ThemeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Color
 import org.jetbrains.skia.EncodedImageFormat
@@ -42,6 +43,7 @@ import org.jetbrains.skia.Surface
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -184,13 +186,18 @@ abstract class Screenshots(private val shard: Int) {
 
         val seeded = HashMap<String, Seeded>()
         val blank = HashMap<String, Seeded>()
-        for (run in runs) {
-            val data = if (run.shot.empty) {
-                blank.getOrPut(run.lang) { emptySeed() }
-            } else {
-                seeded.getOrPut(run.lang) { seed(arabic = run.lang == "ar") }
+        var pool = newExecutor()
+        try {
+            for (run in runs) {
+                val data = if (run.shot.empty) {
+                    blank.getOrPut(run.lang) { emptySeed() }
+                } else {
+                    seeded.getOrPut(run.lang) { seed(arabic = run.lang == "ar") }
+                }
+                pool = shoot(run, data, pool)
             }
-            shoot(run, data)
+        } finally {
+            pool.shutdownNow()
         }
         if (shard == 0 && (filter.isEmpty() || "editor" in filter)) copyEditorShots()
         File(out, "manifest-$shard.tsv").writeText(manifest.toString())
@@ -221,8 +228,12 @@ abstract class Screenshots(private val shard: Int) {
             }
     }
 
-    private fun shoot(run: Run, data: Seeded) {
-        val settings = SettingsRepository(data.store, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO)
+    private fun newExecutor(): ExecutorService =
+        Executors.newSingleThreadExecutor { Thread(it, "shots-shard-$shard").apply { isDaemon = true } }
+
+    private fun shoot(run: Run, data: Seeded, pool: ExecutorService): ExecutorService {
+        val settingsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val settings = SettingsRepository(data.store, settingsScope, Dispatchers.IO)
         runBlocking {
             settings.update {
                 run.shot.settings(
@@ -234,7 +245,6 @@ abstract class Screenshots(private val shard: Int) {
             }
         }
         val start = run.shot.start(data)
-        val pool = Executors.newSingleThreadExecutor { Thread(it, "shot-${run.fileName}").apply { isDaemon = true } }
         val task = pool.submit {
             // The scene itself gets the density, so shadows and elevation are drawn at the same scale as the content.
             SkikoComposeUiTest(
@@ -243,48 +253,79 @@ abstract class Screenshots(private val shard: Int) {
                 density = Density(run.size.density, run.fontScale),
             ).runTest {
                 mainClock.autoAdvance = false
-                var drawn by mutableStateOf(true)
+                var drawn by mutableStateOf(false)
                 setContent {
                     Box(Modifier.fillMaxSize().drawWithContent { if (drawn) drawContent() }) {
                         SheafRoot(notes = data.notes, settings = settings, onShare = { _, _ -> }, saveExport = { true }, version = "0.1.0", start = start)
                     }
                 }
-                // Repository flows and pictures load on IO threads; let them land, then let animations settle.
-                // At least long enough for the app's own short timers, then until nothing has moved for two steps.
+                // Repository flows and pictures load on IO threads; let them land, then advance the virtual clock
+                // without rasterizing intermediate frames, drawing only the final settled frame before capture.
                 var still = 0
                 for (step in 1..14) {
-                    awaitQuietBackground(checks = 2, everyMillis = 10, atMostMillis = 1000)
-                    // Only the last frame of each step is drawn. Drawing all sixteen, at full size in software, took
-                    // nearly all of the harness's time, and nobody sees them.
-                    drawn = false
-                    mainClock.advanceTimeBy(250 - 2 * FRAME)
-                    drawn = true
-                    mainClock.advanceTimeBy(2 * FRAME)
+                    awaitQuietBackground(checks = 2, everyMillis = 5, atMostMillis = 1000)
+                    mainClock.advanceTimeBy(250)
                     still = if (hasPendingWork()) 0 else still + 1
-                    if (step >= 5 && still >= 2) break
+                    if (step >= 4 && still >= 2) break
                 }
+                awaitQuietBackground(checks = 2, everyMillis = 5, atMostMillis = 1000)
+                drawn = true
+                mainClock.advanceTimeBy(FRAME)
                 // The whole scene, so dialogs, sheets and menus in their own windows show over the app.
                 val bitmap = captureToImage().asSkiaBitmap()
                 val png = Image.makeFromBitmap(bitmap).encodeToData(EncodedImageFormat.PNG)!!.bytes
                 File(out, "${run.fileName}.png").writeBytes(png)
             }
         }
-        try {
+        return try {
             task.get(90, TimeUnit.SECONDS)
             manifest.append("${run.fileName}.png\t${run.size.width}x${run.size.height}dp\t${run.size.density}x\t")
                 .append(if (run.dark) "dark" else "light").append('\t').append(run.lang).append('\t')
                 .append(run.fontScale).append('\t').append(run.shot.state).append('\n')
+            pool
         } catch (e: TimeoutException) {
             task.cancel(true)
-            skipped += run.fileName
-        } finally {
             pool.shutdownNow()
+            skipped += run.fileName
+            newExecutor()
+        } finally {
+            settingsScope.cancel()
         }
     }
 
     private companion object {
         /** One frame of the test clock, in milliseconds. */
         const val FRAME = 16L
+
+        val SAMPLE_PICTURE: ByteArray by lazy {
+            val w = 640f
+            val h = 480f
+            val surface = Surface.makeRasterN32Premul(w.toInt(), h.toInt())
+            val canvas = surface.canvas
+            // The sky: a dawn gradient, in bands.
+            val bands = 60
+            for (band in 0 until bands) {
+                val t = band / (bands - 1f)
+                fun mix(a: Int, b: Int) = (a + (b - a) * t).toInt()
+                val paint = Paint().apply { color = Color.makeRGB(mix(255, 120), mix(196, 170), mix(140, 210)) }
+                canvas.drawRect(Rect.makeXYWH(0f, h * 0.7f * band / bands, w, h * 0.7f / bands + 1f), paint)
+            }
+            canvas.drawRect(Rect.makeXYWH(0f, h * 0.69f, w, h * 0.31f), Paint().apply { color = Color.makeRGB(120, 170, 210) })
+            canvas.drawCircle(w * 0.72f, h * 0.32f, 46f, Paint().apply { color = Color.makeRGB(255, 238, 200) })
+            fun hills(points: List<Pair<Float, Float>>, color: Int) {
+                val path = PathBuilder().apply {
+                    moveTo(0f, points.first().second * h)
+                    points.forEach { (x, y) -> lineTo(x * w, y * h) }
+                    lineTo(w, h)
+                    lineTo(0f, h)
+                    closePath()
+                }.detach()
+                canvas.drawPath(path, Paint().apply { this.color = color })
+            }
+            hills(listOf(0f to 0.62f, 0.25f to 0.42f, 0.5f to 0.58f, 0.78f to 0.38f, 1f to 0.55f), Color.makeRGB(78, 110, 120))
+            hills(listOf(0f to 0.8f, 0.35f to 0.66f, 0.7f to 0.78f, 1f to 0.7f), Color.makeRGB(43, 74, 66))
+            surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
+        }
     }
 
     private fun repository(): Pair<NoteStore, NoteRepository> {
@@ -387,42 +428,20 @@ abstract class Screenshots(private val shard: Int) {
         Seeded(store, notes, groceries, trip, draft, plan, work, clientNote)
     }
 
-    /** A small landscape drawn with Skia, so thumbnails and image blocks have a real picture to show. */
-    private fun samplePicture(): ByteArray {
-        val w = 640f
-        val h = 480f
-        val surface = Surface.makeRasterN32Premul(w.toInt(), h.toInt())
-        val canvas = surface.canvas
-        // The sky: a dawn gradient, in bands.
-        val bands = 60
-        for (band in 0 until bands) {
-            val t = band / (bands - 1f)
-            fun mix(a: Int, b: Int) = (a + (b - a) * t).toInt()
-            val paint = Paint().apply { color = Color.makeRGB(mix(255, 120), mix(196, 170), mix(140, 210)) }
-            canvas.drawRect(Rect.makeXYWH(0f, h * 0.7f * band / bands, w, h * 0.7f / bands + 1f), paint)
-        }
-        canvas.drawRect(Rect.makeXYWH(0f, h * 0.69f, w, h * 0.31f), Paint().apply { color = Color.makeRGB(120, 170, 210) })
-        canvas.drawCircle(w * 0.72f, h * 0.32f, 46f, Paint().apply { color = Color.makeRGB(255, 238, 200) })
-        fun hills(points: List<Pair<Float, Float>>, color: Int) {
-            val path = PathBuilder().apply {
-                moveTo(0f, points.first().second * h)
-                points.forEach { (x, y) -> lineTo(x * w, y * h) }
-                lineTo(w, h)
-                lineTo(0f, h)
-                closePath()
-            }.detach()
-            canvas.drawPath(path, Paint().apply { this.color = color })
-        }
-        hills(listOf(0f to 0.62f, 0.25f to 0.42f, 0.5f to 0.58f, 0.78f to 0.38f, 1f to 0.55f), Color.makeRGB(78, 110, 120))
-        hills(listOf(0f to 0.8f, 0.35f to 0.66f, 0.7f to 0.78f, 1f to 0.7f), Color.makeRGB(43, 74, 66))
-        return surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
-    }
+    /** A small landscape drawn once per JVM, so thumbnails and image blocks have a real picture to show. */
+    private fun samplePicture(): ByteArray = SAMPLE_PICTURE
 }
 
-private const val SHARDS = 3
+private const val SHARDS = 6
 
 class ScreenshotsA : Screenshots(0)
 
 class ScreenshotsB : Screenshots(1)
 
 class ScreenshotsC : Screenshots(2)
+
+class ScreenshotsD : Screenshots(3)
+
+class ScreenshotsE : Screenshots(4)
+
+class ScreenshotsF : Screenshots(5)
