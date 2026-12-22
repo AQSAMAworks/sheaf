@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import kotlin.time.Instant
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.number
+import app.sheaf.core.designsystem.Stamp
+import androidx.compose.ui.text.buildAnnotatedString
+import app.sheaf.core.designsystem.noteColor
+import app.sheaf.core.designsystem.noteWash
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -107,13 +116,57 @@ internal fun segmentCorners(index: Int, count: Int): RoundedCornerShape {
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
-/** Rows are cards on the pane's tinted ground; the open or picked note takes the secondary tone. */
+/**
+ * Rows are cards on the pane's tinted ground, washed with a note's own [color] if it has one; the open or picked note
+ * takes the secondary tone.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun rowColors(): ListItemColors = ListItemDefaults.segmentedColors(
-    containerColor = SheafTheme.extras.listContainer,
+internal fun rowColors(color: String? = null): ListItemColors = ListItemDefaults.segmentedColors(
+    containerColor = noteWash(color),
     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
 )
+
+/**
+ * The colour a note's card is washed with: its own only. A folder's colour already marks each of its notes in the line
+ * under them, and washing them all with it would leave a mixed list with no quiet card to stand out from; inside the
+ * folder, the whole screen wears it instead.
+ */
+internal fun washColor(note: NoteSummary): String? = noteColor(note.details.color, folder = null)
+
+/** What a note goes by in a list: its emoji, then its title or first line. */
+internal fun noteName(note: NoteSummary, strings: SheafStrings): String =
+    listOfNotNull(note.details.emoji?.takeIf(String::isNotBlank), note.headline.ifBlank { strings.untitled }).joinToString(" ")
+
+/** [name] after the note's emoji, for a title with its matches marked. */
+internal fun withEmoji(note: NoteSummary, name: AnnotatedString): AnnotatedString {
+    val emoji = note.details.emoji?.takeIf(String::isNotBlank) ?: return name
+    return buildAnnotatedString {
+        append("$emoji ")
+        append(name)
+    }
+}
+
+/** In place of a locked note's text. It shows even where previews are off, since it says what a tap will ask for. */
+@Composable
+internal fun LockedLine(modifier: Modifier = Modifier, ink: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(Icons.Rounded.Lock, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
+        Text(SheafTheme.strings.lockedPreview, style = MaterialTheme.typography.bodyMedium, color = ink, maxLines = 1)
+    }
+}
+
+/** The day a note was given, for the line under it; null when it is only about when it was made. */
+internal fun ownDay(note: NoteSummary, now: Long, zone: TimeZone, strings: SheafStrings): String? {
+    val day = dayOf(note.details.date ?: return null, zone)
+    return strings.stamp(Stamp.Date(day.day, day.month.number, day.year, thisYear = day.year == dayOf(now, zone).year))
+}
+
+/** The time of day a note is about, for the calendar, which says the day itself. */
+internal fun timeOfDay(note: NoteSummary, zone: TimeZone, strings: SheafStrings): String {
+    val at = Instant.fromEpochMilliseconds(note.date).toLocalDateTime(zone)
+    return strings.stamp(Stamp.Time(at.hour, at.minute))
+}
 
 /** The gutter every block of a pane starts at: the search bar, the title, chips, headings and the rows' edges. */
 internal val Gutter: Dp = 16.dp
@@ -175,6 +228,7 @@ internal fun NoteRow(
     previewText: AnnotatedString? = null,
     tight: Boolean = false,
     folder: Folder? = null,
+    day: String? = null,
 ) {
     // The outline and the badges lie outside the fill, so they keep the theme's own colour.
     val accent = MaterialTheme.colorScheme.primary
@@ -188,7 +242,7 @@ internal fun NoteRow(
             onLongClick = onLongClick,
             onLongClickLabel = if (onLongClick != null) strings.noteActions else null,
             shapes = segmentShapes(index, count),
-            colors = rowColors(),
+            colors = rowColors(washColor(note)),
             modifier = modifier
                 .then(if (selecting && selected) Modifier.border(2.dp, accent, PickedShape) else Modifier)
                 .semantics {
@@ -208,7 +262,9 @@ internal fun NoteRow(
                         } else {
                             null
                         }
-                    if (body != null && body.isNotEmpty()) {
+                    if (note.details.locked) {
+                        LockedLine()
+                    } else if (body != null && body.isNotEmpty()) {
                         Text(
                             body,
                             style = MaterialTheme.typography.bodyMedium,
@@ -222,13 +278,13 @@ internal fun NoteRow(
                             NoteThumbnail(notes, hash, size = null, modifier = Modifier.fillMaxWidth().height(72.dp))
                         }
                     }
-                    NoteMeta(note, folderName, strings, time = time, folder = folder)
+                    NoteMeta(note, folderName, strings, time = time, folder = folder, day = day)
                 }
             },
         ) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    titleText ?: AnnotatedString(note.headline.ifBlank { strings.untitled }),
+                    titleText?.let { withEmoji(note, it) } ?: AnnotatedString(noteName(note, strings)),
                     style = rowTitleStyle(),
                     maxLines = if (tight) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
@@ -262,14 +318,14 @@ internal fun rowTitleStyle(): TextStyle = MaterialTheme.typography.titleMedium.c
 internal const val MAX_ROW_TAGS = 4
 
 /**
- * Checklist progress, folder and tags under a note, when it has any. Tags are never cut: as many whole tags as
+ * The [day] a note was given, checklist progress, folder and tags under a note, when it has any. Tags are never cut: as many whole tags as
  * fit follow the folder, then "+N" counts the rest. When not one tag fits after the folder, the tags take a line
  * of their own, so a count never stands for tags without one of them showing.
  */
 @Composable
-internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStrings, time: String? = null, folder: Folder? = null) {
+internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStrings, time: String? = null, folder: Folder? = null, day: String? = null) {
     val total = note.openTodos + note.doneTodos
-    if (total == 0 && folderName == null && note.tags.isEmpty() && time == null) return
+    if (total == 0 && folderName == null && note.tags.isEmpty() && time == null && day == null) return
     val colors = MaterialTheme.colorScheme
     val tagStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
     val tagColor = SheafTheme.extras.tagText
@@ -279,6 +335,7 @@ internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStri
         contents = listOf(
             {
                 if (time != null) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
+                if (day != null) MetaLabel(Icons.Outlined.CalendarToday, day, colors.onSurfaceVariant)
                 if (total > 0) {
                     if (note.openTodos == 0) {
                         MetaLabel(Icons.Rounded.CheckBox, strings.todoProgress(total, total), colors.primary, strings.todosDone(total, total))
@@ -383,7 +440,7 @@ internal fun fittingTags(used: Int, widths: List<Int>, gap: Int, max: Int, count
 }
 
 @Composable
-private fun MetaLabel(icon: ImageVector, text: String, tint: androidx.compose.ui.graphics.Color, description: String? = null, modifier: Modifier = Modifier) {
+private fun MetaLabel(icon: ImageVector, text: String, tint: Color, description: String? = null, modifier: Modifier = Modifier) {
     Row(
         modifier.semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
@@ -443,6 +500,7 @@ internal fun GalleryCard(
     modifier: Modifier = Modifier,
     wide: Boolean = false,
     folder: Folder? = null,
+    day: String? = null,
 ) {
     // The outline and the badges lie outside the fill, so they keep the theme's own colour.
     val accent = MaterialTheme.colorScheme.primary
@@ -466,7 +524,7 @@ internal fun GalleryCard(
             colors = CardDefaults.cardColors(
                 containerColor = when {
                     highlighted -> colors.secondaryContainer
-                    else -> SheafTheme.extras.listContainer
+                    else -> noteWash(washColor(note))
                 },
                 contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
             ),
@@ -481,7 +539,7 @@ internal fun GalleryCard(
                         // Without a picture the badges sit over the title's line: it keeps clear of them.
                         val overTitle = note.thumbnail == null
                         Text(
-                            note.headline.ifBlank { strings.untitled },
+                            noteName(note, strings),
                             style = rowTitleStyle(),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -492,7 +550,9 @@ internal fun GalleryCard(
                             ),
                         )
                         val preview = rowPreview(note.underHeadline, note.tags)
-                        if (preview.isNotBlank()) {
+                        if (note.details.locked) {
+                            LockedLine()
+                        } else if (preview.isNotBlank()) {
                             Text(
                                 preview,
                                 style = MaterialTheme.typography.bodySmall,
@@ -502,7 +562,7 @@ internal fun GalleryCard(
                             )
                         }
                         // The time leads the meta line here too, as on every list row.
-                        NoteMeta(note, folderName, strings, time, folder = folder)
+                        NoteMeta(note, folderName, strings, time, folder = folder, day = day)
                     }
                 }
                 // The pin stays at the top end while notes are picked; the pick mark takes the top start.

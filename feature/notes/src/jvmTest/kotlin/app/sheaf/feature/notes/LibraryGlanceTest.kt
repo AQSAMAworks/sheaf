@@ -2,6 +2,7 @@
 package app.sheaf.feature.notes
 
 import app.sheaf.core.model.BlockId
+import app.sheaf.core.model.NoteDetails
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.TodoItem
@@ -21,21 +22,23 @@ class LibraryGlanceTest {
     private fun note(id: String, updated: Long) = NoteSummary(NoteId(id), id, "", createdAt = updated, updatedAt = updated, trashed = false)
 
     @Test
-    fun theWeekIsSevenDaysUpToTodayByTheCalendar() {
+    fun theWeekRunsFromItsFirstDayByTheCalendar() {
+        // Friday the 11th of December 2026.
         val notes = listOf(
             note("midnight", at(11, 0, 1)),
             note("late", at(10, 23, 59)),
             note("early", at(10, 0, 0)),
-            note("first", at(5, 0, 0)),
+            note("saturday", at(5, 0, 0)),
             note("before", at(4, 23, 59)),
-            note("ahead", at(13)),
+            note("planned", at(1)).copy(details = NoteDetails(date = at(13))),
         )
-        val week = weekDays(notes, at(11, 18), zone)
-        assertEquals((5..11).map { LocalDate(2026, 12, it) }, week.map { it.date })
-        assertEquals(listOf("first"), week.first().notes.map { it.id.value })
-        assertEquals(listOf("late", "early"), week[5].notes.map { it.id.value })
-        // A clock that ran ahead on another device doesn't lose the note.
-        assertEquals(listOf("ahead", "midnight"), week.last().notes.map { it.id.value })
+        fun week(start: Int) = weekDays(notes, at(11, 18), zone, start)
+        assertEquals((5..11).map { LocalDate(2026, 12, it) }, week(6).map { it.date })
+        assertEquals((7..13).map { LocalDate(2026, 12, it) }, week(1).map { it.date })
+        assertEquals((6..12).map { LocalDate(2026, 12, it) }, week(7).map { it.date })
+        assertEquals(listOf("saturday"), week(6).first().notes.map { it.id.value })
+        assertEquals(listOf("late", "early"), week(1)[3].notes.map { it.id.value })
+        assertEquals(listOf("planned"), week(1).last().notes.map { it.id.value })
     }
 
     private fun todo(text: String, checked: Boolean = false) = TodoItem(BlockId(text), text, checked)

@@ -21,6 +21,8 @@ Updated 22 December 2026 with PR #19, which rebuilt the phone's structure on top
 - "Jump back in" is no longer a row of chips over the list; it is behind a hold on Notes.
 - A note without a title goes by its first line everywhere (`NoteSummary.headline`); "Untitled" is only for an empty one.
 
+- **The calendar** is a view like the others: the month's days on a card, and under it the notes of the picked day or of the whole month. It opens from the drawer's week, a tile and the wide rail. The grid is the list's first item, so it scrolls away instead of folding to a week.
+
 The wide rail and the permanent drawer keep their places and have the same tiles and week.
 
 **Only the owner can answer:** whether they keep to-dos in Sheaf, and whether they file into folders or search.
@@ -42,6 +44,10 @@ PR #19. The owner had found the drawer "far from creative or smart" and the app 
 | The line's handle has a menu on tap, and the typing row's arrows move the line by sliding | The margin is narrow and far from the thumb while typing | A small grip that only dragged |
 | Draw left the typing row, and stays in the reading toolbar and the format panel | The arrows needed the place, and drawing seldom starts mid-sentence | Another scrolling button |
 | A note without a title goes by its first line | A list of "Untitled" tells nothing apart | Asking for titles |
+| A note's day is its own date, or else the day it was made, in the calendar and in the drawer's week | The two must agree on what a day holds | Counting edits, which moved a note to today whenever it was touched |
+| The calendar's Today only goes to today, and + on a picked day makes a note for it | A button that at times goes somewhere and at times makes a note can't be trusted | A daily page behind Today |
+| A row is washed only by its note's own colour; a folder colours its icon, its days in the calendar and, on a phone, its own screen | In a mixed list, folder washes would turn every row into a patchwork; between two other panes a tinted one looked like a strip | Washing rows by folder too |
+| A locked note says "Locked" where its words would be, and is not copied, shared or dragged out from a list | The list must not say what the lock hides | Blurring the words |
 | Undo follows a release that changes something | A slide can end on the wrong row, so nothing done by letting go may be final | A confirmation |
 
 **The feel that was accepted**, so that later work starts from it: a hold is the system's long press; a card enters with damping 0.78 at medium-low stiffness from 86% of its size; a row under the finger grows with damping 0.62 at medium stiffness; a card shows at most four recent notes; the line moves a step for each 30dp of sliding; the drawer shrinks the page by 6% and rounds it to 32dp; frequent ticks are at least 35 ms apart.
@@ -69,7 +75,10 @@ Built, and accepted by the owner on a phone:
 2. **Hold and slide a line** (Sheaf's own). The typing row's arrows move the line the caret is in, a step per row's height, so the thumb stays by the keyboard. The handle in the margin is a pill a thumb can hit: drag to move, tap for move, duplicate and delete. It keeps Android's Back gesture off its bit of the edge.
 3. **Slide along the week** in the drawer.
 
+On trial, off until turned on in the settings' experiments:
+- **Paint the checkboxes** (`PaintTicks`): rest on a box, slide along the others, and they all take the state the first one got; one tick of haptic each, one undo for all. Nothing changes until the finger lifts. A finger that moves at once is scrolling: it has to rest 90 ms on the box first.
+- **The calendar in the dock** (`CalendarInDock`): a third place beside Notes and To-dos; holding it shows today and next.
+
 Next, best first:
 1. **Hold Back in a note** to see the notes you came through, and slide to one. Sheaf has links between notes, so the trail is real.
-2. **Paint the checkboxes:** slide down a checklist to tick several, one tick of haptic each, one undo for all.
-3. **Times on demand:** pull the list sideways to see when each note changed; it springs back. Check it against row swipes.
+2. **Times on demand:** pull the list sideways to see when each note changed; it springs back. Check it against row swipes.

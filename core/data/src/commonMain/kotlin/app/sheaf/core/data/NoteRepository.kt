@@ -177,18 +177,25 @@ class NoteRepository(
      * happens when the to-do has gone or become something else meanwhile. With [toBottom] (the "checked items move to
      * the bottom" setting) it moves within its list just as it does when ticked in the editor.
      */
-    suspend fun tick(id: NoteId, block: BlockId, done: Boolean, toBottom: Boolean = false) {
+    suspend fun tick(id: NoteId, block: BlockId, done: Boolean, toBottom: Boolean = false) = tick(id, listOf(block), done, toBottom)
+
+    /** [tick] for several to-dos of one note at once, as one undo step in its editor. */
+    suspend fun tick(id: NoteId, items: List<BlockId>, done: Boolean, toBottom: Boolean = false) {
+        fun List<Block>.toChange(id: BlockId) = firstOrNull { it.id == id }?.takeIf { (it.kind as? BlockKind.Todo)?.checked == !done }
         val session = open(id)
         try {
-            val blocks = session.content.value.blocks
-            val now = blocks.firstOrNull { it.id == block } ?: return
-            if ((now.kind as? BlockKind.Todo ?: return).checked == done) return
-            val place = if (toBottom) blocks.tickedPlace(now, done) else null
+            if (items.none { session.content.value.blocks.toChange(it) != null }) return
             // An undo step of its own: undoing it in the editor must not take typing with it.
             session.newUndoStep()
             session.edit {
-                setKind(block, BlockKind.Todo(done))
-                if (place != null) moveBlock(block, now.parent, place)
+                for (item in items) {
+                    // Read again each time: the ones before it may have moved.
+                    val blocks = blocks()
+                    val now = blocks.toChange(item) ?: continue
+                    val place = if (toBottom) blocks.tickedPlace(now, done) else null
+                    setKind(item, BlockKind.Todo(done))
+                    if (place != null) moveBlock(item, now.parent, place)
+                }
             }
             session.newUndoStep()
             session.flush()
@@ -295,9 +302,12 @@ class NoteRepository(
         return purged
     }
 
-    /** Every note outside the trash as (title, Markdown), most recently changed first, to export them all. */
-    suspend fun exportAllMarkdown(): List<Pair<String, String>> = withContext(io) {
-        store.listNotes(trashed = false).map { it.title to store.exportMarkdown(it.id) }
+    /**
+     * Every note outside the trash as (title, Markdown), most recently changed first, to export them all. [locked]
+     * notes are among them only for someone who has passed the device's unlock.
+     */
+    suspend fun exportAllMarkdown(locked: Boolean = true): List<Pair<String, String>> = withContext(io) {
+        store.listNotes(trashed = false).filter { locked || !it.details.locked }.map { it.title to store.exportMarkdown(it.id) }
     }
 
     // --- Sync -------------------------------------------------------------------------------------------------

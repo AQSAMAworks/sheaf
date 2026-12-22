@@ -19,6 +19,7 @@ import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSort
@@ -40,6 +41,7 @@ import org.jetbrains.skia.PathBuilder
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import java.io.File
+import java.time.LocalDate
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -85,6 +87,8 @@ abstract class Screenshots(private val shard: Int) {
         val start: (Seeded) -> ShellStart = { ShellStart() },
         val settings: AppSettings.() -> AppSettings = { this },
         val empty: Boolean = false,
+        /** Over a month full of notes with looks of their own, instead of the plain library. */
+        val lived: Boolean = false,
     )
 
     private val compact = Size("compact", 390, 844, 3f)
@@ -142,6 +146,19 @@ abstract class Screenshots(private val shard: Int) {
     private val pictures = Shot("pictures", start = { ShellStart(ShellRoute(ViewKey.Pictures)) })
     private val trashSearch = Shot("trash-search", start = { ShellStart(ShellRoute(ViewKey.Trash), query = if (arabicSeed(it)) "مسودة" else "draft") })
 
+    private val calendar = Shot("calendar", start = { ShellStart(ShellRoute(ViewKey.Calendar)) }, lived = true)
+    private val calendarDay = Shot("calendar-day", start = { ShellStart(ShellRoute(ViewKey.Calendar), calendarDay = LocalDate.now().toEpochDay() - 2) }, lived = true)
+    private val calendarMonths = Shot("calendar-months", start = { ShellStart(ShellRoute(ViewKey.Calendar), choosingMonth = true) }, lived = true)
+    private val calendarWithNote = Shot("calendar-open", start = { ShellStart(ShellRoute(ViewKey.Calendar).open(it.trip), calendarDay = LocalDate.now().toEpochDay()) }, lived = true)
+    private val calendarGallery = Shot("calendar-gallery", start = { ShellStart(ShellRoute(ViewKey.Calendar)) }, settings = { copy(defaultView = LibraryLayout.Gallery) }, lived = true)
+    private val calendarEmpty = Shot("calendar-empty", start = { ShellStart(ShellRoute(ViewKey.Calendar)) }, empty = true)
+    private val calendarDock = Shot("calendar-dock", start = { ShellStart(ShellRoute(ViewKey.Calendar)) }, settings = { copy(experiments = setOf(Experiment.CalendarInDock)) }, lived = true)
+    private val looks = Shot("looks", lived = true)
+    private val looksGallery = Shot("looks-gallery", settings = { copy(defaultView = LibraryLayout.Gallery) }, lived = true)
+    private val looksFolder = Shot("looks-folder", start = { ShellStart(ShellRoute(ViewKey.Folder(it.work.value))) }, lived = true)
+    private val looksSearch = Shot("looks-search", start = { ShellStart(query = if (arabicSeed(it)) "يوم" else "day") }, lived = true)
+    private val looksDrawer = Shot("looks-drawer", start = { ShellStart(drawerOpen = true) }, lived = true)
+
     private val arabicStores = HashSet<NoteStore>()
 
     private fun arabicSeed(seeded: Seeded) = seeded.store in arabicStores
@@ -180,13 +197,25 @@ abstract class Screenshots(private val shard: Int) {
                 listOf(homeWithNote, search, noResults, gallery, settingsShot, select, trash, trashConfirm, empty, todos).forEach { add(Run(desktop, it, lang, false, 1f)) }
                 listOf(homeWithNote, gallery, settingsShot, empty).forEach { add(Run(desktop, it, lang, true, 1f)) }
             }
+            for (lang in listOf("en", "ar")) {
+                for (dark in listOf(false, true)) {
+                    listOf(calendar, looks, looksFolder).forEach { add(Run(compact, it, lang, dark, 1f)) }
+                    add(Run(desktop, calendarWithNote, lang, dark, 1f))
+                }
+                listOf(calendarDay, calendarMonths, calendarGallery, calendarEmpty, calendarDock, looksGallery, looksSearch, looksDrawer).forEach { add(Run(compact, it, lang, false, 1f)) }
+                listOf(calendar, calendarDock).forEach { add(Run(small, it, lang, false, 1.3f)) }
+                listOf(calendarDay, looksFolder).forEach { add(Run(medium, it, lang, false, 1f)) }
+            }
         }.filter { filter.isEmpty() || filter in it.fileName }.filterIndexed { i, _ -> i % SHARDS == shard }
 
         val seeded = HashMap<String, Seeded>()
         val blank = HashMap<String, Seeded>()
+        val lived = HashMap<String, Seeded>()
         for (run in runs) {
             val data = if (run.shot.empty) {
                 blank.getOrPut(run.lang) { emptySeed() }
+            } else if (run.shot.lived) {
+                lived.getOrPut(run.lang) { livedSeed(arabic = run.lang == "ar") }
             } else {
                 seeded.getOrPut(run.lang) { seed(arabic = run.lang == "ar") }
             }
@@ -385,6 +414,27 @@ abstract class Screenshots(private val shard: Int) {
         val gaps = listOf(4L, 95, 170, 1_500, 1_700, 3_050, 4_600, 9_000, 13_000, 31_000)
         store.listNotes().forEachIndexed { i, note -> (store as Lived).ages[note.id] = TimeUnit.MINUTES.toMillis(gaps.getOrElse(i) { gaps.last() * (i - 8) }) }
         Seeded(store, notes, groceries, trip, draft, plan, work, clientNote)
+    }
+
+    /** [seed] with a month of notes behind it: colours, emoji, days of their own, a locked one. */
+    private fun livedSeed(arabic: Boolean): Seeded = runBlocking {
+        val base = seed(arabic)
+        val ages = (base.store as Lived).ages
+        fun t(en: String, ar: String) = if (arabic) ar else en
+        val now = System.currentTimeMillis()
+        val day = TimeUnit.DAYS.toMillis(1)
+        val moods = listOf(null to null, "sky" to "🌊", null to "☕", "rose" to null, null to null, "amber" to "🍲", "green" to "🌿", null to null)
+        for (i in 0 until 26) {
+            val (color, emoji) = moods[i % moods.size]
+            val id = base.notes.importMarkdown(t("# Day ${i + 1}\n\nA line about how the day went, and what is next.", "# يوم ${i + 1}\n\nسطر عن اليوم وما جرى فيه، وما يأتي بعده."))
+            base.notes.changeDetails(id) { it.copy(color = color, emoji = emoji) }
+            // Some days busy, some bare, and a few before this month.
+            ages[id] = day * (i * i % 23) + TimeUnit.MINUTES.toMillis(37L * i)
+        }
+        base.notes.changeDetails(base.trip) { it.copy(color = "teal", emoji = "🇵🇹", date = now + 6 * day) }
+        base.notes.changeDetails(base.plan) { it.copy(emoji = "🚀", date = now + 2 * day) }
+        base.notes.changeDetails(base.client) { it.copy(locked = true, color = "violet") }
+        base
     }
 
     /** A small landscape drawn with Skia, so thumbnails and image blocks have a real picture to show. */

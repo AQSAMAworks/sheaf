@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.ui.platform.testTag
+import kotlinx.datetime.plus
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.Icons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -70,10 +75,6 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
-import kotlinx.datetime.minus
-import kotlinx.datetime.number
-import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Instant
 
 /** One tile of the drawer: a smart view and what is in it just now. */
 private class Tile(
@@ -88,7 +89,7 @@ private class Tile(
 
 /**
  * The smart views as tiles, two to a line, each saying what it holds rather than only its name: how far the to-dos
- * have come, what is pinned, the newest picture, what still needs a folder. Notes dragged onto Pinned or Not in a
+ * have come, what today holds in the calendar, what is pinned, the newest picture, what still needs a folder. Notes dragged onto Pinned or Not in a
  * folder land there. An odd one out takes the whole line.
  */
 @Composable
@@ -102,7 +103,10 @@ internal fun LibraryTiles(
     modifier: Modifier = Modifier,
 ) {
     val strings = SheafTheme.strings
-    val tiles = remember(library, counts, current, hasFolders, strings) {
+    val now by rememberNow()
+    val zone = remember { TimeZone.currentSystemDefault() }
+    val today = dayOf(now, zone)
+    val tiles = remember(library, counts, current, hasFolders, strings, today) {
         val open = library.sumOf { it.openTodos }
         val done = library.sumOf { it.doneTodos }
         val pinned = library.filter { it.pinned }
@@ -116,7 +120,8 @@ internal fun LibraryTiles(
                     progress = if (open + done > 0) done.toFloat() / (open + done) else null,
                 ),
             )
-            val names = pinned.map { it.headline }.filter { it.isNotBlank() }
+            add(Tile(NoteView.Calendar, strings.calendar, strings.notesToday(library.count { dayOf(it.date, zone) == today })))
+            val names = pinned.filter { it.headline.isNotBlank() }.map { noteName(it, strings) }
             add(Tile(NoteView.Pinned, strings.pinnedSection, if (names.isEmpty()) strings.nothingPinned.takeIf { pinned.isEmpty() } ?: strings.noteCount(pinned.size) else names.joinToString(PREVIEW_SEPARATOR), drop = DropKey.Pinned))
             if (counts.pictures > 0 || current == NoteView.Pictures) {
                 add(Tile(NoteView.Pictures, strings.picturesView, strings.noteCount(counts.pictures), picture = library.filter { it.thumbnail != null }.maxByOrNull { it.updatedAt }?.thumbnail))
@@ -196,34 +201,38 @@ private fun BoxScope.Shade() {
     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.34f), 1f to Color.Black.copy(alpha = 0.66f))))
 }
 
-/** One day of the week behind today, and the notes last edited on it, newest first. */
+/** One day of this week, and the notes about it, newest first. */
 internal data class WeekDay(val date: LocalDate, val notes: List<NoteSummary>)
 
-/** The seven days up to today, oldest first. A note edited in the future counts as today. */
-internal fun weekDays(library: List<NoteSummary>, now: Long, zone: TimeZone): List<WeekDay> {
-    fun day(time: Long) = Instant.fromEpochMilliseconds(time).toLocalDateTime(zone).date
-    val today = day(now)
-    val byDay = library.groupBy { minOf(day(it.updatedAt), today) }
-    return (6 downTo 0).map { back ->
-        val date = today.minus(DatePeriod(days = back))
-        WeekDay(date, byDay[date].orEmpty().sortedByDescending { it.updatedAt })
-    }
+/** The seven days of the week [now] is in, from its first day [weekStart] (1 Monday to 7) on. */
+internal fun weekDays(library: List<NoteSummary>, now: Long, zone: TimeZone, weekStart: Int): List<WeekDay> {
+    val first = weekOf(dayOf(now, zone), weekStart)
+    val byDay = notesByDay(library, zone)
+    return List(7) { first.plus(DatePeriod(days = it)) }.map { WeekDay(it, byDay[it].orEmpty()) }
 }
 
 /**
- * The last seven days as bars, as tall as the day was busy. A finger slid along them moves from day to day, and the
- * notes of the day under it show below, so "what did I write on Tuesday" is one slide and one tap. A tap picks a day
- * too, and the same day again puts it away.
+ * This week as bars, as tall as the day was busy; the days are the calendar's, so both count the same notes. A finger
+ * slid along them moves from day to day, and the notes of the day under it show below, so "what did I write on Tuesday"
+ * is one slide and one tap. A tap picks a day too, and the same day again puts it away. The line over the bars opens the
+ * calendar, on the picked day if there is one ([onCalendar], in days since 1970).
  */
 @Composable
-internal fun WeekStrip(library: List<NoteSummary>, onOpen: (NoteId) -> Unit, modifier: Modifier = Modifier) {
+internal fun WeekStrip(
+    library: List<NoteSummary>,
+    onOpen: (NoteId) -> Unit,
+    onCalendar: (Long?) -> Unit,
+    weekStart: Int,
+    modifier: Modifier = Modifier,
+) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val now by rememberNow()
     val zone = remember { TimeZone.currentSystemDefault() }
-    val days = remember(library, now / 60_000) { weekDays(library, now, zone) }
+    val today = dayOf(now, zone)
+    val days = remember(library, today, weekStart) { weekDays(library, now, zone, weekStart) }
     val most = days.maxOf { it.notes.size }.coerceAtLeast(1)
     var picked by rememberSaveable { mutableStateOf<Int?>(null) }
     val pick by rememberUpdatedState { day: Int ->
@@ -232,9 +241,17 @@ internal fun WeekStrip(library: List<NoteSummary>, onOpen: (NoteId) -> Unit, mod
             haptics.tick()
         }
     }
-    val name = { day: WeekDay -> strings.todayHeader(day.date.dayOfWeek.isoDayNumber, day.date.day, day.date.month.number) }
-    Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(SheafTheme.extras.listContainer).padding(vertical = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    val name = { day: WeekDay -> dayName(day.date, today, strings) }
+    Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(SheafTheme.extras.listContainer).padding(bottom = 12.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = strings.openCalendar) { onCalendar(picked?.let { days[it].date.toEpochDays() }) }
+                .testTag("week:calendar")
+                .heightIn(min = 48.dp)
+                .padding(start = 14.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 picked?.let { name(days[it]) } ?: strings.yourWeek,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -248,9 +265,10 @@ internal fun WeekStrip(library: List<NoteSummary>, onOpen: (NoteId) -> Unit, mod
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
             )
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 8.dp).pointerInput(rtl) {
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp).pointerInput(rtl) {
                 val at = { x: Float ->
                     val slot = (x / (size.width / 7f)).toInt().coerceIn(0, 6)
                     if (rtl) 6 - slot else slot
@@ -263,9 +281,9 @@ internal fun WeekStrip(library: List<NoteSummary>, onOpen: (NoteId) -> Unit, mod
         ) {
             days.forEachIndexed { index, day ->
                 val on = picked == index
-                val today = index == days.lastIndex
+                val isToday = day.date == today
                 val share by animateFloatAsState(day.notes.size.toFloat() / most, spring(0.7f, Spring.StiffnessMediumLow), label = "day")
-                val bar by animateColorAsState(if (on || (picked == null && today)) colors.primary else colors.primary.copy(alpha = if (picked == null) 0.42f else 0.24f), label = "day colour")
+                val bar by animateColorAsState(if (on || (picked == null && isToday)) colors.primary else colors.primary.copy(alpha = if (picked == null) 0.42f else 0.24f), label = "day colour")
                 Column(
                     Modifier
                         .weight(1f)
@@ -273,7 +291,7 @@ internal fun WeekStrip(library: List<NoteSummary>, onOpen: (NoteId) -> Unit, mod
                             if (on) picked = null else pick(index)
                         }
                         .semantics(mergeDescendants = true) {
-                            contentDescription = name(day) + ", " + strings.noteCount(day.notes.size)
+                            contentDescription = strings.calendarHolds(name(day), strings.noteCount(day.notes.size), isToday)
                             selected = on
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -284,8 +302,8 @@ internal fun WeekStrip(library: List<NoteSummary>, onOpen: (NoteId) -> Unit, mod
                     }
                     Text(
                         strings.weekdayLetter(day.date.dayOfWeek.isoDayNumber),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (today || on) FontWeight.Bold else FontWeight.Medium),
-                        color = if (on || today) colors.primary else colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (isToday || on) FontWeight.Bold else FontWeight.Medium),
+                        color = if (on || isToday) colors.primary else colors.onSurfaceVariant,
                         maxLines = 1,
                     )
                 }
@@ -305,12 +323,16 @@ internal fun WeekStrip(library: List<NoteSummary>, onOpen: (NoteId) -> Unit, mod
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(colors.primary))
-                        Text(note.headline.ifBlank { strings.untitled }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (note.details.locked) {
+                            Icon(Icons.Rounded.Lock, contentDescription = strings.lockedPreview, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                        } else {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(colors.primary))
+                        }
+                        Text(noteName(note, strings), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     }
                 }
                 if (day.notes.size > DAY_NOTES) {
-                    Text(strings.moreNotes(day.notes.size - DAY_NOTES), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+                    Text(strings.moreNotes(day.notes.size - DAY_NOTES), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClickLabel = strings.openCalendar) { onCalendar(day.date.toEpochDays()) }.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 8.dp, vertical = 10.dp))
                 }
             }
         }

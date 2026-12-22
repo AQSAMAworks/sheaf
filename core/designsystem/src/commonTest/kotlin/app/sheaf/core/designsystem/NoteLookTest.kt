@@ -26,6 +26,20 @@ class NoteLookTest {
     }
 
     @Test
+    fun everyWashedCardKeepsItsWordsReadable() {
+        val seeds = FolderColor.entries.map { it.key } + listOf("#000000", "#ffffff", "#ff0000", "#00ff00", "#0000ff", "#ffff00")
+        for (dark in listOf(false, true)) for (app in listOf(SheafSeed, Color(0xFF9A4A2F))) {
+            val scheme = sheafColorScheme(app, dark)
+            for (color in seeds) {
+                val wash = washOf(sheafColorScheme(noteSeed(color)!!, dark), scheme.sheafExtras().listContainer, dark)
+                val inks = listOf("title" to scheme.onSurface, "text" to scheme.onSurfaceVariant, "tag" to scheme.sheafExtras().tagText)
+                for ((name, ink) in inks) assertTrue(contrastRatio(ink, wash) >= 4.5, "$name on $color, dark $dark: ${contrastRatio(ink, wash)}")
+                assertTrue(contrastRatio(scheme.primary, wash) >= 3.0, "icon on $color, dark $dark")
+            }
+        }
+    }
+
+    @Test
     fun theClockSettingReachesEveryTime() {
         for (base in listOf(EnglishStrings, ArabicStrings)) {
             val clock = ClockStrings(base)

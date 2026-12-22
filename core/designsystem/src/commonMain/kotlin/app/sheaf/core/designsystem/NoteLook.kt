@@ -49,24 +49,36 @@ fun noteColor(own: String?, folder: String?): String? = when {
 const val PLAIN_NOTE = "none"
 
 /**
+ * The schemes grown lately. A list draws many notes in few colours, and growing a scheme for each row as it scrolls in
+ * is work enough to be felt. Used from composition only.
+ */
+private val grown = LinkedHashMap<Pair<Color, Boolean>, ColorScheme>()
+
+private fun grownScheme(seed: Color, dark: Boolean): ColorScheme {
+    if (grown.size > 24) grown.remove(grown.keys.first())
+    return grown.getOrPut(seed to dark) { sheafColorScheme(seed, dark) }
+}
+
+/**
  * Draws [content] in the colours of a note: a whole scheme grown from [color] (see [noteColor]), so buttons, marks
- * and menus over the note belong to it, and a page washed lightly with it. Null draws in the app's own.
+ * and menus over the note belong to it, and a page washed lightly with it. Null draws in the app's own; [content]
+ * keeps its state when the colour comes, goes or changes.
  */
 @Composable
 fun NoteTheme(color: String?, content: @Composable () -> Unit) {
     val seed = noteSeed(color)
     val mode = LocalSchemeMode.current
-    val app = MaterialTheme.colorScheme
-    val scheme = remember(seed, mode, app) {
-        if (seed == null) app else sheafColorScheme(seed, mode.dark).let { if (mode.dark && mode.pureBlack) it.pureBlack() else it }
-    }
-    val extras = SheafTheme.extras.let { of -> remember(scheme, of) { if (seed == null) of else scheme.noteExtras(mode) } }
     // The same shape with a colour or without, so a note keeps its place and what is open over it as its colour changes.
+    val own = remember(seed, mode) {
+        seed?.let { grownScheme(it, mode.dark) }?.let { if (mode.dark && mode.pureBlack) it.pureBlack() else it }
+    }
+    val extras = remember(own, mode) { own?.noteExtras(mode) }
+    val older = remember(own, mode) { own?.toSheafColors(mode.dark) }
     CompositionLocalProvider(
-        LocalSheafExtras provides extras,
-        LocalSheafColors provides remember(scheme) { scheme.toSheafColors(mode.dark) },
+        LocalSheafExtras provides (extras ?: LocalSheafExtras.current),
+        LocalSheafColors provides (older ?: LocalSheafColors.current),
     ) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = own ?: MaterialTheme.colorScheme, content = content)
     }
 }
 
@@ -92,10 +104,18 @@ private fun ColorScheme.noteExtras(mode: SchemeMode): SheafExtras {
 fun noteWash(color: String?): Color {
     val card = SheafTheme.extras.listContainer
     val seed = noteSeed(color) ?: return card
-    val mode = LocalSchemeMode.current
-    return remember(seed, mode, card) {
-        sheafColorScheme(seed, mode.dark).primaryContainer.copy(alpha = if (mode.dark) 0.35f else 0.5f).compositeOver(card)
-    }
+    val dark = LocalSchemeMode.current.dark
+    return remember(seed, dark, card) { washOf(grownScheme(seed, dark), card, dark) }
+}
+
+internal fun washOf(scheme: ColorScheme, card: Color, dark: Boolean): Color =
+    scheme.primaryContainer.copy(alpha = if (dark) 0.35f else 0.5f).compositeOver(card)
+
+/** A note's [color] in the calendar: a strong fill, the same in every scheme but for light and dark. Null for none. */
+@Composable
+fun noteFill(color: String?): Color? {
+    val seed = noteSeed(color) ?: return null
+    return grownScheme(seed, LocalSchemeMode.current.dark).primaryContainer
 }
 
 /** The colour of a [hue] from 0 to 360, as a note keeps it. */

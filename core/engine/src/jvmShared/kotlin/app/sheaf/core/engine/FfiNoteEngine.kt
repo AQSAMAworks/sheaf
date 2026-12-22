@@ -398,6 +398,8 @@ private fun NoteView.toFfi(): FfiView = when (this) {
     NoteView.Trash -> FfiView.Trash
     // Listed as All and narrowed in [FfiNoteEngine]'s listView.
     NoteView.Pictures -> FfiView.All
+    // The calendar takes every note and lays them out by day itself.
+    NoteView.Calendar -> FfiView.All
 }
 
 private fun FfiHighlight.toRange() = start.toInt() until end.toInt()
