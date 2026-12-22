@@ -18,14 +18,14 @@ runs:
         mkdir -p "$HOME/.cargo/bin"
         echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
         export PATH="$HOME/.cargo/bin:$PATH"
-        if command -v cargo-ndk >/dev/null 2>&1 && [ "$(cargo-ndk --version)" = "cargo-ndk $VERSION" ]; then
-          echo "Using cached $(cargo-ndk --version)"
+        if command -v cargo-ndk >/dev/null 2>&1 && [ "$(cargo ndk --version)" = "cargo-ndk $VERSION" ]; then
+          echo "Using cached $(cargo ndk --version)"
           exit 0
         fi
         url="https://github.com/bbqsrc/cargo-ndk/releases/download/v${VERSION}/cargo-ndk-x86_64-unknown-linux-gnu-v${VERSION}.tgz"
         if curl -fsSL --retry 3 "$url" | tar -xz --strip-components=1 -C "$HOME/.cargo/bin"; then
           chmod +x "$HOME/.cargo/bin/cargo-ndk"
-          echo "Installed prebuilt $(cargo-ndk --version)"
+          echo "Installed prebuilt $(cargo ndk --version)"
         else
           echo "::warning::Prebuilt cargo-ndk download failed; falling back to cargo install"
           cargo install cargo-ndk --version "$VERSION" --locked
