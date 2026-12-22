@@ -64,11 +64,10 @@ newer one installs over an older one and the notes stay. That key proves nothing
 
 ## Agent skills
 
-Sheaf ships skills for coding agents in [`agent-skills/`](agent-skills): Google's official
-[Android skills](https://github.com/android/skills), Theo Browne's [tstack](https://github.com/t3dotgg/tstack),
-[Matt Pocock's skills](https://github.com/mattpocock/skills) and Lauren Tan's
-[pstack](https://github.com/cursor/plugins/tree/main/pstack). Each keeps its upstream licence. Sheaf's own `ui-hillclimb` skill runs a multi-agent UI/UX overhaul. See
-[AGENTS.md](AGENTS.md) for how Claude Code, Codex and other agents pick them up.
+Sheaf ships skills for coding agents in [`.agents/skills/`](.agents/skills): Google's official
+[Android skills](https://github.com/android/skills), a pull request and debugging set adapted from Theo Browne's
+[tstack](https://github.com/t3dotgg/tstack) and [Matt Pocock's skills](https://github.com/mattpocock/skills), and
+`ui-hillclimb` for UI/UX overhauls. Upstream licences are kept beside the files. See [AGENTS.md](AGENTS.md) for details.
 
 ## License
 

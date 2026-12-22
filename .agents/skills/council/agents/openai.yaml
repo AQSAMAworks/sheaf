@@ -1,0 +1,5 @@
+interface:
+  display_name: "Council"
+  short_description: "Multi-provider review council (3 flagship models)"
+policy:
+  allow_implicit_invocation: false

@@ -28,7 +28,6 @@ fix. Target 2–3 rounds, cap at 5. In `skin` mode push as far as the IA allows;
 structural move in round 1.
 
 Read [references/platforms.md](./references/platforms.md) (Sheaf capture, checks and preview) before Phase 1.
-For a lighter single-agent loop, pstack's `hillclimb` playbook (`agent-skills/pstack`) covers the same idea.
 
 ## Where am I? (decide once)
 
