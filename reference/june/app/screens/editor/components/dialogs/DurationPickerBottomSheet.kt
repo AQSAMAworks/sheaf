@@ -1,0 +1,197 @@
+package com.denser.june.presentation.screens.editor.components.dialogs
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.denser.june.core.R
+import com.denser.june.presentation.components.*
+import com.denser.june.presentation.components.overlay.JuneBottomSheet
+import com.denser.june.presentation.utils.rememberJuneHaptics
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
+
+@Composable
+fun DurationPickerBottomSheet(
+    totalDurationMs: Long,
+    currentDurationMs: Long,
+    onDurationSelected: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val totalSeconds = kotlin.math.round(totalDurationMs / 1000.0).toInt().coerceAtLeast(5)
+    val secondOptions = remember(totalSeconds) { (5..totalSeconds).toList() }
+
+    val currentSeconds = kotlin.math.round(currentDurationMs / 1000.0).toInt()
+    val initialIndex = remember(currentSeconds, secondOptions) {
+        val idx = secondOptions.indexOf(currentSeconds)
+        if (idx != -1) idx else (secondOptions.size - 1).coerceAtLeast(0)
+    }
+
+    val pagerState = rememberPagerState(
+        initialPage = initialIndex,
+        pageCount = { secondOptions.size }
+    )
+    val scope = rememberCoroutineScope()
+    val haptics = rememberJuneHaptics()
+
+    LaunchedEffect(pagerState.currentPage) {
+        haptics.throttledTick(35L)
+    }
+
+    val flingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        pagerSnapDistance = PagerSnapDistance.atMost(60),
+        snapAnimationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMedium
+        )
+    )
+
+    JuneBottomSheet(
+        onDismiss = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Clip Duration",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 22.sp
+                )
+
+                JuneCloseButton(
+                    onClick = {
+                        haptics.tick()
+                        onDismiss()
+                    },
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier
+                        .size(36.dp)
+                        .align(Alignment.CenterEnd)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.85f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f))
+                )
+
+                VerticalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(240.dp),
+                    contentPadding = PaddingValues(vertical = 96.dp),
+                    pageSize = PageSize.Fixed(48.dp),
+                    flingBehavior = flingBehavior
+                ) { index ->
+                    val sec = secondOptions[index]
+                    val pageOffset = ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction).absoluteValue
+                    val isSelected = pagerState.currentPage == index
+                    val alpha = (1f - (pageOffset * 0.35f)).coerceIn(0.3f, 1f)
+                    val scale = (1f - (pageOffset * 0.06f)).coerceIn(0.88f, 1f)
+
+                    val label = "$sec seconds"
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                this.alpha = alpha
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                haptics.tick()
+                                scope.launch {
+                                    pagerState.animateScrollToPage(index)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = if (isSelected) 18.sp else 16.sp
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                JuneFloatingActionBar {
+                    JuneFloatingAction(
+                        onClick = {
+                            haptics.tick()
+                            val selectedSec = secondOptions[pagerState.currentPage]
+                            val selectedMs = if (selectedSec >= totalSeconds) totalDurationMs else selectedSec * 1000L
+                            onDurationSelected(selectedMs)
+                            onDismiss()
+                        },
+                        label = stringResource(R.string.action_done),
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.check_24px),
+                                contentDescription = null
+                            )
+                        },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+            }
+        }
+    }
+}

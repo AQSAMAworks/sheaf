@@ -1,0 +1,87 @@
+package com.denser.june.presentation.screens.home.timeline.components.journal
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.denser.june.core.R
+import com.denser.june.core.domain.model.Journal
+import com.denser.june.core.utils.toLocalDate
+import com.denser.june.presentation.components.journal.DayJournalGroupData
+import com.denser.june.presentation.navigation.AppNavigator
+import com.denser.june.presentation.navigation.Route
+import com.denser.june.presentation.screens.home.timeline.components.common.EmptyStateMessage
+import kotlinx.coroutines.delay
+import org.koin.compose.koinInject
+import java.time.LocalDate
+import kotlin.time.Duration.Companion.milliseconds
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TimelineJournalTab(
+    journals: List<Journal>,
+    bottomPadding: Dp,
+    is24Hour: Boolean = false,
+    activeJournalId: String? = null,
+    targetScrollDate: LocalDate? = null,
+    onScrollConsumed: (() -> Unit)? = null,
+    onToggleBookmark: ((String) -> Unit)? = null,
+    onLongClick: ((Journal) -> Unit)? = null
+) {
+    val navigator = koinInject<AppNavigator>()
+    val listState = rememberLazyListState()
+    var highlightedDate by remember { mutableStateOf<LocalDate?>(null) }
+
+    val dayGroups = remember(journals) {
+        journals
+            .groupBy { it.dateTime.toLocalDate() }
+            .map { (date, journalsOnDay) -> DayJournalGroupData(date, journalsOnDay) }
+    }
+
+    LaunchedEffect(targetScrollDate) {
+        if (targetScrollDate != null) {
+            val groupIndex = dayGroups.indexOfFirst { it.date == targetScrollDate }
+            if (groupIndex != -1) {
+                highlightedDate = targetScrollDate
+                val itemIndex = dayGroups.take(groupIndex).sumOf { it.journals.size }
+                listState.animateScrollToItem(itemIndex)
+                delay(1500.milliseconds)
+                highlightedDate = null
+            }
+            onScrollConsumed?.invoke()
+        }
+    }
+
+    if (journals.isEmpty()) {
+        EmptyStateMessage(stringResource(R.string.no_journals_this_month))
+    } else {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding + 16.dp, top = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            dayGroups.forEach { dayGroup ->
+                timelineDayGroup(
+                    date = dayGroup.date,
+                    journals = dayGroup.journals,
+                    is24Hour = is24Hour,
+                    isHighlighted = dayGroup.date == highlightedDate,
+                    activeJournalId = activeJournalId,
+                    onToggleBookmark = { id -> onToggleBookmark?.invoke(id) },
+                    onJournalClick = { journal ->
+                        navigator.navigateTo(Route.Editor(journal.id), isSingleTop = true)
+                    },
+                    onLongClick = { journal -> onLongClick?.invoke(journal) },
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+        }
+    }
+}
+
