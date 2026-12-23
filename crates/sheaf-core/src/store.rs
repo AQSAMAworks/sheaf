@@ -1065,7 +1065,10 @@ pub(crate) fn has_column(db: &Connection, table: &str, column: &str) -> Result<b
 }
 
 /// The position after the last folder inside `parent` (or at the top).
-fn next_folder_position(db: &Connection, parent: Option<&str>) -> Result<i64, SheafError> {
+pub(crate) fn next_folder_position(
+    db: &Connection,
+    parent: Option<&str>,
+) -> Result<i64, SheafError> {
     Ok(db.query_row(
         "SELECT coalesce(max(position) + 1, 0) FROM folders WHERE parent IS ?1",
         [parent],
@@ -1461,7 +1464,7 @@ pub(crate) fn is_id(s: &str) -> bool {
 }
 
 /// A random peer id for an edit the store makes itself, so it never collides with a device's own edits.
-fn random_peer() -> Result<u64, SheafError> {
+pub(crate) fn random_peer() -> Result<u64, SheafError> {
     let mut bytes = [0u8; 8];
     getrandom::fill(&mut bytes).map_err(|e| SheafError::Storage {
         reason: format!("no randomness for a peer id: {e}"),

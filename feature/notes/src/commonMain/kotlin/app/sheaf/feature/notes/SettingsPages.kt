@@ -37,6 +37,8 @@ import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,12 +71,16 @@ import app.sheaf.core.model.ThemeMode
 import app.sheaf.core.model.TimeFormat
 import app.sheaf.core.model.WeekStart
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlin.time.Clock
 
 /** What the pages' rows act on. */
 internal class SettingsActions(
     val onChange: ((AppSettings) -> AppSettings) -> Unit,
     val onImport: () -> Unit,
     val onExport: (() -> Unit)?,
+    val onBackUp: (() -> Unit)?,
+    val onRestore: (() -> Unit)?,
     val pickSaveFolder: (suspend () -> String?)?,
     val folderName: (String) -> String,
     val version: String,
@@ -103,6 +109,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
         s.groupCalendar to listOf(Setting.WeekStart, Setting.TimeFormat),
     )
     SettingsPage.Saving -> listOf(
+        s.groupBackup to listOf(Setting.BackUp, Setting.Restore),
         s.groupSaveFiles to listOf(Setting.SaveTo, Setting.SaveFolder, Setting.QuickSaveFormat),
         s.groupAllNotes to listOf(Setting.Import, Setting.Export),
     )
@@ -253,6 +260,8 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         }
         Setting.SaveFolder -> ActionRow(Icons.Outlined.FolderOpen, title, settings.saveFolder?.let(actions.folderName) ?: s.chooseFolder, ::chooseFolder)
         Setting.QuickSaveFormat -> ChoiceRow(Icons.Outlined.InsertDriveFile, title, formatOptions(s), settings.quickSaveFormat, hint) { v -> change { it.copy(quickSaveFormat = v) } }
+        Setting.BackUp -> ActionRow(Icons.Outlined.Inventory2, title, s.lastBackup(settings.lastBackup?.let { s.stamp(stamp(it, Clock.System.now().toEpochMilliseconds(), TimeZone.currentSystemDefault())) }), actions.onBackUp)
+        Setting.Restore -> ActionRow(Icons.Outlined.SettingsBackupRestore, title, hint, actions.onRestore)
         Setting.Import -> ActionRow(Icons.Outlined.FileDownload, title, hint, actions.onImport)
         Setting.Export -> ActionRow(Icons.Outlined.FileUpload, title, hint, actions.onExport)
 

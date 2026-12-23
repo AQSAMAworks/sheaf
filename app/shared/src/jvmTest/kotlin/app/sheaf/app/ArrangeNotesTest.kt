@@ -31,7 +31,7 @@ import kotlin.test.assertTrue
 class ArrangeNotesTest {
     private val s = EnglishStrings
 
-    private fun library(titles: List<String>, change: AppSettings.() -> AppSettings = { this }) = AppHarness(change).also { app ->
+    private fun library(titles: List<String>, change: AppSettings.() -> AppSettings = { this }) = AppHarness(change = change).also { app ->
         // The last one made is the first in the list.
         titles.reversed().forEach {
             app.note("# $it\n\nWords about it")

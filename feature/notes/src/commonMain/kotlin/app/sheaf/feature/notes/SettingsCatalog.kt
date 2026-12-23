@@ -84,8 +84,10 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     SaveTo(SettingsPage.Saving, "location download path storage where pdf image folder مسار تنزيل تخزين أين مجلد"),
     SaveFolder(SettingsPage.Saving, "directory location path مسار دليل"),
     QuickSaveFormat(SettingsPage.Saving, "png picture file type table drawing نوع ملف جدول رسم"),
-    Import(SettingsPage.Saving, "md files bring move restore ملفات جلب نقل استعادة"),
-    Export(SettingsPage.Saving, "backup zip md download all نسخة احتياطية ملف مضغوط تنزيل"),
+    BackUp(SettingsPage.Saving, "backup zip archive export copy save everything all folder نسخة احتياطية نسخ تصدير ملف مضغوط أرشيف حفظ مجلد"),
+    Restore(SettingsPage.Saving, "backup zip archive import bring back recover استرجاع استرداد استيراد نسخة احتياطية ملف مضغوط"),
+    Import(SettingsPage.Saving, "md files bring move ملفات جلب نقل"),
+    Export(SettingsPage.Saving, "zip md download all ملف مضغوط تنزيل"),
 
     AppLock(SettingsPage.Privacy, "fingerprint face biometric pin password security hide protect بصمة وجه رمز كلمة مرور سر حماية إخفاء أمان"),
 
@@ -126,6 +128,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         SaveTo -> s.saveTo
         SaveFolder -> s.saveFolder
         QuickSaveFormat -> s.quickSaveFormat
+        BackUp -> s.backUpEllipsis
+        Restore -> s.restoreBackupEllipsis
         Import -> s.importMarkdownEllipsis
         Export -> s.exportAllEllipsis
         AppLock -> s.appLock
@@ -151,6 +155,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         ConfirmDelete -> s.confirmDeleteHint
         RemindersOff -> s.remindersOffHint
         QuickSaveFormat -> s.quickSaveFormatHint
+        Restore -> s.restoreBackupHint
         Import -> s.importHint
         Export -> s.exportHint
         AppLock -> s.appLockHint
@@ -186,6 +191,7 @@ internal data class SettingsOffer(
     val lock: Boolean = false,
     val sync: Boolean = false,
     val export: Boolean = true,
+    val backups: Boolean = true,
     /** Files go to a folder of the person's own, which can be changed. */
     val saveFolder: Boolean = false,
     /** Reminders exist here and the system is hiding them. */
@@ -195,6 +201,7 @@ internal data class SettingsOffer(
         Setting.DynamicColor -> dynamicColor
         Setting.AppLock -> lock
         Setting.Export -> export
+        Setting.BackUp, Setting.Restore -> backups
         Setting.SaveFolder -> saveFolder
         Setting.RemindersOff -> remindersOff
         else -> true

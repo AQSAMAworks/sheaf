@@ -142,6 +142,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import app.sheaf.feature.notes.LibraryRail
+import app.sheaf.feature.notes.LocalFolderBackup
 
 /**
  * Root of the app on every platform: the theme and language from [settings], then the library and the editor
@@ -523,6 +524,9 @@ private fun Shell(
             }
         }
 
+        val backups = rememberBackups(notes, settingsRepository)
+        val backupFiles = slots.backups
+
         fun search() {
             if (!layout.twoPane) closeDetail()
             pane.clearSelection()
@@ -542,6 +546,8 @@ private fun Shell(
                         open(command.id)
                     }
                 }
+                AppCommand.BackUp -> if (backupFiles != null) backups.backUp()
+                AppCommand.RestoreBackup -> if (backupFiles != null) backups.restore(backupFiles)
                 AppCommand.ImportMarkdown -> import()
                 AppCommand.ExportAll -> export?.invoke()
                 AppCommand.ToggleLayout -> change {
@@ -683,6 +689,8 @@ private fun Shell(
                         dynamicColorAvailable = dynamicColorAvailable,
                         onImport = ::import,
                         onExport = export,
+                        onBackUp = backupFiles?.let { { backups.backUp() } },
+                        onRestore = backupFiles?.let { { backups.restore(it) } },
                         version = version,
                         page = SettingsPage.entries.firstOrNull { it.name == route.settingsPage },
                         onPage = { route = route.copy(settingsPage = it?.name) },
@@ -778,7 +786,7 @@ private fun Shell(
                 }
             }
         }
-        CompositionLocalProvider(LocalLibraryDrag provides drag) {
+        CompositionLocalProvider(LocalLibraryDrag provides drag, LocalFolderBackup provides backupFiles?.let { { folder -> backups.backUp(folder) } }) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -894,6 +902,8 @@ private fun Shell(
             DragPreviewLayer()
         }
         }
+
+        if (backupFiles != null) backups.Sheets(backupFiles, folders, snackbar)
 
         if (pane.choosingTemplate) {
             TemplateSheet(onPick = ::fromTemplate, onDismiss = { pane.choosingTemplate = false })

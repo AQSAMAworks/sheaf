@@ -4,6 +4,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 kotlin {
@@ -25,6 +26,15 @@ kotlin {
         commonMain.dependencies {
             api(projects.core.engine)
             api(libs.kotlinx.coroutines.core)
+        }
+        // Backups are zip files, which both JVM targets read and write alike.
+        androidMain {
+            kotlin.srcDir("src/jvmShared/kotlin")
+            dependencies { implementation(libs.kotlinx.serialization.json) }
+        }
+        jvmMain {
+            kotlin.srcDir("src/jvmShared/kotlin")
+            dependencies { implementation(libs.kotlinx.serialization.json) }
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

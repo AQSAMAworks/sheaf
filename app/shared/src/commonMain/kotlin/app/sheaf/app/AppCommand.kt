@@ -16,6 +16,10 @@ sealed interface AppCommand {
 
     data object Settings : AppCommand
 
+    data object BackUp : AppCommand
+
+    data object RestoreBackup : AppCommand
+
     data object ImportMarkdown : AppCommand
 
     data object ExportAll : AppCommand

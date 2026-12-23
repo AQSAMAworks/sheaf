@@ -48,6 +48,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.outlined.PushPin
@@ -260,7 +261,7 @@ fun LibraryDrawerContent(
                             selected = current is NoteView.InFolder && current.id in within,
                             landing = reorder.landsInside(folder.id),
                             fold = if (folder.id in parents) Fold(closed, if (closed) strings.showInside(folder.name) else strings.hideInside(folder.name)) { onFold(folder.id, !closed) } else null,
-                            actions = folderAccessibilityActions(folder, folders, strings) { dialog = it },
+                            actions = folderAccessibilityActions(folder, folders, strings, LocalFolderBackup.current) { dialog = it },
                             modifier = Modifier.folderReorderRow(reorder, folder, folders, place, longPress = true, gesture = !dragging),
                         ) { onSelect(NoteView.InFolder(folder.id)) }
                     }
@@ -728,6 +729,16 @@ internal fun FolderMenuButton(folder: Folder, folders: List<Folder>, onAction: (
                 leadingIcon = { Icon(Icons.Outlined.DriveFolderUpload, contentDescription = null) },
                 onClick = { pick(FolderDialog.MoveInto(folder)) },
             )
+            LocalFolderBackup.current?.let { backUp ->
+                DropdownMenuItem(
+                    text = { Text(strings.backUpFolderEllipsis) },
+                    leadingIcon = { Icon(Icons.Outlined.Inventory2, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        backUp(folder.id)
+                    },
+                )
+            }
             if (onManage != null) {
                 DropdownMenuItem(
                     text = { Text(strings.manageFolders) },

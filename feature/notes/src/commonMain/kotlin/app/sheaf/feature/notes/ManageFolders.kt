@@ -221,9 +221,9 @@ internal fun FolderReorderState.landsInside(folder: FolderId): Boolean = (drop a
 
 /**
  * The actions of a folder for screen readers and keyboards, the same as its menu: rename, colour and icon, a new
- * folder inside, move up, move down, move into another, delete.
+ * folder inside, move up, move down, move into another, back up, delete.
  */
-internal fun folderAccessibilityActions(folder: Folder, folders: List<Folder>, strings: SheafStrings, onAction: (FolderDialog) -> Unit): List<CustomAccessibilityAction> =
+internal fun folderAccessibilityActions(folder: Folder, folders: List<Folder>, strings: SheafStrings, onBackUp: ((FolderId) -> Unit)? = null, onAction: (FolderDialog) -> Unit): List<CustomAccessibilityAction> =
     buildList {
         add(CustomAccessibilityAction(strings.rename) { onAction(FolderDialog.Rename(folder)); true })
         add(CustomAccessibilityAction(strings.folderLook) { onAction(FolderDialog.Look(folder)); true })
@@ -231,6 +231,7 @@ internal fun folderAccessibilityActions(folder: Folder, folders: List<Folder>, s
         if (folderStep(folders, folder.id, up = true) != null) add(CustomAccessibilityAction(strings.moveUp) { onAction(FolderDialog.Step(folder, up = true)); true })
         if (folderStep(folders, folder.id, up = false) != null) add(CustomAccessibilityAction(strings.moveDown) { onAction(FolderDialog.Step(folder, up = false)); true })
         add(CustomAccessibilityAction(strings.moveInto) { onAction(FolderDialog.MoveInto(folder)); true })
+        if (onBackUp != null) add(CustomAccessibilityAction(strings.backUpFolderEllipsis) { onBackUp(folder.id); true })
         add(CustomAccessibilityAction(strings.deleteNamed(folder.name)) { onAction(FolderDialog.Delete(folder)); true })
     }
 
@@ -322,6 +323,7 @@ private fun ManagedFolderRow(
     onAction: (FolderDialog) -> Unit,
 ) {
     val strings = SheafTheme.strings
+    val backUp = LocalFolderBackup.current
     val colors = MaterialTheme.colorScheme
     val inside = reorder.landsInside(folder.id)
     val shape = segmentCorners(index, count)
@@ -335,7 +337,7 @@ private fun ManagedFolderRow(
             .background(if (inside) SheafTheme.extras.dropTarget else SheafTheme.extras.listContainer)
             .selectable(selected = false, role = Role.Button, onClick = onOpen)
             .heightIn(min = 64.dp)
-            .semantics { customActions = folderAccessibilityActions(folder, folders, strings, onAction) }
+            .semantics { customActions = folderAccessibilityActions(folder, folders, strings, backUp, onAction) }
             .padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

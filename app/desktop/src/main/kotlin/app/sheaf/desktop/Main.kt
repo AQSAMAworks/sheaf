@@ -62,7 +62,7 @@ import app.sheaf.app.SettingsSlots
 import app.sheaf.app.SheafApp
 import app.sheaf.app.appStrings
 import app.sheaf.app.downloadsFolder
-import app.sheaf.app.exportFileNames
+import app.sheaf.core.data.exportFileNames
 import app.sheaf.app.keepFile
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
@@ -221,7 +221,7 @@ fun main() {
                 // The menu bar below carries the shortcuts, so the app doesn't answer them a second time.
                 keyShortcuts = false,
                 sync = ready.sync,
-                slots = SettingsSlots(pickSaveFolder = { pickSaveFolder(window, strings.chooseFolder) }),
+                slots = remember(window, strings) { SettingsSlots(pickSaveFolder = { pickSaveFolder(window, strings.chooseFolder) }, backups = DesktopBackups(window, strings)) },
                 playLaunchAnimation = true,
             )
             }
@@ -282,6 +282,9 @@ private fun FrameWindowScope.Menus(
             Item(strings.newNote, shortcut = command(Key.N), onClick = { onCommand(AppCommand.NewNote) })
             Item(strings.newChecklist, shortcut = command(Key.N, shift = true), onClick = { onCommand(AppCommand.NewChecklist) })
             Separator()
+            Item(strings.backUpEllipsis, onClick = { onCommand(AppCommand.BackUp) })
+            Item(strings.restoreBackupEllipsis, onClick = { onCommand(AppCommand.RestoreBackup) })
+            Separator()
             Item(strings.importMarkdownEllipsis, onClick = { onCommand(AppCommand.ImportMarkdown) })
             Item(strings.exportAllEllipsis, onClick = { onCommand(AppCommand.ExportAll) })
             Separator()
@@ -326,7 +329,7 @@ private suspend fun pickMarkdown(owner: Frame, title: String): List<String>? {
     }
 }
 
-private fun chooseFiles(owner: Frame, title: String?, multiple: Boolean, accept: (File) -> Boolean): List<File> {
+internal fun chooseFiles(owner: Frame, title: String?, multiple: Boolean, accept: (File) -> Boolean): List<File> {
     val dialog = FileDialog(owner, title.orEmpty(), FileDialog.LOAD).apply {
         isMultipleMode = multiple
         setFilenameFilter { dir, name -> accept(File(dir, name)) }

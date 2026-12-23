@@ -5,7 +5,7 @@ package app.sheaf.core.model
  * Someone's own order of their notes, for [NoteSort.Manual]: one order for the whole library, which every list shows
  * its part of. It says only where a note stands on this device, so it is kept apart from the notes and never synced.
  */
-class NoteOrder(private val ids: List<NoteId> = emptyList()) {
+class NoteOrder(val ids: List<NoteId> = emptyList()) {
     /**
      * [notes], given with the most recently changed first, in this order. Notes it doesn't know came after it was made,
      * and lead, newest first. Until something has been moved there is no order yet, and they stay as given.

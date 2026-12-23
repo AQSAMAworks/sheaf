@@ -120,7 +120,8 @@ import kotlinx.coroutines.launch
  *
  * [dynamicColorAvailable] shows the wallpaper colour switch; [onImport] and [onExport] start the platform's import and
  * export. [pickSaveFolder] asks for a folder to save into and [folderName] says one's name. [syncPage] is the page for
- * syncing, with [syncSummary] on its row; without it the row is hidden.
+ * syncing, with [syncSummary] on its row; without it the row is hidden. [onBackUp] and [onRestore] start making a backup
+ * and taking one back; without them neither is offered.
  */
 @Composable
 fun SettingsScreen(
@@ -139,6 +140,8 @@ fun SettingsScreen(
     folderName: (String) -> String = ::lastFolder,
     syncPage: (@Composable (onBack: (() -> Unit)?) -> Unit)? = null,
     syncSummary: String? = null,
+    onBackUp: (() -> Unit)? = null,
+    onRestore: (() -> Unit)? = null,
 ) {
     val reminders = LocalReminders.current
     // What the system says about notifications can change while the app is away, or from the row that asks.
@@ -153,11 +156,12 @@ fun SettingsScreen(
         lock = LocalDeviceLock.current !== NoDeviceLock,
         sync = syncPage != null,
         export = onExport != null,
+        backups = onBackUp != null,
         saveFolder = settings.saveTo == SaveTo.Folder && pickSaveFolder != null,
         remindersOff = remindersOff,
     )
     var launching by remember { mutableStateOf<AppIcon?>(null) }
-    val actions = SettingsActions(onChange, onImport, onExport, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onPreviewLaunch = { launching = it })
+    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onPreviewLaunch = { launching = it })
     var query by rememberSaveable { mutableStateOf("") }
     var marked by remember { mutableStateOf<Setting?>(null) }
     // A page saved by a version, or on a device, that had it.

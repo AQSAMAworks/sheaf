@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.app
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import app.sheaf.core.data.BackupFiles
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.designsystem.DeviceLock
+import app.sheaf.core.designsystem.LocalDeviceLock
+import app.sheaf.core.designsystem.NoDeviceLock
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
@@ -24,7 +29,7 @@ import java.io.File
 import java.nio.file.Files
 
 /** The whole app over a library of its own, for tests that walk through it with a finger. */
-internal class AppHarness(change: AppSettings.() -> AppSettings = { this }) {
+internal class AppHarness(private val backups: BackupFiles? = null, private val lock: DeviceLock = NoDeviceLock, change: AppSettings.() -> AppSettings = { this }) {
     private val store = noteEngine().openStore(Files.createTempDirectory("sheaf-app").toString())
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val notes = NoteRepository(store, scope, Dispatchers.IO)
@@ -42,7 +47,11 @@ internal class AppHarness(change: AppSettings.() -> AppSettings = { this }) {
     @OptIn(ExperimentalTestApi::class)
     fun run(width: Int = 390, height: Int = 844, density: Float = 1f, start: ShellStart = ShellStart(), block: suspend ComposeUiTest.() -> Unit) {
         SkikoComposeUiTest(width = (width * density).toInt(), height = (height * density).toInt(), density = Density(density)).runTest {
-            setContent { SheafRoot(notes = notes, settings = settings, start = start, saveExport = { true }, onShare = { _, _ -> }, version = "0.1.0") }
+            setContent {
+                CompositionLocalProvider(LocalDeviceLock provides lock) {
+                    SheafRoot(notes = notes, settings = settings, start = start, saveExport = { true }, onShare = { _, _ -> }, version = "0.1.0", slots = SettingsSlots(backups = backups))
+                }
+            }
             settleUi()
             block()
         }

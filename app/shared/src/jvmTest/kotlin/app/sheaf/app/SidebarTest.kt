@@ -32,7 +32,7 @@ class SidebarTest {
     private val s = EnglishStrings
     private val drawer = ShellStart(drawerOpen = true)
 
-    private fun library(change: app.sheaf.core.model.AppSettings.() -> app.sheaf.core.model.AppSettings = { this }) = AppHarness(change).also {
+    private fun library(change: app.sheaf.core.model.AppSettings.() -> app.sheaf.core.model.AppSettings = { this }) = AppHarness(change = change).also {
         it.note("# Market\n\n- [ ] Lentils\n- [x] Bread #home")
         it.note("# Letter\n\nWords")
     }

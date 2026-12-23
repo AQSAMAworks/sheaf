@@ -65,6 +65,8 @@ data class AppSettings(
     val appIcon: AppIcon = AppIcon.Sheaf,
     /** Play the chosen icon's signature animation when the app opens. */
     val launchAnimation: Boolean = true,
+    /** When everything was last backed up into a file, in milliseconds since the Unix epoch. */
+    val lastBackup: Long? = null,
 ) {
     /** These settings with [query] remembered as the newest search: trimmed, once, the oldest dropped past the limit. */
     fun withRecentSearch(query: String): AppSettings {

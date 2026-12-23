@@ -130,6 +130,7 @@ internal object SettingsCodec {
             "lastSync" to (sync.lastSync?.toString() ?: ""),
             "appIcon" to appIcon.name,
             "launchAnimation" to launchAnimation.toString(),
+            "lastBackup" to (lastBackup?.toString() ?: ""),
         )
     }
 
@@ -188,6 +189,7 @@ internal object SettingsCodec {
             ),
             appIcon = stored.enum("appIcon", AppIcon.entries) ?: defaults.appIcon,
             launchAnimation = flag("launchAnimation", defaults.launchAnimation),
+            lastBackup = stored["lastBackup"]?.toLongOrNull(),
         )
     }
 

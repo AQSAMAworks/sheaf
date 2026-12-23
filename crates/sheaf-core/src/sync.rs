@@ -451,7 +451,7 @@ fn break_folder_loops(tx: &Transaction) -> Result<(), SheafError> {
 }
 
 /// Puts a note where its row in `sync_rows` says it is, in the trash or out of it.
-fn settle_trash(tx: &Connection, id: &str) -> Result<(), SheafError> {
+pub(crate) fn settle_trash(tx: &Connection, id: &str) -> Result<(), SheafError> {
     let row: Option<(i64, Option<i64>)> = tx
         .query_row(
             "SELECT stamp, trashed_at FROM sync_rows WHERE kind = 'note' AND id = ?1",
