@@ -10,6 +10,7 @@ import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.BlockId
+import app.sheaf.core.model.Caret
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryCounts
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -89,13 +91,13 @@ class NoteRepository(
     private val revision = MutableStateFlow(0L)
 
     /** Every note outside the trash, most recently changed first. */
-    val notes: Flow<List<NoteSummary>> = shared { store.listNotes(trashed = false) }
+    val notes: Flow<List<NoteSummary>> = shared { seeing(NoteView.All, NoteSort.Edited) { store.listNotes(trashed = false) } }
 
     /** The trash, most recently trashed first. */
     val trash: Flow<List<NoteSummary>> = shared { store.listNotes(trashed = true) }
 
     /** Every folder, in its placed order among the folders beside it, with note counts. */
-    val folders: Flow<List<Folder>> = shared { store.listFolders() }
+    val folders: Flow<List<Folder>> = shared { store.listFolders().also { lastFolders = it } }
 
     /** Hashtags in use, most used first. */
     val tags: Flow<List<Tag>> = shared { store.listTags() }
@@ -110,12 +112,54 @@ class NoteRepository(
     fun summary(id: NoteId): Flow<NoteSummary?> = live { store.note(id) }
 
     /** The notes one library view shows, in [sort] order, kept fresh as notes change. */
-    fun view(view: NoteView, sort: NoteSort = NoteSort.Edited): Flow<List<NoteSummary>> =
-        if (sort == NoteSort.Manual && view != NoteView.Trash && view != NoteView.Calendar) {
-            live { order().sort(store.listView(view, NoteSort.Edited)) }
-        } else {
-            live { store.listView(view, sort) }
+    fun view(view: NoteView, sort: NoteSort = NoteSort.Edited): Flow<List<NoteSummary>> {
+        val own = sort == NoteSort.Manual && view != NoteView.Trash && view != NoteView.Calendar
+        return when {
+            own -> live { seeing(view, sort) { order().sort(store.listView(view, NoteSort.Edited)) } }
+            // The list everything else on the screen collects as well: one query serves them all.
+            isEveryNote(view, sort) -> notes
+            else -> live { seeing(view, sort) { store.listView(view, sort) } }
         }
+    }
+
+    private fun isEveryNote(view: NoteView, sort: NoteSort) = sort == NoteSort.Edited && (view == NoteView.All || view == NoteView.Calendar)
+
+    /** A list as it was read at [revision]: the notes [view] shows in [sort] order. */
+    private class Seen(val view: NoteView, val sort: NoteSort, val revision: Long, val notes: List<NoteSummary>)
+
+    /** The last lists read, newest first. One is only good for the revision it was read at. */
+    private val seen = MutableStateFlow<List<Seen>>(emptyList())
+
+    /** Runs [query] and keeps what it gives for [lastSeen]. */
+    private inline fun seeing(view: NoteView, sort: NoteSort, query: () -> List<NoteSummary>): List<NoteSummary> {
+        // Taken first: if something changes while the query runs, what it read counts as old.
+        val at = revision.value
+        return query().also { notes ->
+            seen.update { was -> (listOf(Seen(view, sort, at, notes)) + was.filterNot { it.view == view && it.sort == sort }).take(LISTS_SEEN) }
+        }
+    }
+
+    /**
+     * What [view] last gave for this view in this order, for a screen to draw in its first frame; [view] brings it up
+     * to date a moment later. Null when it isn't among the last lists read, or when something other than writing in a
+     * note has happened since: what a note says here is never older than its last save, so one locked meanwhile shows
+     * nothing of what it said.
+     */
+    fun lastSeen(view: NoteView, sort: NoteSort = NoteSort.Edited): List<NoteSummary>? {
+        val shown = if (isEveryNote(view, sort)) NoteView.All else view
+        return seen.value.firstOrNull { it.view == shown && it.sort == sort && it.revision == revision.value }?.notes
+    }
+
+    /** What [folders] last gave, for a screen to draw in its first frame. */
+    @Volatile
+    var lastFolders: List<Folder> = emptyList()
+        private set
+
+    /** Reads what the first screen shows before there is a screen, so that it starts with its notes in place. */
+    suspend fun preload(sort: NoteSort) {
+        view(NoteView.All, sort).first()
+        folders.first()
+    }
 
     /** Someone's own order of their notes, read when it is first asked for. */
     @Volatile
@@ -491,8 +535,25 @@ class NoteRepository(
         changed()
     }
 
-    private fun changed() {
-        revision.update { it + 1 }
+    private fun changed() = revision.update { it + 1 }
+
+    /** [changed], where all that changed is what note [id] says or that it went to the trash. Runs on [io]. */
+    private fun noteChanged(id: NoteId) {
+        val now = store.note(id)?.takeUnless { it.trashed }
+        seen.update { lists ->
+            lists.filter { it.view != NoteView.Trash && it.notes.any { note -> note.id == id } }.map { was ->
+                val others = was.notes.filterNot { it.id == id }
+                val notes = when {
+                    now == null -> others
+                    // The note written in last comes first in that order.
+                    was.sort == NoteSort.Edited -> listOf(now) + others
+                    else -> was.notes.map { if (it.id == id) now else it }
+                }
+                // Good for the revision this change makes, and for no other: what else happened meanwhile isn't in it.
+                Seen(was.view, was.sort, was.revision + 1, notes)
+            }
+        }
+        changed()
     }
 
     /** [query] after every change, off the main thread, without repeats; a slow collector gets the newest. */
@@ -590,6 +651,30 @@ class NoteRepository(
             }
         }
 
+        /** Splits [block] at [offset], as Enter does: only the two lines it leaves are read back. */
+        fun split(block: BlockId, offset: Int): Caret {
+            var caret: Caret? = null
+            return apply({ splitBlock(block, offset).also { caret = it } }) { before ->
+                val below = checkNotNull(caret).block
+                val at = before.blocks.indexOfFirst { it.id == block }
+                // At a line's start the new line opens above and the caret stays, so its id isn't known here.
+                if (at < 0 || below == block) return@apply read()
+                val top = document.block(block)
+                // The new line comes after everything nested in the one it was split from.
+                var end = at + 1
+                while (end < before.blocks.size && before.blocks[end].depth > top.depth) end++
+                before.copy(
+                    blocks = ArrayList<Block>(before.blocks.size + 1).apply {
+                        addAll(before.blocks)
+                        set(at, top)
+                        add(end, document.block(below))
+                    },
+                    canUndo = document.canUndo,
+                    canRedo = document.canRedo,
+                )
+            }
+        }
+
         private inline fun <R> apply(change: NoteDocument.() -> R, reread: (NoteContent) -> NoteContent): R {
             check(!closed) { "the note is closed" }
             val result = document.change()
@@ -628,29 +713,27 @@ class NoteRepository(
         }
 
         /** Saves now. A note deleted meanwhile counts as closed: nothing is saved, and nothing fails. */
-        suspend fun flush() {
-            val saved = withContext(io) {
-                saving.withLock {
-                    if (closed || _gone.value) return@withLock false
-                    try {
-                        store.saveNote(id, document)
-                    } catch (e: EngineException) {
-                        if (store.note(id) != null) throw e
-                        _gone.value = true
-                        false
-                    }
+        suspend fun flush() = withContext(io) {
+            val saved = saving.withLock {
+                if (closed || _gone.value) return@withLock false
+                try {
+                    store.saveNote(id, document)
+                } catch (e: EngineException) {
+                    if (store.note(id) != null) throw e
+                    _gone.value = true
+                    false
                 }
             }
-            if (saved) changed()
+            if (saved) noteChanged(id)
         }
 
         /** Saves, then moves the note to the trash, unless it was deleted meanwhile. */
         suspend fun trash() {
             flush()
-            val trashed = withContext(io) {
-                saving.withLock { !_gone.value && store.note(id) != null && run { store.trashNote(id); true } }
+            withContext(io) {
+                val trashed = saving.withLock { !_gone.value && store.note(id) != null && run { store.trashNote(id); true } }
+                if (trashed) noteChanged(id)
             }
-            if (trashed) changed()
         }
 
         /**
@@ -718,6 +801,9 @@ class NoteRepository(
          * read back from the engine, not the whole note. Anything else (kinds, splits, moves) goes through [edit].
          */
         fun <R> editText(block: BlockId, change: NoteDocument.() -> R): R = note.editText(block, change)
+
+        /** Splits [block] at [offset], as Enter does, and returns where the caret goes. Reads back only the two lines. */
+        fun split(block: BlockId, offset: Int): Caret = note.split(block, offset)
 
         /**
          * Reverts this session's latest undo step (typing undoes in word-sized chunks) and saves like any
@@ -869,7 +955,8 @@ class NoteRepository(
      * The housekeeping for app start: deletes notes kept in the trash longer than [trashDays] (none for 0, and
      * none for null: the settings couldn't be read, so how long to keep them isn't known; or notes are synced, and one
      * may have been taken out of the trash on another device: then the sync does it), notes left empty, then
-     * pictures no note uses. Failures are left to the scope's handler, so housekeeping never stops the app.
+     * pictures no note uses, and indexes what was written since the last search. Failures are left to the scope's
+     * handler, so housekeeping never stops the app.
      *
      * Run it once the first screen has been shown, so a note the app reopens as it comes back has already asked
      * to open and the sweep leaves it alone.
@@ -878,11 +965,15 @@ class NoteRepository(
         if (trashDays != null) purgeTrash(trashDays)
         removeEmptyNotes()
         removeUnusedAttachments()
+        withContext(io) { store.catchUpSearch() }
     }
 
     private companion object {
         /** Where this device's own order of its notes is kept, among its settings. */
         const val NOTE_ORDER = "note_order"
+
+        /** How many lists [lastSeen] keeps: the one a person is in and those they are likely to go back to. */
+        const val LISTS_SEEN = 4
 
         /** How old an empty note must be before housekeeping removes it; a newer one may be about to be written in. */
         val EmptyNoteAge = 1.minutes

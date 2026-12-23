@@ -32,8 +32,9 @@ interface NoteStore : AutoCloseable {
     fun openNote(id: NoteId): NoteDocument
 
     /**
-     * Saves what changed in [document] (opened by [openNote]) since its last save, and updates the index.
-     * Returns false when there was nothing to save.
+     * Saves what changed in [document] (opened by [openNote]) since its last save. The search index follows before
+     * the next [search], so saving a long note while it is typed in stays quick. Returns false when there was
+     * nothing to save.
      */
     fun saveNote(id: NoteId, document: NoteDocument): Boolean
 
@@ -147,6 +148,9 @@ interface NoteStore : AutoCloseable {
 
     /** Hashtags in use outside the trash, most used first. */
     fun listTags(): List<Tag>
+
+    /** Indexes what was saved since the last [search], so that the next one needn't. Returns how many notes that was. */
+    fun catchUpSearch(): Int
 
     /**
      * Notes outside the trash containing every word of [query], best first. Case, accents, Arabic diacritics

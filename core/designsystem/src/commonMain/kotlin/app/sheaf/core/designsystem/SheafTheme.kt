@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.LayoutDirection
 import app.sheaf.core.model.GlassLook
+import app.sheaf.core.designsystem.motion.PacedMotionScheme
 
 val LocalSheafExtras = staticCompositionLocalOf { sheafColorScheme(dark = false).sheafExtras() }
 val LocalSheafColors = staticCompositionLocalOf { sheafColorScheme(dark = false).toSheafColors(dark = false) }
@@ -76,13 +77,17 @@ fun SheafTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = scheme,
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = SheafMotion,
             shapes = SheafMaterialShapes,
             typography = typography,
             content = content,
         )
     }
 }
+
+/** Material's expressive motion, at Sheaf's pace. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val SheafMotion = PacedMotionScheme(MotionScheme.expressive())
 
 object SheafTheme {
     /** Roles Material 3 has no name for: search marks, paper lines, ticked to-dos. */

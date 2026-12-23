@@ -2,12 +2,12 @@
 package app.sheaf.feature.editor
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
+import app.sheaf.core.designsystem.motion.expandVertically
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.scaleIn
+import app.sheaf.core.designsystem.motion.scaleOut
+import app.sheaf.core.designsystem.motion.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
@@ -181,6 +181,7 @@ import app.sheaf.core.model.SaveTo
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -267,6 +268,17 @@ fun NoteEditorScreen(
     }
 }
 
+/** What the bars and the lines under the title show of a note's content. */
+private data class NoteState(val details: NoteDetails, val folder: FolderId?, val pinned: Boolean, val canUndo: Boolean, val canRedo: Boolean, val inked: Boolean) {
+    constructor(content: NoteRepository.NoteContent, canUndo: Boolean) :
+        this(content.details, content.folder, content.pinned, canUndo, content.canRedo, content.blocks.any { it.ink.isNotEmpty() })
+}
+
+/** What [part] makes of this state for [owner]: what reads it is drawn again only when that changes, not with every value. */
+@Composable
+internal fun <T, R> StateFlow<T>.collectPart(owner: Any, part: (T) -> R): R =
+    remember(owner) { map(part).distinctUntilChanged() }.collectAsState(remember(owner) { part(value) }).value
+
 /** The open note itself. [settings] carry its own typeface and paper; [app] is what they are for the rest of the notes. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -336,13 +348,19 @@ private fun EditorScreen(
         editor?.readOnly = readOnly
         editor?.workOutSums = settings.workOutSums
     }
-    val content = editor?.content?.collectAsState()?.value
+    // Only what the bars and the lines under the title show: a letter typed changes none of it, so it draws again
+    // nothing here, and in the note only the line it is in.
+    val now = editor?.let { open -> open.content.collectPart(open) { NoteState(it, open.canUndo(it)) } }
     val inking = inkOn && !readOnly
-    val typing = editor?.selection?.collectAsState()?.value != null
-    val matches = remember(content, query, findOpen) {
-        if (!findOpen || content == null) emptyList() else findMatches(content.title, content.blocks, query)
+    val typing = editor?.let { open -> open.selection.collectPart(open) { it != null } } == true
+    val matches = if (!findOpen || editor == null) {
+        emptyList()
+    } else {
+        val content = editor.content.collectAsState().value
+        remember(content.title, content.blocks, query) { findMatches(content.title, content.blocks, query) }
     }
     if (matchIndex >= matches.size && matches.isNotEmpty()) matchIndex = matches.lastIndex
+    val find = remember(matches, matchIndex) { FindMarks(matches, matchIndex) }
     LaunchedEffect(typing) { if (!typing && !wide) panelOpen = false }
 
     val hideKeyboard = {
@@ -411,13 +429,13 @@ private fun EditorScreen(
     }
     val fonts = LocalFontFamilyResolver.current
     val region = androidx.compose.ui.text.intl.Locale.current.region
-    val printFolder = folderOf(notes, content?.folder)?.name
+    val printFolder = folderOf(notes, now?.folder)?.name
     val made: suspend (Block?, ExportFormat) -> ExportedFile = { alone, format ->
-        val now = holder.controller.value!!.content.value
+        val content = holder.controller.value!!.content.value
         exportNote(
-            title = if (alone == null) now.title else partTitle(strings, alone.kind, now.title),
-            blocks = if (alone == null) now.blocks else listOf(alone.copy(parent = null, depth = 0)),
-            meta = printMeta(strings, printFolder, now.details.date ?: summary?.updatedAt),
+            title = if (alone == null) content.title else partTitle(strings, alone.kind, content.title),
+            blocks = if (alone == null) content.blocks else listOf(alone.copy(parent = null, depth = 0)),
+            meta = printMeta(strings, printFolder, content.details.date ?: summary?.updatedAt),
             strings = strings,
             format = format,
             fonts = fonts,
@@ -466,7 +484,7 @@ private fun EditorScreen(
         BlockExport(settings.quickSaveFormat, delivery.canShare, save = { b, f -> deliver(b, f, share = false) }, share = { b, f -> deliver(b, f, share = true) })
     }
 
-    val shareText: ((String) -> Unit)? = onShare?.let { share -> { text -> share(content?.title.orEmpty(), text) } }
+    val shareText: ((String) -> Unit)? = onShare?.let { share -> { text -> share(editor?.content?.value?.title.orEmpty(), text) } }
 
     // Back closes what is open over the note before it leaves the note.
     if (inking) EditorBackHandler(enabled = true) { inkOn = false }
@@ -610,35 +628,34 @@ private fun EditorScreen(
                             ink = if (glass) MaterialTheme.colorScheme.onSurface else contentColorFor(SheafTheme.extras.paperFloat),
                         ) {
                             Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (inking && editor != null && content != null) {
-                                    IconButton(onClick = { editor.undo() }, enabled = editor.canUndo(content)) {
+                                if (inking && editor != null && now != null) {
+                                    IconButton(onClick = { editor.undo() }, enabled = now.canUndo) {
                                         Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.undo)
                                     }
-                                    IconButton(onClick = { editor.redo() }, enabled = content.canRedo) {
+                                    IconButton(onClick = { editor.redo() }, enabled = now.canRedo) {
                                         Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.redo)
                                     }
-                                    IconButton(onClick = { clearingInk = true }, enabled = content.blocks.any { it.ink.isNotEmpty() }) {
+                                    IconButton(onClick = { clearingInk = true }, enabled = now.inked) {
                                         Icon(Icons.Rounded.DeleteSweep, contentDescription = strings.clearInk)
                                     }
                                     Button(onClick = { inkOn = false }, modifier = Modifier.padding(start = 4.dp).height(44.dp)) {
                                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Text(strings.doneDrawing, modifier = Modifier.padding(start = 8.dp))
                                     }
-                                } else if (editor != null && content != null && known && !trashedHere) {
+                                } else if (editor != null && now != null && known && !trashedHere) {
                                     // Undo and redo appear once there is history, so a note just opened has a calm bar.
-                                    val canUndo = editor.canUndo(content)
-                                    if (!readOnly && (canUndo || content.canRedo)) {
-                                        IconButton(onClick = { editor.undo() }, enabled = canUndo, modifier = Modifier.keepsTextFocus()) {
+                                    if (!readOnly && (now.canUndo || now.canRedo)) {
+                                        IconButton(onClick = { editor.undo() }, enabled = now.canUndo, modifier = Modifier.keepsTextFocus()) {
                                             Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.undo)
                                         }
-                                        IconButton(onClick = { editor.redo() }, enabled = content.canRedo, modifier = Modifier.keepsTextFocus()) {
+                                        IconButton(onClick = { editor.redo() }, enabled = now.canRedo, modifier = Modifier.keepsTextFocus()) {
                                             Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.redo)
                                         }
                                     }
                                     if (!readOnly && wide) {
-                                        IconToggleButton(checked = content.pinned, onCheckedChange = editor::setPinned) {
+                                        IconToggleButton(checked = now.pinned, onCheckedChange = editor::setPinned) {
                                             Icon(
-                                                if (content.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                                if (now.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                                                 contentDescription = strings.pin,
                                             )
                                         }
@@ -651,7 +668,7 @@ private fun EditorScreen(
                                                     exporting = true
                                                     scope.launch { editor.flush() }
                                                 } else {
-                                                    onShare(content.title, editor.markdown())
+                                                    onShare(editor.content.value.title, editor.markdown())
                                                 }
                                             },
                                         ) {
@@ -732,7 +749,7 @@ private fun EditorScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.align(Alignment.Center).padding(24.dp),
                         )
-                        editor != null && content != null && known -> {
+                        editor != null && now != null && known -> {
                             val note = @Composable { place: Modifier ->
                                 BoxWithConstraints(
                                     place
@@ -757,8 +774,8 @@ private fun EditorScreen(
                                             header = {
                                                 NoteMeta(
                                                     summary = summary,
-                                                    details = content.details,
-                                                    folder = folderOf(notes, content.folder),
+                                                    details = now.details,
+                                                    folder = folderOf(notes, now.folder),
                                                     canMove = folderPicker != null && !readOnly,
                                                     editable = !readOnly,
                                                     shown = settings.showNoteDate,
@@ -768,7 +785,7 @@ private fun EditorScreen(
                                                     onRestore = { scope.launch { notes.restore(id) } },
                                                 )
                                             },
-                                            find = FindMarks(matches, matchIndex),
+                                            find = find,
                                             attachmentPath = notes::attachmentPath,
                                             onOpenImage = { viewing = it },
                                             readOnly = readOnly,

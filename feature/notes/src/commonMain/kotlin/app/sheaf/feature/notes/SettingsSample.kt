@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.motion.sizeSpec
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.PaperStyle
@@ -53,7 +54,7 @@ internal fun LookSample(settings: AppSettings, modifier: Modifier = Modifier) {
         // On true black the page and the ground are one colour, and an edge tells them apart.
         border = if (SheafTheme.extras.paper == SheafTheme.extras.ground) BorderStroke(1.dp, colors.outlineVariant) else null,
     ) {
-        Column(Modifier.paper(settings.paper, line).animateContentSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
+        Column(Modifier.paper(settings.paper, line).animateContentSize(sizeSpec()).padding(horizontal = 20.dp, vertical = 16.dp)) {
             Text(strings.sampleTitle, style = type.titleLarge.sampled(scale, settings.font).copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (settings.showNoteDate) Text(strings.sampleDate, style = type.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
             Text(strings.textSample, style = body, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))

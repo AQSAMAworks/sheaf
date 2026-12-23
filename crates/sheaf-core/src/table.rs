@@ -84,6 +84,7 @@ impl NoteDoc {
         column: String,
         text: String,
     ) -> Result<(), SheafError> {
+        let _turn = self.turn();
         let meta = self.table(&id)?;
         for (axis, wanted) in [(Axis::Row, &row), (Axis::Column, &column)] {
             position(&ids(&meta, axis), axis, wanted)?;
@@ -108,6 +109,7 @@ impl NoteDoc {
         column: String,
         values: Vec<Vec<String>>,
     ) -> Result<(), SheafError> {
+        let _turn = self.turn();
         self.change_table(&id, |meta| {
             let mut rows = ids(meta, Axis::Row);
             let mut columns = ids(meta, Axis::Column);
@@ -149,26 +151,31 @@ impl NoteDoc {
     /// Adds a blank row to table `id` at `index` among its rows and returns the row's id. One undo step, like every
     /// change to a table's rows and columns.
     pub fn insert_table_row(&self, id: String, index: u32) -> Result<String, SheafError> {
+        let _turn = self.turn();
         self.change_table(&id, |meta| insert(meta, Axis::Row, index as usize))
     }
 
     /// Deletes a row of table `id` with its cells. A table keeps at least one row.
     pub fn delete_table_row(&self, id: String, row: String) -> Result<(), SheafError> {
+        let _turn = self.turn();
         self.change_table(&id, |meta| delete(meta, Axis::Row, &row))
     }
 
     /// Moves a row of table `id`, with its cells, so it ends up at `index` among the rows.
     pub fn move_table_row(&self, id: String, row: String, index: u32) -> Result<(), SheafError> {
+        let _turn = self.turn();
         self.change_table(&id, |meta| relocate(meta, Axis::Row, &row, index as usize))
     }
 
     /// Adds a blank column to table `id` at `index` among its columns and returns the column's id.
     pub fn insert_table_column(&self, id: String, index: u32) -> Result<String, SheafError> {
+        let _turn = self.turn();
         self.change_table(&id, |meta| insert(meta, Axis::Column, index as usize))
     }
 
     /// Deletes a column of table `id` with its cells. A table keeps at least one column.
     pub fn delete_table_column(&self, id: String, column: String) -> Result<(), SheafError> {
+        let _turn = self.turn();
         self.change_table(&id, |meta| delete(meta, Axis::Column, &column))
     }
 
@@ -179,6 +186,7 @@ impl NoteDoc {
         column: String,
         index: u32,
     ) -> Result<(), SheafError> {
+        let _turn = self.turn();
         self.change_table(&id, |meta| {
             relocate(meta, Axis::Column, &column, index as usize)
         })

@@ -2,7 +2,7 @@
 package app.sheaf.feature.editor
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateIntAsState
+import app.sheaf.core.designsystem.motion.animateIntAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -128,6 +128,10 @@ import androidx.compose.ui.window.PopupProperties
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.expandHorizontally
+import app.sheaf.core.designsystem.motion.shrinkHorizontally
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Span
@@ -792,7 +796,7 @@ private fun TableSaveButton(block: Block, named: Boolean) {
             ) {
                 val ink = if (named) colors.onSecondaryContainer else colors.onSurfaceVariant
                 Icon(Icons.Rounded.SaveAlt, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
-                AnimatedVisibility(named) {
+                AnimatedVisibility(named, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
                     Text(strings.savePartShort, color = ink, style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(start = 6.dp, end = 4.dp))
                 }
             }

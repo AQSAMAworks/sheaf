@@ -171,7 +171,7 @@ fn opening_a_version_4_database_finds_the_links_already_written() {
     let trip = note(&store, "# Trip\n".into());
     note(&store, format!("# Plan\n\nSee [Trip]({}).\n", url(&trip)));
     drop(store);
-    let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
+    let db = super::slim_rows::with_wide_rows(&dir);
     db.execute_batch("DROP TABLE note_links; PRAGMA user_version = 4;")
         .unwrap();
     drop(db);
