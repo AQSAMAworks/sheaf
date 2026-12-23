@@ -37,6 +37,8 @@ they report changes and redraw from the engine. The README has the full picture.
 - Build and test everything: `./gradlew build`. CI runs the same work as four parallel jobs (`ci.yml`), so a new
   module's tests need `jvmTest` to run there. The Rust core alone:
   `cargo test --workspace`. After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh`.
+- CI jobs run on Blacksmith's 2 vCPU runners. If its free minutes run out, set the repository or organization variable
+  `CI_RUNNER` to `ubuntu-latest` to move every job back to GitHub's runners without a commit.
 - Design: Android-native **Material 3** (Expressive where the APIs exist). Dynamic colour on Android 12+, Sheaf's
   own seed scheme elsewhere (desktop, older Android); components and tokens come from `MaterialTheme`, set up by
   `SheafTheme` in `:core:designsystem` with a small `SheafExtras` for roles Material lacks. Adaptive layouts by
