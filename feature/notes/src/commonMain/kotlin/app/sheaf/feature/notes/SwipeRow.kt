@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -25,7 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -46,6 +49,7 @@ import app.sheaf.core.designsystem.confirm
 import app.sheaf.core.designsystem.threshold
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** How far a row must travel, as a share of its width, before letting go acts. */
@@ -76,18 +80,35 @@ internal fun SwipeActionsRow(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var width by remember { mutableIntStateOf(0) }
     // Towards the end edge is positive, in either direction of reading.
-    val offset = remember { Animatable(0f) }
-    val progress = if (width == 0) 0f else (offset.value / width).coerceIn(-1f, 1f)
+    var offset by remember { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf<Job?>(null) }
+    val progress = if (width == 0) 0f else (offset / width).coerceIn(-1f, 1f)
     val armed = abs(progress) >= SWIPE_THRESHOLD
     LaunchedEffect(armed) { if (armed && preview == null) haptics.threshold() }
-    LaunchedEffect(preview, width) { if (preview != null && width > 0) offset.snapTo(preview * width) }
-    val drag = rememberDraggableState { delta -> scope.launch { offset.snapTo(offset.value + delta) } }
+    LaunchedEffect(preview, width) { if (preview != null && width > 0) offset = preview * width }
+
+    /** Moves the row to [to] by itself, then does [then]. A finger that takes the row again ends it. */
+    fun settle(to: Float, spec: AnimationSpec<Float>, then: () -> Unit = {}) {
+        settling?.cancel()
+        settling = scope.launch {
+            animate(offset, to, animationSpec = spec) { value, _ -> offset = value }
+            then()
+        }
+    }
+    // The row moves within the event that moved the finger. Were a step only asked for here and done later, the last one
+    // could come after the row had begun to go back, end that, and leave the row standing open.
+    val drag = rememberDraggableState { delta ->
+        settling?.cancel()
+        offset += delta
+    }
+    // Notes began to be picked, say, in the middle of a swipe: nothing will let go of the row any more.
+    LaunchedEffect(enabled) { if (!enabled && preview == null && offset != 0f) settle(0f, spring(stiffness = Spring.StiffnessMedium)) }
 
     // The row slides within its own slot, so it never paints over the gutter or the pane's edge.
-    Box(modifier.onSizeChanged { width = it.width }.then(if (offset.value != 0f) Modifier.clip(shape) else Modifier)) {
-        if (offset.value != 0f) {
+    Box(modifier.onSizeChanged { width = it.width }.then(if (offset != 0f) Modifier.clip(shape) else Modifier)) {
+        if (offset != 0f) {
             val colors = MaterialTheme.colorScheme
-            val pin = offset.value > 0
+            val pin = offset > 0
             val container = if (pin) colors.tertiaryContainer else colors.errorContainer
             val ink = if (pin) colors.onTertiaryContainer else colors.onErrorContainer
             // The icon swells as the swipe nears acting, then pops a little past full size once it would.
@@ -98,7 +119,7 @@ internal fun SwipeActionsRow(
             )
             // The words show once the row has moved far enough to uncover all of them, never cut by its edge.
             var labelWidth by remember { mutableIntStateOf(0) }
-            val uncovered = with(LocalDensity.current) { abs(offset.value) - (24 + 24 + 12 + 12).dp.toPx() >= labelWidth }
+            val uncovered = with(LocalDensity.current) { abs(offset) - (24 + 24 + 12 + 12).dp.toPx() >= labelWidth }
             val words by animateFloatAsState(if (labelWidth > 0 && uncovered) 1f else 0f, label = "swipe words")
             val label = Modifier.onSizeChanged { labelWidth = it.width }.graphicsLayer { alpha = words }
             Row(
@@ -122,7 +143,7 @@ internal fun SwipeActionsRow(
         }
         Box(
             Modifier
-                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .offset { IntOffset(offset.roundToInt(), 0) }
                 .draggable(
                     state = drag,
                     orientation = Orientation.Horizontal,
@@ -130,21 +151,22 @@ internal fun SwipeActionsRow(
                     // Offsets are placed relative to the reading direction, so a right-to-left drag is a positive one.
                     reverseDirection = rtl,
                     onDragStopped = {
-                        val share = if (width == 0) 0f else offset.value / width
+                        val share = if (width == 0) 0f else offset / width
                         when {
                             share >= SWIPE_THRESHOLD -> {
                                 haptics.confirm()
                                 onPin()
-                                offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
+                                settle(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
                             }
                             share <= -SWIPE_THRESHOLD -> {
                                 haptics.confirm()
-                                offset.animateTo(-width.toFloat(), tween(180))
-                                onTrash()
-                                // Back in place for when Undo brings the note back.
-                                offset.snapTo(0f)
+                                settle(-width.toFloat(), tween(180)) {
+                                    onTrash()
+                                    // Back in place for when Undo brings the note back.
+                                    offset = 0f
+                                }
                             }
-                            else -> offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+                            else -> settle(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
                         }
                     },
                 ),
