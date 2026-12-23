@@ -218,7 +218,9 @@ class SyncManagerTest {
         var now = System.currentTimeMillis()
         store.trashNote(id)
         manager.syncNow()
-        withTimeout(20.seconds) { while (manager.state.value.let { it !is SyncState.Idle } || store.libraryState().notes.isEmpty()) delay(20) }
+        // The state is still the last sync's until this one starts, so wait for what it sends first.
+        withTimeout(20.seconds) { while (storage.log.none { it.startsWith("put library_") }) delay(20) }
+        until { it is SyncState.Idle }
         other.sync()
         other.notes.restore(id)
         other.sync()
@@ -232,6 +234,7 @@ class SyncManagerTest {
         val again = SyncManager(later, settings, scope, platform)
         again.syncNow()
         withTimeout(20.seconds) { while (store.note(id)?.trashed != false) delay(20) }
+        withTimeout(20.seconds) { again.state.first { it is SyncState.Idle } }
 
         // One nobody took back goes with that sync's successor, and the others are told.
         store.trashNote(id)

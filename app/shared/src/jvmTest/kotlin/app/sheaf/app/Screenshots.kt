@@ -215,15 +215,14 @@ abstract class Screenshots(private val shard: Int) {
                 listOf(calendar, calendarDock).forEach { add(Run(small, it, lang, false, 1.3f)) }
                 listOf(calendarDay, looksFolder).forEach { add(Run(medium, it, lang, false, 1f)) }
             }
-            // The liquid glass experiment, over what has the most colour and the most words under it.
+            // The liquid glass experiment, over what has the most colour and the most words under it. Glass is slow to draw
+            // here, so each screen is taken in one language and theme, and only what glass changes most in every one.
             for (lang in listOf("en", "ar")) {
-                for (dark in listOf(false, true)) {
-                    listOf(home, homeEnd, gallery, looks, looksGallery, looksFolder, select, fabMenu, drawer, editor, search, todos).forEach { add(Run(compact, it, lang, dark, 1f, GlassLook.Clear)) }
-                    add(Run(medium, homeWithNote, lang, dark, 1f, GlassLook.Clear))
-                    add(Run(desktop, homeWithNote, lang, dark, 1f, GlassLook.Clear))
-                    listOf(looks, editor, fabMenu).forEach { add(Run(compact, it, lang, dark, 1f, GlassLook.Frosted)) }
-                }
-                for (dark in listOf(false, true)) add(Run(compact, sliding, lang, dark, 1f, GlassLook.Clear))
+                val dark = lang == "ar"
+                listOf(home, homeEnd, gallery, looks, looksGallery, looksFolder, select, fabMenu, drawer, editor, search, todos, sliding).forEach { add(Run(compact, it, lang, dark, 1f, GlassLook.Clear)) }
+                listOf(looks, fabMenu, drawer, editor).forEach { add(Run(compact, it, lang, !dark, 1f, GlassLook.Clear)) }
+                listOf(looks, editor, fabMenu).forEach { add(Run(compact, it, lang, dark, 1f, GlassLook.Frosted)) }
+                listOf(medium, desktop).forEach { add(Run(it, homeWithNote, lang, dark, 1f, GlassLook.Clear)) }
                 listOf(home, fabMenu).forEach { add(Run(small, it, lang, false, 1.3f, GlassLook.Clear)) }
             }
         }.filter { filter.isEmpty() || filter in it.fileName }.filterIndexed { i, _ -> i % SHARDS == shard }
@@ -317,9 +316,6 @@ abstract class Screenshots(private val shard: Int) {
                     if (step >= 4 && still >= 2) break
                 }
                 awaitQuietBackground(checks = 2, everyMillis = 5, atMostMillis = 1000)
-                drawn = true
-                mainClock.advanceTimeBy(FRAME)
-                // The whole scene, so dialogs, sheets and menus in their own windows show over the app.
                 if (run.shot.finger.isNotEmpty()) {
                     onRoot().performTouchInput {
                         fun place(at: Pair<Int, Int>) = Offset(at.first * run.size.density, height - at.second * run.size.density)
@@ -328,6 +324,9 @@ abstract class Screenshots(private val shard: Int) {
                     }
                     mainClock.advanceTimeBy(240)
                 }
+                drawn = true
+                mainClock.advanceTimeBy(FRAME)
+                // The whole scene, so dialogs, sheets and menus in their own windows show over the app.
                 val bitmap = captureToImage().asSkiaBitmap()
                 val png = Image.makeFromBitmap(bitmap).encodeToData(EncodedImageFormat.PNG)!!.bytes
                 File(out, "${run.fileName}.png").writeBytes(png)

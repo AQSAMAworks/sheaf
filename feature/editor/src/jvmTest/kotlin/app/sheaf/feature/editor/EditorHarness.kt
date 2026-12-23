@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -43,6 +44,7 @@ import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import java.io.File
 import java.nio.file.Files
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** What every editor capture shares: a note with one of everything, and a way to draw a screen of it to a file. */
 @OptIn(ExperimentalTestApi::class)
@@ -117,7 +119,10 @@ abstract class EditorHarness {
         content: @Composable () -> Unit,
     ) {
         if (filter.isNotEmpty() && filter !in name) return
-        runDesktopComposeUiTest(width = (widthDp * density).toInt(), height = (heightDp * density).toInt()) {
+        // Menus and sheets have windows of their own, which [drawn] doesn't reach. A frame of glass takes a second to draw
+        // in software, so nothing moves under glass: it is where it is going at once, as on a phone with animations off.
+        val motion = if (glass == null) EmptyCoroutineContext else NoMotion
+        runDesktopComposeUiTest(width = (widthDp * density).toInt(), height = (heightDp * density).toInt(), effectContext = motion) {
             drawn = false
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
@@ -160,6 +165,10 @@ abstract class EditorHarness {
             drawn = true
             waitForIdle()
         }
+    }
+
+    private object NoMotion : MotionDurationScale {
+        override val scaleFactor = 0f
     }
 
     private companion object {
