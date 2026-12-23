@@ -19,7 +19,13 @@ android {
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
-        versionName = "0.1.0"
+        // Builds of one version differ by the commit they were made from, which Settings, About shows: the same letters
+        // as in the name of the APK that CI makes. Nothing where there is no git.
+        val commit = providers.exec {
+            commandLine("git", "rev-parse", "--short", "HEAD")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.map { it.trim() }.getOrElse("")
+        versionName = if (commit.isEmpty()) "0.1.0" else "0.1.0 ($commit)"
     }
 
     // A shared, public key for builds anyone can make, so a newer preview installs over an older one and keeps
