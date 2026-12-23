@@ -95,8 +95,10 @@ class EditorController(
         get() = field || released || session.gone.value
         set(value) {
             field = value
-            if (!value) ensureFirstLine()
+            if (!value) begin()
         }
+
+    private var begun = false
 
     /** The note was deleted for good while open: there is nothing left to save to, so every edit is refused. */
     val gone: StateFlow<Boolean> get() = session.gone
@@ -132,9 +134,19 @@ class EditorController(
     val range = RangeController(this)
 
     init {
+        begin()
+    }
+
+    /**
+     * The note may be edited: as it opens, or a moment later, once it is known not to be in the trash. Whatever a new
+     * note starts with has to wait for that too, or its caret comes only when the answer happens to be the quicker one.
+     */
+    private fun begin() {
         ensureFirstLine()
+        if (readOnly || begun) return
+        begun = true
         // A new checklist comes with its first to-do, and asked for to-dos: the caret starts in it, whatever the setting.
-        content.value.blocks.singleOrNull()?.let { if (newNote != null && !readOnly && it.kind is BlockKind.Todo && it.text.isEmpty()) _focus.value = Caret(it.id, 0) }
+        content.value.blocks.singleOrNull()?.let { if (newNote != null && it.kind is BlockKind.Todo && it.text.isEmpty()) _focus.value = Caret(it.id, 0) }
     }
 
     /** A note always shows one block to type in: an empty note that may be edited gets an empty first line. */
