@@ -4,9 +4,11 @@ package app.sheaf.feature.editor
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.hoverable
@@ -33,6 +35,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -141,6 +145,10 @@ import app.sheaf.core.designsystem.paintBox
 import app.sheaf.core.designsystem.paintTicks
 import app.sheaf.core.designsystem.rememberPaintTicks
 import app.sheaf.core.model.Experiment
+import app.sheaf.core.designsystem.LocalGlassScene
+import app.sheaf.core.designsystem.glassChosen
+import app.sheaf.core.designsystem.glassScene
+import app.sheaf.core.designsystem.rememberGlassScene
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.drop
@@ -176,8 +184,9 @@ class FindMarks(val matches: List<FindMatch>, val current: Int) {
  * brings the current one on screen. [attachmentPath] resolves a picture's hash to a file. With [readOnly] (a note
  * in the trash) the text can be read, selected and copied but not changed, and to-dos can't be ticked. While
  * [inking] the page is written over by hand (see [NoteInk]) and nothing under the ink answers. A block named by [goTo]
- * is brought to the top, out of any toggle hiding it.
+ * is brought to the top, out of any toggle hiding it. [cover] is what floats over the page's top and foot.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NoteEditor(
     controller: EditorController,
@@ -194,7 +203,8 @@ fun NoteEditor(
     inking: Boolean = false,
     goTo: BlockId? = null,
     onWentTo: () -> Unit = {},
-) = CompositionLocalProvider(LocalPickPicture provides onPickPicture) {
+    cover: PageCover = remember { PageCover() },
+) = CompositionLocalProvider(LocalPickPicture provides onPickPicture, LocalPageCover provides cover) {
     val strings = SheafTheme.strings
     val type = rememberEditorType(settings.textSize.scale, settings.font.family)
     val content by controller.content.collectAsState()
@@ -222,7 +232,7 @@ fun NoteEditor(
         val index = visibleBlocks(content.blocks, collapsed - hiding).indexOfFirst { it.id == target }
         if (index < 0) return@LaunchedEffect
         val item = index + headerItems
-        if (listState.layoutInfo.visibleItemsInfo.none { it.index == item }) listState.scrollToItem(item)
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == item }) listState.scrollToItem(item, scrollOffset = -cover.top)
     }
 
     // When the page gets shorter (the format panel or the keyboard opens), the line being written keeps clear of the
@@ -239,7 +249,7 @@ fun NoteEditor(
             withFrameNanos { }
             val info = listState.layoutInfo
             val row = info.visibleItemsInfo.firstOrNull { it.key == block.value } ?: return@collectLatest
-            val under = row.offset + row.size + clearance - info.viewportEndOffset
+            val under = row.offset + row.size + clearance - (info.viewportEndOffset - cover.bottom)
             if (under > 0 && row.size < height / 2) listState.scrollBy(under.toFloat())
         }
     }
@@ -254,7 +264,7 @@ fun NoteEditor(
         if (!moved || caretIndex < 0) return@LaunchedEffect
         val info = listState.layoutInfo
         val row = info.visibleItemsInfo.firstOrNull { it.index == caretIndex + headerItems }
-        val whole = row != null && row.offset >= info.viewportStartOffset && row.offset + row.size <= info.viewportEndOffset
+        val whole = row != null && row.offset >= info.viewportStartOffset + cover.top && row.offset + row.size <= info.viewportEndOffset - cover.bottom
         if (!whole) listState.animateScrollToItem(caretIndex + headerItems, scrollOffset = -info.viewportSize.height / 3)
     }
 
@@ -272,7 +282,7 @@ fun NoteEditor(
         if (hiding.isNotEmpty()) collapsed = open
         val index = visibleBlocks(content.blocks, open).indexOfFirst { it.id == block }
         if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index + headerItems }) {
-            listState.animateScrollToItem(index + headerItems)
+            listState.animateScrollToItem(index + headerItems, scrollOffset = -cover.top)
         }
     }
 
@@ -281,7 +291,7 @@ fun NoteEditor(
         val open = collapsed - togglesHiding(content.blocks, block, collapsed)
         collapsed = open
         val index = visibleBlocks(content.blocks, open).indexOfFirst { it.id == block }
-        if (index >= 0) listState.animateScrollToItem(index + headerItems)
+        if (index >= 0) listState.animateScrollToItem(index + headerItems, scrollOffset = -cover.top)
         onWentTo()
     }
 
@@ -290,7 +300,7 @@ fun NoteEditor(
     val drag = remember(controller) { BlockDrag() }
     val haptics = LocalHapticFeedback.current
     // What is selected across lines, and the hand that selects it.
-    val touch = remember(controller, listState) { RangeTouch(controller, listState) }
+    val touch = remember(controller, listState, cover) { RangeTouch(controller, listState, cover) }
     touch.shown = shown
     val range by controller.range.range.collectAsState()
     val across = remember(content.blocks, range) { range?.over(content.blocks) }
@@ -313,7 +323,7 @@ fun NoteEditor(
         snapshotFlow { drag.pointerY }.collectLatest { y ->
             retarget()
             while (true) {
-                val speed = edgeSpeed(y, listState.layoutInfo.viewportSize.height.toFloat())
+                val speed = edgeSpeed(y, listState.layoutInfo.viewportSize.height.toFloat(), cover)
                 if (speed == 0f) break
                 withFrameNanos { }
                 val moved = listState.scrollBy(speed)
@@ -344,6 +354,14 @@ fun NoteEditor(
     // Lined paper goes on to the foot of the page, unless something follows the note.
     val pageHeight = if (linkedFrom.isEmpty()) maxHeight else 0.dp
     val paint = if (Experiment.PaintTicks in settings.experiments && !readOnly && !inking) rememberPaintTicks<BlockId>() else null
+    // The page brings the caret clear of what covers it; what scrolls inside a block (a wide table) has its own edges.
+    val whole = LocalBringIntoViewSpec.current
+    val clear = remember(whole, cover) { CoveredView(whole, cover) }
+    // The selection's bar floats over the note from within its page, so it looks through to a recording of its own.
+    val bared = rememberGlassScene()
+    val recorded = glassChosen && across != null
+    Box(if (recorded) Modifier.fillMaxSize().glassScene(bared).background(SheafTheme.extras.paper) else Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalBringIntoViewSpec provides clear) {
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -351,7 +369,7 @@ fun NoteEditor(
             .paintTicks(paint, isDone = { id -> (controller.block(id)?.kind as? BlockKind.Todo)?.checked == true }) { ids, done ->
                 controller.setChecked(ids, done, settings.checkedToBottom)
             }
-            .then(if (gridColor != null) Modifier.paperGrid(listState, gridColor, gridStep) else Modifier)
+            .then(if (gridColor != null) Modifier.paperGrid(listState, gridColor, gridStep, cover) else Modifier)
             .drawWithContent {
                 drawContent()
                 val target = drag.target ?: return@drawWithContent
@@ -370,10 +388,10 @@ fun NoteEditor(
                 )
                 drawCircle(dropLine, radius = stroke * 1.6f, center = Offset(if (rtl) to else from, target.y))
             },
-        contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()),
+        contentPadding = remember(contentPadding, cover, density) { CoveredPadding(contentPadding, cover, density) },
     ) {
         item(key = "title", contentType = "title") {
-            Box(Modifier.padding(sides)) {
+            Box(Modifier.padding(sides).below(cover)) {
             TitleField(
                 title = content.title,
                 controller = controller,
@@ -406,6 +424,7 @@ fun NoteEditor(
                     .zIndex(if (caretCell?.table == block.id || across?.first?.block == block.id || across?.last?.block == block.id) 1f else 0f)
                     .animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec()),
             ) {
+                CompositionLocalProvider(LocalBringIntoViewSpec provides whole) {
                 BlockRow(
                     block = block,
                     number = numbers[block.id] ?: 1,
@@ -430,6 +449,7 @@ fun NoteEditor(
                     ends = across?.let { (it.first.block == block.id) to (it.last.block == block.id) },
                     modifier = Modifier,
                 )
+                }
             }
         }
         item(key = "end", contentType = "end") {
@@ -448,8 +468,10 @@ fun NoteEditor(
         }
         if (noteLinks != null) linkedFrom(linkedFrom, strings, sides, onOpen = noteLinks.open)
     }
+    }
     NoteInk(controller, shown, listState, headerItems, page, drawing = inking && !readOnly, Modifier.matchParentSize())
-    RangeBar(controller, touch, listState, readOnly)
+    }
+    CompositionLocalProvider(LocalGlassScene provides bared.takeIf { recorded }) { RangeBar(controller, touch, listState, readOnly) }
     // What is being dragged, lifted beside the pointer: the block's first words, or what it is.
     val dragged = drag.id?.let { id -> content.blocks.firstOrNull { it.id == id } }
     if (dragged != null) {
@@ -494,13 +516,15 @@ private const val DragScrollStep = 28f
 /** The least share of [DragScrollStep] a frame scrolls by. */
 private const val DragScrollSlowest = 0.2f
 
-/** How far the note scrolls in a frame while something is dragged at [y] in a page [height] tall: nothing until it nears an edge. */
-internal fun edgeSpeed(y: Float, height: Float): Float {
-    val edge = height * DragScrollEdge
+/** How far the note scrolls in a frame while something is dragged at [y] in a page [height] tall: nothing until it nears an edge of what [cover] leaves. */
+internal fun edgeSpeed(y: Float, height: Float, cover: PageCover): Float {
+    val top = cover.top.toFloat()
+    val foot = height - cover.bottom
+    val edge = (foot - top) * DragScrollEdge
     // Never so slow at the zone's rim that the note only seems stuck.
     val speed = when {
-        y < edge -> -((edge - y) / edge).coerceAtLeast(DragScrollSlowest)
-        y > height - edge -> ((y - (height - edge)) / edge).coerceAtLeast(DragScrollSlowest)
+        y < top + edge -> -((top + edge - y) / edge).coerceAtLeast(DragScrollSlowest)
+        y > foot - edge -> ((y - (foot - edge)) / edge).coerceAtLeast(DragScrollSlowest)
         else -> 0f
     }
     return speed.coerceIn(-1f, 1f) * DragScrollStep
@@ -1247,6 +1271,24 @@ private fun BlockField(
     }
     val clipboard = rememberTextClipboard()
 
+    // When more of the page is covered (the format panel opens over it), the line being written comes out from under.
+    val view = remember { BringIntoViewRequester() }
+    val cover = LocalPageCover.current
+    val room = with(LocalDensity.current) { CaretClearance.toPx() }
+    LaunchedEffect(focused, cover) {
+        if (!focused) return@LaunchedEffect
+        var before = cover.bottom
+        snapshotFlow { cover.bottom }.collectLatest { now ->
+            val more = now > before
+            before = now
+            if (!more) return@collectLatest
+            withFrameNanos { }
+            val text = layout ?: return@collectLatest
+            val at = text.getCursorRect(selection.end.coerceIn(0, text.layoutInput.text.length))
+            view.bringIntoView(at.copy(bottom = at.bottom + room))
+        }
+    }
+
     // The "/" menu, the notes to link to or a sum's result, when one is open in this block.
     val menu = rememberCaretMenu(controller, block.id, readOnly)
 
@@ -1277,6 +1319,7 @@ private fun BlockField(
             }
         },
         modifier = modifier
+            .bringIntoViewRequester(view)
             .opensLinks(links) { layout }
             .focusRequester(requester)
             .onFocusChanged { state ->
@@ -1401,7 +1444,7 @@ private fun Modifier.ruled(color: Color, step: Dp, past: Dp): Modifier = drawBeh
  * Grid paper behind the whole list, moving with the text. The scroll offset is estimated from the item sizes
  * seen so far, which is exact once the items above have been on screen.
  */
-private fun Modifier.paperGrid(state: LazyListState, color: Color, step: Dp): Modifier {
+private fun Modifier.paperGrid(state: LazyListState, color: Color, step: Dp, cover: PageCover): Modifier {
     val sizes = HashMap<Int, Int>()
     return drawBehind {
         state.layoutInfo.visibleItemsInfo.forEach { sizes[it.index] = it.size }
@@ -1415,7 +1458,9 @@ private fun Modifier.paperGrid(state: LazyListState, color: Color, step: Dp): Mo
             drawRect(color, topLeft = Offset(x, 0f), size = Size(stroke, size.height))
             x += gap
         }
-        var y = -(scrolled % gap)
+        // The first line of the note starts below what covers the page, and the squares go with it.
+        var y = (cover.top % gap) - (scrolled % gap)
+        if (y > 0f) y -= gap
         while (y < size.height) {
             drawRect(color, topLeft = Offset(0f, y), size = Size(size.width, stroke))
             y += gap

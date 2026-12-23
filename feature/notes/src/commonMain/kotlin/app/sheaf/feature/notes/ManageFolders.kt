@@ -34,7 +34,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -73,10 +72,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.zIndex
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.confirm
 import app.sheaf.core.designsystem.threshold
+import app.sheaf.core.designsystem.onWindowGround
+import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import androidx.compose.material3.SnackbarHostState
@@ -260,8 +262,8 @@ fun ManageFoldersScreen(
     var dialog by remember { mutableStateOf<FolderDialog?>(null) }
     val place: (FolderId, FolderPlace) -> Unit = { id, at -> writes.place(id, at) }
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = SheafTheme.extras.ground,
+        modifier = modifier.fillMaxSize().windowGround(),
+        containerColor = onWindowGround,
         topBar = {
             TopAppBar(
                 // Large text shrinks the title a step or two rather than cutting it.
@@ -281,7 +283,7 @@ fun ManageFoldersScreen(
                         Icon(Icons.Outlined.CreateNewFolder, contentDescription = strings.newFolder)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = SheafTheme.extras.ground),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = onWindowGround),
             )
         },
     ) { padding ->
@@ -381,7 +383,7 @@ private fun ManagedFolderRow(
 internal fun MoveFolderSheet(folder: Folder, folders: List<Folder>, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) {
     val strings = SheafTheme.strings
     val targets = remember(folders, folder.id) { folderTargets(folders, folder.id) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+    SheafSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
         Text(
             strings.moveFolderInto(folder.name),
             style = MaterialTheme.typography.titleLarge,

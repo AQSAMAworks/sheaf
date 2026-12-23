@@ -20,6 +20,7 @@ import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.GlassLook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,11 +33,11 @@ import kotlin.test.Test
 class RangeScreenshots {
     private val harness = object : EditorHarness() {}
 
-    private fun shoot(name: String, markdown: String, strings: SheafStrings, dark: Boolean, act: ComposeUiTest.() -> Unit) {
+    private fun shoot(name: String, markdown: String, strings: SheafStrings, dark: Boolean, glass: GlassLook? = null, act: ComposeUiTest.() -> Unit) {
         val store = noteEngine().openStore(Files.createTempDirectory("sheaf-range-shots").toString())
         val notes = NoteRepository(store, scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
         val note = runBlocking { notes.importMarkdown(markdown) }
-        harness.shoot(name, dark, strings, 390, 844, 3f, 1f, act = act) {
+        harness.shoot(name, dark, strings, 390, 844, 3f, 1f, glass = glass, act = act) {
             NoteEditorScreen(notes, note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
         }
     }
@@ -75,6 +76,11 @@ class RangeScreenshots {
         shoot("range-all-ar", RIHLA, ArabicStrings, dark = false) {
             onAllNodes(isRoot()).onFirst().performTouchInput { longClick(at("جواز السفر", 2)) }
             tapBar(ArabicStrings.selectAll)
+        }
+        shoot("range-ar-dark-glass", RIHLA, ArabicStrings, dark = true, GlassLook.Clear) { hold("قبل السفر بأسبوع نجهّز كل شيء", 5, "شراحن الهاتف", 3) }
+        shoot("range-all-en-glass", TRIP, EnglishStrings, dark = false, GlassLook.Clear) {
+            onAllNodes(isRoot()).onFirst().performTouchInput { longClick(at("Passport", 2)) }
+            tapBar(EnglishStrings.selectAll)
         }
         shoot("range-more-ar", RIHLA, ArabicStrings, dark = true) {
             hold("جواز السفر", 2, "شراحن الهاتف", 3)

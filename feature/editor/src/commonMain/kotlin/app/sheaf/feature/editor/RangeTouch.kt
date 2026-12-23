@@ -68,7 +68,7 @@ internal class FieldPlace {
  * leave it, so a selection made by touch goes straight to the note's, whose handles go anywhere.
  */
 @Stable
-internal class RangeTouch(private val controller: EditorController, private val list: LazyListState) {
+internal class RangeTouch(private val controller: EditorController, private val list: LazyListState, internal val cover: PageCover = PageCover()) {
     private val range get() = controller.range
     private val fields = HashMap<BlockId, FieldPlace>()
 
@@ -429,19 +429,21 @@ internal class RangeTouch(private val controller: EditorController, private val 
 
     // ---- The bar ----
 
-    /** Where a bar of [size] goes in a box of [room]: over the selection, under it when there is no room, or at the top. */
+    /** Where a bar of [size] goes in a box of [room], clear of what covers the page: over the selection, under it when there is no room, or at the top. */
     fun barAt(size: IntSize, room: IntSize, gap: Int, handles: Int): IntOffset? {
         val lines = range.lines() ?: return null
         val start = rectAt(lines.first)
         val end = rectAt(lines.last)
+        val top = cover.top
+        val foot = room.height - cover.bottom
         val over = start?.let { it.top.toInt() - gap - size.height }
         val under = end?.let { it.bottom.toInt() + gap + handles }
         val y = when {
-            over != null && over >= 0 && start.top <= room.height -> over
-            under != null && under >= 0 && under + size.height <= room.height -> under
+            over != null && over >= top && start.top <= foot -> over
+            under != null && under >= top && under + size.height <= foot -> under
             // Both ends are out of sight, or too near the edges: it is all of what shows that is selected.
-            start != null && start.top > room.height || end != null && end.bottom < 0 -> return null
-            else -> gap
+            start != null && start.top > foot || end != null && end.bottom < top -> return null
+            else -> top + gap
         }
         val middle = if (start != null && end != null && start.top == end.top) (start.left + end.left) / 2 else room.width / 2f
         return IntOffset((middle - size.width / 2f).toInt().coerceIn(gap, maxOf(gap, room.width - gap - size.width)), y)
@@ -460,7 +462,7 @@ internal fun RangeScrolling(touch: RangeTouch, list: LazyListState, headerItems:
         if (!touch.dragging) return@LaunchedEffect
         snapshotFlow { touch.pointer.y }.collectLatest { y ->
             while (true) {
-                val speed = edgeSpeed(y, list.layoutInfo.viewportSize.height.toFloat())
+                val speed = edgeSpeed(y, list.layoutInfo.viewportSize.height.toFloat(), touch.cover)
                 if (speed == 0f) break
                 withFrameNanos { }
                 if (list.scrollBy(speed) == 0f) break
@@ -474,7 +476,7 @@ internal fun RangeScrolling(touch: RangeTouch, list: LazyListState, headerItems:
         touch.reveal = null
         val info = list.layoutInfo
         val row = info.visibleItemsInfo.firstOrNull { it.key == id.value }
-        if (row != null && row.offset >= info.viewportStartOffset && row.offset + row.size <= info.viewportEndOffset) return@LaunchedEffect
+        if (row != null && row.offset >= info.viewportStartOffset + touch.cover.top && row.offset + row.size <= info.viewportEndOffset - touch.cover.bottom) return@LaunchedEffect
         val index = touch.shown.indexOfFirst { it.id == id }
         if (index >= 0) list.animateScrollToItem(index + headerItems, scrollOffset = -info.viewportSize.height / 3)
     }

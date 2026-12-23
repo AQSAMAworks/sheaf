@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.Notes
@@ -65,9 +66,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBarDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,7 +79,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -94,6 +94,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.FittedLabel
+import app.sheaf.core.designsystem.GlassDepth
+import app.sheaf.core.designsystem.GlassSurface
+import app.sheaf.core.designsystem.LocalGlassScene
 import app.sheaf.core.designsystem.PeekCard
 import app.sheaf.core.designsystem.PeekNav
 import app.sheaf.core.designsystem.PeekNavItem
@@ -101,6 +104,12 @@ import app.sheaf.core.designsystem.PeekNavStyle
 import app.sheaf.core.designsystem.PeekRow
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.aurora
+import app.sheaf.core.designsystem.glassChosen
+import app.sheaf.core.designsystem.glassScene
+import app.sheaf.core.designsystem.onGlass
+import app.sheaf.core.designsystem.rememberGlassScene
+import app.sheaf.core.designsystem.scrollEdge
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
@@ -135,8 +144,8 @@ internal fun phoneBottomRoom(): Dp = WindowInsets.navigationBars.asPaddingValues
 /** A round button floating over the page. */
 @Composable
 internal fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(onClick = onClick, shape = CircleShape, color = SheafTheme.extras.searchBar, shadowElevation = 3.dp, modifier = modifier.size(TopBarHeight)) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label) }
+    GlassSurface(CircleShape, SheafTheme.extras.searchBar, modifier.size(TopBarHeight), GlassDepth.Button, onClick = onClick, contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label)
     }
 }
 
@@ -159,19 +168,15 @@ internal fun PhoneTopBar(
     options: @Composable () -> Unit,
 ) {
     val strings = SheafTheme.strings
-    val ground = SheafTheme.extras.ground
-    Box(
-        modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(0f to ground, 0.55f to ground.copy(alpha = 0.92f), 1f to ground.copy(alpha = 0f)))
-            .statusBarsPadding(),
-    ) {
+    Box(modifier.fillMaxWidth()) {
+        Box(Modifier.matchParentSize().scrollEdge(SheafTheme.extras.ground))
         AnimatedContent(
             targetState = selected > 0,
             transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.94f)) togetherWith fadeOut() },
             label = "top bar",
         ) { picking ->
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 8.dp).height(TopBarHeight),
+                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Gutter, vertical = 8.dp).height(TopBarHeight),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -208,7 +213,7 @@ internal fun PhoneTopBar(
 
 @Composable
 private fun NamePill(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
-    Surface(shape = CircleShape, color = SheafTheme.extras.searchBar, shadowElevation = 3.dp) {
+    GlassSurface(CircleShape, SheafTheme.extras.searchBar, depth = GlassDepth.Button) {
         Row(
             modifier.height(44.dp).padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -218,11 +223,10 @@ private fun NamePill(modifier: Modifier, content: @Composable RowScope.() -> Uni
     }
 }
 
-/** The page fading out behind the dock, so a row under it never reads through the gaps. */
+/** The page going out behind the dock, so a row under it never reads through the gaps. */
 @Composable
 internal fun DockFade(modifier: Modifier = Modifier) {
-    val ground = SheafTheme.extras.ground
-    Box(modifier.fillMaxWidth().height(phoneBottomRoom() + 28.dp).background(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.36f to ground.copy(alpha = 0.94f), 1f to ground)))
+    Box(modifier.fillMaxWidth().height(phoneBottomRoom() + 28.dp).scrollEdge(SheafTheme.extras.ground, bottom = true))
 }
 
 /**
@@ -388,13 +392,14 @@ private fun dockStyle(): PeekNavStyle {
     return PeekNavStyle(
         bar = extras.searchBar,
         barOutline = colors.outlineVariant.copy(alpha = 0.5f),
-        content = colors.onSurfaceVariant,
+        // Whatever passes under the glass, full-strength ink reads on it.
+        content = if (onGlass) colors.onSurface else colors.onSurfaceVariant,
         selectedContent = colors.onSecondaryContainer,
         pill = colors.secondaryContainer,
         card = extras.menu,
         cardOutline = colors.outlineVariant.copy(alpha = 0.6f),
         cardContent = colors.onSurface,
-        cardSecondary = colors.onSurfaceVariant,
+        cardSecondary = if (onGlass) colors.onSurface.copy(alpha = 0.78f) else colors.onSurfaceVariant,
         accent = colors.primary,
         rowHighlight = colors.secondaryContainer,
         label = colors.inverseSurface,
@@ -469,10 +474,10 @@ internal fun SelectionDock(
 ) {
     val strings = SheafTheme.strings
     AnimatedVisibility(visible, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }, modifier = modifier) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = SheafTheme.extras.searchBar,
-            shadowElevation = 8.dp,
+        GlassSurface(
+            shape = RoundedCornerShape(28.dp),
+            solid = SheafTheme.extras.searchBar,
+            elevation = 8.dp,
             modifier = Modifier.navigationBarsPadding().padding(start = Gutter, end = Gutter, bottom = DockMargin).widthIn(max = 420.dp).fillMaxWidth(),
         ) {
             Row(Modifier.padding(6.dp)) {
@@ -517,30 +522,36 @@ internal fun PhoneSearch(state: NotesPaneState, trash: Boolean, onSubmit: (Strin
         val focusManager = LocalFocusManager.current
         // Words brought from a recent search show their results at once; an empty field asks for the keyboard.
         LaunchedEffect(Unit) { if (state.query.isEmpty()) runCatching { focus.requestFocus() } }
-        Column(Modifier.fillMaxSize().background(SheafTheme.extras.ground).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        // Search covers the list with a page of its own, so its glass looks through to that and not to the list.
+        val page = rememberGlassScene()
+        val ground = SheafTheme.extras.ground
+        Box(if (glassChosen) Modifier.fillMaxSize().glassScene(page).aurora(ground) else Modifier.fillMaxSize().background(ground))
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) { results() }
             Row(
                 Modifier.fillMaxWidth().padding(start = Gutter, end = Gutter, top = 4.dp, bottom = DockMargin),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Surface(shape = CircleShape, color = SheafTheme.extras.searchBar, shadowElevation = 6.dp, modifier = Modifier.weight(1f)) {
-                    SearchBarDefaults.InputField(
-                        query = state.query,
-                        onQueryChange = { state.query = it },
-                        onSearch = {
-                            onSubmit(it)
-                            focusManager.clearFocus()
-                        },
-                        expanded = true,
-                        onExpandedChange = { if (!it) state.closeSearch() },
-                        placeholder = { Text(if (trash) strings.searchDeleted else strings.searchNotes, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingIcon = { IconButton(onClick = state::closeSearch) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.closeSearch) } },
-                        trailingIcon = {
-                            if (state.query.isNotEmpty()) IconButton(onClick = { state.query = "" }) { Icon(Icons.Rounded.Close, contentDescription = strings.clear) }
-                        },
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                    )
+                CompositionLocalProvider(LocalGlassScene provides page) {
+                    GlassSurface(CircleShape, SheafTheme.extras.searchBar, Modifier.weight(1f), elevation = 6.dp) {
+                        SearchBarDefaults.InputField(
+                            query = state.query,
+                            onQueryChange = { state.query = it },
+                            onSearch = {
+                                onSubmit(it)
+                                focusManager.clearFocus()
+                            },
+                            expanded = true,
+                            onExpandedChange = { if (!it) state.closeSearch() },
+                            placeholder = { Text(if (trash) strings.searchDeleted else strings.searchNotes, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { IconButton(onClick = state::closeSearch) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.closeSearch) } },
+                            trailingIcon = {
+                                if (state.query.isNotEmpty()) IconButton(onClick = { state.query = "" }) { Icon(Icons.Rounded.Close, contentDescription = strings.clear) }
+                            },
+                            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                        )
+                    }
                 }
             }
         }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -24,10 +25,12 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.GlassWindow
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.NoteId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +44,7 @@ import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import java.io.File
 import java.nio.file.Files
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** What every editor capture shares: a note with one of everything, and a way to draw a screen of it to a file. */
 @OptIn(ExperimentalTestApi::class)
@@ -110,17 +114,21 @@ abstract class EditorHarness {
         density: Float = 3f,
         fontScale: Float = 1f,
         settleAfter: Boolean = true,
+        glass: GlassLook? = null,
         act: ComposeUiTest.() -> Unit = {},
         content: @Composable () -> Unit,
     ) {
         if (filter.isNotEmpty() && filter !in name) return
-        runDesktopComposeUiTest(width = (widthDp * density).toInt(), height = (heightDp * density).toInt()) {
+        // Menus and sheets have windows of their own, which [drawn] doesn't reach. A frame of glass takes a second to draw
+        // in software, so nothing moves under glass: it is where it is going at once, as on a phone with animations off.
+        val motion = if (glass == null) EmptyCoroutineContext else NoMotion
+        runDesktopComposeUiTest(width = (widthDp * density).toInt(), height = (heightDp * density).toInt(), effectContext = motion) {
             drawn = false
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                     // The app's own theme, with its seed colours: what a phone without wallpaper colours shows.
-                    SheafTheme(darkTheme = dark, strings = strings) {
-                        Box(Modifier.drawWithContent { if (drawn) drawContent() }, propagateMinConstraints = true) { content() }
+                    SheafTheme(darkTheme = dark, strings = strings, glass = glass) {
+                        GlassWindow(Modifier.drawWithContent { if (drawn) drawContent() }) { content() }
                     }
                 }
             }
@@ -157,6 +165,10 @@ abstract class EditorHarness {
             drawn = true
             waitForIdle()
         }
+    }
+
+    private object NoMotion : MotionDurationScale {
+        override val scaleFactor = 0f
     }
 
     private companion object {

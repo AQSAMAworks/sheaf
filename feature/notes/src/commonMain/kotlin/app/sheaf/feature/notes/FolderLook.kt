@@ -25,7 +25,6 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.FolderColor
 import app.sheaf.core.designsystem.FolderIcons
 import app.sheaf.core.designsystem.FolderTones
+import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.folderIcon
 import app.sheaf.core.designsystem.folderTones
@@ -82,7 +82,7 @@ fun FolderLookSheet(folder: Folder, onChange: (color: String?, icon: String?) ->
     var color by remember(folder.id) { mutableStateOf(folder.color) }
     var icon by remember(folder.id) { mutableStateOf(folder.icon) }
     val shown = folder.copy(color = color, icon = icon)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    SheafSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 val tones = folderTones(shown)

@@ -16,6 +16,7 @@ import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteSort
@@ -106,6 +107,7 @@ internal object SettingsCodec {
             "dynamicColor" to dynamicColor.toString(),
             "accent" to accent.name,
             "pureBlack" to pureBlack.toString(),
+            "glass" to glass.name,
             // One key; the searches are joined by the unit separator, which no one types into a search.
             "recentSearches" to recentSearches.joinToString(SEARCH_SEPARATOR),
             "foldedFolders" to foldedFolders.joinToString(" ") { it.value },
@@ -156,6 +158,7 @@ internal object SettingsCodec {
             dynamicColor = flag("dynamicColor", defaults.dynamicColor),
             accent = stored.enum("accent", AccentSeed.entries) ?: defaults.accent,
             pureBlack = flag("pureBlack", defaults.pureBlack),
+            glass = stored.enum("glass", GlassLook.entries) ?: defaults.glass,
             recentSearches = stored["recentSearches"]
                 ?.split(SEARCH_SEPARATOR)
                 ?.map { it.trim() }

@@ -21,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.FolderId
 import kotlinx.coroutines.launch
@@ -60,7 +60,7 @@ fun FolderPickerSheet(notes: NoteRepository, current: FolderId?, onPick: (Folder
     var creating by remember { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+    SheafSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Text(
             strings.moveToFolder,
             style = MaterialTheme.typography.titleLarge,

@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -78,6 +85,9 @@ abstract class SettingsShots(private val shard: Int) {
             add(Shot("tablet-appearance-$lang", SettingsPage.Appearance, width = 840, height = 1100, arabic = arabic))
             add(Shot("desktop-hub-$lang", null, width = 1280, height = 800, arabic = arabic, dark = arabic))
             add(Shot("wide-appearance-$lang", SettingsPage.Appearance, width = 1720, height = 960, arabic = arabic, dark = !arabic))
+            val glass: AppSettings.() -> AppSettings = { copy(experiments = experiments + Experiment.LiquidGlass) }
+            add(Shot("experiments-$lang-glass", SettingsPage.Experiments, arabic = arabic, dark = arabic, change = glass))
+            add(Shot("desktop-hub-$lang-glass", null, width = 1280, height = 800, arabic = arabic, dark = arabic, change = glass))
             add(
                 Shot("look-$lang", SettingsPage.Appearance, arabic = arabic, dark = !arabic) {
                     copy(accent = AccentSeed.Clay, font = NoteFont.Serif, textSize = TextSize.ExtraLarge, paper = PaperStyle.Lines, pureBlack = true)
@@ -119,18 +129,22 @@ abstract class SettingsShots(private val shard: Int) {
             val lock = AppLock({ 0 }).apply { if (!shot.locked) pass() }
             SkikoComposeUiTest(shot.width * 2, shot.height * 2, density = Density(2f, shot.font)).runTest {
                 mainClock.autoAdvance = false
+                // Only the frame that is kept is drawn, as in [Screenshots].
+                var drawn by mutableStateOf(false)
                 setContent {
                     CompositionLocalProvider(LocalDeviceLock provides ShotLock) {
-                        SheafRoot(
-                            notes,
-                            settings,
-                            saveExport = { true },
-                            version = "0.1.0",
-                            start = ShellStart(ShellRoute(detail = DetailKey.Settings, settingsPage = shot.page?.name)),
-                            slots = SettingsSlots(pickSaveFolder = { null }),
-                            sync = ShotSync,
-                            lock = lock,
-                        )
+                        Box(Modifier.fillMaxSize().drawWithContent { if (drawn) drawContent() }) {
+                            SheafRoot(
+                                notes,
+                                settings,
+                                saveExport = { true },
+                                version = "0.1.0",
+                                start = ShellStart(ShellRoute(detail = DetailKey.Settings, settingsPage = shot.page?.name)),
+                                slots = SettingsSlots(pickSaveFolder = { null }),
+                                sync = ShotSync,
+                                lock = lock,
+                            )
+                        }
                     }
                 }
                 settle()
@@ -142,6 +156,8 @@ abstract class SettingsShots(private val shard: Int) {
                     onNode(hasText(shot.tap) and hasClickAction()).performClick()
                     mainClock.advanceTimeBy(700)
                 }
+                drawn = true
+                mainClock.advanceTimeByFrame()
                 val png = Image.makeFromBitmap(captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes
                 File(out, "settings-${shot.name}.png").writeBytes(png)
             }

@@ -38,6 +38,10 @@ they report changes and redraw from the engine. The README has the full picture.
   `:core:designsystem`) and a drawer that pushes the page aside (`PushDrawer`); 600 to 1200dp a
   navigation rail | list | editor; from 1200dp a permanent drawer | list | editor.
   Vibrate through the helpers in `Haptics.kt`, by meaning; put what is drawn on a selected fill inside `SelectedInk`.
+  Liquid glass is an experiment (`Experiment.LiquidGlass`): make what floats over a page with `GlassSurface` or
+  `Modifier.glass`, bottom sheets with `SheafSheet` and menus with `SheafMenu`, which are plain surfaces while it is off,
+  and lay a screen on `Modifier.windowGround()`. The page under the glass is recorded with `glassScene`; never put glass
+  inside the scene it looks through to, on other glass, or on a note.
   Icons are Material icons (`material-icons-extended`, Apache-2.0); the font is the system font. Sheaf matches the
   feature depth of a mature notes app, but never copy another app's look, icons, fonts, names or artwork.
   Settled design decisions, with their reasons and the accepted feel, are in `docs/design/craft.md`: read it before

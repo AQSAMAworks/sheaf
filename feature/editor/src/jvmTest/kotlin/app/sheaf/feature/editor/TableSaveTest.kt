@@ -17,8 +17,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.EnglishStrings
+import app.sheaf.core.designsystem.GlassWindow
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.GlassLook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,13 +54,13 @@ class TableSaveTest {
         }
     }
 
-    private fun run(markdown: String, block: ComposeUiTest.(Folder) -> Unit) {
+    private fun run(markdown: String, glass: GlassLook? = null, block: ComposeUiTest.(Folder) -> Unit) {
         val id = runBlocking { notes.importMarkdown(markdown) }
         val folder = Folder()
         runDesktopComposeUiTest(width = 390, height = 800) {
             setContent {
                 CompositionLocalProvider(LocalExportDelivery provides folder) {
-                    SheafTheme(strings = s) { NoteEditorScreen(notes, id, onBack = {}, pickImage = { null }) }
+                    SheafTheme(strings = s, glass = glass) { GlassWindow { NoteEditorScreen(notes, id, onBack = {}, pickImage = { null }) } }
                 }
             }
             settleUi()
@@ -67,7 +69,13 @@ class TableSaveTest {
     }
 
     @Test
-    fun aTableIsSavedFromItsOwnCornerAndTheMessageStaysAboveTheTools() = run("# Trip\n\nWords\n\n| Item | Cost |\n| --- | --- |\n| Fuel | 45 |\n") { folder ->
+    fun aTableIsSavedFromItsOwnCornerAndTheMessageStaysAboveTheTools() = saveATable(glass = null)
+
+    /** The page goes on beneath the tools there, so its foot no longer says where they begin. */
+    @Test
+    fun theMessageStaysAboveToolsOfGlassToo() = saveATable(GlassLook.Clear)
+
+    private fun saveATable(glass: GlassLook?) = run("# Trip\n\nWords\n\n| Item | Cost |\n| --- | --- |\n| Fuel | 45 |\n", glass) { folder ->
         // There before anything is tapped.
         onNodeWithContentDescription(s.savePart).assertIsDisplayed()
         onNodeWithContentDescription(s.tableCell("Cost", 2, "45")).performClick()

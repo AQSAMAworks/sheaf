@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +44,9 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import app.sheaf.core.designsystem.GlassDepth
+import app.sheaf.core.designsystem.GlassSurface
+import app.sheaf.core.designsystem.OverWindow
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.BlockId
 import kotlinx.coroutines.flow.StateFlow
@@ -168,7 +170,7 @@ internal fun AtCaret(
         ),
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = false),
-        content = content,
+        content = { OverWindow(content) },
     )
 }
 
@@ -178,12 +180,7 @@ internal val CaretMenuMaxHeight = 288.dp
 /** The card a menu at the caret sits on, under its [heading]. */
 @Composable
 internal fun CaretMenuSurface(heading: String, width: Dp, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        color = SheafTheme.extras.paperFloat,
-        shape = MaterialTheme.shapes.large,
-        shadowElevation = 6.dp,
-        modifier = Modifier.width(width),
-    ) {
+    GlassSurface(MaterialTheme.shapes.large, SheafTheme.extras.paperFloat, Modifier.width(width), depth = GlassDepth.Card, elevation = 6.dp) {
         Column(Modifier.padding(vertical = 8.dp)) {
             CaretMenuHeading(heading)
             content()

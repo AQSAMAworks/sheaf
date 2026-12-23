@@ -91,6 +91,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
 
     AppLock(SettingsPage.Privacy, "fingerprint face biometric pin password security hide protect بصمة وجه رمز كلمة مرور سر حماية إخفاء أمان"),
 
+    LiquidGlass(SettingsPage.Experiments, "glass transparent translucent blur material shine light زجاج شفاف شفافية ضبابي لمعان"),
+    GlassKind(SettingsPage.Experiments, "glass transparent blur opacity زجاج شفافية ضبابي"),
     CalendarInDock(SettingsPage.Experiments, "bar bottom navigation month شريط تنقل شهر"),
     ColorFromPicture(SettingsPage.Experiments, "image photo cover palette صورة غلاف ألوان"),
     PaintTicks(SettingsPage.Experiments, "swipe checklist todo several gesture قائمة مهام عدة إيماءة تحديد"),
@@ -133,6 +135,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         Import -> s.importMarkdownEllipsis
         Export -> s.exportAllEllipsis
         AppLock -> s.appLock
+        LiquidGlass -> s.experimentGlass.name
+        GlassKind -> s.glassLook
         CalendarInDock -> s.experimentCalendar.name
         ColorFromPicture -> s.experimentColor.name
         PaintTicks -> s.experimentPaint.name
@@ -159,6 +163,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         Import -> s.importHint
         Export -> s.exportHint
         AppLock -> s.appLockHint
+        LiquidGlass -> s.experimentGlass.change
+        GlassKind -> s.glassLookHint
         CalendarInDock -> s.experimentCalendar.change
         ColorFromPicture -> s.experimentColor.change
         PaintTicks -> s.experimentPaint.change
@@ -180,6 +186,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         SaveTo -> listOf(s.saveToDownloads, s.saveToFolder, s.saveToAsk)
         QuickSaveFormat -> listOf(s.formatImage, s.formatPdf)
         TimeFormat -> listOf(s.time12, s.time24)
+        GlassKind -> listOf(s.glassClear, s.glassFrosted)
         else -> emptyList()
     }
 }
@@ -196,6 +203,10 @@ internal data class SettingsOffer(
     val saveFolder: Boolean = false,
     /** Reminders exist here and the system is hiding them. */
     val remindersOff: Boolean = false,
+    /** This device can draw glass. */
+    val glass: Boolean = false,
+    /** Glass is on, so which one is worth asking. */
+    val glassOn: Boolean = false,
 ) {
     fun has(setting: Setting): Boolean = when (setting) {
         Setting.DynamicColor -> dynamicColor
@@ -204,6 +215,8 @@ internal data class SettingsOffer(
         Setting.BackUp, Setting.Restore -> backups
         Setting.SaveFolder -> saveFolder
         Setting.RemindersOff -> remindersOff
+        Setting.LiquidGlass -> glass
+        Setting.GlassKind -> glass && glassOn
         else -> true
     }
 
@@ -354,6 +367,7 @@ internal fun WeekStart.day(system: Int): Int = when (this) {
 
 internal val Setting.experiment: Experiment?
     get() = when (this) {
+        Setting.LiquidGlass -> Experiment.LiquidGlass
         Setting.CalendarInDock -> Experiment.CalendarInDock
         Setting.ColorFromPicture -> Experiment.ColorFromPicture
         Setting.PaintTicks -> Experiment.PaintTicks

@@ -77,7 +77,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -128,7 +127,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.GlassDepth
+import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.onGlass
 import app.sheaf.core.designsystem.tick
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.TextStyle as InlineStyle
@@ -210,11 +212,12 @@ internal fun DockedEditorToolbar(
 ) {
     val strings = SheafTheme.strings
     val inTable = editor.tables.cell.collectAsState().value != null
-    Surface(
+    GlassSurface(
+        MaterialTheme.shapes.extraLarge,
+        SheafTheme.extras.paperFloat,
         modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp).keepsTextFocus(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = SheafTheme.extras.paperFloat,
-        shadowElevation = 3.dp,
+        // The panel is full of words and choices, so its glass is calmer than the bar's.
+        depth = if (panelOpen && !inTable) GlassDepth.Card else GlassDepth.Bar,
     ) {
         AnimatedContent(
             targetState = panelOpen && !inTable,
@@ -250,6 +253,9 @@ internal fun DockedEditorToolbar(
         }
     }
 }
+
+/** The floating bar's height, as Material's. */
+private val FloatingToolbarHeight = 64.dp
 
 /** The docked bar's height: one row of 48 dp buttons with a little air. */
 internal val DockedBarHeight = 56.dp
@@ -819,11 +825,12 @@ internal fun FloatingEditorToolbar(
     }
     Column(modifier.keepsTextFocus(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AnimatedVisibility(visible = panelOpen && !inTable, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            Surface(
-                shape = MaterialTheme.shapes.extraLarge,
-                color = SheafTheme.extras.paperFloat,
-                shadowElevation = 6.dp,
-                modifier = Modifier.widthIn(max = 520.dp).padding(horizontal = 16.dp),
+            GlassSurface(
+                MaterialTheme.shapes.extraLarge,
+                SheafTheme.extras.paperFloat,
+                Modifier.widthIn(max = 520.dp).padding(horizontal = 16.dp),
+                depth = GlassDepth.Card,
+                elevation = 6.dp,
             ) {
                 FormatPanel(
                     editor,
@@ -856,7 +863,25 @@ internal fun FloatingEditorToolbar(
         }
         val colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = SheafTheme.extras.paperFloat)
         Box(slide) {
-            if (onNew != null) {
+            if (onGlass) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GlassSurface(CircleShape, SheafTheme.extras.paperFloat) {
+                        Row(Modifier.height(FloatingToolbarHeight).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
+                    }
+                    if (onNew != null) {
+                        val scheme = MaterialTheme.colorScheme
+                        GlassSurface(
+                            MaterialTheme.shapes.large,
+                            scheme.primaryContainer,
+                            Modifier.size(FloatingToolbarHeight),
+                            ink = scheme.onPrimaryContainer,
+                            colored = true,
+                            onClick = onNew,
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = strings.newNote) }
+                    }
+                }
+            } else if (onNew != null) {
                 HorizontalFloatingToolbar(
                     expanded = true,
                     floatingActionButton = {

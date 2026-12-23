@@ -91,6 +91,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.step
@@ -376,12 +377,7 @@ internal fun InkTools(modifier: Modifier) {
     val strings = SheafTheme.strings
     val paper = MaterialTheme.colorScheme.surfaceContainerLowest
     val erasing = InkChoice.tool == DrawTool.Eraser
-    Surface(
-        modifier.widthIn(max = 560.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shadowElevation = 3.dp,
-    ) {
+    GlassSurface(MaterialTheme.shapes.extraLarge, MaterialTheme.colorScheme.surfaceContainerHighest, modifier.widthIn(max = 560.dp)) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // Every colour fits on a phone: a swatch narrows (never under 40dp) before the row has to scroll.
             BoxWithConstraints {

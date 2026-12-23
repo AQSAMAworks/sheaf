@@ -23,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -37,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteTemplate
 import app.sheaf.core.data.TemplateBlock
+import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.TemplateWords
@@ -112,7 +112,7 @@ private fun heading(text: String) = TemplateBlock(BlockKind.Heading(2), text)
 @Composable
 fun TemplateSheet(onPick: (NoteTemplateKind) -> Unit, onDismiss: () -> Unit) {
     val strings = SheafTheme.strings
-    ModalBottomSheet(
+    SheafSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

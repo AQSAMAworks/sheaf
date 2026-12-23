@@ -4,6 +4,8 @@ package app.sheaf.feature.notes
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.Experiment
+import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteSort
@@ -56,6 +58,7 @@ internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekSta
     }
     Setting.SaveFolder -> settings.saveFolder?.let(folderName)
     Setting.QuickSaveFormat -> formatOptions(s).nameOf(settings.quickSaveFormat)
+    Setting.GlassKind -> glassOptions(s).nameOf(settings.glass)
     Setting.AppLock -> if (settings.appLock) s.lockOn else s.lockOff
     else -> null
 }
@@ -79,6 +82,8 @@ internal fun sortOptions(s: SheafStrings) =
 internal fun clockOptions(s: SheafStrings) = listOf(TimeFormat.System to s.timeSystem, TimeFormat.Hours12 to s.time12, TimeFormat.Hours24 to s.time24)
 
 internal fun formatOptions(s: SheafStrings) = listOf(SaveFormat.Image to s.formatImage, SaveFormat.Pdf to s.formatPdf)
+
+internal fun glassOptions(s: SheafStrings) = listOf(GlassLook.Clear to s.glassClear, GlassLook.Frosted to s.glassFrosted)
 
 internal fun weekOptions(s: SheafStrings, system: Int) =
     WeekStart.entries.map { it to if (it == WeekStart.System) s.systemIs(s.weekStartDay(system)) else s.weekStartDay(it.day(system)) }
@@ -107,13 +112,17 @@ internal fun Setting.taken(from: AppSettings, into: AppSettings): AppSettings {
         Setting.TimeFormat -> into.copy(timeFormat = from.timeFormat)
         Setting.SaveTo -> into.copy(saveTo = from.saveTo)
         Setting.QuickSaveFormat -> into.copy(quickSaveFormat = from.quickSaveFormat)
+        Setting.GlassKind -> into.copy(glass = from.glass)
         else -> into
     }
 }
 
 /** [into] with everything [page] shows here as it is in [from]. With new [AppSettings], that puts the page back. */
-internal fun pageTaken(page: SettingsPage, from: AppSettings, into: AppSettings, offer: SettingsOffer): AppSettings =
-    Setting.entries.filter { it.page == page && offer.has(it) }.fold(into) { settings, setting -> setting.taken(from, settings) }
+internal fun pageTaken(page: SettingsPage, from: AppSettings, into: AppSettings, offer: SettingsOffer): AppSettings {
+    // Which glass is only shown while glass is on, a switch of the same page: the two go together, and come back together.
+    val shown = offer.copy(glassOn = listOf(from, into).any { Experiment.LiquidGlass in it.experiments })
+    return Setting.entries.filter { it.page == page && shown.has(it) }.fold(into) { settings, setting -> setting.taken(from, settings) }
+}
 
 /** What the settings say about the notes themselves. */
 class LibraryGlance(

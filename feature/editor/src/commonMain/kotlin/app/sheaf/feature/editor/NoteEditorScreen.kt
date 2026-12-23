@@ -19,8 +19,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
@@ -85,6 +90,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -118,6 +125,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -132,6 +140,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -140,7 +149,11 @@ import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.NoteTemplate
 import app.sheaf.core.data.createFromTemplate
 import app.sheaf.core.designsystem.FolderColor
+import app.sheaf.core.designsystem.GlassDepth
+import app.sheaf.core.designsystem.GlassEdge
+import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.LocalDeviceLock
+import app.sheaf.core.designsystem.LocalGlassScene
 import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.NoDeviceLock
 import app.sheaf.core.designsystem.NoteTheme
@@ -149,7 +162,11 @@ import app.sheaf.core.designsystem.SheafSnackbarHost
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.folderIcon
 import app.sheaf.core.designsystem.folderTones
+import app.sheaf.core.designsystem.glassChosen
+import app.sheaf.core.designsystem.glassScene
 import app.sheaf.core.designsystem.noteColor
+import app.sheaf.core.designsystem.onGlass
+import app.sheaf.core.designsystem.rememberGlassScene
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
@@ -534,6 +551,10 @@ private fun EditorScreen(
     // Where the note's page ends in the window, above the toolbar; the "/" menu and the link bar stay clear of it.
     var pageFloor by remember { mutableIntStateOf(Int.MAX_VALUE) }
     var screenFloor by remember { mutableIntStateOf(0) }
+    // Under glass the note goes on beneath the bars, all the way to the edges of the screen.
+    val glass = glassChosen
+    val scene = rememberGlassScene()
+    val cover = remember { PageCover() }
     Box(
         modifier
             .onGloballyPositioned { screenFloor = it.boundsInWindow().bottom.roundToInt() }
@@ -550,23 +571,44 @@ private fun EditorScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .onPreviewKeyEvent(::shortcut),
         topBar = {
+            CompositionLocalProvider(LocalGlassScene provides scene.takeIf { glass }) {
+            Box(Modifier.onSizeChanged { cover.top = if (glass) it.height else 0 }) {
+            GlassEdge(SheafTheme.extras.paper)
             Column {
-                TopAppBar(
-                    title = {},
+                EditorTopBar(
+                    glass = glass,
                     navigationIcon = {
                         if (onBack != null) {
-                            FilledIconButton(
-                                onClick = onBack,
-                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = SheafTheme.extras.paperFloat, contentColor = MaterialTheme.colorScheme.onSurface),
-                                modifier = Modifier.padding(horizontal = 8.dp).size(44.dp),
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = if (fromNote) strings.back else strings.backToNotes)
+                            val arrow = @Composable { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = if (fromNote) strings.back else strings.backToNotes) }
+                            if (glass) {
+                                GlassSurface(
+                                    CircleShape,
+                                    SheafTheme.extras.paperFloat,
+                                    Modifier.padding(horizontal = 8.dp).size(44.dp),
+                                    depth = GlassDepth.Button,
+                                    onClick = onBack,
+                                    contentAlignment = Alignment.Center,
+                                ) { arrow() }
+                            } else {
+                                FilledIconButton(
+                                    onClick = onBack,
+                                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = SheafTheme.extras.paperFloat, contentColor = MaterialTheme.colorScheme.onSurface),
+                                    modifier = Modifier.padding(horizontal = 8.dp).size(44.dp),
+                                    content = arrow,
+                                )
                             }
                         }
                     },
                     actions = {
                         // One pill for what is done with the note, as round as the button across from it.
-                        Surface(shape = CircleShape, color = SheafTheme.extras.paperFloat, modifier = Modifier.padding(end = 8.dp)) {
+                        GlassSurface(
+                            CircleShape,
+                            SheafTheme.extras.paperFloat,
+                            Modifier.padding(end = 8.dp),
+                            depth = GlassDepth.Button,
+                            elevation = 0.dp,
+                            ink = if (glass) MaterialTheme.colorScheme.onSurface else contentColorFor(SheafTheme.extras.paperFloat),
+                        ) {
                             Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (inking && editor != null && content != null) {
                                     IconButton(onClick = { editor.undo() }, enabled = editor.canUndo(content)) {
@@ -640,10 +682,6 @@ private fun EditorScreen(
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = SheafTheme.extras.paper,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
                     scrollBehavior = scrollBehavior,
                 )
                 AnimatedVisibility(findOpen, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
@@ -660,17 +698,28 @@ private fun EditorScreen(
                     )
                 }
             }
+            }
+            }
         },
         containerColor = SheafTheme.extras.paper,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
-        val bottomInsets = WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).windowInsetsPadding(bottomInsets)) {
+        // On a phone's glass the note also goes on under the system's own bar, so only the keyboard ends it.
+        val under = glass && !wide
+        val bottomInsets = if (under) WindowInsets.ime.exclude(WindowInsets.navigationBars) else WindowInsets.ime.union(WindowInsets.navigationBars)
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .then(if (glass) Modifier else Modifier.padding(padding))
+                .windowInsetsPadding(bottomInsets.only(WindowInsetsSides.Bottom)),
+        ) {
             // What is left between the top bar and the keyboard: the panel's shape and height follow it, so the note
             // always keeps a fair share of what can be seen.
             val fontScale = LocalDensity.current.fontScale
-            val compactPanel = compactFormatPanel(maxHeight, fontScale)
-            val panelMaxHeight = maxHeight * (1f - NoteShareAbovePanel)
+            val systemBar = if (under) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+            val room = if (glass) maxHeight - padding.calculateTopPadding() - systemBar else maxHeight
+            val compactPanel = compactFormatPanel(room, fontScale)
+            val panelMaxHeight = room * (1f - NoteShareAbovePanel)
             // A large screen floats the toolbar over the page, beside the text. On a phone it would cover the lines
             // being read, so there it is docked, full width, above the keyboard while that is up.
             val floating = !readOnly && wide
@@ -684,11 +733,11 @@ private fun EditorScreen(
                             modifier = Modifier.align(Alignment.Center).padding(24.dp),
                         )
                         editor != null && content != null && known -> {
-                            Column(Modifier.fillMaxSize()) {
+                            val note = @Composable { place: Modifier ->
                                 BoxWithConstraints(
-                                    Modifier
-                                        .weight(1f)
+                                    place
                                         .fillMaxWidth()
+                                        .then(if (glass) Modifier.glassScene(scene).background(SheafTheme.extras.paper) else Modifier)
                                         .onGloballyPositioned { pageFloor = it.boundsInWindow().bottom.roundToInt() }
                                         // While the panel is open the toolbar stays put, so the panel above it never floats over a gap.
                                         .then(if (floating && !panelOpen) Modifier.nestedScroll(toolbarScroll) else Modifier),
@@ -697,7 +746,7 @@ private fun EditorScreen(
                                     // A phone's end margin has room for a line's handle.
                                     val sideEnd = if (wide || readOnly) side else maxOf(side, 34.dp)
                                     val listState = rememberLazyListState()
-                                    CompositionLocalProvider(LocalPageFloor provides { pageFloor }) {
+                                    CompositionLocalProvider(LocalPageFloor provides { if (pageFloor == Int.MAX_VALUE) pageFloor else pageFloor - cover.bottom }) {
                                         NoteEditor(
                                             controller = editor,
                                             modifier = Modifier.fillMaxSize(),
@@ -727,11 +776,14 @@ private fun EditorScreen(
                                             inking = inking,
                                             goTo = goTo,
                                             onWentTo = { goTo = null },
+                                            cover = cover,
                                         )
                                     }
                                 }
+                            }
+                            val tools = @Composable {
                                 if (!floating && inking) {
-                                    InkTools(Modifier.align(Alignment.CenterHorizontally).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp))
+                                    InkTools(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp))
                                 } else if (!floating && !readOnly) {
                                     DockedEditorToolbar(
                                         editor = editor,
@@ -746,6 +798,29 @@ private fun EditorScreen(
                                     )
                                 }
                             }
+                            if (under) {
+                                note(Modifier.fillMaxSize())
+                                CompositionLocalProvider(LocalGlassScene provides scene) {
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .onSizeChanged { cover.bottom = it.height },
+                                    ) {
+                                        if (!readOnly) GlassEdge(SheafTheme.extras.paper, bottom = true)
+                                        Box(
+                                            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+                                            contentAlignment = Alignment.BottomCenter,
+                                        ) { tools() }
+                                    }
+                                }
+                            } else {
+                                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    note(Modifier.weight(1f))
+                                    tools()
+                                }
+                            }
+                            CompositionLocalProvider(LocalGlassScene provides scene.takeIf { glass }) {
                             if (floating && inking) {
                                 InkTools(Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarMargin))
                             } else if (floating) {
@@ -763,6 +838,7 @@ private fun EditorScreen(
                                     bottomMargin = FloatingToolbarMargin,
                                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarMargin),
                                 )
+                            }
                             }
                         }
                     }
@@ -807,6 +883,8 @@ private fun EditorScreen(
         snackbar,
         Modifier
             .align(Alignment.BottomCenter)
+            // Under glass the page goes on beneath the tools. Read as it is placed, so a panel growing recomposes nothing.
+            .offset { IntOffset(0, if (drawingId == null) -cover.bottom else 0) }
             .padding(bottom = maxOf(overTools + if (wide && !readOnly) FloatingToolbarRoom else 0.dp, if (drawingId != null) CanvasToolsRoom else 0.dp)),
     )
     // While something from outside is held over the note: a frame around it and a word on what a drop does.
@@ -1222,6 +1300,41 @@ private fun MetaText(text: String, color: androidx.compose.ui.graphics.Color, mo
     }
 }
 
+/**
+ * The buttons over a note: Material's top bar, or under [glass] the same row with no bar of its own, only the buttons
+ * floating over the page (Material's cuts off their shadows, and takes the touches meant for the page).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditorTopBar(
+    glass: Boolean,
+    navigationIcon: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    scrollBehavior: TopAppBarScrollBehavior,
+) {
+    if (glass) {
+        Row(
+            Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets).height(TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            navigationIcon()
+            Spacer(Modifier.weight(1f))
+            actions()
+        }
+    } else {
+        TopAppBar(
+            title = {},
+            navigationIcon = navigationIcon,
+            actions = actions,
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = SheafTheme.extras.paper,
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            ),
+            scrollBehavior = scrollBehavior,
+        )
+    }
+}
+
 /** Find in note: the query, which match of how many, previous and next, and close. Enter goes to the next match. */
 @Composable
 private fun FindBar(
@@ -1236,7 +1349,14 @@ private fun FindBar(
     val colors = MaterialTheme.colorScheme
     val requester = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
-    Surface(color = colors.surfaceContainer) {
+    val bar = @Composable { content: @Composable () -> Unit ->
+        if (onGlass) {
+            GlassSurface(CircleShape, SheafTheme.extras.paperFloat, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) { content() }
+        } else {
+            Surface(color = colors.surfaceContainer, content = content)
+        }
+    }
+    bar {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,

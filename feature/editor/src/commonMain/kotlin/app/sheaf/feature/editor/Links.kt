@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupPositionProvider
+import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Span
 import kotlinx.coroutines.delay
@@ -137,12 +139,7 @@ internal fun LinkBar(link: FoundLink) {
             copied = false
         }
     }
-    Surface(
-        color = colors.inverseSurface,
-        contentColor = colors.inverseOnSurface,
-        shape = MaterialTheme.shapes.extraLarge,
-        shadowElevation = 4.dp,
-    ) {
+    GlassSurface(MaterialTheme.shapes.extraLarge, colors.inverseSurface, elevation = 4.dp, ink = colors.inverseOnSurface) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             val label: @Composable () -> Unit = {
                 Row(Modifier.padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -164,7 +161,7 @@ internal fun LinkBar(link: FoundLink) {
             if (link.opens) {
                 Surface(
                     onClick = { runCatching { uri.openUri(link.target) } },
-                    color = colors.inverseSurface,
+                    color = Color.Transparent,
                     contentColor = colors.inverseOnSurface,
                     shape = MaterialTheme.shapes.extraLarge,
                     modifier = Modifier.heightIn(min = 48.dp),

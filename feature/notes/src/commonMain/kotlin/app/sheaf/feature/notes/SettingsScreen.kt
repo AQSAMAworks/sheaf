@@ -14,7 +14,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,11 +102,15 @@ import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.NoDeviceLock
 import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.glassAvailable
+import app.sheaf.core.designsystem.onWindowGround
 import app.sheaf.core.designsystem.systemWeekStart
 import androidx.compose.material.icons.outlined.Apps
 import app.sheaf.core.designsystem.AppIconLaunchSplash
+import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.SaveTo
 import kotlinx.coroutines.launch
 
@@ -163,6 +166,8 @@ fun SettingsScreen(
         backups = onBackUp != null,
         saveFolder = settings.saveTo == SaveTo.Folder && pickSaveFolder != null,
         remindersOff = remindersOff,
+        glass = glassAvailable,
+        glassOn = Experiment.LiquidGlass in settings.experiments,
     )
     var launching by remember { mutableStateOf<AppIcon?>(null) }
     val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onPreviewLaunch = { launching = it })
@@ -206,7 +211,7 @@ fun SettingsScreen(
 
     Box(modifier) {
         BoxWithConstraints(
-            Modifier.fillMaxSize().background(SheafTheme.extras.ground).onKeyEvent { event ->
+            Modifier.fillMaxSize().windowGround().onKeyEvent { event ->
                 // Esc from anywhere inside: first the words searched for, then the page, then settings themselves.
                 if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) return@onKeyEvent false
                 when {
@@ -473,8 +478,8 @@ private fun Page(page: SettingsPage, settings: AppSettings, offer: SettingsOffer
 private fun BarredPage(title: String, onBack: (() -> Unit)?, position: ScrollState = rememberScrollState(), above: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        containerColor = SheafTheme.extras.ground,
+        modifier = Modifier.windowGround().nestedScroll(scroll.nestedScrollConnection),
+        containerColor = onWindowGround,
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
         topBar = {
             TopAppBar(
@@ -488,8 +493,8 @@ private fun BarredPage(title: String, onBack: (() -> Unit)?, position: ScrollSta
                 scrollBehavior = scroll,
                 // It tints as the page scrolls under it, unless something that stays lies between them.
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = SheafTheme.extras.ground,
-                    scrolledContainerColor = if (above == null) MaterialTheme.colorScheme.surfaceContainerHigh else SheafTheme.extras.ground,
+                    containerColor = onWindowGround,
+                    scrolledContainerColor = if (above == null) MaterialTheme.colorScheme.surfaceContainerHigh else onWindowGround,
                 ),
             )
         },

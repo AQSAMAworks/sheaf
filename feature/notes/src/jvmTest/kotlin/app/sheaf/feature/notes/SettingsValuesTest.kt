@@ -8,6 +8,7 @@ import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Experiment
+import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteFont
@@ -28,7 +29,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class SettingsValuesTest {
-    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true)
+    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true)
 
     /** Every setting away from where it starts. */
     private val changed = AppSettings().let { start ->
@@ -40,7 +41,7 @@ class SettingsValuesTest {
             newNoteStartsWith = NewNoteStyle.entries.first { it != start.newNoteStartsWith }, showNoteDate = !start.showNoteDate,
             checkedToBottom = !start.checkedToBottom, workOutSums = !start.workOutSums, trashDays = 7, confirmDelete = !start.confirmDelete,
             language = AppLanguage.Arabic, weekStart = WeekStart.Monday, timeFormat = TimeFormat.Hours24,
-            saveTo = SaveTo.Ask, quickSaveFormat = SaveFormat.Pdf, appLock = true, experiments = Experiment.entries.toSet(),
+            saveTo = SaveTo.Ask, quickSaveFormat = SaveFormat.Pdf, appLock = true, experiments = Experiment.entries.toSet(), glass = GlassLook.Frosted,
         )
     }
 
@@ -50,7 +51,7 @@ class SettingsValuesTest {
         val start = AppSettings()
         assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, font = start.font, textSize = start.textSize, paper = start.paper, haptics = start.haptics), back[SettingsPage.Appearance])
         assertEquals(changed.copy(saveTo = start.saveTo, quickSaveFormat = start.quickSaveFormat), back[SettingsPage.Saving])
-        assertEquals(changed.copy(experiments = emptySet()), back[SettingsPage.Experiments])
+        assertEquals(changed.copy(experiments = emptySet(), glass = start.glass), back[SettingsPage.Experiments])
         // The language someone reads, and a lock someone set, are not swept along.
         assertEquals(changed.copy(weekStart = start.weekStart, timeFormat = start.timeFormat), back[SettingsPage.Time])
         assertEquals(changed, back[SettingsPage.Privacy])
@@ -64,6 +65,16 @@ class SettingsValuesTest {
         val reset = pageTaken(SettingsPage.Appearance, AppSettings(), changed, everything)
         val later = reset.copy(trashDays = 60)
         assertEquals(changed.copy(trashDays = 60), pageTaken(SettingsPage.Appearance, changed, later, everything))
+    }
+
+    /** The switch that shows which glass is on the page it is put back with. */
+    @Test
+    fun theKindOfGlassGoesAndComesBackWithTheGlass() {
+        val reset = pageTaken(SettingsPage.Experiments, AppSettings(), changed, everything)
+        assertEquals(changed, pageTaken(SettingsPage.Experiments, changed, reset, everything))
+        // With glass off again, a kind chosen before isn't something to put back.
+        val off = AppSettings(glass = GlassLook.Frosted)
+        assertEquals(off, pageTaken(SettingsPage.Experiments, AppSettings(), off, everything))
     }
 
     @Test

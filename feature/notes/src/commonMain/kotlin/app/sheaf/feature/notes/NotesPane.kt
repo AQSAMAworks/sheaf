@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.onWindowGround
+import app.sheaf.core.designsystem.windowGround
 import kotlinx.datetime.yearMonth
 import kotlinx.datetime.LocalDate
 import app.sheaf.core.model.Experiment
@@ -90,6 +92,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -125,7 +128,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.sheaf.core.designsystem.LocalGlassScene
 import app.sheaf.core.designsystem.SheafSnackbarHost
+import app.sheaf.core.designsystem.aurora
+import app.sheaf.core.designsystem.glassChosen
+import app.sheaf.core.designsystem.glassScene
+import app.sheaf.core.designsystem.rememberGlassScene
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.DateGroup
 import app.sheaf.core.designsystem.SheafMenu
@@ -471,14 +479,17 @@ fun NotesPane(
 
     // What floats over a phone's list lies over the whole pane.
     ColoredPane((view as? NoteView.InFolder)?.takeIf { phone }?.let { folderMap[it.id]?.color }, modifier) {
+        val page = rememberGlassScene()
+        val glass = phone && glassChosen
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = SheafTheme.extras.ground,
+            // On a phone the controls float over the list, so their glass looks through to it.
+            modifier = if (glass) Modifier.fillMaxSize().glassScene(page).aurora(SheafTheme.extras.ground) else Modifier.fillMaxSize(),
+            containerColor = onWindowGround,
             // A phone's list draws behind the system bars and keeps clear of them itself.
             contentWindowInsets = if (phone) WindowInsets(0) else WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
             topBar = {
                 if (phone) return@Scaffold
-                Box(Modifier.background(SheafTheme.extras.ground).windowInsetsPadding(WindowInsets.statusBars)) {
+                Box(Modifier.windowGround().windowInsetsPadding(WindowInsets.statusBars)) {
                     if (state.selecting) {
                         SelectionBar(
                             count = state.selection.size,
@@ -802,13 +813,13 @@ fun NotesPane(
                         }
                     }
                 }
-                if (state.searching && !phone) Box(Modifier.fillMaxSize().background(SheafTheme.extras.ground))
+                if (state.searching && !phone) Box(Modifier.fillMaxSize().windowGround())
                 if (importing) DropToImport()
                 if (!phone) SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
                 clearFocusOnSelect(state, focusManager)
             }
         }
-        if (phone) {
+        if (phone) CompositionLocalProvider(LocalGlassScene provides page) {
             val folder = (view as? NoteView.InFolder)?.let { folderMap[it.id] }
             val title = viewTitle(view, folderMap, strings)
             PhoneTopBar(
@@ -1604,7 +1615,7 @@ private fun PaneSearchBar(
         // Closed, the bar is a step above the cards; open, results sit on the pane's own ground as cards, the
         // same in light and dark.
         colors = SearchBarDefaults.colors(
-            containerColor = if (state.searching) SheafTheme.extras.ground else SheafTheme.extras.searchBar,
+            containerColor = if (state.searching) onWindowGround else SheafTheme.extras.searchBar,
             // The results start with their filters; a rule under the field would only cut the page in two.
             dividerColor = Color.Transparent,
         ),

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.test.swipeLeft
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AppLanguage
@@ -174,9 +175,25 @@ class PhoneDockTest {
         }
     }
 
+    /** Glass only changes what the dock is made of. One long gesture stands for the rest: glass is slow to draw here. */
     @Test
-    fun fourPlacesFitTheNarrowestPhone() = runDesktopComposeUiTest(width = 320, height = 640) {
-        val app = app(trying = setOf(Experiment.CalendarInDock))
+    fun underGlassAHeldDockDoesWhatItDid() {
+        val app = app(language = AppLanguage.Arabic, trying = setOf(Experiment.LiquidGlass))
+        run(app) {
+            holdAndSlideTo("dock:todos", "Milk")
+            assertEquals(1, open(app))
+            onNodeWithText(ArabicStrings.ticked("Milk")).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun fourPlacesFitTheNarrowestPhone() = narrowest(emptySet())
+
+    @Test
+    fun fourPlacesOfGlassFitTheNarrowestPhone() = narrowest(setOf(Experiment.LiquidGlass))
+
+    private fun narrowest(trying: Set<Experiment>) = runDesktopComposeUiTest(width = 320, height = 640) {
+        val app = app(trying = trying + Experiment.CalendarInDock)
         setContent { SheafRoot(notes = app.notes, settings = app.settings) }
         settle()
         val places = listOf("dock:notes", "dock:todos", "dock:calendar", "dock:search", "dock:create").map { onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }

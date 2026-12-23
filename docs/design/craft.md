@@ -66,6 +66,26 @@ The owner asked for these in December 2026, with June's settings, calendar and n
 | Each device writes only files of its own in that place, and reads everyone's | Two devices can never overwrite each other, so there is no lock and no conflict copy; the CRDT merges | One shared file per note |
 | Settings are a hub of pages with a search over every setting, each row showing its present state | Most visits change one thing | One long page |
 
+### Liquid glass, an experiment
+
+The owner asked for liquid glass across the app in December 2026, left every choice open, and then asked for big new looks to go into the experiments. It is off until turned on, and the plain look stays the default. Built and rendered, not yet seen on a phone.
+
+| Decision | Why | Instead of |
+| --- | --- | --- |
+| Notes are paper, and what floats over them is glass: the dock, round buttons, toolbars, menus, cards and sheets | Two materials with one job each. Words always lie on something solid | Glass cards and glass notes, which are hard to read and heavy to draw |
+| Glass never lies on glass | A pane over a pane is mud. Buttons in a bar are ink on it, not panes of their own | A glass button in a glass bar |
+| What a pane is tinted with is worked out, not picked: the least that leaves its ink readable (4.5 to 1) over anything that can pass under it. `GlassToneTest` checks every accent, light, dark and black | A list can hold any picture and any colour, and wallpaper palettes are not ours to choose | One opacity for all, which fails over somebody's photo |
+| With glass, the library's ground has a few wide pools of the palette's own colours, standing still, and one ground runs under every pane | Glass over a flat ground is a grey sheet | A picture or a moving gradient, which costs battery and takes the eye off the notes |
+| The page goes out of focus by degrees under the controls, and keeps its colours | It says that the page goes on, and gives the glass something to bend | The plain look's fade into the ground, which leaves the glass nothing |
+| A note runs under its toolbar to the edge of the phone; the line being written always comes out from under the bars | The page is as tall as the screen | A bar that ends the page |
+| The pill under the dock's item rises into a drop of clear glass while a finger slides | It shows what the finger is choosing, larger than the finger hides | A second pill |
+| The light on the edges follows how the phone is held, through one gravity sensor for the whole app, listened to only while the app is in front, and not when the person has turned animations off | It is what makes it a thing and not a picture of one | A fixed highlight |
+| Clear or Frosted is asked only once glass is on | Some want to see through it, some want calm | Sliders for blur and opacity |
+| Dialogs and the short messages (undone, saved) stay solid | They interrupt, and must read at a glance | Glass everywhere |
+| The [backdrop](https://github.com/Kyant0/AndroidLiquidGlass) library (Apache-2.0) draws the blur and the lens; the recorded page, the rim, the scroll edge and the tint are Sheaf's | It bends real pixels in Compose on both platforms | Our own lens shader |
+
+Glass needs Android 12 for the blur, and Android 13 for the lens and the edge that blurs by degrees; on older phones the experiment isn't offered.
+
 ### PR #19
 
 The owner had found the drawer "far from creative or smart" and the app "not modern by this month's standards", and left every choice open. After trying the build on their phone (POCO F3), hold speed, haptics and the drawer's drag included, the verdict was (in Arabic): "I tested them all and they are excellent." Treat these as settled; reopen one only for a new reason.
@@ -115,6 +135,7 @@ Built, and accepted by the owner on a phone:
 3. **Slide along the week** in the drawer.
 
 On trial, off until turned on in the settings' experiments. Decide each by 31 January 2027: keep it for everyone or take it out.
+- **Liquid glass** (`LiquidGlass`): what floats over a page is glass, over notes that stay paper. See its decisions above. *Question: after a week, is it still a pleasure and as easy to read in the sun, and does the list scroll as smoothly as without it?*
 - **Paint the checkboxes** (`PaintTicks`): rest on a box, slide along the others, and they all take the state the first one got; one tick of haptic each, one undo for all. Nothing changes until the finger lifts. A finger that moves at once is scrolling: it has to rest 90 ms on the box first. Works in a note and in To-dos. *Question: does ticking by sliding ever happen when you meant to scroll?*
 - **The calendar in the dock** (`CalendarInDock`): a third place beside Notes and To-dos; holding it shows today and next. *Question: do you go to a day often enough for it to earn a place under the thumb?*
 - **Colour from the picture** (`ColorFromPicture`): the first picture put into a note without a colour lends it one. *Question: does it feel like the note dressing itself, or like something changed without asking?*

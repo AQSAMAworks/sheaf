@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.app
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +23,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.onWindowGround
+import app.sheaf.core.designsystem.windowGround
 
 /**
  * A phone's drawer, which lies under the page and not over it: opening pushes the page aside, and it lifts off as a
@@ -38,7 +39,6 @@ internal fun PushDrawer(
     content: @Composable () -> Unit,
     page: @Composable () -> Unit,
 ) {
-    val ground = SheafTheme.extras.ground
     val strings = SheafTheme.strings
     val scrim = MaterialTheme.colorScheme.scrim
     val full = with(LocalDensity.current) { width.toPx() }
@@ -47,9 +47,9 @@ internal fun PushDrawer(
     DismissibleNavigationDrawer(
         drawerState = drawer,
         gesturesEnabled = gesturesEnabled,
-        modifier = Modifier.background(ground),
+        modifier = Modifier.windowGround(),
         drawerContent = {
-            DismissibleDrawerSheet(drawerState = drawer, modifier = Modifier.width(width), drawerContainerColor = ground) { content() }
+            DismissibleDrawerSheet(drawerState = drawer, modifier = Modifier.width(width), drawerContainerColor = onWindowGround) { content() }
         },
     ) {
         Box(Modifier.fillMaxSize()) {

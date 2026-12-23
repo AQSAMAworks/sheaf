@@ -37,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
+import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -86,6 +87,12 @@ class NoteLinkUiTest {
     /** The field with the focus. */
     private fun ComposeUiTest.typing() = onNode(isFocused() and hasSetTextAction())
 
+    /**
+     * Runs [act] where the editor writes a link once its note is made. In the app keys arrive on that thread too; from the
+     * test's own, a key could land in the middle of that write.
+     */
+    private fun onMainThread(act: () -> Unit) = SwingUtilities.invokeAndWait(act)
+
     @Test
     fun aClickInTheMenuLinksTheNoteAndTheLineKeepsTheFocus() {
         val trip = add("# Weekend trip\n")
@@ -110,8 +117,10 @@ class NoteLinkUiTest {
         screen(here) {
             line("See").performTextInput(" [[Packing list")
             // Twice, and before the list has had time to come.
-            typing().performKeyInput { pressKey(Key.Enter) }
-            typing().performKeyInput { pressKey(Key.Enter) }
+            onMainThread {
+                typing().performKeyInput { pressKey(Key.Enter) }
+                typing().performKeyInput { pressKey(Key.Enter) }
+            }
             settle()
         }
         val made = runBlocking { notes.notes.first() }.filter { it.title == "Packing list" }

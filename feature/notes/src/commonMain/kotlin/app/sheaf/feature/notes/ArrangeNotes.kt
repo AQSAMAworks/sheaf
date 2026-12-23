@@ -27,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +59,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.drop
 import app.sheaf.core.designsystem.threshold
@@ -434,7 +434,7 @@ internal fun ArrangeRow(note: NoteSummary, index: Int, count: Int, line: String,
 @Composable
 internal fun ArrangeBar(onDone: () -> Unit, modifier: Modifier = Modifier) {
     val strings = SheafTheme.strings
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = SheafTheme.extras.searchBar, shadowElevation = 8.dp, modifier = modifier.widthIn(max = 420.dp).fillMaxWidth()) {
+    GlassSurface(MaterialTheme.shapes.extraLarge, SheafTheme.extras.searchBar, modifier.widthIn(max = 420.dp).fillMaxWidth(), elevation = 8.dp) {
         Row(Modifier.padding(start = 20.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(strings.arrangeNotesHint, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Button(onClick = onDone) { Text(strings.done) }

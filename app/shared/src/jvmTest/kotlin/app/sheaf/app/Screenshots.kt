@@ -8,9 +8,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
@@ -20,6 +23,7 @@ import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Experiment
+import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSort
@@ -91,6 +95,8 @@ abstract class Screenshots(private val shard: Int) {
         val empty: Boolean = false,
         /** Over a month full of notes with looks of their own, instead of the plain library. */
         val lived: Boolean = false,
+        /** A finger held down as the shot is taken, sliding from the first place to the last (in dp, from the bottom left). */
+        val finger: List<Pair<Int, Int>> = emptyList(),
     )
 
     private val compact = Size("compact", 390, 844, 3f)
@@ -158,6 +164,7 @@ abstract class Screenshots(private val shard: Int) {
     private val looks = Shot("looks", lived = true)
     private val looksGallery = Shot("looks-gallery", settings = { copy(defaultView = LibraryLayout.Gallery) }, lived = true)
     private val looksFolder = Shot("looks-folder", start = { ShellStart(ShellRoute(ViewKey.Folder(it.work.value))) }, lived = true)
+    private val sliding = Shot("sliding", lived = true, finger = listOf(100 to 44, 130 to 44, 170 to 44, 196 to 44))
     private val looksSearch = Shot("looks-search", start = { ShellStart(query = if (arabicSeed(it)) "يوم" else "day") }, lived = true)
     private val looksDrawer = Shot("looks-drawer", start = { ShellStart(drawerOpen = true) }, lived = true)
 
@@ -208,6 +215,16 @@ abstract class Screenshots(private val shard: Int) {
                 listOf(calendar, calendarDock).forEach { add(Run(small, it, lang, false, 1.3f)) }
                 listOf(calendarDay, looksFolder).forEach { add(Run(medium, it, lang, false, 1f)) }
             }
+            // The liquid glass experiment, over what has the most colour and the most words under it. Glass is slow to draw
+            // here, so each screen is taken in one language and theme, and only what glass changes most in every one.
+            for (lang in listOf("en", "ar")) {
+                val dark = lang == "ar"
+                listOf(home, homeEnd, gallery, looks, looksGallery, looksFolder, select, fabMenu, drawer, editor, search, todos, sliding).forEach { add(Run(compact, it, lang, dark, 1f, GlassLook.Clear)) }
+                listOf(looks, fabMenu, drawer, editor).forEach { add(Run(compact, it, lang, !dark, 1f, GlassLook.Clear)) }
+                listOf(looks, editor, fabMenu).forEach { add(Run(compact, it, lang, dark, 1f, GlassLook.Frosted)) }
+                listOf(medium, desktop).forEach { add(Run(it, homeWithNote, lang, dark, 1f, GlassLook.Clear)) }
+                listOf(home, fabMenu).forEach { add(Run(small, it, lang, false, 1.3f, GlassLook.Clear)) }
+            }
         }.filter { filter.isEmpty() || filter in it.fileName }.filterIndexed { i, _ -> i % SHARDS == shard }
 
         val seeded = HashMap<String, Seeded>()
@@ -249,11 +266,12 @@ abstract class Screenshots(private val shard: Int) {
         if (pictures.isEmpty()) println("No editor captures found; run :feature:editor:jvmTest to add them.")
     }
 
-    private inner class Run(val size: Size, val shot: Shot, val lang: String, val dark: Boolean, val fontScale: Float) {
+    private inner class Run(val size: Size, val shot: Shot, val lang: String, val dark: Boolean, val fontScale: Float, val glass: GlassLook? = null) {
         val fileName: String
             get() = buildString {
                 append(size.name).append('-').append(shot.state).append('-').append(lang).append('-').append(if (dark) "dark" else "light")
                 if (fontScale != 1f) append("-font").append((fontScale * 100).toInt())
+                if (glass != null) append(if (glass == GlassLook.Clear) "-glass" else "-frosted")
             }
     }
 
@@ -270,7 +288,7 @@ abstract class Screenshots(private val shard: Int) {
                         theme = if (run.dark) ThemeMode.Dark else ThemeMode.Light,
                         language = if (run.lang == "ar") AppLanguage.Arabic else AppLanguage.English,
                     ),
-                )
+                ).let { if (run.glass == null) it else it.copy(experiments = it.experiments + Experiment.LiquidGlass, glass = run.glass) }
             }
         }
         val start = run.shot.start(data)
@@ -298,6 +316,14 @@ abstract class Screenshots(private val shard: Int) {
                     if (step >= 4 && still >= 2) break
                 }
                 awaitQuietBackground(checks = 2, everyMillis = 5, atMostMillis = 1000)
+                if (run.shot.finger.isNotEmpty()) {
+                    onRoot().performTouchInput {
+                        fun place(at: Pair<Int, Int>) = Offset(at.first * run.size.density, height - at.second * run.size.density)
+                        down(place(run.shot.finger.first()))
+                        run.shot.finger.drop(1).forEach { moveTo(place(it), delayMillis = 40) }
+                    }
+                    mainClock.advanceTimeBy(240)
+                }
                 drawn = true
                 mainClock.advanceTimeBy(FRAME)
                 // The whole scene, so dialogs, sheets and menus in their own windows show over the app.

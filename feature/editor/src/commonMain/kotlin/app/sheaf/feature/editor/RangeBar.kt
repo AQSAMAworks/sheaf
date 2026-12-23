@@ -19,7 +19,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
 
@@ -100,11 +100,10 @@ internal fun RangeBar(controller: EditorController, touch: RangeTouch, list: Laz
             }
         },
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = SheafTheme.extras.paperFloat,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = 4.dp,
+        GlassSurface(
+            MaterialTheme.shapes.extraLarge,
+            SheafTheme.extras.paperFloat,
+            elevation = 4.dp,
             modifier = Modifier.keepsTextFocus().testTag("range:bar").onGloballyPositioned { touch.bar = it.parentLayoutCoordinates?.boundsInParent() ?: Rect.Zero },
         ) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {

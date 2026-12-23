@@ -31,7 +31,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -54,6 +53,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.BackupContents
 import app.sheaf.core.data.BackupSummary
+import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
@@ -147,7 +147,7 @@ private fun BackupSheet(title: String, working: String, progress: Float?, onDism
     val busy by rememberUpdatedState(progress != null)
     // A swipe or a tap outside, meant for nothing in particular, doesn't stop work; Cancel does.
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !busy })
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheet) {
+    SheafSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Text(
                 title,
