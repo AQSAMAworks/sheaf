@@ -32,6 +32,7 @@ kotlin {
             implementation(projects.feature.notes)
             implementation(libs.lifecycle.viewmodel.compose)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.kotlinx.datetime)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)

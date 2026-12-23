@@ -91,6 +91,22 @@ class EditorControllerTest {
     }
 
     @Test
+    fun aNewChecklistTakesTheCaretEvenWhenItsStateLoadsAfterIt() = runTest {
+        val notes = NoteRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler))
+        val session = notes.open(notes.createNote())
+        session.edit { insertBlock(null, 0, BlockKind.Todo(checked = false)) }
+        val editor = EditorController(session, NewNoteStyle.Title, readOnly = true)
+        assertNull(editor.focus.value, "nothing to type in yet")
+        editor.readOnly = false
+        assertEquals(session.content.value.blocks.single().id, editor.focus.value?.block)
+        // Once: a note made readable and editable again keeps the caret where it is.
+        editor.focusConsumed()
+        editor.readOnly = true
+        editor.readOnly = false
+        assertNull(editor.focus.value)
+    }
+
+    @Test
     fun anEmptyNoteOpenedOnlyToBeReadIsNotWrittenTo() = runTest {
         val notes = NoteRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler))
         val id = notes.createNote()

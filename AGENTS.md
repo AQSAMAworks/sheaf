@@ -4,15 +4,15 @@ Guidance for coding agents (Claude Code, Codex, Cursor, Gemini CLI and others). 
 
 ## The project
 
-Sheaf is a local-first notes app: Kotlin Multiplatform with Compose Multiplatform, Android first, desktop from the
-same code. Each note is a Loro CRDT document held by a Rust core and bound to Kotlin with UniFFI. Storage is
-SQLite inside the same Rust core (`NoteStore`): an update log, snapshots and a trigram FTS5 index, plus columns and
-tables that mirror each note's pin, folder, hashtags, to-dos and links to other notes for the app's views. Pins and
-folders live in the note's Loro `props` map so they sync; folders themselves are rows in the store. Kotlin reaches
-it through `:core:data`'s `NoteRepository`. `:feature:editor` edits a note: `EditorController` holds the rules and
-`NoteEditor` is its Compose UI; `:feature:notes` holds the folders, note list, calendar, search and trash screens, and
-`:app:shared`'s `SheafApp` navigates between them; text fields never own text, they report changes and redraw from the engine. The
-README has the full picture.
+Sheaf is a local-first notes app: Kotlin Multiplatform with Compose Multiplatform, Android first, desktop from the same
+code. Each note is a Loro CRDT document held by a Rust core and bound to Kotlin with UniFFI. Storage is SQLite inside
+the same Rust core (`NoteStore`): an update log, snapshots and a trigram FTS5 index, plus columns and tables that mirror
+each note's pin, folder, hashtags, to-dos and links to other notes for the app's views. Pins and folders live in the
+note's Loro `props` map so they sync; folders themselves are rows in the store. Kotlin reaches it through `:core:data`'s
+`NoteRepository`. `:feature:editor` edits a note: `EditorController` holds the rules, `RangeController` the selection
+that runs over several lines, and `NoteEditor` is its Compose UI; `:feature:notes` holds the folders, note list,
+calendar, search and trash screens, and `:app:shared`'s `SheafApp` navigates between them; text fields never own text,
+they report changes and redraw from the engine. The README has the full picture.
 
 - Modules: `:core:model`, `:core:engine`, `:core:data`, `:core:sync`, `:core:designsystem`, `:feature:*`, `:app:shared`,
   `:app:android`, `:app:desktop`. Packages live under `app.sheaf`.
@@ -20,6 +20,13 @@ README has the full picture.
   marks a file seen or a note sent only after the merge or the upload; `SyncEngine` says why its order matters. What comes
   from the remote is untrusted: names, sizes and rows are checked in `RemoteFormat.kt`. All HTTP goes through
   `syncHttpClient()`, which follows no redirect and keeps plain http inside private networks.
+- Backups: `BackupArchive.kt` (`:core:data`, `jvmShared`) writes and reads the ZIP, `backup.rs` restores. Restoring only
+  adds; it never deletes or replaces what is here. What is in a ZIP is untrusted: ids and sizes are checked, and no name in
+  it is ever used as a path. The platform only picks the file (`BackupFiles`).
+- What belongs to this device alone and is no `AppSettings` field (the order of notes someone arranged, `NoteOrder`) is a
+  setting of the store, never part of a note.
+- A setting is one entry of `Setting` (`SettingsCatalog.kt`); its switch or value (`SettingsValues.kt`) serves its page, the
+  search and the page's reset.
 - Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
 - Build and test everything: `./gradlew build`. CI runs the same work as four parallel jobs (`ci.yml`), so a new
   module's tests need `jvmTest` to run there. The Rust core alone:

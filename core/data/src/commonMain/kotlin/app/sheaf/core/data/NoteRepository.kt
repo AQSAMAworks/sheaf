@@ -14,6 +14,8 @@ import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteOrder
+import app.sheaf.core.model.Restored
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
@@ -109,7 +111,34 @@ class NoteRepository(
 
     /** The notes one library view shows, in [sort] order, kept fresh as notes change. */
     fun view(view: NoteView, sort: NoteSort = NoteSort.Edited): Flow<List<NoteSummary>> =
-        live { store.listView(view, sort) }
+        if (sort == NoteSort.Manual && view != NoteView.Trash && view != NoteView.Calendar) {
+            live { order().sort(store.listView(view, NoteSort.Edited)) }
+        } else {
+            live { store.listView(view, sort) }
+        }
+
+    /** Someone's own order of their notes, read when it is first asked for. */
+    @Volatile
+    private var ownOrder: NoteOrder? = null
+    private val arranging = Mutex()
+
+    private fun order(): NoteOrder = ownOrder ?: NoteOrder.decode(store.setting(NOTE_ORDER)).also { ownOrder = it }
+
+    /**
+     * Puts [note] right after [after] in this device's own order or, where that is null, right before [before]. The note
+     * itself isn't touched: it isn't edited, and nothing is synced.
+     */
+    suspend fun arrange(note: NoteId, after: NoteId?, before: NoteId?) {
+        withContext(NonCancellable + io) {
+            arranging.withLock {
+                val resting = store.listNotes(trashed = true).mapTo(HashSet()) { it.id }
+                val next = order().place(note, after, before, store.listNotes(trashed = false), resting)
+                store.setSetting(NOTE_ORDER, next.encode())
+                ownOrder = next
+            }
+        }
+        changed()
+    }
 
     /** Results for [query], kept fresh as notes change. Empty for a blank query. */
     fun search(query: String, limit: Int = 50): Flow<List<SearchHit>> =
@@ -315,13 +344,96 @@ class NoteRepository(
         store.listNotes(trashed = false).filter { locked || !it.details.locked }.map { it.title to store.exportMarkdown(it.id) }
     }
 
+    // --- Backups ----------------------------------------------------------------------------------------------
+
+    /** What [request] comes to now. */
+    suspend fun contentsOf(request: BackupRequest): BackupContents = withContext(io) {
+        val all = store.libraryState().folders.filterNot { it.deleted }
+        val within = request.folder?.let { top ->
+            val inside = all.groupBy { it.parent }
+            val found = LinkedHashSet<FolderId>()
+            fun add(id: FolderId) {
+                if (found.add(id)) inside[id].orEmpty().forEach { add(it.id) }
+            }
+            add(top)
+            found
+        }
+        val (notes, locked) = store.listNotes(trashed = false)
+            .filter { within == null || it.folder in within }
+            .partition { request.locked || !it.details.locked }
+        BackupContents(
+            folders = if (within == null) all else all.filter { it.id in within },
+            notes = notes,
+            leftOut = locked.size,
+            attachments = store.attachmentsOf(notes.map { it.id }),
+            order = order().ids.let { ids ->
+                val kept = notes.mapTo(HashSet()) { it.id }
+                ids.filter { it in kept }
+            },
+        )
+    }
+
+    /**
+     * Takes back what [source] holds. It only adds: what was written since stays, notes in the trash come out of it, and
+     * those deleted for good come back too. A note that can't be read is counted, and the others still come.
+     */
+    suspend fun restore(source: BackupSource, progress: (Float) -> Unit = {}): RestoreOutcome {
+        val plan = withContext(NonCancellable + io) { store.prepareRestore(source.folders, source.notes.map { it.id }) }
+        var outcome = RestoreOutcome()
+        try {
+            source.notes.forEachIndexed { i, note ->
+                currentCoroutineContext().ensureActive()
+                val here = plan.notes[note.id] ?: note.id
+                registry.withLock { live[here] }?.flush()
+                withContext(NonCancellable) {
+                    val (bytes, done) = withContext(io) {
+                        try {
+                            val bytes = source.document(note.id)
+                            bytes to bytes?.let { store.restoreFromBackup(note.id, it, note.createdAt, note.updatedAt, plan) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null to null
+                        }
+                    }
+                    if (bytes != null && done != Restored.Added && done != Restored.Same) registry.withLock { live[here] }?.receive(bytes)
+                    outcome = when (done) {
+                        Restored.Added, Restored.OutOfTrash -> outcome.copy(back = outcome.back + 1)
+                        Restored.Merged -> outcome.copy(merged = outcome.merged + 1)
+                        Restored.Same -> outcome.copy(same = outcome.same + 1)
+                        null -> outcome.copy(failed = outcome.failed + 1)
+                    }
+                }
+                progress((i + 1) / source.notes.size.toFloat())
+            }
+            withContext(io) { store.missingAttachments() }.forEach { hash ->
+                currentCoroutineContext().ensureActive()
+                val bytes = withContext(io) { runCatching { source.attachment(hash) }.getOrNull() }
+                if (bytes != null) receiveAttachment(hash, bytes, mimeTypeOf(bytes))
+            }
+            // Someone's own order comes back where they have made no other since.
+            withContext(NonCancellable + io) {
+                arranging.withLock {
+                    if (order().ids.isEmpty() && source.order.isNotEmpty()) {
+                        val next = NoteOrder(source.order.map { plan.notes[it] ?: it })
+                        store.setSetting(NOTE_ORDER, next.encode())
+                        ownOrder = next
+                    }
+                }
+            }
+        } finally {
+            changed()
+        }
+        return outcome
+    }
+
     // --- Sync -------------------------------------------------------------------------------------------------
 
     /** Goes up after every write here or from a sync, for whatever watches for something to send. */
     val changes: StateFlow<Long> get() = revision.asStateFlow()
 
     /**
-     * Runs [block] on the store for a sync, on [io]. It must not change notes itself: [receiveNote], [mergeLibrary]
+     * Runs [block] on the store for a sync or a backup, on [io]. It must not change notes itself: [receiveNote], [mergeLibrary]
      * and [receiveAttachment] do, so that open editors and lists follow.
      */
     suspend fun <T> syncing(block: (NoteStore) -> T): T = withContext(io) { block(store) }
@@ -769,6 +881,9 @@ class NoteRepository(
     }
 
     private companion object {
+        /** Where this device's own order of its notes is kept, among its settings. */
+        const val NOTE_ORDER = "note_order"
+
         /** How old an empty note must be before housekeeping removes it; a newer one may be about to be written in. */
         val EmptyNoteAge = 1.minutes
     }

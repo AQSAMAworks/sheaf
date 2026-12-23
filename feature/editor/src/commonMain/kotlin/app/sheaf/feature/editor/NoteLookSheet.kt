@@ -56,7 +56,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,7 +72,6 @@ import app.sheaf.core.designsystem.noteColor
 import app.sheaf.core.designsystem.noteColorOfHue
 import app.sheaf.core.designsystem.noteHue
 import app.sheaf.core.designsystem.noteSeed
-import app.sheaf.core.designsystem.tick
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
@@ -120,10 +118,8 @@ internal fun NoteLookSheet(
     onDismiss: () -> Unit,
 ) {
     val strings = SheafTheme.strings
-    val haptics = LocalHapticFeedback.current
     val fromPictures by produceState(emptyList<String>()) { value = pictures() }
     fun change(to: (NoteDetails) -> NoteDetails) {
-        haptics.tick()
         onChange(to)
     }
     ModalBottomSheet(

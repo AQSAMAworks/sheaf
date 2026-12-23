@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -140,7 +141,10 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
+import app.sheaf.feature.notes.LibraryGlance
 import app.sheaf.feature.notes.LibraryRail
+import kotlin.time.Clock
+import app.sheaf.feature.notes.LocalFolderBackup
 
 /**
  * Root of the app on every platform: the theme and language from [settings], then the library and the editor
@@ -522,6 +526,9 @@ private fun Shell(
             }
         }
 
+        val backups = rememberBackups(notes, settingsRepository)
+        val backupFiles = slots.backups
+
         fun search() {
             if (!layout.twoPane) closeDetail()
             pane.clearSelection()
@@ -541,6 +548,8 @@ private fun Shell(
                         open(command.id)
                     }
                 }
+                AppCommand.BackUp -> if (backupFiles != null) backups.backUp()
+                AppCommand.RestoreBackup -> if (backupFiles != null) backups.restore(backupFiles)
                 AppCommand.ImportMarkdown -> import()
                 AppCommand.ExportAll -> export?.invoke()
                 AppCommand.ToggleLayout -> change {
@@ -675,6 +684,18 @@ private fun Shell(
                     )
                 }
                 DetailKey.Settings -> EntryScope(stores, entry.key) {
+                    val all by notes.notes.collectAsState(initial = null)
+                    val library = remember(all, folders, settings.lastBackup) {
+                        val now = Clock.System.now().toEpochMilliseconds()
+                        all?.let { list ->
+                            LibraryGlance(
+                                notes = list.size,
+                                folders = folders.size,
+                                changed = settings.lastBackup.let { at -> list.count { at == null || it.updatedAt > at } },
+                                reminding = list.any { note -> note.details.remindAt?.let { it > now } == true },
+                            )
+                        }
+                    }
                     SettingsScreen(
                         settings = settings,
                         onChange = change,
@@ -682,6 +703,8 @@ private fun Shell(
                         dynamicColorAvailable = dynamicColorAvailable,
                         onImport = ::import,
                         onExport = export,
+                        onBackUp = backupFiles?.let { { backups.backUp() } },
+                        onRestore = backupFiles?.let { { backups.restore(it) } },
                         version = version,
                         page = SettingsPage.entries.firstOrNull { it.name == route.settingsPage },
                         onPage = { route = route.copy(settingsPage = it?.name) },
@@ -700,6 +723,7 @@ private fun Shell(
                             }
                         },
                         syncSummary = sync?.let { syncSummary(it) },
+                        library = library,
                     )
                 }
             }
@@ -731,6 +755,9 @@ private fun Shell(
                 },
                 onFold = { id, fold -> change { it.copy(foldedFolders = if (fold) it.foldedFolders + id else it.foldedFolders - id) } },
                 sync = sync,
+                sidebar = settings.sidebar,
+                onSidebar = { layout -> change { it.copy(sidebar = layout) } },
+                open = permanent || drawer.targetValue == DrawerValue.Open,
             )
         }
 
@@ -774,7 +801,7 @@ private fun Shell(
                 }
             }
         }
-        CompositionLocalProvider(LocalLibraryDrag provides drag) {
+        CompositionLocalProvider(LocalLibraryDrag provides drag, LocalFolderBackup provides backupFiles?.let { { folder -> backups.backUp(folder) } }) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -871,7 +898,10 @@ private fun Shell(
             }
             // On a phone the list (and its snackbars) is hidden under a note or settings; show them here instead.
             if (!layout.twoPane && route.detail != null) {
-                SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+                SheafSnackbarHost(
+                    snackbar,
+                    Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = if (route.detail is DetailKey.Note) NoteToolbarRoom else 0.dp),
+                )
             }
             // On a phone, notes dragged to the start edge open the drawer, so the folders come into reach.
             if (layout == ShellLayout.Compact && drag.payload != null && !drawer.isOpen) {
@@ -887,6 +917,8 @@ private fun Shell(
             DragPreviewLayer()
         }
         }
+
+        if (backupFiles != null) backups.Sheets(backupFiles, folders, snackbar)
 
         if (pane.choosingTemplate) {
             TemplateSheet(onPick = ::fromTemplate, onDismiss = { pane.choosingTemplate = false })
@@ -908,6 +940,9 @@ private fun Shell(
 
 /** How wide the strip at a phone's start edge is that opens the drawer under dragged notes. */
 private val DrawerEdgeWidth = 28.dp
+
+/** Room for a phone's toolbar at the foot of a note, which a message leaves clear. */
+private val NoteToolbarRoom = 68.dp
 
 /** The list beside the detail. The detail fades through when it changes; with nothing open it shows [nothingOpen]. */
 @Composable

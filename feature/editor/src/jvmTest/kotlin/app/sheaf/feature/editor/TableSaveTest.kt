@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.editor
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.EnglishStrings
+import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.engine.noteEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Saving a table from the table itself, and the message that says where it went. */
+@OptIn(ExperimentalTestApi::class)
+class TableSaveTest {
+    private val s = EnglishStrings
+    private val notes = NoteRepository(
+        noteEngine().openStore(Files.createTempDirectory("sheaf-table-save").toString()),
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        io = Dispatchers.IO,
+    )
+
+    private class Folder : ExportDelivery {
+        val kept = ArrayList<ExportedFile>()
+        override val canShare = true
+
+        override suspend fun share(file: ExportedFile) = Unit
+
+        override suspend fun save(file: ExportedFile) = true
+
+        override suspend fun keep(file: ExportedFile): Kept {
+            kept += file
+            return Kept.Saved("Pictures")
+        }
+    }
+
+    private fun run(markdown: String, block: ComposeUiTest.(Folder) -> Unit) {
+        val id = runBlocking { notes.importMarkdown(markdown) }
+        val folder = Folder()
+        runDesktopComposeUiTest(width = 390, height = 800) {
+            setContent {
+                CompositionLocalProvider(LocalExportDelivery provides folder) {
+                    SheafTheme(strings = s) { NoteEditorScreen(notes, id, onBack = {}, pickImage = { null }) }
+                }
+            }
+            settleUi()
+            block(folder)
+        }
+    }
+
+    @Test
+    fun aTableIsSavedFromItsOwnCornerAndTheMessageStaysAboveTheTools() = run("# Trip\n\nWords\n\n| Item | Cost |\n| --- | --- |\n| Fuel | 45 |\n") { folder ->
+        // There before anything is tapped.
+        onNodeWithContentDescription(s.savePart).assertIsDisplayed()
+        onNodeWithContentDescription(s.tableCell("Cost", 2, "45")).performClick()
+        settleUi()
+        onNode(isFocused() and hasSetTextAction()).assertExists()
+        // In the table and in the toolbar; both leave the caret where it is.
+        onAllNodes(hasContentDescription(s.savePart) and hasClickAction())[0].performClick()
+        settleUi()
+        onNodeWithText(s.saveAsPicture).performClick()
+        settleUi()
+        waitUntil(timeoutMillis = 20_000) { folder.kept.isNotEmpty() }
+        settleUi()
+        assertEquals(1, folder.kept.size)
+        onNode(isFocused() and hasSetTextAction()).assertIsFocused()
+        val message = onNodeWithText(s.savedTo("Pictures")).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val tools = onNode(hasText(s.tableRow) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        assertTrue(message.bottom <= tools.top, "$message is over the toolbar at $tools")
+    }
+
+    @Test
+    fun anEmptyTableOffersNothingToSave() = run("# Trip\n\nWords\n") {
+        onNodeWithContentDescription(s.insertTable).performClick()
+        settleUi()
+        onAllNodes(hasContentDescription(s.savePart) and hasClickAction()).fetchSemanticsNodes().let { assertEquals(1, it.size, "only the toolbar's") }
+    }
+}

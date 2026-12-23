@@ -7,6 +7,7 @@ import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.SyncSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -175,14 +177,28 @@ class SyncManager internal constructor(
     /** Syncs, or waits for the sync already going on. It lives in [scope]: whoever asked may go away meanwhile. */
     private suspend fun run(asked: Boolean) {
         val sync = synchronized(turn) {
-            running?.takeIf { it.isActive } ?: scope.launch { turn.withLock { sync(asked) } }.also { running = it }
+            running?.takeIf { it.isActive } ?: scope.launch(start = CoroutineStart.LAZY) { turn.withLock { sync(asked) } }.also {
+                // Known before it starts, or a stop just as it does would end the one before it.
+                running = it
+                it.start()
+            }
         }
         sync.join()
+    }
+
+    /**
+     * [sync] has nothing left to do but say so with [state]. A sync asked for on hearing that must be a new one, which
+     * waits for its [turn], so [sync] stops being the one that is running first.
+     */
+    private fun end(sync: Job, state: SyncState) {
+        synchronized(turn) { if (running === sync) running = null }
+        _state.value = state
     }
 
     private suspend fun sync(asked: Boolean) {
         val here = place
         if (!here.provider.on) return
+        val sync = currentCoroutineContext().job
         _state.value = SyncState.Running(SyncProgress(SyncStage.Looking))
         val outcome = try {
             val engine = engine(open(here))
@@ -192,7 +208,7 @@ class SyncManager internal constructor(
             if (engine.pending()) report = engine.run().let { it.copy(received = report.received + it.received, sent = report.sent + it.sent) }
             Result.success(report)
         } catch (e: CancellationException) {
-            _state.value = SyncState.Idle(here.lastSync)
+            end(sync, SyncState.Idle(here.lastSync))
             throw e
         } catch (e: Exception) {
             Result.failure(e)
@@ -200,7 +216,7 @@ class SyncManager internal constructor(
             // A picture too big for this phone's memory, not a reason to end the app.
             Result.failure(e)
         }
-        withContext(NonCancellable) { finish(outcome, here) }
+        withContext(NonCancellable) { end(sync, finish(outcome, here)) }
     }
 
     /**
@@ -213,20 +229,22 @@ class SyncManager internal constructor(
         notes.purgeTrash(settings.settings.value.trashDays)
     }
 
-    private suspend fun finish(outcome: Result<SyncReport>, here: SyncSettings) {
-        outcome.onSuccess { report ->
+    /** Takes note of how a sync went, and returns what there is to say of it. */
+    private suspend fun finish(outcome: Result<SyncReport>, here: SyncSettings): SyncState = outcome.fold(
+        onSuccess = { report ->
             failures = 0
             retry?.cancel()
             val at = now()
             settings.update { it.copy(sync = it.sync.copy(lastSync = at)) }
-            _state.value = SyncState.Idle(at, report.skipped)
-        }.onFailure { e ->
+            SyncState.Idle(at, report.skipped)
+        },
+        onFailure = { e ->
             val problem = (e as? SyncException)?.problem ?: SyncProblem.ThisDevice
-            _state.value = SyncState.Failed(problem, here.lastSync)
             stuck = !problem.passes
             if (problem.passes) retryLater()
-        }
-    }
+            SyncState.Failed(problem, here.lastSync)
+        },
+    )
 
     private fun retryLater() {
         val wait = (timing.firstRetry * (1 shl failures.coerceAtMost(10))).coerceAtMost(timing.longestRetry)

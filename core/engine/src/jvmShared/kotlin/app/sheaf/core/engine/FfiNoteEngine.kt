@@ -24,6 +24,8 @@ import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
+import app.sheaf.core.model.RestorePlan
+import app.sheaf.core.model.Restored
 import app.sheaf.core.model.SearchHit
 import app.sheaf.core.model.Tag
 import app.sheaf.core.model.Span
@@ -52,6 +54,8 @@ import app.sheaf.core.engine.ffi.NoteSort as FfiSort
 import app.sheaf.core.engine.ffi.NoteStore as FfiStore
 import app.sheaf.core.engine.ffi.NoteSummary as FfiSummary
 import app.sheaf.core.engine.ffi.NoteView as FfiView
+import app.sheaf.core.engine.ffi.RestorePlan as FfiRestorePlan
+import app.sheaf.core.engine.ffi.Restored as FfiRestored
 import app.sheaf.core.engine.ffi.SearchHit as FfiHit
 import app.sheaf.core.engine.ffi.Style as FfiStyle
 import app.sheaf.core.engine.ffi.TableRow as FfiTableRow
@@ -104,9 +108,7 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
     override fun mergeLibrary(state: LibraryState): SyncOutcome = ffi {
         val outcome = store.mergeLibrary(
             FfiLibraryState(
-                state.folders.map {
-                    FfiFolderState(it.id.value, it.name, it.parent?.value, it.position.coerceAtLeast(0).u(), it.color, it.icon, it.createdAt, it.stamp, it.deleted)
-                },
+                state.folders.map { it.toFfi() },
                 state.notes.map { FfiNoteState(it.id.value, it.trashedAt, it.stamp, it.deleted) },
             ),
         )
@@ -121,6 +123,30 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun attachmentsToSend(): List<AttachmentInfo> =
         ffi { store.attachmentsToSend().map { AttachmentInfo(it.hash, it.mime, it.size.toLong()) } }
+
+    override fun attachmentsOf(notes: List<NoteId>): List<AttachmentInfo> =
+        ffi { store.attachmentsOf(notes.map { it.value }).map { AttachmentInfo(it.hash, it.mime, it.size.toLong()) } }
+
+    override fun prepareRestore(folders: List<FolderState>, notes: List<NoteId>): RestorePlan = ffi {
+        val plan = store.prepareRestore(folders.map { it.toFfi() }, notes.map { it.value })
+        RestorePlan(
+            plan.folders.entries.associate { (was, now) -> FolderId(was) to FolderId(now) },
+            plan.notes.entries.associate { (was, now) -> NoteId(was) to NoteId(now) },
+        )
+    }
+
+    override fun restoreFromBackup(id: NoteId, bytes: ByteArray, createdAt: Long, updatedAt: Long, plan: RestorePlan): Restored = ffi {
+        val now = FfiRestorePlan(
+            plan.folders.entries.associate { (was, now) -> was.value to now.value },
+            plan.notes.entries.associate { (was, now) -> was.value to now.value },
+        )
+        when (store.restoreFromBackup(id.value, bytes, createdAt, updatedAt, now)) {
+            FfiRestored.ADDED -> Restored.Added
+            FfiRestored.OUT_OF_TRASH -> Restored.OutOfTrash
+            FfiRestored.MERGED -> Restored.Merged
+            FfiRestored.SAME -> Restored.Same
+        }
+    }
 
     override fun missingAttachments(): List<String> = ffi { store.missingAttachments() }
 
@@ -351,6 +377,9 @@ private fun FfiBlock.toModel() = Block(
 
 private fun FfiDetails.toModel() = NoteDetails(color, font, paper, emoji, date, locked, remindAt)
 
+private fun FolderState.toFfi() =
+    FfiFolderState(id.value, name, parent?.value, position.coerceAtLeast(0).u(), color, icon, createdAt, stamp, deleted)
+
 private fun NoteDetails.toFfi() = FfiDetails(color, font, paper, emoji, date, locked, remindAt)
 
 private fun FfiCaret.toModel() = Caret(BlockId(block), offset.toInt())
@@ -382,7 +411,7 @@ private fun FfiCounts.toModel() = LibraryCounts(
 )
 
 private fun NoteSort.toFfi(): FfiSort = when (this) {
-    NoteSort.Edited -> FfiSort.EDITED
+    NoteSort.Edited, NoteSort.Manual -> FfiSort.EDITED
     NoteSort.Created -> FfiSort.CREATED
     NoteSort.Title -> FfiSort.TITLE
 }

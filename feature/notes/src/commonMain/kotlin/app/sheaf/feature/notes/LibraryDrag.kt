@@ -10,6 +10,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.confirm
+import app.sheaf.core.designsystem.step
+import app.sheaf.core.designsystem.threshold
 import app.sheaf.core.model.NoteSummary
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -36,7 +39,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
@@ -131,7 +133,7 @@ fun Modifier.noteDropTarget(key: DropKey, enabled: Boolean = true, onHover: () -
         object : DragAndDropTarget {
             override fun onEntered(event: DragAndDropEvent) {
                 drag.hovered = key
-                drag.haptics?.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                drag.haptics?.step()
                 hover()
             }
 
@@ -142,7 +144,7 @@ fun Modifier.noteDropTarget(key: DropKey, enabled: Boolean = true, onHover: () -
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 val payload = drag.payload ?: return false
                 if (key == DropKey.DrawerEdge || key == DropKey.RailFolders) return false
-                drag.haptics?.performHapticFeedback(HapticFeedbackType.Confirm)
+                drag.haptics?.confirm()
                 drag.onDrop(payload, key)
                 drag.end()
                 return true
@@ -360,7 +362,7 @@ internal fun rememberNoteDrag(notes: NoteRepository, state: NotesPaneState, list
                 drawChip = { payload, at -> drawDragChip(measurer, look, payload.title, dragMore(payload, strings), at) },
                 onStart = { payload ->
                     drag.payload = payload
-                    drag.haptics?.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    drag.haptics?.threshold()
                 },
                 onCancel = drag::end,
             )

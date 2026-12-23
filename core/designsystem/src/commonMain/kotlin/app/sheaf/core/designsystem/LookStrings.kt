@@ -61,6 +61,9 @@ interface LookStrings {
     val saveAsPdf: String
     val shareAsPicture: String
     val savePart: String
+
+    /** [savePart] in a word, on a small button. */
+    val savePartShort: String
     val saveNote: String
     val saveElsewhere: String
     val downloadsFolder: String
@@ -138,6 +141,7 @@ internal object EnglishLookStrings : LookStrings {
     override val saveAsPdf = "Save as PDF"
     override val shareAsPicture = "Share as picture"
     override val savePart = "Save or share"
+    override val savePartShort = "Save"
     override val saveNote = "Save"
     override val saveElsewhere = "Save somewhere else"
     override val downloadsFolder = "Downloads/Sheaf"
@@ -210,6 +214,7 @@ internal object ArabicLookStrings : LookStrings {
     override val saveAsPdf = "حفظ كملف PDF"
     override val shareAsPicture = "مشاركة كصورة"
     override val savePart = "حفظ أو مشاركة"
+    override val savePartShort = "حفظ"
     override val saveNote = "حفظ"
     override val saveElsewhere = "الحفظ في مكان آخر"
     override val downloadsFolder = "Downloads/Sheaf"

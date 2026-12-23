@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.outlined.DashboardCustomize
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import app.sheaf.core.model.SidebarItem
+import app.sheaf.core.model.SidebarLayout
 import app.sheaf.core.model.WeekStart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -38,6 +48,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.outlined.PushPin
@@ -143,6 +154,9 @@ import kotlinx.coroutines.launch
  * inside them out of sight; their arrow, or notes held over them, unfolds them through [onFold]. The week starts on
  * [weekStart], and opens the calendar through [onCalendar], on the day picked in it (in days since 1970) or on none.
  * [sync] adds a quiet mark of how sync goes beside the app's name, once it is on.
+ *
+ * [sidebar] says which parts show and in what order, and the button beside the app's name changes that in place through
+ * [onSidebar]. Once the drawer is no longer [open], a day opened in the week is folded and the editing is over.
  */
 @Composable
 fun LibraryDrawerContent(
@@ -163,6 +177,9 @@ fun LibraryDrawerContent(
     weekStart: WeekStart = WeekStart.System,
     onCalendar: (Long?) -> Unit = { onSelect(NoteView.Calendar) },
     sync: SyncControls? = null,
+    sidebar: SidebarLayout = SidebarLayout.Default,
+    onSidebar: ((SidebarLayout) -> Unit)? = null,
+    open: Boolean = true,
 ) {
     val strings = SheafTheme.strings
     val drag = LocalLibraryDrag.current
@@ -179,12 +196,20 @@ fun LibraryDrawerContent(
     val tree = remember(folders) { folderTree(folders) }
     var dialog by remember { mutableStateOf<FolderDialog?>(null) }
     var allTags by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var day by rememberSaveable { mutableStateOf<Int?>(null) }
+    var strip by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    LaunchedEffect(open) {
+        if (open) return@LaunchedEffect
+        editing = false
+        day = null
+    }
 
     // The foot stays in reach while the rest scrolls under it, fading where it runs on. On a short screen (a phone on
     // its side, large text) a fixed foot would leave the folders a sliver, so it scrolls with the rest.
     val scroll = rememberScrollState()
     val below = scroll.canScrollForward
-    BoxWithConstraints(modifier.fillMaxHeight()) {
+    BoxWithConstraints(modifier.fillMaxHeight().onTapOutside({ strip }) { day = null }) {
         // Height counted in lines of text: large text shortens a screen as much as a small one does.
         val footFixed = maxHeight / LocalDensity.current.fontScale >= 600.dp
         val foot: @Composable () -> Unit = {
@@ -202,70 +227,90 @@ fun LibraryDrawerContent(
                 }
             }
         }
+        val folderPart: @Composable () -> Unit = {
+            DrawerSection(strings.folders) {
+                if (onManageFolders != null && folders.isNotEmpty()) {
+                    IconButton(onClick = onManageFolders) {
+                        Icon(Icons.Outlined.Tune, contentDescription = strings.manageFolders)
+                    }
+                }
+                IconButton(onClick = { dialog = FolderDialog.Create(parent = null) }) {
+                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = strings.newFolder)
+                }
+            }
+            val place: (FolderId, FolderPlace) -> Unit = { id, at -> writes.place(id, at) }
+            val parents = remember(folders) { folders.mapNotNullTo(HashSet()) { it.parent } }
+            if (tree.isEmpty()) {
+                Text(
+                    strings.foldersEmpty,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Gutter + 4.dp, vertical = 8.dp),
+                )
+            } else {
+                Column(Modifier.padding(horizontal = Gutter).clip(MaterialTheme.shapes.largeIncreased).background(SheafTheme.extras.listContainer).padding(4.dp)) {
+                    unfolded(tree, folded).forEach { (folder, depth) ->
+                        val closed = folder.id in parents && folder.id in folded
+                        // A folded folder stands for the ones inside it, so the list's place always shows.
+                        val within = if (closed) folderAndDescendants(folders, folder.id) else setOf(folder.id)
+                        // A long press lifts a folder to reorder it, or to drop it inside another; notes dragged from the
+                        // list land in it. Its menu's actions are here for screen readers and keyboards too.
+                        FolderItem(
+                            folder = folder,
+                            depth = depth,
+                            selected = current is NoteView.InFolder && current.id in within,
+                            landing = reorder.landsInside(folder.id),
+                            fold = if (folder.id in parents) Fold(closed, if (closed) strings.showInside(folder.name) else strings.hideInside(folder.name)) { onFold(folder.id, !closed) } else null,
+                            actions = folderAccessibilityActions(folder, folders, strings, LocalFolderBackup.current) { dialog = it },
+                            modifier = Modifier.folderReorderRow(reorder, folder, folders, place, longPress = true, gesture = !dragging),
+                        ) { onSelect(NoteView.InFolder(folder.id)) }
+                    }
+                }
+            }
+        }
+        val tagPart: @Composable () -> Unit = {
+            val folds = tags.size > TAGS_FOLDED + 1
+            DrawerSection(strings.tags) {
+                if (folds) {
+                    TextButton(onClick = { allTags = !allTags }) { Text(if (allTags) strings.showFewer else strings.showAll) }
+                }
+            }
+            TagChips(if (folds && !allTags) tags.take(TAGS_FOLDED) else tags, current, onSelect)
+        }
         Column(Modifier.fillMaxHeight()) {
             Column(Modifier.weight(1f).fadingBottom(below && footFixed).verticalScroll(scroll)) {
-                Row(Modifier.fillMaxWidth().padding(end = Gutter), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        strings.appName,
+                        if (editing) strings.sidebar else strings.appName,
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f).padding(start = Gutter + 4.dp, end = 8.dp, top = 16.dp, bottom = 12.dp).semantics { heading() },
                     )
-                    if (sync != null) SyncMark(sync, onSettings)
-                }
-                if (permanent) NewNoteSplitButton(onNewNote, onTemplate, Modifier.padding(start = Gutter, end = Gutter, bottom = 16.dp))
-
-                if (library.isNotEmpty()) WeekStrip(library, onOpen, onCalendar, firstWeekday(weekStart), Modifier.padding(horizontal = Gutter).padding(bottom = 8.dp))
-                LibraryTiles(notes, library, counts, current, hasFolders = folders.isNotEmpty(), onSelect = onSelect, modifier = Modifier.padding(horizontal = Gutter))
-
-                DrawerSection(strings.folders) {
-                    if (onManageFolders != null && folders.isNotEmpty()) {
-                        IconButton(onClick = onManageFolders) {
-                            Icon(Icons.Outlined.Tune, contentDescription = strings.manageFolders)
-                        }
-                    }
-                    IconButton(onClick = { dialog = FolderDialog.Create(parent = null) }) {
-                        Icon(Icons.Outlined.CreateNewFolder, contentDescription = strings.newFolder)
+                    if (editing) {
+                        TextButton(onClick = { editing = false }) { Text(strings.done) }
+                    } else {
+                        if (sync != null) SyncMark(sync, onSettings)
+                        if (onSidebar != null) IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.DashboardCustomize, contentDescription = strings.editSidebar, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
-                val place: (FolderId, FolderPlace) -> Unit = { id, at -> writes.place(id, at) }
-                val parents = remember(folders) { folders.mapNotNullTo(HashSet()) { it.parent } }
-                if (tree.isEmpty()) {
-                    Text(
-                        strings.foldersEmpty,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = Gutter + 4.dp, vertical = 8.dp),
-                    )
-                } else {
-                    Column(Modifier.padding(horizontal = Gutter).clip(MaterialTheme.shapes.largeIncreased).background(SheafTheme.extras.listContainer).padding(4.dp)) {
-                        unfolded(tree, folded).forEach { (folder, depth) ->
-                            val closed = folder.id in parents && folder.id in folded
-                            // A folded folder stands for the ones inside it, so the list's place always shows.
-                            val within = if (closed) folderAndDescendants(folders, folder.id) else setOf(folder.id)
-                            // A long press lifts a folder to reorder it, or to drop it inside another; notes dragged from the
-                            // list land in it. Its menu's actions are here for screen readers and keyboards too.
-                            FolderItem(
-                                folder = folder,
-                                depth = depth,
-                                selected = current is NoteView.InFolder && current.id in within,
-                                landing = reorder.landsInside(folder.id),
-                                fold = if (folder.id in parents) Fold(closed, if (closed) strings.showInside(folder.name) else strings.hideInside(folder.name)) { onFold(folder.id, !closed) } else null,
-                                actions = folderAccessibilityActions(folder, folders, strings) { dialog = it },
-                                modifier = Modifier.folderReorderRow(reorder, folder, folders, place, longPress = true, gesture = !dragging),
-                            ) { onSelect(NoteView.InFolder(folder.id)) }
+                AnimatedContent(editing, transitionSpec = { fadeIn(tween(200, 60)) togetherWith fadeOut(tween(90)) }, label = "sidebar") { edits ->
+                    if (edits) {
+                        SidebarEditor(sidebar, onChange = { onSidebar?.invoke(it) }, Modifier.padding(horizontal = Gutter))
+                        return@AnimatedContent
+                    }
+                    Column {
+                        if (permanent) NewNoteSplitButton(onNewNote, onTemplate, Modifier.padding(start = Gutter, end = Gutter, bottom = 16.dp))
+                        sidebarParts(sidebar.shown).forEach { part ->
+                            when (part.first()) {
+                                SidebarItem.Week -> if (library.isNotEmpty()) {
+                                    WeekStrip(library, day, { day = it }, onOpen, onCalendar, firstWeekday(weekStart), Modifier.padding(horizontal = Gutter).padding(bottom = 8.dp).onPlaced { strip = it })
+                                }
+                                SidebarItem.Folders -> folderPart()
+                                SidebarItem.Tags -> if (tags.isNotEmpty()) tagPart()
+                                else -> LibraryTiles(notes, library, counts, current, hasFolders = folders.isNotEmpty(), onSelect = onSelect, modifier = Modifier.padding(horizontal = Gutter).padding(bottom = 8.dp), items = part)
+                            }
                         }
                     }
-                }
-
-                if (tags.isNotEmpty()) {
-                    val folds = tags.size > TAGS_FOLDED + 1
-                    DrawerSection(strings.tags) {
-                        if (folds) {
-                            TextButton(onClick = { allTags = !allTags }) { Text(if (allTags) strings.showFewer else strings.showAll) }
-                        }
-                    }
-                    TagChips(if (folds && !allTags) tags.take(TAGS_FOLDED) else tags, current, onSelect)
                 }
                 Spacer(Modifier.height(16.dp))
                 if (!footFixed) foot()
@@ -278,6 +323,11 @@ fun LibraryDrawerContent(
     FolderDialogs(notes, writes, dialog, onDone = { dialog = null }, onDeleted = { id ->
         if (current == NoteView.InFolder(id)) onSelect(NoteView.All)
     })
+}
+
+/** [shown] with the tiles that follow one another taken together, since they share their lines. */
+internal fun sidebarParts(shown: List<SidebarItem>): List<List<SidebarItem>> = shown.fold(emptyList()) { parts, item ->
+    if (item.isTile && parts.lastOrNull()?.last()?.isTile == true) parts.dropLast(1) + listOf(parts.last() + item) else parts + listOf(listOf(item))
 }
 
 /** The hashtags as chips, each with how many notes carry it. */
@@ -679,6 +729,16 @@ internal fun FolderMenuButton(folder: Folder, folders: List<Folder>, onAction: (
                 leadingIcon = { Icon(Icons.Outlined.DriveFolderUpload, contentDescription = null) },
                 onClick = { pick(FolderDialog.MoveInto(folder)) },
             )
+            LocalFolderBackup.current?.let { backUp ->
+                DropdownMenuItem(
+                    text = { Text(strings.backUpFolderEllipsis) },
+                    leadingIcon = { Icon(Icons.Outlined.Inventory2, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        backUp(folder.id)
+                    },
+                )
+            }
             if (onManage != null) {
                 DropdownMenuItem(
                     text = { Text(strings.manageFolders) },

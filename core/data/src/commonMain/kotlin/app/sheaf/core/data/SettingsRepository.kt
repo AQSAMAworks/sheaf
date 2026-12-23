@@ -6,6 +6,7 @@ import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.SaveFormat
 import app.sheaf.core.model.SaveTo
+import app.sheaf.core.model.SidebarLayout
 import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.SyncSettings
 import app.sheaf.core.model.TimeFormat
@@ -108,6 +109,7 @@ internal object SettingsCodec {
             // One key; the searches are joined by the unit separator, which no one types into a search.
             "recentSearches" to recentSearches.joinToString(SEARCH_SEPARATOR),
             "foldedFolders" to foldedFolders.joinToString(" ") { it.value },
+            "sidebar" to sidebar.toString(),
             "haptics" to haptics.toString(),
             "weekStart" to weekStart.name,
             "timeFormat" to timeFormat.name,
@@ -128,6 +130,7 @@ internal object SettingsCodec {
             "lastSync" to (sync.lastSync?.toString() ?: ""),
             "appIcon" to appIcon.name,
             "launchAnimation" to launchAnimation.toString(),
+            "lastBackup" to (lastBackup?.toString() ?: ""),
         )
     }
 
@@ -161,6 +164,7 @@ internal object SettingsCodec {
                 ?.take(AppSettings.MAX_RECENT_SEARCHES)
                 ?: defaults.recentSearches,
             foldedFolders = stored["foldedFolders"]?.split(' ')?.filter { it.isNotEmpty() }?.mapTo(LinkedHashSet(), ::FolderId) ?: defaults.foldedFolders,
+            sidebar = stored["sidebar"]?.let(SidebarLayout::parse) ?: defaults.sidebar,
             haptics = flag("haptics", defaults.haptics),
             weekStart = stored.enum("weekStart", WeekStart.entries) ?: defaults.weekStart,
             timeFormat = stored.enum("timeFormat", TimeFormat.entries) ?: defaults.timeFormat,
@@ -185,6 +189,7 @@ internal object SettingsCodec {
             ),
             appIcon = stored.enum("appIcon", AppIcon.entries) ?: defaults.appIcon,
             launchAnimation = flag("launchAnimation", defaults.launchAnimation),
+            lastBackup = stored["lastBackup"]?.toLongOrNull(),
         )
     }
 

@@ -64,6 +64,35 @@ class NoteRepositoryTest {
     }
 
     @Test
+    fun anOwnOrderIsKeptOnThisDeviceAndTouchesNoNote() = runTest {
+        val notes = repository()
+        val (a, b, c) = listOf("A", "B", "C").map { notes.importMarkdown("# $it") }
+        val before = notes.notes.first()
+        val sent = store.notesToSend("remote")
+        suspend fun order(view: NoteView = NoteView.All, from: NoteRepository = notes) = from.view(view, NoteSort.Manual).first().map { it.title }
+        val first = order()
+        notes.arrange(c, after = null, before = notes.view(NoteView.All, NoteSort.Manual).first().first { it.id != c }.id)
+        assertEquals("C", order().first())
+        notes.arrange(c, after = b, before = null)
+        assertEquals(order().indexOf("B") + 1, order().indexOf("C"))
+        notes.arrange(a, after = c, before = null)
+        assertEquals(listOf("B", "C", "A"), order())
+        assertEquals(3, first.size)
+
+        assertEquals(before.toSet(), notes.notes.first().toSet(), "no note was edited")
+        assertEquals(sent.toSet(), store.notesToSend("remote").toSet())
+        assertEquals(listOf("B", "C", "A"), order(from = repository()), "it is there the next time")
+
+        // One in the trash comes back to its place, and the trash itself has no such order.
+        notes.trash(c)
+        assertEquals(listOf("B", "A"), order())
+        assertEquals(listOf("C"), order(NoteView.Trash))
+        notes.arrange(a, after = null, before = b)
+        notes.restore(c)
+        assertEquals(listOf("A", "B", "C"), order())
+    }
+
+    @Test
     fun markdownComesInAsANoteAndGoesBackOut() = runTest {
         val notes = repository()
         val id = notes.importMarkdown("# Groceries\n\n- [ ] eggs\n- [x] **milk**\n\nFor #home")

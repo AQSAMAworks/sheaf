@@ -15,8 +15,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.util.WeakHashMap
 
-internal actual fun Modifier.claimsEdge(): Modifier = systemGestureExclusion()
-
 // Android keeps only 200dp of each edge for an app that asks, unless the navigation bar is hidden until it is swiped for.
 @Composable
 internal actual fun Modifier.claimsPage(): Modifier {

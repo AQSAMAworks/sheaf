@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package app.sheaf.app
+package app.sheaf.core.data
 
 /**
  * A file name for each exported note, in order: the title made safe for every file system (no path separators,
@@ -7,7 +7,10 @@ package app.sheaf.app
  * gets a "-": "CON-"), [untitled] for a note without one, at most 80 characters, and unique ignoring case, with
  * " (2)", " (3)" and so on after repeats. Every name ends in `.md`.
  */
-fun exportFileNames(titles: List<String>, untitled: String): List<String> {
+fun exportFileNames(titles: List<String>, untitled: String): List<String> = safeNames(titles, untitled).map { "$it.md" }
+
+/** What [exportFileNames] gives, without an ending: for folders, too. */
+internal fun safeNames(titles: List<String>, untitled: String): List<String> {
     val taken = HashSet<String>()
     return titles.map { title ->
         val base = title
@@ -22,7 +25,7 @@ fun exportFileNames(titles: List<String>, untitled: String): List<String> {
         var name = base
         var n = 1
         while (!taken.add(name.lowercase())) name = "$base (${++n})"
-        "$name.md"
+        name
     }
 }
 

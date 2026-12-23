@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -13,11 +14,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +39,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -136,6 +142,9 @@ private val CellPaddingY = 12.dp
 /** The room above and below a table, which its handles reach into. */
 private val TableMargin = 12.dp
 
+/** The room below a table that can be saved, for the button on its lower edge. */
+private val SaveMargin = 20.dp
+
 /**
  * A table in the note: its columns share the note's width while each keeps [MinColumnWidth], and past that the table
  * scrolls sideways on its own. A tap on a cell puts the caret where it landed. Only the cell being typed in is a text
@@ -167,8 +176,10 @@ internal fun TableBlock(
         else -> LocalLayoutDirection.current
     }
     if (caretIn != null) EditorBackHandler(enabled = true) { focusManager.clearFocus() }
+    val outside = LocalLayoutDirection.current
+    val savable = LocalBlockExport.current != null
     CompositionLocalProvider(LocalLayoutDirection provides direction) {
-        BoxWithConstraints(modifier.fillMaxWidth().padding(vertical = TableMargin)) {
+        BoxWithConstraints(modifier.fillMaxWidth().padding(top = TableMargin, bottom = if (savable) SaveMargin else TableMargin)) {
             val density = LocalDensity.current
             val textSize = type.body.fontSize
             val edges = remember(maxWidth, table.columns.size, density, textSize) {
@@ -228,6 +239,12 @@ internal fun TableBlock(
             }
             if (caretIn != null && row >= 0 && column >= 0) {
                 TableHandles(tables, table, caretIn, row, column, grid, edges, scroll)
+            }
+            // Once it holds something. It says what it does while the table is being worked in, and is quiet otherwise.
+            if (savable && table.rows.any { line -> line.cells.any { it.isNotBlank() } }) {
+                Box(Modifier.align(Alignment.BottomEnd).offset { IntOffset(-4.dp.roundToPx(), (HandleTarget / 2 + 4.dp).roundToPx()) }) {
+                    CompositionLocalProvider(LocalLayoutDirection provides outside) { TableSaveButton(block, named = caretIn != null) }
+                }
             }
         }
     }
@@ -593,6 +610,12 @@ private fun CellMenu(tables: TableController, table: BlockKind.Table, cell: Tabl
     val open = tables.menu.collectAsState().value == cell
     val place = table.place(cell)
     SheafMenu(expanded = open, onDismissRequest = { tables.closeMenu(); tables.requestFocus(cell) }) {
+        val export = LocalBlockExport.current
+        val block = tables.block(cell.table)
+        if (export != null && block != null) {
+            SaveEntries(block, export) { tables.closeMenu() }
+            HorizontalDivider()
+        }
         val groups = listOf(rowActions(tables, cell, place, strings), columnActions(tables, cell, place, strings), listOf(deleteTable(tables, cell, strings)))
         groups.forEachIndexed { i, actions ->
             if (i > 0) HorizontalDivider()
@@ -733,6 +756,54 @@ private fun AddButton(label: String, onClick: () -> Unit, alignment: Alignment, 
 }
 
 private val AddButtonSize: Dp = 24.dp
+
+/**
+ * On the table's lower edge, at its end corner: saves or shares the table alone. A small round button on a table that
+ * is only read, with its word beside it ([named]) while a cell has the caret, so it is come across where tables are made.
+ */
+@Composable
+private fun TableSaveButton(block: Block, named: Boolean) {
+    val export = LocalBlockExport.current ?: return
+    val strings = SheafTheme.strings
+    val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
+    var open by remember { mutableStateOf(false) }
+    EditorBackHandler(enabled = open) { open = false }
+    Labelled(strings.savePart) {
+        Box(
+            Modifier
+                .heightIn(min = HandleTarget)
+                .widthIn(min = HandleTarget)
+                .keepsTextFocus()
+                .clickable(interactions, indication = null, role = Role.DropdownList) { open = !open }
+                .semantics { contentDescription = strings.savePart },
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Row(
+                Modifier
+                    .height(SaveButtonHeight)
+                    .clip(CircleShape)
+                    .background(if (named) colors.secondaryContainer else colors.surfaceContainerHigh)
+                    .border(1.dp, if (named) Color.Transparent else colors.outlineVariant, CircleShape)
+                    .indication(interactions, ripple())
+                    .padding(horizontal = 6.dp)
+                    .clearAndSetSemantics {},
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val ink = if (named) colors.onSecondaryContainer else colors.onSurfaceVariant
+                Icon(Icons.Rounded.SaveAlt, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
+                AnimatedVisibility(named) {
+                    Text(strings.savePartShort, color = ink, style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(start = 6.dp, end = 4.dp))
+                }
+            }
+            SheafMenu(expanded = open, onDismissRequest = { open = false }, properties = PopupProperties(focusable = false)) {
+                SaveEntries(block, export) { open = false }
+            }
+        }
+    }
+}
+
+private val SaveButtonHeight: Dp = 28.dp
 
 /** Fades the table into the [paper] at a side it runs on past, so a column cut there reads as more to scroll to. */
 private fun Modifier.edgeFades(scroll: ScrollState, paper: Color): Modifier = drawWithContent {

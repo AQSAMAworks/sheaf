@@ -827,6 +827,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_set_table_cell(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_attachments_of(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_prepare_restore(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_restore_from_backup(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_backlinks(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_link_targets(
@@ -1062,6 +1068,12 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sheaf_core_fn_constructor_notestore_open(`directory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sheaf_core_fn_method_notestore_attachments_of(`ptr`: Long,`notes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_prepare_restore(`ptr`: Long,`folders`: RustBuffer.ByValue,`notes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_restore_from_backup(`ptr`: Long,`id`: RustBuffer.ByValue,`bytes`: RustBuffer.ByValue,`createdAt`: Long,`updatedAt`: Long,`plan`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_backlinks(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_link_targets(`ptr`: Long,`query`: RustBuffer.ByValue,`exclude`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
@@ -1420,6 +1432,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_set_table_cell() and 0xFFFF) != 45265) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_attachments_of() and 0xFFFF) != 44784) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_prepare_restore() and 0xFFFF) != 24297) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_notestore_restore_from_backup() and 0xFFFF) != 20968) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_backlinks() and 0xFFFF) != 34641) {
@@ -3407,6 +3428,23 @@ public object FfiConverterTypeNoteDoc: FfiConverter<NoteDoc, Long> {
 public interface NoteStoreInterface {
     
     /**
+     * The attachments `notes` use that this device has, with the pictures of their drawings.
+     */
+    fun `attachmentsOf`(`notes`: List<kotlin.String>): List<AttachmentInfo>
+    
+    /**
+     * Makes the `folders` of a backup that aren't here, each in its parent where that is here too, and says which ids
+     * the backup's folders and `notes` have here. Folders that are here keep their name, look and place.
+     */
+    fun `prepareRestore`(`folders`: List<FolderState>, `notes`: List<kotlin.String>): RestorePlan
+    
+    /**
+     * Takes back one note of a backup: `bytes` is its whole document, the times are the ones it had, and `plan` is
+     * what [`NoteStore::prepare_restore`] said.
+     */
+    fun `restoreFromBackup`(`id`: kotlin.String, `bytes`: kotlin.ByteArray, `createdAt`: kotlin.Long, `updatedAt`: kotlin.Long, `plan`: RestorePlan): Restored
+    
+    /**
      * The notes outside the trash that link to note `id`, most recently changed first. Its links to itself don't
      * count.
      */
@@ -3771,6 +3809,67 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
             }
         }
     }
+
+    
+    /**
+     * The attachments `notes` use that this device has, with the pictures of their drawings.
+     */
+    @Throws(SheafException::class)override fun `attachmentsOf`(`notes`: List<kotlin.String>): List<AttachmentInfo> {
+            return FfiConverterSequenceTypeAttachmentInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_attachments_of(
+        it,
+        
+        FfiConverterSequenceString.lower(`notes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Makes the `folders` of a backup that aren't here, each in its parent where that is here too, and says which ids
+     * the backup's folders and `notes` have here. Folders that are here keep their name, look and place.
+     */
+    @Throws(SheafException::class)override fun `prepareRestore`(`folders`: List<FolderState>, `notes`: List<kotlin.String>): RestorePlan {
+            return FfiConverterTypeRestorePlan.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_prepare_restore(
+        it,
+        
+        FfiConverterSequenceTypeFolderState.lower(`folders`),
+        FfiConverterSequenceString.lower(`notes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Takes back one note of a backup: `bytes` is its whole document, the times are the ones it had, and `plan` is
+     * what [`NoteStore::prepare_restore`] said.
+     */
+    @Throws(SheafException::class)override fun `restoreFromBackup`(`id`: kotlin.String, `bytes`: kotlin.ByteArray, `createdAt`: kotlin.Long, `updatedAt`: kotlin.Long, `plan`: RestorePlan): Restored {
+            return FfiConverterTypeRestored.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_restore_from_backup(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterByteArray.lower(`bytes`),
+        FfiConverterLong.lower(`createdAt`),
+        FfiConverterLong.lower(`updatedAt`),
+        FfiConverterTypeRestorePlan.lower(`plan`),_status)
+}
+    }
+    )
+    }
+    
 
     
     /**
@@ -5600,6 +5699,47 @@ public object FfiConverterTypeOutgoingNote: FfiConverterRustBuffer<OutgoingNote>
 
 
 /**
+ * The ids that the notes and folders of a backup have here, for those that can't keep the ones they had.
+ */
+data class RestorePlan (
+    var `folders`: Map<kotlin.String, kotlin.String>
+    , 
+    var `notes`: Map<kotlin.String, kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRestorePlan: FfiConverterRustBuffer<RestorePlan> {
+    override fun read(buf: ByteBuffer): RestorePlan {
+        return RestorePlan(
+            FfiConverterMapStringString.read(buf),
+            FfiConverterMapStringString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RestorePlan) = (
+            FfiConverterMapStringString.allocationSize(value.`folders`) +
+            FfiConverterMapStringString.allocationSize(value.`notes`)
+    )
+
+    override fun write(value: RestorePlan, buf: ByteBuffer) {
+            FfiConverterMapStringString.write(value.`folders`, buf)
+            FfiConverterMapStringString.write(value.`notes`, buf)
+    }
+}
+
+
+
+/**
  * One search result. Highlights are UTF-16 ranges in `title` and `snippet`.
  */
 data class SearchHit (
@@ -6504,6 +6644,57 @@ public object FfiConverterTypeNoteView : FfiConverterRustBuffer<NoteView>{
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * What restoring one note did.
+ */
+
+enum class Restored {
+    
+    /**
+     * It wasn't here, and is now.
+     */
+    ADDED,
+    /**
+     * It was in the trash, and is back in its place.
+     */
+    OUT_OF_TRASH,
+    /**
+     * It was here without some of what the backup holds, which was merged in.
+     */
+    MERGED,
+    /**
+     * It was here, with everything the backup holds.
+     */
+    SAME;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRestored: FfiConverterRustBuffer<Restored> {
+    override fun read(buf: ByteBuffer) = try {
+        Restored.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: Restored) = 4UL
+
+    override fun write(value: Restored, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 

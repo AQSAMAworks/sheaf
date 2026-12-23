@@ -11,6 +11,9 @@ import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.Restored
+import app.sheaf.core.model.RestorePlan
+import app.sheaf.core.model.FolderState
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
@@ -71,6 +74,21 @@ interface NoteStore : AutoCloseable {
 
     /** Hashes of attachments some note uses that this device doesn't have. */
     fun missingAttachments(): List<String>
+
+    /** The attachments [notes] use that this device has, with the pictures of their drawings. */
+    fun attachmentsOf(notes: List<NoteId>): List<AttachmentInfo>
+
+    /**
+     * Makes the [folders] of a backup that aren't here and says which ids its folders and [notes] have here. Folders
+     * that are here keep their name, look and place. With no folders it changes nothing.
+     */
+    fun prepareRestore(folders: List<FolderState>, notes: List<NoteId>): RestorePlan
+
+    /**
+     * Takes back one note of a backup, whole, with the times it had. What was written here since stays, a note in the
+     * trash comes out of it, and one deleted for good comes back under the id [plan] gives it.
+     */
+    fun restoreFromBackup(id: NoteId, bytes: ByteArray, createdAt: Long, updatedAt: Long, plan: RestorePlan): Restored
 
     /** Changes after [since] (empty for all), to send to another device. */
     fun exportNote(id: NoteId, since: ByteArray = ByteArray(0)): ByteArray
