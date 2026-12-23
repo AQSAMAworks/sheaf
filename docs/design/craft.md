@@ -83,7 +83,7 @@ The owner had found the drawer "far from creative or smart" and the app "not mod
 - Current Compose with Material 3 Expressive, so nothing in the toolchain limits it.
 - On a phone: `PhoneChrome.kt` (dock, top buttons, picking, search) and `PushDrawer.kt`. Wide layouts and the desktop have a rail or a permanent drawer and need a mouse and keyboard answer for every gesture.
 - Already there: swipe to pin or trash with a threshold haptic (rows and gallery cards), hold to select that turns into dragging onto folders, a view menu that stays open, recent searches, templates. Build on these. A lift menu would fight the hold on note rows.
-- Every vibration passes through `GatedHaptics` (one setting, at most one frequent tick in 35 ms). New gestures use the named helpers in `Haptics.kt` (`tick`, `hold`, `threshold`, `confirm`); some older calls still name the Compose type directly.
+- Every vibration passes through `GatedHaptics` (one setting, at most one frequent tick in 35 ms). All of them use the named helpers in `Haptics.kt`. The owner wants haptics and never a buzz: a plain tap on a button is silent, only gestures and ticking a box are felt, two effects never run into each other, and an effect the motor can't play crisply is left out (`crispHaptics`).
 - Wallpaper colours can make `secondaryContainer` dark in a light theme, so anything on a selected fill goes inside `SelectedInk`.
 - Strings go to both catalogs in `SheafStrings.kt`; counts go through functions.
 - Proof: the `Screenshots` harness and Compose UI tests. The Rust core must be built for anything that opens notes; the owner's laptop is too small for that, so build, test and render on GitHub Actions (the owner asked, 23 December 2026). CI's release job gives a phone build.
@@ -92,7 +92,7 @@ The owner had found the drawer "far from creative or smart" and the app "not mod
 
 Built, and accepted by the owner on a phone:
 1. **Hold a dock item, slide, let go.** Notes: four to pick up again. To-dos: the next ones, and letting go on one ticks it without opening a note (Undo follows). Search: recent words. Create: template, drawing, checklist, note. A tap makes a plain note at once. Tuned in `PeekNavState`.
-2. **Hold and slide a line** (Sheaf's own). The typing row's arrows move the line the caret is in, a step per row's height, so the thumb stays by the keyboard. The handle in the margin is a pill a thumb can hit: drag to move, tap for move, duplicate and delete. It keeps Android's Back gesture off its bit of the edge.
+2. **Hold and slide a line** (Sheaf's own). The typing row's arrows move the line the caret is in, a step per row's height, so the thumb stays by the keyboard. The handle in the margin is a pill a thumb can hit: drag to move, tap for move, duplicate and delete. It only takes a finger that sets off up or down, so a swipe from the edge that starts on it is still Android's Back. (It used to keep Back off its bit of the edge; the owner felt that as a buzz on the way out of a note, 23 December 2026.)
 3. **Slide along the week** in the drawer.
 
 On trial, off until turned on in the settings' experiments. Decide each by 31 January 2027: keep it for everyone or take it out.

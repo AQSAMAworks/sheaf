@@ -3,7 +3,10 @@ package app.sheaf.feature.notes
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -102,6 +105,7 @@ import app.sheaf.core.designsystem.AppIconLaunchSplash
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.SaveTo
+import kotlinx.coroutines.launch
 
 /**
  * Settings: a hub with a search over every setting and a row for each page with its present state, and the pages
@@ -207,23 +211,28 @@ fun SettingsScreen(
             val seek = remember { SeekableTransitionState(open) }
             val progress = backProgress()
             LaunchedEffect(open, progress) {
-                if (open != null && progress > 0f) {
+                when {
                     // Under a Back gesture the page goes part of the way and waits; letting go finishes or takes it back.
-                    seek.seekTo(progress * BACK_REACH, targetState = null)
-                } else {
-                    seek.animateTo(open)
+                    open != null && progress > 0f -> seek.seekTo(progress * BACK_REACH, targetState = null)
+                    seek.currentState != open -> seek.animateTo(open)
+                    // Taken back: the way it came. Animating to the page it never left would play its entrance again.
+                    else -> {
+                        val from = seek.fraction
+                        if (from > 0f) animate(from, 0f, animationSpec = tween((from * SLIDE_MS).toInt())) { at, _ -> launch { if (at > 0f) seek.seekTo(at) } }
+                        seek.snapTo(open)
+                    }
                 }
             }
+            val lean by animateFloatAsState(if (open == null) progress else 0f, if (progress > 0f) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "lean")
             rememberTransition(seek, label = "settings").AnimatedContent(
                 // The hub has nowhere further to go inside settings, so a Back gesture on it leans the whole screen.
                 modifier = Modifier.graphicsLayer {
-                    val lean = if (open == null) backProgress() else 0f
                     scaleX = 1f - 0.06f * lean
                     scaleY = scaleX
                 },
                 transitionSpec = {
                     val deeper = if (targetState != null) towards else -towards
-                    val slide = tween<IntOffset>(280)
+                    val slide = tween<IntOffset>(SLIDE_MS)
                     (slideInHorizontally(slide) { deeper * it / 4 } + fadeIn(tween(200, 60))) togetherWith
                         (slideOutHorizontally(slide) { -deeper * it / 4 } + fadeOut(tween(140)))
                 },
@@ -241,6 +250,9 @@ private val HubWidth = 340.dp
 
 /** How much of the way to the hub a whole Back gesture takes the page before it is let go. */
 private const val BACK_REACH = 0.4f
+
+/** How long a page takes to slide to or from the hub. */
+private const val SLIDE_MS = 280
 
 @Composable
 private fun summaryOf(

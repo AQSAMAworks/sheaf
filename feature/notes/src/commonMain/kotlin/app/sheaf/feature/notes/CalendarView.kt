@@ -333,7 +333,6 @@ private fun MonthPager(
                                     height = height,
                                 ) {
                                     keyed = false
-                                    haptics.tick()
                                     state.pick(date.takeIf { it != state.day })
                                     state.takeKeys()
                                 }

@@ -55,7 +55,7 @@ fun SheafTheme(
     val extras = remember(scheme) { scheme.sheafExtras() }
     val legacyColors = remember(scheme, darkTheme) { scheme.toSheafColors(darkTheme) }
     val legacyType = remember(typography) { typography.toSheafTypography() }
-    val device = LocalHapticFeedback.current
+    val device = crispHaptics(LocalHapticFeedback.current)
     CompositionLocalProvider(
         LocalHapticFeedback provides remember(device, haptics) { GatedHaptics(device, haptics) },
         LocalSheafExtras provides extras,

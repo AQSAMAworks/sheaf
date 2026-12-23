@@ -103,7 +103,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -129,6 +128,7 @@ import app.sheaf.core.designsystem.DateGroup
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.hold
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
@@ -1284,7 +1284,7 @@ private fun SwipeableNoteRow(
             active = active && !selecting,
             onClick = onClick,
             onLongClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                haptics.hold()
                 onLongClick()
             },
             tight = tight,

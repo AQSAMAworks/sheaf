@@ -58,7 +58,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -76,6 +75,8 @@ import androidx.compose.ui.zIndex
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.confirm
+import app.sheaf.core.designsystem.threshold
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import androidx.compose.material3.SnackbarHostState
@@ -169,12 +170,12 @@ internal fun Modifier.folderReorderRow(
     } else {
         Modifier.pointerInput(folder.id, longPress) {
             val start = { _: Offset ->
-                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                haptics.threshold()
                 reorder.start(folder.id)
             }
             val end = {
                 reorder.finish(all)?.let { (id, at) ->
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    haptics.confirm()
                     place(id, at)
                 }
                 Unit

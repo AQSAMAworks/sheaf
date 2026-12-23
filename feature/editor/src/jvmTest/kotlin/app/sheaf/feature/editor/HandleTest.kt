@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
@@ -43,10 +47,22 @@ class HandleTest {
         saveDelay = Duration.ZERO,
     )
 
+    private val felt = ArrayList<HapticFeedbackType>()
+
+    private val hand = object : HapticFeedback {
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+            felt += hapticFeedbackType
+        }
+    }
+
     private fun screen(strings: SheafStrings, act: ComposeUiTest.(NoteId) -> Unit) {
         val id = runBlocking { notes.importMarkdown("- [ ] Milk\n- [ ] Bread\n- [ ] Tea\n") }
         runDesktopComposeUiTest(width = 390, height = 800) {
-            setContent { SheafTheme(strings = strings) { NoteEditorScreen(notes, id, onBack = {}, onOpenNote = {}) } }
+            setContent {
+                CompositionLocalProvider(LocalHapticFeedback provides hand) {
+                    SheafTheme(strings = strings) { NoteEditorScreen(notes, id, onBack = {}, onOpenNote = {}) }
+                }
+            }
             settle()
             onNode(hasText("Milk") and hasSetTextAction()).requestFocus()
             settle()
@@ -77,6 +93,35 @@ class HandleTest {
         }
         settle()
         assertEquals("Milk", todos(id).last().text)
+    }
+
+    @Test
+    fun aSwipeFromTheEdgeOnItsWayBackIsNeitherFeltNorADrag() = screen(EnglishStrings) { id ->
+        val tea = onNode(hasText("Tea") and hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+        onNodeWithContentDescription(EnglishStrings.dragToMove).performTouchInput {
+            down(center)
+            // Sideways into the page, as Back goes, and only then down past the other lines.
+            repeat(10) { moveBy(Offset(-14f, 1f)) }
+            repeat(10) { moveBy(Offset(0f, tea.bottom / 10f)) }
+            up()
+        }
+        settle()
+        assertEquals(emptyList(), felt)
+        assertEquals(listOf("Milk", "Bread", "Tea"), todos(id).map { it.text })
+    }
+
+    @Test
+    fun aDragIsFeltAsItLiftsAndAsItLands() = screen(EnglishStrings) {
+        onNodeWithContentDescription(EnglishStrings.dragToMove).performTouchInput {
+            down(center)
+            repeat(12) { moveBy(Offset(0f, 14f)) }
+            up()
+        }
+        settle()
+        assertEquals(HapticFeedbackType.GestureThresholdActivate, felt.first())
+        assertEquals(HapticFeedbackType.GestureEnd, felt.last())
+        // Never two at once: that is what a buzz is.
+        assertEquals(1, felt.count { it == HapticFeedbackType.GestureThresholdActivate })
     }
 
     @Test

@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.hoverable
@@ -87,7 +86,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -141,6 +139,10 @@ import app.sheaf.core.designsystem.rememberPaintTicks
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.drop
+import app.sheaf.core.designsystem.threshold
+import app.sheaf.core.designsystem.tick
+import app.sheaf.core.designsystem.toggle
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
@@ -291,8 +293,9 @@ fun NoteEditor(
         fun retarget() {
             val target = dropTarget(listState, shown, drag)
             if (target != drag.target) {
+                // Where the line already is isn't a place it has moved to.
+                if (target != null && drag.target != null) haptics.tick()
                 drag.target = target
-                if (target != null) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
             }
         }
         snapshotFlow { drag.pointerY }.collectLatest { y ->
@@ -522,10 +525,11 @@ private fun dropTarget(state: LazyListState, shown: List<Block>, drag: BlockDrag
 
 /**
  * A block row with its handle: a grip in the row's margin, shown while the pointer is over the row, while the caret
- * is in it, or while it is dragged. On a phone it is a pill wide enough for a thumb, and it claims its bit of the
- * screen's edge from Android's Back gesture. Tap it for what can be done with the block; drag it to move the block (with what is nested in it) elsewhere in the
- * note; by touch, a long press on the grip's place works even when it isn't shown. Screen readers get Move up and
- * Move down instead, and a keyboard Alt+Shift+Up and Down.
+ * is in it, or while it is dragged. On a phone it is a pill wide enough for a thumb, at the edge where Android's Back
+ * begins: a finger that goes sideways first is going Back and feels nothing here. Tap it for what can be done with the
+ * block; drag it up or down to move the block (with what is nested in it) elsewhere in the note; by touch, a long press
+ * on the grip's place works even when it isn't shown. Screen readers get Move up and Move down instead, and a keyboard
+ * Alt+Shift+Up and Down.
  */
 @Composable
 private fun DraggableBlock(
@@ -584,7 +588,7 @@ private fun DraggableBlock(
                     .offset(x = if (leading) start + (block.depth * 36).dp - HandleWidth - 4.dp else 0.dp)
                     .size(width = width, height = 48.dp)
                     .graphicsLayer { alpha = handleAlpha }
-                    .then(if (visible) Modifier.claimsEdge().keepsTextFocus().clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = strings.blockActions, role = Role.Button) { menu = true } else Modifier)
+                    .then(if (visible) Modifier.keepsTextFocus().clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = strings.blockActions, role = Role.Button) { menu = true } else Modifier)
                     .pointerInput(block.id, visible) {
                         var handle: PinnableContainer.PinnedHandle? = null
                         val start = { at: Offset ->
@@ -595,7 +599,7 @@ private fun DraggableBlock(
                             drag.startScrolled = 0f
                             drag.pointerY = drag.startOffset + at.y
                             drag.id = block.id
-                            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                            haptics.threshold()
                         }
                         val end = {
                             val target = drag.target
@@ -604,7 +608,7 @@ private fun DraggableBlock(
                             handle?.release()
                             handle = null
                             if (id != null && target != null && controller.moveBlockBefore(id, target.before)) {
-                                haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                                haptics.drop()
                             }
                         }
                         val cancel = {
@@ -619,7 +623,7 @@ private fun DraggableBlock(
                             drag.pointerY = drag.startOffset - drag.scrolled + change.position.y
                         }
                         if (visible) {
-                            detectDragGestures(onDragStart = start, onDragEnd = end, onDragCancel = cancel) { change, _ -> move(change) }
+                            detectUprightDrag(onStart = start, onEnd = end, onCancel = cancel, onMove = move)
                         } else {
                             detectDragGesturesAfterLongPress(onDragStart = start, onDragEnd = end, onDragCancel = cancel) { change, _ -> move(change) }
                         }
@@ -925,7 +929,7 @@ private fun TodoBox(block: Block, kind: BlockKind.Todo, controller: EditorContro
                 null
             } else {
                 {
-                    haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                    haptics.toggle(it)
                     controller.setChecked(block.id, it, toBottom)
                 }
             },

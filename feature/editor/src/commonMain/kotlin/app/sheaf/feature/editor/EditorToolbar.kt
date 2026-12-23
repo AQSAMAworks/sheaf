@@ -108,7 +108,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
@@ -130,7 +129,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafTheme
-import app.sheaf.core.designsystem.hold
 import app.sheaf.core.designsystem.tick
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.TextStyle as InlineStyle
@@ -263,14 +261,12 @@ private fun ContinueActions(editor: EditorController, onPanel: (Boolean) -> Unit
 @Composable
 private fun RowScope.QuickActions(editor: EditorController, onFormat: () -> Unit, onInsertImage: (() -> Unit)?) {
     val strings = SheafTheme.strings
-    val haptics = LocalHapticFeedback.current
     val caret = caretState(editor)
     ToolButton(Icons.Rounded.TextFields, strings.format, onClick = onFormat)
     if (caret.hasRange) {
         InlineStyleButtons(editor, caret)
     } else {
         ToolToggle(Icons.Rounded.Checklist, strings.checklist, checked = caret.kind is BlockKind.Todo) {
-            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
             editor.toggleKind(BlockKind.Todo(false))
         }
         ToolToggle(Icons.AutoMirrored.Rounded.FormatListBulleted, strings.bulletedList, checked = caret.kind == BlockKind.Bullet) {
@@ -306,8 +302,8 @@ private fun MoveLineGrip(editor: EditorController) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     down.consume()
+                    // Seen at once and felt only as the line moves: a finger passing over on its way to Back feels nothing.
                     held = true
-                    haptics.hold()
                     val travel = LineTravel(step)
                     try {
                         drag(down.id) { change ->
@@ -569,7 +565,6 @@ private fun StyleLabel(choice: ParagraphStyle, size: TextUnit, autoSize: TextAut
 @Composable
 private fun ParagraphStyleStrip(editor: EditorController, kind: BlockKind?, choices: List<ParagraphStyle>, modifier: Modifier) {
     val strings = SheafTheme.strings
-    val haptics = LocalHapticFeedback.current
     val state = rememberLazyListState()
     val selected = choices.indexOfFirst { it.isOn(kind) }
     val fade = with(LocalDensity.current) { StripFade.toPx() }
@@ -604,7 +599,6 @@ private fun ParagraphStyleStrip(editor: EditorController, kind: BlockKind?, choi
             ToggleButton(
                 checked = choice.isOn(kind),
                 onCheckedChange = {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     editor.applyKind(choice.kind)
                 },
                 enabled = kind?.hasText == true,
@@ -658,7 +652,6 @@ private fun Modifier.fadingEdges(state: LazyListState, width: Dp): Modifier =
 @Composable
 private fun ParagraphStyles(editor: EditorController, kind: BlockKind?, choices: List<ParagraphStyle>, modifier: Modifier) {
     val strings = SheafTheme.strings
-    val haptics = LocalHapticFeedback.current
     Row(
         modifier.semantics { contentDescription = strings.paragraphStyles },
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -667,7 +660,6 @@ private fun ParagraphStyles(editor: EditorController, kind: BlockKind?, choices:
             ToggleButton(
                 checked = choice.isOn(kind),
                 onCheckedChange = {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     editor.applyKind(choice.kind)
                 },
                 enabled = kind?.hasText == true,

@@ -35,7 +35,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.RadioButton
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.geometry.Offset
@@ -62,7 +61,6 @@ import app.sheaf.core.designsystem.AnimatedAppIcon
 import app.sheaf.core.designsystem.AppIconArtwork
 import app.sheaf.core.designsystem.AppIconMask
 import app.sheaf.core.designsystem.SheafTheme
-import app.sheaf.core.designsystem.tick
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppIconCollection
 import app.sheaf.core.model.AppSettings
@@ -80,7 +78,6 @@ internal fun AppIconRow(
     onPreviewLaunch: (AppIcon) -> Unit,
 ) {
     val strings = SheafTheme.strings
-    val haptics = LocalHapticFeedback.current
     val current = settings.appIcon
     var selectedCollection by remember { mutableStateOf<AppIconCollection?>(null) }
     var previewMask by remember { mutableStateOf(AppIconMask.Squircle) }
@@ -142,7 +139,6 @@ internal fun AppIconRow(
                             }
                         }
                         .clickable {
-                            haptics.tick()
                             replayKey++
                         },
                 )
@@ -172,7 +168,6 @@ internal fun AppIconRow(
             ) {
                 AssistChip(
                     onClick = {
-                        haptics.tick()
                         replayKey++
                     },
                     label = { Text(strings.appIconReplay) },
@@ -180,7 +175,6 @@ internal fun AppIconRow(
                 )
                 AssistChip(
                     onClick = {
-                        haptics.tick()
                         onPreviewLaunch(current)
                     },
                     label = { Text(strings.appIconLaunchPreview) },
@@ -200,7 +194,6 @@ internal fun AppIconRow(
                     FilterChip(
                         selected = previewMask == mask,
                         onClick = {
-                            haptics.tick()
                             previewMask = mask
                         },
                         label = { Text(label) },
@@ -220,7 +213,6 @@ internal fun AppIconRow(
                     FilterChip(
                         selected = selectedCollection == collection,
                         onClick = {
-                            haptics.tick()
                             selectedCollection = collection
                         },
                         label = { Text(label) },
@@ -242,7 +234,6 @@ internal fun AppIconRow(
                                     chosen = icon == current,
                                     modifier = Modifier.size(cell),
                                 ) {
-                                    haptics.tick()
                                     onChange { it.copy(appIcon = icon) }
                                 }
                             }
