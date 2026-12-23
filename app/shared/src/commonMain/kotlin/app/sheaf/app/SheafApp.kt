@@ -27,11 +27,11 @@ import app.sheaf.feature.notes.NoteDragPayload
 import app.sheaf.feature.notes.NoteTransition
 import app.sheaf.feature.notes.noteContainer
 import app.sheaf.feature.notes.noteDropTarget
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import app.sheaf.core.designsystem.motion.tween
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.slideInHorizontally
+import app.sheaf.core.designsystem.motion.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme

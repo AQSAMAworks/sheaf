@@ -9,9 +9,14 @@ import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.TextStyle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -661,6 +666,75 @@ class NoteRepositoryTest {
         session.edit { } // a full read
         assertEquals(fast, session.content.value)
         session.close()
+    }
+
+    @Test
+    fun enterReadsBackOnlyItsTwoLinesAndMatchesAFullRead() = runTest {
+        val notes = repository()
+        val session = notes.open(notes.importMarkdown("# Plan\n\n- [x] one\n  - inner\n    - deeper\n- [ ] two\n\n## Head\n\nend"))
+        // In the middle of a line with others nested in it, at its end, at its start, in a heading and in the last line.
+        for ((line, offset) in listOf("one" to 2, "deeper" to 6, "on" to 0, "Head" to 2, "end" to 1)) {
+            val before = session.content.value.blocks
+            val caret = session.split(before.first { it.text == line }.id, offset)
+            val fast = session.content.value
+            assertEquals(before.size + 1, fast.blocks.size)
+            assertEquals(0, caret.offset)
+            assertTrue(fast.blocks.any { it.id == caret.block })
+            session.edit { } // a full read
+            assertEquals(fast, session.content.value, "split $line at $offset")
+        }
+        val lines = session.content.value.blocks.map { it.text }
+        assertEquals(listOf("", "on", "inner", "deeper", "", "e", "two", "He", "ad", "e", "nd"), lines)
+        session.close()
+    }
+
+    @Test
+    fun aScreenStartsWithWhatWasReadBeforeIt() = runTest {
+        val notes = repository()
+        notes.createFolder("Inbox")
+        val older = notes.importMarkdown("# Older")
+        Thread.sleep(3)
+        notes.importMarkdown("# Newer")
+        assertEquals(null, notes.lastSeen(NoteView.All), "nothing read yet")
+
+        notes.preload(NoteSort.Edited)
+        assertEquals(listOf("Newer", "Older"), notes.lastSeen(NoteView.All)?.map { it.title })
+        assertEquals(notes.lastSeen(NoteView.All), notes.lastSeen(NoteView.Calendar), "the calendar shows the same notes")
+        assertEquals(null, notes.lastSeen(NoteView.All, NoteSort.Title), "another order is another list")
+        assertEquals(listOf("Inbox"), notes.lastFolders.map { it.name })
+
+        // Writing in a note keeps the list good: the note comes first and says what it says now.
+        Thread.sleep(3)
+        val session = notes.open(older)
+        session.edit { setTitle("Older, changed") }
+        session.flush()
+        assertEquals(listOf("Older, changed", "Newer"), notes.lastSeen(NoteView.All)?.map { it.title })
+        assertEquals(notes.view(NoteView.All).first(), notes.lastSeen(NoteView.All), "as a fresh read has it")
+        session.close()
+    }
+
+    @Test
+    fun whatALockedNoteSaidIsNotShownFromAnEarlierRead() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // Something happens between the reading of a list and its arrival.
+        var meanwhile = {}
+        val slow = object : NoteStore by store {
+            override fun listView(view: NoteView, sort: NoteSort) = store.listView(view, sort).also { meanwhile() }
+        }
+        val notes = NoteRepository(slow, scope = scope, io = Dispatchers.IO)
+        val diary = notes.importMarkdown("# Diary\n\nSecret words")
+        meanwhile = {
+            meanwhile = {}
+            runBlocking { notes.changeDetails(diary) { it.copy(locked = true) } }
+        }
+        notes.view(NoteView.All, NoteSort.Title).first()
+        assertFalse("Secret" in notes.lastSeen(NoteView.All, NoteSort.Title).toString(), "read before the note was locked")
+
+        notes.preload(NoteSort.Title)
+        val now = notes.lastSeen(NoteView.All, NoteSort.Title)?.single()
+        assertEquals(true, now?.details?.locked)
+        assertFalse("Secret" in now.toString())
+        scope.cancel()
     }
 
     @Test

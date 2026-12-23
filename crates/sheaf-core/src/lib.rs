@@ -10,6 +10,7 @@
 mod backup;
 mod block;
 mod details;
+mod digest;
 mod doc;
 mod drawing;
 mod error;

@@ -22,6 +22,10 @@ mod markdown;
 mod note_doc;
 #[path = "random_sync.rs"]
 mod random_sync;
+#[path = "save_while_editing.rs"]
+mod save_while_editing;
+#[path = "slim_rows.rs"]
+mod slim_rows;
 #[path = "store.rs"]
 mod store;
 #[path = "sync.rs"]

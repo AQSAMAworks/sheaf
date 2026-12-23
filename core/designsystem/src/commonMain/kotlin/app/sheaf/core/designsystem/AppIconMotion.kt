@@ -5,12 +5,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import app.sheaf.core.designsystem.motion.spring
+import app.sheaf.core.designsystem.motion.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +22,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -295,9 +292,10 @@ fun AnimatedAppIcon(
 }
 
 /**
- * Full-screen animated opening reveal for [icon]. Plays the icon's signature choreography seamlessly on Sheaf's
- * ground surface, then blooms out into the app (or dismisses immediately if tapped). Used on cold start and for
- * live full-screen launch previews inside Settings.
+ * Full-screen animated opening reveal for [icon]: its signature choreography on Sheaf's ground surface, which then blooms
+ * out into the app. Used on cold start and for live full-screen launch previews inside Settings. It lies over an app
+ * that is already there and never makes anyone wait for it: a touch goes through to what is under it, and it is gone in
+ * a blink ([LaunchHold] and a short fade).
  */
 @Composable
 fun AppIconLaunchSplash(
@@ -313,30 +311,20 @@ fun AppIconLaunchSplash(
 
     LaunchedEffect(icon) {
         launch { ring.animateTo(1f, tween(durationMillis = 680, easing = FastOutSlowInEasing)) }
-        launch {
-            delay(140)
-            labelAlpha.animateTo(1f, tween(durationMillis = 220))
-        }
-        delay(620)
+        launch { labelAlpha.animateTo(1f, tween(durationMillis = 220)) }
+        delay(LaunchHold)
         exit.animateTo(1f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
         onFinished()
     }
 
-    val exitProgress = exit.value
-    val overlayAlpha = (1f - exitProgress).coerceIn(0f, 1f)
-    val zoomOut = 1f + 0.16f * exitProgress
     val primary = MaterialTheme.colorScheme.primary
 
+    // What moves is read as it is drawn, so the reveal composes once and leaves the frames to the app opening under it.
     Box(
         modifier
             .fillMaxSize()
-            .alpha(overlayAlpha)
+            .graphicsLayer { alpha = (1f - exit.value).coerceIn(0f, 1f) }
             .background(SheafTheme.extras.ground)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onFinished,
-            )
             .semantics { contentDescription = strings.appName },
         contentAlignment = Alignment.Center,
     ) {
@@ -353,6 +341,7 @@ fun AppIconLaunchSplash(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.graphicsLayer {
+                val zoomOut = 1f + 0.16f * exit.value
                 scaleX = zoomOut
                 scaleY = zoomOut
             },
@@ -368,8 +357,11 @@ fun AppIconLaunchSplash(
                 text = strings.appName,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.alpha(labelAlpha.value * (1f - exitProgress)),
+                modifier = Modifier.graphicsLayer { alpha = labelAlpha.value * (1f - exit.value) },
             )
         }
     }
 }
+
+/** How long the reveal holds before it fades. The icon goes on moving as it does. */
+private const val LaunchHold = 40L

@@ -56,6 +56,7 @@ import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.toggle
+import app.sheaf.core.designsystem.motion.sizeSpec
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.NoteId
@@ -282,7 +283,7 @@ internal fun TodoCard(
                 val folds = items.size > TODOS_FOLDED + 1
                 val paint = if (onPaint != null && !selecting) rememberPaintTicks<BlockId>() else null
                 Column(
-                    Modifier.animateContentSize()
+                    Modifier.animateContentSize(sizeSpec())
                         // A longer hold on a card lifts the note.
                         .paintTicks(paint, isDone = { key -> items.any { it.block == key && ticks.done(it) } }, holdIsTaken = true) { keys, done ->
                             onPaint?.invoke(keys.mapNotNull { key -> items.firstOrNull { it.block == key } }, done)

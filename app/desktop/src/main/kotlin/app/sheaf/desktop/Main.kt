@@ -2,7 +2,7 @@
 package app.sheaf.desktop
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
+import app.sheaf.core.designsystem.motion.fadeIn
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -128,6 +128,8 @@ fun main() {
                 val store = noteEngine().openStore(data.resolve("notes").path)
                 val settings = SettingsRepository(store = store, scope = scope, io = Dispatchers.IO)
                 val notes = NoteRepository(store = store, scope = scope, io = Dispatchers.IO, edits = Dispatchers.Main)
+                // Only a head start, so the window's first look has the notes in it: the list reads them itself if this fails.
+                runCatching { runBlocking { notes.preload(settings.settings.value.sort) } }
                 Opened(notes, settings, SyncManager(notes, settings, scope, syncPlatform(data, settings))).also { open ->
                     // Once per start: the trash past its retention (only when the settings could be read), empty
                     // notes left behind, then pictures no note uses. The desktop app never reopens a note as it

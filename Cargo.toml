@@ -11,7 +11,9 @@ repository = "https://github.com/AQSAMA/sheaf"
 loro = "1.20"
 uniffi = "0.33"
 thiserror = "2"
-rusqlite = { version = "0.44", features = ["bundled"] }
+memchr = "2.8"
+parking_lot = "0.12"
+rusqlite = { version = "0.44", features = ["bundled", "functions"] }
 blake3 = "1.8"
 unicode-normalization = "0.1.26"
 getrandom = "0.4"

@@ -10,6 +10,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.designsystem.motion.boundsSpec
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
 
 /**
  * The shell's shared transition between a phone's list and its note: the row or card a note is opened from grows
@@ -34,6 +37,9 @@ fun Modifier.noteContainer(id: NoteId?): Modifier {
         this@noteContainer.sharedBounds(
             rememberSharedContentState("note:${id.value}"),
             transition.visibility,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            boundsTransform = { _, _ -> boundsSpec() },
             clipInOverlayDuringTransition = OverlayClip(shape),
         )
     }

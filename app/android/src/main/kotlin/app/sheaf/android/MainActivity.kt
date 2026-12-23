@@ -29,7 +29,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
+import app.sheaf.core.designsystem.motion.fadeIn
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,6 +82,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -136,6 +137,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // First of all: the notes open on another thread while this one builds the screen, so neither waits for the other.
+        ReceiverScope.launch { runCatching { Notes.open(applicationContext) } }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // After rotation or process death the intent is the old one, and it was already handled, unless the process
@@ -564,7 +567,10 @@ internal object Notes {
     /** The store when it is open already (a second activity, or after rotation), else null. */
     fun ready(): Open? = instance
 
-    /** Opens the store on [Dispatchers.IO] the first time; at once after that. */
+    /**
+     * Opens the store on [Dispatchers.IO] the first time, with the first screen's notes already read, so that it shows
+     * them in its first frame; at once after that.
+     */
     suspend fun open(context: Context): Open = instance ?: withContext(Dispatchers.IO) {
         synchronized(this@Notes) {
             instance ?: run {
@@ -575,7 +581,10 @@ internal object Notes {
                 val settings = SettingsRepository(store, scope, Dispatchers.IO)
                 val app = context.applicationContext
                 val bell = ReminderAlarms(app) { appStrings(settings.settings.value.language, Locale.getDefault().toLanguageTag()) }
-                Open(NoteRepository(store, scope, Dispatchers.IO, edits = Dispatchers.Main), settings, scope, AndroidSyncPlatform(app), bell)
+                val notes = NoteRepository(store, scope, Dispatchers.IO, edits = Dispatchers.Main)
+                // Only a head start: the screen reads what it shows itself if this fails.
+                runCatching { runBlocking { notes.preload(settings.settings.value.sort) } }
+                Open(notes, settings, scope, AndroidSyncPlatform(app), bell)
             }.also { instance = it }
         }
     }

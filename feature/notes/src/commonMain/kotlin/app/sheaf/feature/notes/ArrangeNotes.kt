@@ -3,11 +3,11 @@ package app.sheaf.feature.notes
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import app.sheaf.core.designsystem.motion.animateFloatAsState
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.slideInVertically
+import app.sheaf.core.designsystem.motion.slideOutVertically
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
@@ -64,6 +64,7 @@ import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.drop
 import app.sheaf.core.designsystem.threshold
 import app.sheaf.core.designsystem.tick
+import app.sheaf.core.designsystem.motion.spring
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
 import kotlinx.coroutines.Job
@@ -305,7 +306,7 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, enabled: Boolean): Modifi
             arranging.release()?.let { (after, before) -> here.onPlace(note, after, before) }
             val from = arranging.at
             landing = scope.launch {
-                Animatable(1f).animateTo(0f) {
+                Animatable(1f).animateTo(0f, spring()) {
                     val to = here.slots().firstOrNull { it.note == note }?.at ?: return@animateTo
                     if (arranging.carried == note && !arranging.held) arranging.glide(from, to, value)
                 }

@@ -8,6 +8,10 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose-stability.conf"))
+}
+
 kotlin {
     android {
         namespace = "app.sheaf.feature.editor"

@@ -7,9 +7,10 @@
 
 use rusqlite::{Connection, params};
 
+use crate::digest::Digest;
 use crate::search::{self, Highlight};
 use crate::store::{self, NoteStore, NoteSummary};
-use crate::{BlockKind, NoteDoc, SheafError, Style};
+use crate::{Block, SheafError, Style};
 
 const SCHEME: &str = "sheaf://note/";
 /// The longest sentence kept beside a link, and how much of it may come before the link when it has to be cut.
@@ -62,29 +63,27 @@ impl NoteStore {
         limit: u32,
     ) -> Result<Vec<NoteSummary>, SheafError> {
         let terms = search::query_terms(&query);
-        let mut sql = String::from(
-            "SELECT n.rowid, f.title FROM notes n JOIN notes_fts f ON f.rowid = n.rowid
-             WHERE n.trashed_at IS NULL AND n.id != ? AND trim(n.title) != ''",
-        );
-        let mut args = vec![exclude];
-        for term in &terms {
-            sql.push_str(" AND f.title LIKE ? ESCAPE '\\'");
-            args.push(format!("%{}%", store::escape_like(term)));
-        }
-        sql.push_str(" ORDER BY n.updated_at DESC, n.rowid DESC");
-        if terms.is_empty() {
-            sql.push_str(&format!(" LIMIT {limit}"));
-        }
-        let db = self.db()?;
-        let mut found: Vec<(i64, String)> = db
-            .prepare_cached(&sql)?
-            .query_map(rusqlite::params_from_iter(args.iter()), |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })?
-            .collect::<Result<_, _>>()?;
-        // A stable sort, so equally close titles stay most recent first.
         let wanted = terms.join(" ");
-        found.sort_by_key(|(_, title)| closeness(title, &wanted));
+        let db = self.db()?;
+        let mut titles = db.prepare_cached(
+            "SELECT n.rowid, n.title FROM notes n
+             WHERE n.trashed_at IS NULL AND n.id != ?1 AND trim(n.title) != ''
+             ORDER BY n.updated_at DESC, n.rowid DESC",
+        )?;
+        let mut rows = titles.query([&exclude])?;
+        let mut found: Vec<(i64, u8)> = Vec::new();
+        while let Some(row) = rows.next()? {
+            let title = search::fold(row.get_ref(1)?.as_str().unwrap_or_default());
+            if terms.iter().all(|term| title.contains(term.as_str())) {
+                found.push((row.get(0)?, closeness(&title, &wanted)));
+                // With nothing typed every title is as close as the next, so the most recent are the answer.
+                if terms.is_empty() && found.len() >= limit as usize {
+                    break;
+                }
+            }
+        }
+        // A stable sort, so equally close titles stay most recent first.
+        found.sort_by_key(|&(_, closeness)| closeness);
         found.truncate(limit as usize);
         let mut stmt = db.prepare_cached(&format!("{} WHERE n.rowid = ?1", store::SUMMARY))?;
         found
@@ -126,48 +125,49 @@ pub(crate) fn note_url(id: &str) -> String {
 }
 
 /// One note's first link to another note.
-struct NoteLink {
+pub(crate) struct NoteLink {
     target: String,
     snippet: String,
     link: Highlight,
 }
 
-/// The notes `note` links to, each once, in reading order. Code shows no links, so it has none.
-fn note_links(note: &NoteDoc) -> Vec<NoteLink> {
-    let mut out: Vec<NoteLink> = Vec::new();
-    for block in note.blocks() {
-        if matches!(block.kind, BlockKind::Code { .. }) {
+/// Adds the notes `block` links to that `links` hasn't got yet, in reading order. Code shows no links, so a code
+/// block has none to give.
+pub(crate) fn collect(block: &Block, links: &mut Vec<NoteLink>) {
+    let target_of = |styles: &[Style]| {
+        styles.iter().find_map(|s| match s {
+            Style::Link { url } => note_id(url).map(str::to_owned),
+            _ => None,
+        })
+    };
+    if block.spans.iter().all(|s| target_of(&s.styles).is_none()) {
+        return;
+    }
+    // Runs of one link, in characters: a word in bold splits a link's text into several spans.
+    let mut runs: Vec<(String, usize, usize)> = Vec::new();
+    let mut text: Vec<char> = Vec::new();
+    for span in &block.spans {
+        let start = text.len();
+        text.extend(span.text.chars());
+        let Some(target) = target_of(&span.styles) else {
             continue;
-        }
-        // Runs of one link, in characters: a word in bold splits a link's text into several spans.
-        let mut runs: Vec<(String, usize, usize)> = Vec::new();
-        let mut text: Vec<char> = Vec::new();
-        for span in &block.spans {
-            let start = text.len();
-            text.extend(span.text.chars());
-            let target = span.styles.iter().find_map(|s| match s {
-                Style::Link { url } => note_id(url),
-                _ => None,
-            });
-            let Some(target) = target else { continue };
-            match runs.last_mut() {
-                Some((last, _, end)) if last == target && *end == start => *end = text.len(),
-                _ => runs.push((target.to_owned(), start, text.len())),
-            }
-        }
-        for (target, start, end) in runs {
-            if out.iter().any(|l| l.target == target) {
-                continue;
-            }
-            let (snippet, link) = sentence_around(&text, start, end);
-            out.push(NoteLink {
-                target,
-                snippet,
-                link,
-            });
+        };
+        match runs.last_mut() {
+            Some((last, _, end)) if *last == target && *end == start => *end = text.len(),
+            _ => runs.push((target, start, text.len())),
         }
     }
-    out
+    for (target, start, end) in runs {
+        if links.iter().any(|l| l.target == target) {
+            continue;
+        }
+        let (snippet, link) = sentence_around(&text, start, end);
+        links.push(NoteLink {
+            target,
+            snippet,
+            link,
+        });
+    }
 }
 
 /// The sentence holding characters `start..end` of `text`, cut around them when it is long, and where they are in it.
@@ -231,13 +231,13 @@ fn sentence_around(text: &[char], start: usize, end: usize) -> (String, Highligh
 }
 
 /// Copies the links of the note at `rowid` into the table backlinks are read from.
-pub(crate) fn index(tx: &Connection, rowid: i64, note: &NoteDoc) -> Result<(), SheafError> {
+pub(crate) fn index(tx: &Connection, rowid: i64, links: &[NoteLink]) -> Result<(), SheafError> {
     tx.prepare_cached("DELETE FROM note_links WHERE note = ?1")?
         .execute([rowid])?;
     let mut insert = tx.prepare_cached(
         "INSERT INTO note_links (note, target, snippet, link_start, link_end) VALUES (?1, ?2, ?3, ?4, ?5)",
     )?;
-    for l in note_links(note) {
+    for l in links {
         insert.execute(params![
             rowid,
             l.target,
@@ -270,7 +270,7 @@ pub(crate) fn migrate(db: &mut Connection) -> Result<(), SheafError> {
         .collect::<Result<_, _>>()?;
     for rowid in rowids {
         if let Some(note) = store::load_for_migration(&tx, rowid)? {
-            index(&tx, rowid, &note)?;
+            index(&tx, rowid, &Digest::of(&note).links)?;
         }
     }
     tx.execute_batch("PRAGMA user_version = 5;")?;

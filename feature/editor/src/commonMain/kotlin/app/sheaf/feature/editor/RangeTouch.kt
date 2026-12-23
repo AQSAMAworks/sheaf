@@ -75,8 +75,13 @@ internal class RangeTouch(private val controller: EditorController, private val 
     /** The note's own box, which everything here is measured in. */
     var root: LayoutCoordinates? = null
 
-    /** The lines as they are on screen, those inside a folded toggle left out. */
+    /**
+     * The lines as they are on screen, those inside a folded toggle left out. Which they are and what kind is always
+     * right; what they say may be older, so ask [now].
+     */
     var shown: List<Block> = emptyList()
+
+    private fun Block.now(): Block = controller.block(id) ?: this
 
     var input by mutableStateOf(RangeInput.Touch)
         private set
@@ -131,7 +136,7 @@ internal class RangeTouch(private val controller: EditorController, private val 
         val info = list.layoutInfo
         val byId = shown.associateBy { it.id.value }
         return info.visibleItemsInfo.mapNotNull { item ->
-            val block = byId[item.key as? String ?: return@mapNotNull null] ?: return@mapNotNull null
+            val block = byId[item.key as? String ?: return@mapNotNull null]?.now() ?: return@mapNotNull null
             val top = (item.offset - info.viewportStartOffset).toFloat()
             Row(block, top, top + item.size)
         }
@@ -324,10 +329,10 @@ internal class RangeTouch(private val controller: EditorController, private val 
 
     private fun step(key: Key, from: Caret): Caret? {
         val at = shown.indexOfFirst { it.id == from.block }
-        val block = shown.getOrNull(at) ?: return null
+        val block = shown.getOrNull(at)?.now() ?: return null
         val layout = fields[from.block]?.layout?.takeIf { block.kind.hasText }
         val length = block.extent
-        fun neighbour(down: Boolean): Block? = shown.getOrNull(if (down) at + 1 else at - 1)
+        fun neighbour(down: Boolean): Block? = shown.getOrNull(if (down) at + 1 else at - 1)?.now()
         when (key) {
             Key.DirectionUp, Key.DirectionDown -> {
                 val down = key == Key.DirectionDown

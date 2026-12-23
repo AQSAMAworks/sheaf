@@ -2,7 +2,19 @@
 
 use unicode_normalization::char::is_combining_mark;
 
+use crate::search;
+
 const MAX_TAG_CHARS: usize = 64;
+
+/// Adds the hashtags of `text` to `tags`, (folded key, label) pairs that hold each key once, as first written.
+pub(crate) fn collect(text: &str, tags: &mut Vec<(String, String)>) {
+    for label in hashtags(text) {
+        let key = search::fold(&label);
+        if !tags.iter().any(|(k, _)| *k == key) {
+            tags.push((key, label));
+        }
+    }
+}
 
 /// The hashtags in `text`, without the `#`, in order of appearance (repeats included).
 ///
@@ -10,6 +22,9 @@ const MAX_TAG_CHARS: usize = 64;
 /// letters, digits, combining marks (Arabic harakat), `_` and `-`. It needs at least one letter, so `#1` and a
 /// heading's `# ` are not tags. Trailing `-` and `_` are dropped.
 pub(crate) fn hashtags(text: &str) -> Vec<String> {
+    if !text.contains('#') {
+        return Vec::new();
+    }
     let chars: Vec<char> = text.chars().collect();
     let mut tags = Vec::new();
     let mut i = 0;

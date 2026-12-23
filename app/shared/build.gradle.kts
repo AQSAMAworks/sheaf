@@ -9,6 +9,10 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose-stability.conf"))
+}
+
 kotlin {
     android {
         namespace = "app.sheaf.app.shared"
@@ -51,11 +55,15 @@ kotlin {
 
 // `-Dsheaf.shots=<text>` makes the capture harness render only the shots whose names contain the text.
 val shotFilter = providers.systemProperty("sheaf.shots").orElse("")
+// `-Dsheaf.speed=<notes>` times the app on a library that size (Speed.kt).
+val speedNotes = providers.systemProperty("sheaf.speed").orElse("")
 val skipScreenshots = providers.gradleProperty("sheaf.skipScreenshots").map { it.toBoolean() }.orElse(false)
 tasks.withType<Test>().configureEach {
     // Spread screenshot shards and UI tests across all available CPU cores.
     maxParallelForks = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
     systemProperty("sheaf.shots", shotFilter.get())
+    systemProperty("sheaf.speed", speedNotes.get())
+    if (speedNotes.get().isNotEmpty()) testLogging.showStandardStreams = true
     if (skipScreenshots.get()) {
         exclude("**/*Screenshots*.class")
     }

@@ -1,3 +1,4 @@
+use super::slim_rows::with_wide_rows;
 use sheaf_core::{BlockKind, LibraryCounts, NoteDoc, NoteSort, NoteStore, NoteView, Style};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -326,6 +327,7 @@ fn library_counts_match_the_views() {
         pinned: count(NoteView::Pinned),
         todos: count(NoteView::Todos),
         unfiled: count(NoteView::Unfiled),
+        pictures: count(NoteView::Pictures),
         trash: count(NoteView::Trash),
     };
     assert_eq!(
@@ -335,6 +337,7 @@ fn library_counts_match_the_views() {
             pinned: 1,
             todos: 1,
             unfiled: 2,
+            pictures: 0,
             trash: 1
         }
     );
@@ -352,6 +355,7 @@ fn library_counts_match_the_views() {
             pinned: 0,
             todos: 0,
             unfiled: 0,
+            pictures: 0,
             trash: 0
         }
     );
@@ -421,7 +425,7 @@ fn opening_an_older_database_fills_in_word_counts_and_thumbnails() {
     drop(store);
 
     // Turn it back into a version 2 database.
-    let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
+    let db = with_wide_rows(&dir);
     db.execute_batch(
         "DROP INDEX notes_by_creation;
          DROP TABLE settings;
@@ -521,7 +525,8 @@ fn only_notes_with_nothing_in_them_are_removed_as_empty() {
     let recent = store.create_note().unwrap();
     let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
     db.execute(
-        "UPDATE notes SET snapshot = x'00ff00ff13371337' WHERE id = ?1",
+        "INSERT INTO note_snapshots (note, data)
+         SELECT rowid, x'00ff00ff13371337' FROM notes WHERE id = ?1",
         [&damaged],
     )
     .unwrap();
@@ -567,7 +572,7 @@ fn an_unreadable_note_does_not_stop_an_older_database_from_opening() {
     drop(store);
 
     // Back to a version 2 database, with one note's saved history damaged.
-    let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
+    let db = with_wide_rows(&dir);
     db.execute_batch(
         "DROP INDEX notes_by_creation;
          DROP TABLE settings;

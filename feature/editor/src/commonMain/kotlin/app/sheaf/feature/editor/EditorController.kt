@@ -965,6 +965,13 @@ class EditorController(
             _focus.value = Caret(block.id, 0)
             return
         }
+        if (change.inserted == "\n" && change.removed == 0) {
+            session.newUndoStep()
+            _focus.value = session.split(block.id, change.start)
+            _undoFloor.value = false
+            session.newUndoStep()
+            return
+        }
         val caret = step {
             if (change.removed > 0) deleteText(block.id, change.start, change.removed)
             var at = Caret(block.id, change.start)

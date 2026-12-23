@@ -9,7 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
+import app.sheaf.core.designsystem.motion.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -72,6 +72,10 @@ import app.sheaf.core.designsystem.noteColor
 import app.sheaf.core.designsystem.noteColorOfHue
 import app.sheaf.core.designsystem.noteHue
 import app.sheaf.core.designsystem.noteSeed
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.expandVertically
+import app.sheaf.core.designsystem.motion.shrinkVertically
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
@@ -166,7 +170,7 @@ internal fun NoteLookSheet(
                 }
                 ColorDot(if (custom) noteSeed(worn) else null, strings.lookColorCustom, custom || picking, Icons.Rounded.Colorize) { picking = !picking }
             }
-            AnimatedVisibility(picking || custom) {
+            AnimatedVisibility(picking || custom, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 HueSlider(noteHue(worn) ?: 220f) { hue -> onChange { it.copy(color = noteColorOfHue(hue)) } }
             }
 

@@ -309,7 +309,7 @@ fn a_library_from_before_sync_tells_its_folders_and_its_trash() {
     store.trash_note(id.clone()).unwrap();
     drop(store);
     // Back to version 5: nothing stamped, no details.
-    let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
+    let db = super::slim_rows::with_wide_rows(&dir);
     db.execute_batch(
         "DROP TRIGGER sync_folder_new;
          DROP TRIGGER sync_folder_changed;
@@ -428,7 +428,7 @@ fn a_store_from_before_rows_were_heard_of_is_brought_up_to_date() {
     let id = store.import_markdown("old".into()).unwrap();
     store.trash_note(id).unwrap();
     drop(store);
-    let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
+    let db = super::slim_rows::with_wide_rows(&dir);
     db.execute_batch("ALTER TABLE sync_rows DROP COLUMN heard_at; PRAGMA user_version = 6;")
         .unwrap();
     drop(db);

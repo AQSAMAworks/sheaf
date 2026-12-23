@@ -6,12 +6,13 @@ use loro::{
     ExportMode, LoroDoc, LoroMap, LoroText, LoroTree, LoroValue, TextDelta, TreeID, TreeParentId,
     UndoManager, VersionVector,
 };
+use parking_lot::{ReentrantMutex, ReentrantMutexGuard};
 
 use crate::block::{STROKES, TEXT};
 use crate::drawing::{self, Stroke};
 use crate::style::style_config;
 use crate::{Block, BlockKind, NoteDetails, SheafError, Span, Style};
-use crate::{ink, search, table, tags};
+use crate::{ink, table, tags};
 
 const TITLE: &str = "title";
 const BLOCKS: &str = "blocks";
@@ -45,6 +46,8 @@ pub struct Caret {
 #[derive(uniffi::Object)]
 pub struct NoteDoc {
     doc: LoroDoc,
+    /// Held by whoever is in the note, see [`NoteDoc::turn`].
+    turn: ReentrantMutex<()>,
     /// `None` for copies the store opens for its own work, which never undo.
     undo: Mutex<Option<UndoManager>>,
     /// Set by [`NoteDoc::new_undo_step`]: the next edit starts a step of its own.
@@ -79,17 +82,20 @@ impl NoteDoc {
 
     /// Merges changes from another copy of this note. Safe to call with changes it already has.
     pub fn import(&self, bytes: Vec<u8>) -> Result<(), SheafError> {
+        let _turn = self.turn();
         self.doc.import(&bytes)?;
         Ok(())
     }
 
     /// The whole note, history included.
     pub fn export_snapshot(&self) -> Result<Vec<u8>, SheafError> {
+        let _turn = self.turn();
         Ok(self.doc.export(ExportMode::Snapshot)?)
     }
 
     /// Changes made after `since` (a value from [`NoteDoc::version`]); an empty `since` means all of them.
     pub fn export_updates(&self, since: Vec<u8>) -> Result<Vec<u8>, SheafError> {
+        let _turn = self.turn();
         let from = if since.is_empty() {
             VersionVector::default()
         } else {
@@ -100,15 +106,18 @@ impl NoteDoc {
 
     /// An opaque marker of which changes this copy has.
     pub fn version(&self) -> Vec<u8> {
+        let _turn = self.turn();
         self.doc.oplog_vv().encode()
     }
 
     pub fn title(&self) -> String {
+        let _turn = self.turn();
         self.title_text().to_string()
     }
 
     /// Replaces the title with the smallest edit, so concurrent title edits merge.
     pub fn set_title(&self, title: String) -> Result<(), SheafError> {
+        let _turn = self.turn();
         self.title_text()
             .update(&title, Default::default())
             .map_err(|e| SheafError::Engine {
@@ -120,6 +129,7 @@ impl NoteDoc {
 
     /// Whether the note is pinned to the top of the library.
     pub fn pinned(&self) -> bool {
+        let _turn = self.turn();
         matches!(
             self.props().get(PINNED).and_then(|v| v.into_value().ok()),
             Some(LoroValue::Bool(true))
@@ -127,6 +137,7 @@ impl NoteDoc {
     }
 
     pub fn set_pinned(&self, pinned: bool) -> Result<(), SheafError> {
+        let _turn = self.turn();
         if self.pinned() != pinned {
             self.props().insert(PINNED, pinned)?;
             self.commit_props();
@@ -136,6 +147,7 @@ impl NoteDoc {
 
     /// The id of the folder holding the note, or `None` when it is in no folder.
     pub fn folder(&self) -> Option<String> {
+        let _turn = self.turn();
         match self.props().get(FOLDER).and_then(|v| v.into_value().ok()) {
             Some(LoroValue::String(s)) if !s.is_empty() => Some(s.to_string()),
             _ => None,
@@ -143,6 +155,7 @@ impl NoteDoc {
     }
 
     pub fn set_folder(&self, folder: Option<String>) -> Result<(), SheafError> {
+        let _turn = self.turn();
         if self.folder() == folder {
             return Ok(());
         }
@@ -157,6 +170,7 @@ impl NoteDoc {
 
     /// Reverts this session's most recent undo step. Returns false when there was nothing to undo.
     pub fn undo(&self) -> Result<bool, SheafError> {
+        let _turn = self.turn();
         match self.undo_manager()?.as_mut() {
             Some(undo) => Ok(undo.undo()?),
             None => Ok(false),
@@ -166,6 +180,7 @@ impl NoteDoc {
     /// Applies again the step the last [`NoteDoc::undo`] reverted. Returns false when there was nothing to redo.
     /// Any new edit clears what can be redone.
     pub fn redo(&self) -> Result<bool, SheafError> {
+        let _turn = self.turn();
         match self.undo_manager()?.as_mut() {
             Some(undo) => Ok(undo.redo()?),
             None => Ok(false),
@@ -173,6 +188,7 @@ impl NoteDoc {
     }
 
     pub fn can_undo(&self) -> bool {
+        let _turn = self.turn();
         self.undo_manager()
             .ok()
             .and_then(|u| u.as_ref().map(UndoManager::can_undo))
@@ -180,6 +196,7 @@ impl NoteDoc {
     }
 
     pub fn can_redo(&self) -> bool {
+        let _turn = self.turn();
         self.undo_manager()
             .ok()
             .and_then(|u| u.as_ref().map(UndoManager::can_redo))
@@ -189,6 +206,7 @@ impl NoteDoc {
     /// Ends the current undo step, so the next edit undoes on its own even if it comes quickly (after Enter,
     /// a style change or a paste, say).
     pub fn new_undo_step(&self) -> Result<(), SheafError> {
+        let _turn = self.turn();
         if let Some(undo) = self.undo_manager()?.as_mut() {
             // Merging is judged when an edit commits, so it is turned off until the next one has.
             undo.set_merge_interval(0);
@@ -199,14 +217,25 @@ impl NoteDoc {
 
     /// Hashtags written in the title and text (not in code blocks), each once, as first written.
     pub fn tags(&self) -> Vec<String> {
-        self.tag_keys()
-            .into_iter()
-            .map(|(_, label)| label)
-            .collect()
+        let _turn = self.turn();
+        let mut tags = Vec::new();
+        tags::collect(&self.title(), &mut tags);
+        for block in self.blocks() {
+            match &block.kind {
+                BlockKind::Code { .. } => {}
+                BlockKind::Table { rows, .. } => tags::collect(&table::line(rows), &mut tags),
+                _ => {
+                    let text: String = block.spans.into_iter().map(|s| s.text).collect();
+                    tags::collect(&text, &mut tags);
+                }
+            }
+        }
+        tags.into_iter().map(|(_, label)| label).collect()
     }
 
     /// Every block in reading order.
     pub fn blocks(&self) -> Vec<Block> {
+        let _turn = self.turn();
         let tree = self.tree();
         let mut out = Vec::new();
         let mut stack: Vec<(TreeID, Option<String>, u32)> = children(&tree, TreeParentId::Root)
@@ -227,6 +256,7 @@ impl NoteDoc {
     }
 
     pub fn block(&self, id: String) -> Result<Block, SheafError> {
+        let _turn = self.turn();
         let tree = self.tree();
         let node = self.node(&id)?;
         let parent = match tree.parent(node) {
@@ -250,6 +280,7 @@ impl NoteDoc {
         kind: BlockKind,
         text: String,
     ) -> Result<String, SheafError> {
+        let _turn = self.turn();
         kind.validate()?;
         let parent = self.parent_id(parent)?;
         let tree = self.tree();
@@ -267,6 +298,7 @@ impl NoteDoc {
 
     /// Deletes a block and everything nested in it.
     pub fn delete_block(&self, id: String) -> Result<(), SheafError> {
+        let _turn = self.turn();
         let node = self.node(&id)?;
         self.tree().delete(node)?;
         self.commit();
@@ -280,6 +312,7 @@ impl NoteDoc {
         parent: Option<String>,
         index: u32,
     ) -> Result<(), SheafError> {
+        let _turn = self.turn();
         let node = self.node(&id)?;
         let parent = self.parent_id(parent)?;
         let tree = self.tree();
@@ -303,6 +336,7 @@ impl NoteDoc {
     /// Adds a stroke on top of drawing `id` and returns the stroke's id (the one given, or a new one when it is
     /// empty). Each stroke is an undo step of its own, however quickly the next one follows.
     pub fn add_stroke(&self, id: String, stroke: Stroke) -> Result<String, SheafError> {
+        let _turn = self.turn();
         let list = self.strokes(&id)?;
         let mut stroke = stroke.validated()?;
         if stroke.id.is_empty() {
@@ -318,6 +352,7 @@ impl NoteDoc {
     /// Erases the strokes of drawing `id` whose ids are in `strokes`, in one change and one undo step. Ids it
     /// doesn't hold (erased already, on another device say) are skipped. Returns how many were erased.
     pub fn erase_strokes(&self, id: String, strokes: Vec<String>) -> Result<u32, SheafError> {
+        let _turn = self.turn();
         let list = self.strokes(&id)?;
         self.new_undo_step()?;
         let erased = drawing::erase(&list, &strokes)?;
@@ -330,6 +365,7 @@ impl NoteDoc {
 
     /// Erases every stroke of drawing `id` in one undoable change.
     pub fn clear_drawing(&self, id: String) -> Result<(), SheafError> {
+        let _turn = self.turn();
         let list = self.strokes(&id)?;
         if !list.is_empty() {
             self.new_undo_step()?;
@@ -341,6 +377,7 @@ impl NoteDoc {
     }
 
     pub fn set_kind(&self, id: String, kind: BlockKind) -> Result<(), SheafError> {
+        let _turn = self.turn();
         let meta = self.meta(&id)?;
         kind.write(&meta)?;
         self.commit();
@@ -348,6 +385,7 @@ impl NoteDoc {
     }
 
     pub fn insert_text(&self, id: String, offset: u32, text: String) -> Result<(), SheafError> {
+        let _turn = self.turn();
         let body = self.text(&id)?;
         check_offset(&body, offset)?;
         body.insert_utf16(offset as usize, &text)?;
@@ -356,6 +394,7 @@ impl NoteDoc {
     }
 
     pub fn delete_text(&self, id: String, offset: u32, length: u32) -> Result<(), SheafError> {
+        let _turn = self.turn();
         let body = self.text(&id)?;
         check_range(&body, offset, offset.saturating_add(length))?;
         body.delete_utf16(offset as usize, length as usize)?;
@@ -371,6 +410,7 @@ impl NoteDoc {
         end: u32,
         style: Style,
     ) -> Result<(), SheafError> {
+        let _turn = self.turn();
         let body = self.text(&id)?;
         check_range(&body, start, end)?;
         if start < end {
@@ -388,6 +428,7 @@ impl NoteDoc {
         end: u32,
         style: Style,
     ) -> Result<(), SheafError> {
+        let _turn = self.turn();
         let body = self.text(&id)?;
         check_range(&body, start, end)?;
         if start < end {
@@ -401,6 +442,7 @@ impl NoteDoc {
     /// new block below; a heading continues as a paragraph and a todo as an unchecked todo. At the very start
     /// of a non-empty block, an empty block opens above instead and the caret stays put.
     pub fn split_block(&self, id: String, offset: u32) -> Result<Caret, SheafError> {
+        let _turn = self.turn();
         let node = self.node(&id)?;
         let tree = self.tree();
         let meta = tree.get_meta(node)?;
@@ -442,6 +484,7 @@ impl NoteDoc {
     /// table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
     /// first block.
     pub fn merge_into_previous(&self, id: String) -> Result<Option<Caret>, SheafError> {
+        let _turn = self.turn();
         let node = self.node(&id)?;
         let order: Vec<TreeID> = self.order();
         let Some(pos) = order.iter().position(|n| *n == node) else {
@@ -497,16 +540,19 @@ impl NoteDoc {
 
     /// The note as Markdown: the title as `# Title`, then its blocks. See `markdown` for the dialect.
     pub fn to_markdown(&self) -> String {
+        let _turn = self.turn();
         crate::markdown::write(self)
     }
 
     /// Appends the blocks written in `markdown`. A leading `# Title` becomes the title if the note has none.
     pub fn append_markdown(&self, markdown: String) -> Result<(), SheafError> {
+        let _turn = self.turn();
         crate::markdown::read(self, &markdown)
     }
 
     /// Title and block text, one block per line, for the search index.
     pub fn plain_text(&self) -> String {
+        let _turn = self.turn();
         let mut out = self.title();
         for line in self.block_lines() {
             out.push('\n');
@@ -517,82 +563,6 @@ impl NoteDoc {
 }
 
 impl NoteDoc {
-    /// Block text without the title, one block per line.
-    pub(crate) fn body_text(&self) -> String {
-        self.block_lines().join("\n")
-    }
-
-    /// Attachment hashes the note shows, in reading order: those image blocks point at and the pictures of its
-    /// drawings.
-    pub(crate) fn attachments(&self) -> Vec<String> {
-        self.blocks()
-            .into_iter()
-            .filter_map(|b| match b.kind {
-                BlockKind::Image { attachment } if !attachment.is_empty() => Some(attachment),
-                // A drawing with nothing on it has no picture to show.
-                BlockKind::Drawing { strokes } if !strokes.is_empty() => {
-                    Some(drawing::preview_hash(&strokes))
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// The strokes of each drawing, for the store to keep their pictures.
-    pub(crate) fn drawings(&self) -> Vec<Vec<Stroke>> {
-        self.blocks()
-            .into_iter()
-            .filter_map(|b| match b.kind {
-                BlockKind::Drawing { strokes } if !strokes.is_empty() => Some(strokes),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// Hashtags as (folded key, label) pairs, unique by key.
-    pub(crate) fn tag_keys(&self) -> Vec<(String, String)> {
-        let mut texts = vec![self.title()];
-        texts.extend(
-            self.blocks()
-                .into_iter()
-                .filter(|b| !matches!(b.kind, BlockKind::Code { .. }))
-                .map(|b| match b.kind {
-                    BlockKind::Table { rows, .. } => table::line(&rows),
-                    _ => b.spans.into_iter().map(|s| s.text).collect::<String>(),
-                }),
-        );
-        let mut out: Vec<(String, String)> = Vec::new();
-        for label in texts.iter().flat_map(|t| tags::hashtags(t)) {
-            let key = search::fold(&label);
-            if !out.iter().any(|(k, _)| *k == key) {
-                out.push((key, label));
-            }
-        }
-        out
-    }
-
-    /// To-do blocks as (open, done).
-    pub(crate) fn todo_counts(&self) -> (u32, u32) {
-        self.blocks()
-            .into_iter()
-            .fold((0, 0), |(open, done), b| match b.kind {
-                BlockKind::Todo { checked: true } => (open, done + 1),
-                BlockKind::Todo { checked: false } => (open + 1, done),
-                _ => (open, done),
-            })
-    }
-
-    /// Words in the title and text, for the library. Latin, Arabic and other alphabets count runs of
-    /// letters and digits (marks such as harakat, and an apostrophe or hyphen inside a word, don't split one);
-    /// each Chinese or Japanese character counts as a word.
-    pub(crate) fn word_count(&self) -> u32 {
-        let mut count = count_words(&self.title());
-        for line in self.block_lines() {
-            count += count_words(&line);
-        }
-        count
-    }
-
     /// Starts keeping undo history. Called once the note's saved history is loaded, so that is not undoable.
     pub(crate) fn track_undo(&self) -> Result<(), SheafError> {
         let mut slot = self.undo_manager()?;
@@ -648,6 +618,15 @@ impl NoteDoc {
         })
     }
 
+    /// One thread at a time in a note. An editor types in it while a save on another thread reads it, and Loro
+    /// commits whatever has been done so far when it is read: in the middle of an edit that cuts its undo step in
+    /// two, and the two can also end up waiting for each other's locks for good. Everything exported takes a turn, for
+    /// as long as it runs; one thread can take it again. Never wait for the store with a turn in hand: the store
+    /// takes one while it is locked.
+    pub(crate) fn turn(&self) -> ReentrantMutexGuard<'_, ()> {
+        self.turn.lock()
+    }
+
     pub(crate) fn loro(&self) -> &LoroDoc {
         &self.doc
     }
@@ -679,6 +658,7 @@ impl NoteDoc {
         doc.get_tree(BLOCKS).enable_fractional_index(0);
         Ok(Self {
             doc,
+            turn: ReentrantMutex::new(()),
             undo: Mutex::new(None),
             split_undo: AtomicBool::new(false),
         })
@@ -767,31 +747,42 @@ impl NoteDoc {
     }
 }
 
-fn count_words(text: &str) -> u32 {
-    let chars: Vec<char> = text.chars().collect();
+/// Words in `text`. Latin, Arabic and other alphabets count runs of letters and digits (marks such as harakat, and
+/// an apostrophe or hyphen inside a word, don't split one); each Chinese or Japanese character counts as a word.
+pub(crate) fn count_words(text: &str) -> u32 {
+    let mut chars = text.chars().peekable();
     let mut count = 0;
     let mut in_word = false;
-    for (i, &c) in chars.iter().enumerate() {
-        let next = chars.get(i + 1).copied();
-        if is_ideograph(c) {
-            count += 1;
-            in_word = false;
-        } else if c.is_alphanumeric() {
-            if !in_word {
+    let mut prev = ' ';
+    while let Some(c) = chars.next() {
+        if is_letter(c) {
+            if is_ideograph(c) {
+                count += 1;
+                in_word = false;
+            } else if !in_word {
                 count += 1;
                 in_word = true;
             }
+        } else if c == ' ' {
+            in_word = false;
         } else if unicode_normalization::char::is_combining_mark(c)
             || matches!(c, '\u{0640}' | '\u{200C}' | '\u{200D}')
         {
             // Harakat, accents, tatweel and joiners never split a word.
-        } else if in_word && inside_word(c, chars[i - 1], next) {
+        } else if in_word && inside_word(c, prev, chars.peek().copied()) {
             // "don't", "well-known", "3.14" and "1,000" are one word each.
         } else {
             in_word = false;
         }
+        prev = c;
     }
     count
+}
+
+/// Whether `c` is part of a word. The letters most text is made of are known without looking them up.
+fn is_letter(c: char) -> bool {
+    matches!(c, 'a'..='z' | 'A'..='Z' | '\u{0621}'..='\u{063A}' | '\u{0641}'..='\u{064A}')
+        || (!matches!(c, ' '..='/') && (c.is_alphanumeric() || is_ideograph(c)))
 }
 
 /// Whether punctuation between `prev` and `next` keeps a word going.
@@ -866,6 +857,13 @@ fn check_range(body: &LoroText, start: u32, end: u32) -> Result<(), SheafError> 
         return Err(SheafError::invalid(format!(
             "range {start}..{end} is outside 0..{len}"
         )));
+    }
+    // The ends of the text split nothing, and that is where most typing happens.
+    if [start as usize, end as usize]
+        .iter()
+        .all(|&at| at == 0 || at == len)
+    {
+        return Ok(());
     }
     // An offset between the two halves of a surrogate pair (an emoji, say) would corrupt the note
     // for every device that syncs it, so refuse it here.
@@ -968,4 +966,36 @@ fn spans(text: &LoroText) -> Vec<Span> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_letters_known_at_once_are_letters() {
+        for c in '\0'..=char::MAX {
+            assert_eq!(
+                is_letter(c),
+                c.is_alphanumeric() || is_ideograph(c),
+                "U+{:04X}",
+                c as u32
+            );
+        }
+    }
+
+    #[test]
+    fn words_are_counted_in_any_script() {
+        for (text, words) in [
+            ("", 0),
+            ("  one  two\tthree\n", 3),
+            ("don't stop, well-known 3.14 and 1,000 - ok", 7),
+            ("كَتَبَ أحمدُ الدرسَ، ســلام", 4),
+            ("日本語 text", 4),
+            ("a-", 1),
+            ("'quoted'", 1),
+        ] {
+            assert_eq!(count_words(text), words, "{text:?}");
+        }
+    }
 }

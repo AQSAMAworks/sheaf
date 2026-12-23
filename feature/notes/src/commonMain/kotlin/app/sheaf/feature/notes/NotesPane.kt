@@ -9,9 +9,9 @@ import app.sheaf.core.model.Experiment
 import app.sheaf.core.designsystem.NoteTheme
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import app.sheaf.core.designsystem.motion.animateDpAsState
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,6 +101,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -151,12 +152,14 @@ import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.TodoItem
 import app.sheaf.core.model.SearchHit
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
+import app.sheaf.core.designsystem.motion.expandVertically
+import app.sheaf.core.designsystem.motion.shrinkVertically
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -191,7 +194,8 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.core.animateFloatAsState
+import app.sheaf.core.designsystem.motion.animateFloatAsState
+import app.sheaf.core.designsystem.motion.movingItem
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBars
@@ -246,8 +250,10 @@ fun NotesPane(
     val strings = SheafTheme.strings
     val paneScope = rememberCoroutineScope()
     val scope = actionScope ?: paneScope
-    val loaded by remember(view, settings.sort) { notes.view(view, settings.sort) }.collectAsState(initial = null)
-    val folders by notes.folders.collectAsState(initial = emptyList())
+    // What was last read of this list shows in the first frame: the app's first, and the one that comes back from a note.
+    val loaded by remember(view, settings.sort) { notes.view(view, settings.sort) }
+        .collectAsState(initial = remember { notes.lastSeen(view, settings.sort) })
+    val folders by notes.folders.collectAsState(initial = remember { notes.lastFolders })
     val folderMap = remember(folders) { folders.associateBy { it.id } }
     val now by rememberNow()
     val zone = remember { TimeZone.currentSystemDefault() }
@@ -418,7 +424,7 @@ fun NotesPane(
     // A locked note's words aren't copied from a list, so neither is a selection holding one.
     val copyable = current.none { it.details.locked && it.id in state.selection }
     val allPinned = state.selection.all { id -> current.firstOrNull { it.id == id }?.pinned == true }
-    val byId = remember(library, current) { (library + current).associateBy { it.id } }
+    val byId by remember(library, current) { lazy(LazyThreadSafetyMode.NONE) { (library + current).associateBy { it.id } } }
     val mark = SheafTheme.extras.mark
     val onMark = SheafTheme.extras.onMark
     // A result is the same row as in the list, its matches marked: folder, checklist and picture in
@@ -760,7 +766,7 @@ fun NotesPane(
                         shownSections.forEach { section ->
                             section.title?.let { title -> fullLine("title:${section.key}") { sectionHeading(section, title, 0.dp) } }
                             if (arranging || !section.folded(state)) {
-                                items(state.arrangement.arranged(section.notes), key = { it.id.value }) { note -> rowFor(note, 0, 1, Modifier.animateItem(), Modifier) }
+                                items(state.arrangement.arranged(section.notes), key = { it.id.value }) { note -> rowFor(note, 0, 1, movingItem(), Modifier) }
                             }
                         }
                     }
@@ -793,7 +799,7 @@ fun NotesPane(
                                 onOpen = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) },
                                 onLongClick = { state.toggle(note.id) },
                                 onPaint = if (Experiment.PaintTicks in settings.experiments) ({ items, done -> actions.paint(note.id, items, done, ticks) }) else null,
-                                modifier = Modifier.animateItem().padding(horizontal = Gutter).padding(top = 12.dp).then(carry(note)),
+                                modifier = movingItem().padding(horizontal = Gutter).padding(top = 12.dp).then(carry(note)),
                             )
                         } else shownSections.forEach { section ->
                             section.title?.let { title ->
@@ -804,7 +810,7 @@ fun NotesPane(
                                     note,
                                     index,
                                     count,
-                                    Modifier.animateItem(),
+                                    movingItem(),
                                     Modifier
                                         .padding(horizontal = Gutter)
                                         .padding(bottom = if (index < count - 1) SegmentGap else 0.dp),
@@ -1630,6 +1636,9 @@ private fun PaneSearchBar(
 /** What a search looks in: everything, or the same smart views the list's chips offer, or the list's own view. */
 private enum class SearchScope { All, Pinned, Todos, Pictures, Unfiled, Folder, ThisView }
 
+/** The [hits] a search for [query] gave. */
+private class Answer(val query: String, val hits: List<SearchHit>)
+
 /** How many results a search asks for: a page when it shows them all, more when a scope narrows them after. */
 internal fun searchLimit(narrowed: Boolean): Int = if (narrowed) 500 else 50
 
@@ -1663,7 +1672,7 @@ private fun matchRanges(text: String, query: String): List<IntRange> = buildList
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalCoroutinesApi::class)
 @Composable
 private fun SearchResults(
     notes: NoteRepository,
@@ -1681,11 +1690,6 @@ private fun SearchResults(
     val strings = SheafTheme.strings
     val hasFolders = folders.isNotEmpty()
     var scopeFolder by remember { mutableStateOf<FolderId?>(null) }
-    var settled by remember { mutableStateOf(state.query) }
-    LaunchedEffect(state.query) {
-        if (state.query.isNotBlank() && settled.isNotBlank()) delay(150) // wait for a pause in typing
-        settled = state.query
-    }
     var scopeChoice by remember { mutableStateOf(SearchScope.All) }
     var period by remember { mutableStateOf<SearchPeriod?>(null) }
     val narrowed = scopeChoice != SearchScope.All || period != null
@@ -1693,9 +1697,16 @@ private fun SearchResults(
     val now by rememberNow()
     val zone = remember { TimeZone.currentSystemDefault() }
     val limit = searchLimit(narrowed)
-    // The library's index leaves the trash out, so in the trash the search looks through its own list.
-    val hits by remember(settled, narrowed, trash) { if (trash) flowOf(emptyList()) else notes.search(settled, limit = limit) }
-        .collectAsState(initial = emptyList())
+    // Every letter searches at once: the answer is there before the next one. What was found comes with what it was
+    // found for, so the page never says one search's words over another's results. The library's index leaves the
+    // trash out, so in the trash the search looks through its own list.
+    val answer by remember(notes, state, limit, trash) {
+        snapshotFlow { state.query }.flatMapLatest { query ->
+            if (trash || query.isBlank()) flowOf(Answer(query, emptyList())) else notes.search(query, limit = limit).map { Answer(query, it) }
+        }
+    }.collectAsState(initial = Answer("", emptyList()))
+    val settled = answer.query
+    val hits = answer.hits
     val trashHits = remember(settled, viewNotes, trash) { if (trash) searchList(viewNotes, settled) else emptyList() }
     val scopeView = when (scopeChoice) {
         SearchScope.Pinned -> NoteView.Pinned
