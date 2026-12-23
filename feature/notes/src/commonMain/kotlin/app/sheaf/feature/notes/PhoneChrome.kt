@@ -121,7 +121,7 @@ internal fun dockPlaces(calendar: Boolean): List<DockPlace> = DockPlace.entries.
 internal const val DOCK_CREATE = 3
 
 private val DockHeight = 64.dp
-private val DockMargin = 12.dp
+internal val DockMargin = 12.dp
 private val TopBarHeight = 48.dp
 
 /** The room the top buttons take over a list, under the status bar. */

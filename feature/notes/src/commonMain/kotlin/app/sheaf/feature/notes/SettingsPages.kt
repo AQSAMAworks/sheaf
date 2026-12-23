@@ -207,7 +207,7 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         Setting.Sort -> MenuRow(
             Icons.AutoMirrored.Outlined.Sort,
             title,
-            listOf(NoteSort.Edited to s.sortEdited, NoteSort.Created to s.sortCreated, NoteSort.Title to s.sortTitle),
+            listOf(NoteSort.Edited to s.sortEdited, NoteSort.Created to s.sortCreated, NoteSort.Title to s.sortTitle, NoteSort.Manual to s.sortManual),
             settings.sort,
         ) { v -> change { it.copy(sort = v) } }
         Setting.GroupByDate -> SwitchRow(Icons.Outlined.CalendarMonth, title, hint, settings.groupByDate) { v -> change { it.copy(groupByDate = v) } }

@@ -43,8 +43,14 @@ class NotesPaneState(
     /** The phone's dock: which of its cards is open, and where the finger is on it. Back and Esc close it first. */
     val dock = PeekNavState().apply { if (creating) open(DOCK_CREATE) }
 
-    /** Something small is open over the list, which Back closes first: a card of the dock, or the calendar's months. */
-    val menuOpen: Boolean get() = dock.isOpen || calendar.choosing
+    /** Something is going on over the list, which Back ends first: a card of the dock, the calendar's months, or arranging. */
+    val menuOpen: Boolean get() = dock.isOpen || calendar.choosing || arranging
+
+    /** The notes are being put in someone's own order: nothing opens, and every row has a handle. */
+    var arranging by mutableStateOf(false)
+
+    /** What is carried about meanwhile, and the order it is leaving behind. */
+    internal val arrangement = NotesArranging()
 
     /** The sheet of templates is open, from any of the ways to start a note. */
     var choosingTemplate by mutableStateOf(choosingTemplate)
@@ -82,7 +88,11 @@ class NotesPaneState(
     }
 
     fun closeMenu() {
-        if (dock.isOpen) dock.dismiss() else calendar.choosing = false
+        when {
+            dock.isOpen -> dock.dismiss()
+            calendar.choosing -> calendar.choosing = false
+            else -> arranging = false
+        }
     }
 
     /** Opens search on [words]; with none, on an empty field. */
@@ -102,6 +112,7 @@ class NotesPaneState(
      */
     fun reset() {
         clearSelection()
+        arranging = false
         calendar.reset()
         listState.requestScrollToItem(0)
         gridState.requestScrollToItem(0)

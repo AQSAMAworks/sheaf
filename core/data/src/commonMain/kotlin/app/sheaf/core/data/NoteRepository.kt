@@ -14,6 +14,7 @@ import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteOrder
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
@@ -109,7 +110,34 @@ class NoteRepository(
 
     /** The notes one library view shows, in [sort] order, kept fresh as notes change. */
     fun view(view: NoteView, sort: NoteSort = NoteSort.Edited): Flow<List<NoteSummary>> =
-        live { store.listView(view, sort) }
+        if (sort == NoteSort.Manual && view != NoteView.Trash && view != NoteView.Calendar) {
+            live { order().sort(store.listView(view, NoteSort.Edited)) }
+        } else {
+            live { store.listView(view, sort) }
+        }
+
+    /** Someone's own order of their notes, read when it is first asked for. */
+    @Volatile
+    private var ownOrder: NoteOrder? = null
+    private val arranging = Mutex()
+
+    private fun order(): NoteOrder = ownOrder ?: NoteOrder.decode(store.setting(NOTE_ORDER)).also { ownOrder = it }
+
+    /**
+     * Puts [note] right after [after] in this device's own order or, where that is null, right before [before]. The note
+     * itself isn't touched: it isn't edited, and nothing is synced.
+     */
+    suspend fun arrange(note: NoteId, after: NoteId?, before: NoteId?) {
+        withContext(NonCancellable + io) {
+            arranging.withLock {
+                val resting = store.listNotes(trashed = true).mapTo(HashSet()) { it.id }
+                val next = order().place(note, after, before, store.listNotes(trashed = false), resting)
+                store.setSetting(NOTE_ORDER, next.encode())
+                ownOrder = next
+            }
+        }
+        changed()
+    }
 
     /** Results for [query], kept fresh as notes change. Empty for a blank query. */
     fun search(query: String, limit: Int = 50): Flow<List<SearchHit>> =
@@ -769,6 +797,9 @@ class NoteRepository(
     }
 
     private companion object {
+        /** Where this device's own order of its notes is kept, among its settings. */
+        const val NOTE_ORDER = "note_order"
+
         /** How old an empty note must be before housekeeping removes it; a newer one may be about to be written in. */
         val EmptyNoteAge = 1.minutes
     }

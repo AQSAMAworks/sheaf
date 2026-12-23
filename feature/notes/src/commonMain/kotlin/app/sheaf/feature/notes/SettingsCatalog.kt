@@ -302,6 +302,7 @@ internal fun pageSummary(
                 NoteSort.Edited -> s.byEdited
                 NoteSort.Created -> s.byCreated
                 NoteSort.Title -> s.byTitle
+                NoteSort.Manual -> s.byHand
             },
         ),
     )

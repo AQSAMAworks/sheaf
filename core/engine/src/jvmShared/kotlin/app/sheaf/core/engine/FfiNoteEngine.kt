@@ -382,7 +382,7 @@ private fun FfiCounts.toModel() = LibraryCounts(
 )
 
 private fun NoteSort.toFfi(): FfiSort = when (this) {
-    NoteSort.Edited -> FfiSort.EDITED
+    NoteSort.Edited, NoteSort.Manual -> FfiSort.EDITED
     NoteSort.Created -> FfiSort.CREATED
     NoteSort.Title -> FfiSort.TITLE
 }
