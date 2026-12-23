@@ -14,9 +14,9 @@ import app.sheaf.core.designsystem.onWindowGround
 import app.sheaf.core.designsystem.rememberGlassScene
 import app.sheaf.core.designsystem.windowGround
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import app.sheaf.core.designsystem.motion.tween
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.outlined.DashboardCustomize
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -26,8 +26,8 @@ import app.sheaf.core.model.SidebarLayout
 import app.sheaf.core.model.WeekStart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
+import app.sheaf.core.designsystem.motion.animateColorAsState
+import app.sheaf.core.designsystem.motion.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

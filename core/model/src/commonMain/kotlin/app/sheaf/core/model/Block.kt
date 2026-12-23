@@ -117,7 +117,8 @@ data class Block(
      */
     val ink: List<Stroke> = emptyList(),
 ) {
-    val text: String get() = spans.joinToString(separator = "") { it.text }
+    /** What it says. A block in one style throughout, as most are, hands out its text as it is. */
+    val text: String get() = if (spans.size == 1) spans[0].text else spans.joinToString(separator = "") { it.text }
 }
 
 /**

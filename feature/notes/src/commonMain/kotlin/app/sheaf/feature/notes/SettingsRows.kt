@@ -107,7 +107,8 @@ internal fun SettingsCard(title: String?, settings: List<Setting>, marked: Setti
             val mark = remember { Animatable(0f) }
             if (setting == marked) {
                 LaunchedEffect(setting) {
-                    // The page is still arriving; the row is marked once it can be looked at.
+                    // The page is still arriving; the row is marked once it can be looked at. The mark points something
+                    // out rather than keeps anyone waiting, so it takes Compose's own time and not Sheaf's pace.
                     delay(MARK_AFTER_MS)
                     view.bringIntoView()
                     mark.animateTo(1f, tween(180))
@@ -123,7 +124,7 @@ internal fun SettingsCard(title: String?, settings: List<Setting>, marked: Setti
     }
 }
 
-private const val MARK_AFTER_MS = 280L
+private const val MARK_AFTER_MS = 60L
 private const val MARK_HOLD_MS = 900L
 
 @Composable

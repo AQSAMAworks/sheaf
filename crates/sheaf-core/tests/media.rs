@@ -204,3 +204,64 @@ fn the_store_keeps_their_files_and_finds_their_words() {
         assert_eq!(store.search(words.into(), 10).unwrap().len(), 1, "{words}");
     }
 }
+
+#[test]
+fn the_number_of_a_house_is_no_tag() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = NoteStore::open(dir.path().to_str().unwrap().into()).unwrap();
+    let id = store.create_note().unwrap();
+    let doc = store.load_note(id.clone(), 1).unwrap();
+    let kind = BlockKind::Place {
+        latitude: 0,
+        longitude: 0,
+        zoom: 15,
+        address: "12 River Road, #B4".into(),
+        attachment: String::new(),
+    };
+    doc.insert_block(None, 0, kind, "Home #family".into())
+        .unwrap();
+    store.save_note(id, doc).unwrap();
+    let tags: Vec<_> = store.list_tags().unwrap();
+    assert_eq!(tags.len(), 1);
+    assert_eq!(tags[0].label, "family");
+}
+
+#[test]
+fn a_note_that_came_before_the_app_knew_places_and_recordings_is_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = || dir.path().to_str().unwrap().to_string();
+    let store = NoteStore::open(path()).unwrap();
+    let (map, sound) = (hash("c"), hash("b"));
+    let id = store.create_note().unwrap();
+    let doc = store.load_note(id.clone(), 1).unwrap();
+    doc.insert_block(None, 0, place(&map), "Café".into())
+        .unwrap();
+    doc.insert_block(None, 1, audio(), String::new()).unwrap();
+    store.save_note(id.clone(), doc).unwrap();
+    let before = store.note(id.clone()).unwrap().unwrap();
+    assert!(before.voice_ms > 0);
+    drop(store);
+
+    // What the version before made of the same note, sent to it by a device that was updated first.
+    let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
+    db.execute_batch(
+        "ALTER TABLE notes DROP COLUMN voice_ms;
+         ALTER TABLE notes DROP COLUMN arrived_at;
+         UPDATE notes SET thumbnail = NULL, word_count = 1, preview = 'Café';
+         UPDATE note_bodies SET body = 'Café';
+         UPDATE notes_fts SET body = 'cafe';
+         DELETE FROM search_pending;
+         DELETE FROM note_attachments;
+         INSERT INTO sync_sent (remote, note, version) SELECT 'folder', id, version FROM notes;
+         PRAGMA user_version = 8;",
+    )
+    .unwrap();
+    drop(db);
+
+    let store = NoteStore::open(path()).unwrap();
+    assert_eq!(store.note(id).unwrap().unwrap(), before);
+    assert_eq!(store.search("Mutanabbi".into(), 10).unwrap().len(), 1);
+    let mut wanted = store.missing_attachments().unwrap();
+    wanted.sort();
+    assert_eq!(wanted, [sound, map]);
+}

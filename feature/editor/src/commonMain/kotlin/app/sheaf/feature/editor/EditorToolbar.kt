@@ -4,11 +4,11 @@ package app.sheaf.feature.editor
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import app.sheaf.core.designsystem.motion.animateFloatAsState
+import app.sheaf.core.designsystem.motion.expandVertically
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -88,6 +88,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -131,6 +132,7 @@ import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.onGlass
 import app.sheaf.core.designsystem.tick
+import app.sheaf.core.designsystem.motion.spring
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.TextStyle as InlineStyle
 import kotlin.math.abs
@@ -140,7 +142,7 @@ import kotlinx.coroutines.flow.first
  * What the toolbar knows about the caret: the focused block's kind, whether text is selected, and the styles that
  * show as on: those the whole selection shares, or with only a caret, those the next letter typed will get.
  */
-private class Caretstate(
+private data class CaretState(
     val kind: BlockKind?,
     val hasRange: Boolean,
     val styles: Set<InlineStyle>,
@@ -150,25 +152,31 @@ private class Caretstate(
     val manyLines: Boolean = false,
 )
 
+/** The caret as the toolbar shows it. Only a change in that draws the toolbar again, not every letter typed. */
 @Composable
-private fun caretState(editor: EditorController): Caretstate {
-    val selection by editor.selection.collectAsState()
-    val content by editor.content.collectAsState()
-    val pending by editor.pending.collectAsState()
-    val sel = selection
-    if (editor.range.range.collectAsState().value != null) {
-        return remember(content.blocks, editor.range.range.value) {
-            val range = editor.range
-            Caretstate(range.kind(), hasRange = true, range.styles(), canStyle = true, manyLines = (range.lines()?.blocks?.size ?: 0) > 1)
+private fun caretState(editor: EditorController): CaretState {
+    val selection = editor.selection.collectAsState()
+    val content = editor.content.collectAsState()
+    val pending = editor.pending.collectAsState()
+    val range = editor.range.range.collectAsState()
+    return remember(editor) {
+        derivedStateOf {
+            val sel = selection.value
+            val now = content.value
+            if (range.value != null) {
+                val lines = editor.range
+                CaretState(lines.kind(), hasRange = true, lines.styles(), canStyle = true, manyLines = (lines.lines()?.blocks?.size ?: 0) > 1)
+            } else {
+                val block = now.blocks.firstOrNull { it.id == sel?.block }
+                val styles = when {
+                    sel == null -> emptySet()
+                    sel.collapsed -> block?.let { typingStyles(it, sel.start, pending.value) }.orEmpty()
+                    else -> selectionStyles(now, sel)
+                }
+                CaretState(block?.kind, sel?.collapsed == false, styles)
+            }
         }
-    }
-    val block = content.blocks.firstOrNull { it.id == sel?.block }
-    val styles = when {
-        sel == null -> emptySet()
-        sel.collapsed -> block?.let { typingStyles(it, sel.start, pending) }.orEmpty()
-        else -> selectionStyles(content, sel)
-    }
-    return Caretstate(block?.kind, sel?.collapsed == false, styles)
+    }.value
 }
 
 /** The styles every run under [selection] shares, so B, I, U and S show as on. */
@@ -396,7 +404,7 @@ private fun numberedListIcon(): ImageVector =
     if (LocalLayoutDirection.current == LayoutDirection.Rtl) Icons.Rounded.FormatListNumberedRtl else Icons.Rounded.FormatListNumbered
 
 @Composable
-private fun InlineStyleButtons(editor: EditorController, caret: Caretstate, few: Boolean = false) {
+private fun InlineStyleButtons(editor: EditorController, caret: CaretState, few: Boolean = false) {
     val strings = SheafTheme.strings
     listOf(
         Triple(Icons.Rounded.FormatBold, strings.bold, InlineStyle.Bold),
@@ -814,7 +822,7 @@ internal fun FloatingEditorToolbar(
     if (scrollBehavior != null) {
         LaunchedEffect(typing, caretBlock, panelOpen) {
             val state = scrollBehavior.state
-            if (state.offset != 0f) animate(state.offset, 0f) { value, _ -> state.offset = value }
+            if (state.offset != 0f) animate(state.offset, 0f, animationSpec = spring()) { value, _ -> state.offset = value }
         }
     }
     Column(modifier.keepsTextFocus(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {

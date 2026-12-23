@@ -7,7 +7,9 @@ Guidance for coding agents (Claude Code, Codex, Cursor, Gemini CLI and others). 
 Sheaf is a local-first notes app: Kotlin Multiplatform with Compose Multiplatform, Android first, desktop from the same
 code. Each note is a Loro CRDT document held by a Rust core and bound to Kotlin with UniFFI. Storage is SQLite inside
 the same Rust core (`NoteStore`): an update log, snapshots and a trigram FTS5 index, plus columns and tables that mirror
-each note's pin, folder, hashtags, to-dos and links to other notes for the app's views. Pins and folders live in the
+each note's pin, folder, hashtags, to-dos and links to other notes for the app's views. The rows a list reads are small: a note's text is in `note_bodies` and
+its snapshot in `note_snapshots`. A save only marks the note in `search_pending`; the index takes it in before the next
+search, or at start-up. Pins and folders live in the
 note's Loro `props` map so they sync; folders themselves are rows in the store. Kotlin reaches it through `:core:data`'s
 `NoteRepository`. `:feature:editor` edits a note: `EditorController` holds the rules, `RangeController` the selection
 that runs over several lines, and `NoteEditor` is its Compose UI; `:feature:notes` holds the folders, note list,
@@ -37,6 +39,10 @@ they report changes and redraw from the engine. The README has the full picture.
   setting of the store, never part of a note.
 - A setting is one entry of `Setting` (`SettingsCatalog.kt`); its switch or value (`SettingsValues.kt`) serves its page, the
   search and the page's reset.
+- Speed: a letter typed redraws only its line (`TypingRedrawTest`). `NoteEditor` reads the note's lines without their text,
+  each row reads its own block, and what isn't drawn from the whole note takes its part with `collectPart` or
+  `derivedStateOf`. Compose compares the model's classes by contents (`compose-stability.conf`), so keep them immutable.
+  The benchmarks are in the README.
 - Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
 - Build and test everything: `./gradlew build`. CI runs the same work as four parallel jobs (`ci.yml`), so a new
   module's tests need `jvmTest` to run there. The Rust core alone:
@@ -47,6 +53,8 @@ they report changes and redraw from the engine. The README has the full picture.
   window width (`ShellLayout`): under 600dp the list then the editor, with a dock (`PhoneDock`, on `PeekNav` in
   `:core:designsystem`) and a drawer that pushes the page aside (`PushDrawer`); 600 to 1200dp a
   navigation rail | list | editor; from 1200dp a permanent drawer | list | editor.
+  Everything moves at one pace (`PACE`): take `tween`, `spring`, `fadeIn`, `animateFloatAsState` and the like from
+  `app.sheaf.core.designsystem.motion`, not from Compose, and write Material's own times.
   Vibrate through the helpers in `Haptics.kt`, by meaning; put what is drawn on a selected fill inside `SelectedInk`.
   Liquid glass is an experiment (`Experiment.LiquidGlass`): make what floats over a page with `GlassSurface` or
   `Modifier.glass`, bottom sheets with `SheafSheet` and menus with `SheafMenu`, which are plain surfaces while it is off,

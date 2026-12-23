@@ -109,6 +109,18 @@ The owner asked for these on 23 December 2026, with June as the thing to beat. B
 | Backups come by the calendar, by how many notes changed, or both, and only when something changed | Ten quiet days need no copy; one busy day does | A schedule alone |
 | What a table is saved as is asked when it is saved, not in the settings | The save button already offers both | A setting that says it twice |
 
+### Pace
+
+The owner asked for everything (opening, writing, search, animations) to be at least five times faster, 23 December 2026.
+
+| Decision | Why | Instead of |
+| --- | --- | --- |
+| One number, `PACE` in `:core:designsystem`'s `motion` package, makes every movement five times quicker than Material's own times. Code goes on writing Material's times and springs, and imports `tween`, `spring`, `fadeIn` and the rest from that package; `PaceTest` checks | Each movement keeps its shape and its place among the others, and the pace can be tuned once, on a phone | Shorter times written at each of a hundred places |
+| What is timed for a person rather than moved is left alone: the hold before a gesture, a message's stay, the moment a ticked to-do waits before it goes, the mark on a setting that was searched for | Those are there to be read or to be taken back | One pace for every number in the app |
+| The opening reveal is over in about a tenth of a second, and a touch goes through it to the notes under it | An app that is ready shouldn't make anyone watch it open | The two thirds of a second it held the screen |
+| Search answers each letter as it is typed; the count and the results always belong to the words they name | The index answers in a few milliseconds, less than the wait that used to spare it | A pause before each search |
+| A list starts from what it last showed (`NoteRepository.lastSeen`) and is brought up to date a moment later | Coming back from a note shouldn't begin with an empty page | Reading the notes again first |
+
 ### PR #19
 
 The owner had found the drawer "far from creative or smart" and the app "not modern by this month's standards", and left every choice open. After trying the build on their phone (POCO F3), hold speed, haptics and the drawer's drag included, the verdict was (in Arabic): "I tested them all and they are excellent." Treat these as settled; reopen one only for a new reason.
@@ -132,7 +144,7 @@ The owner had found the drawer "far from creative or smart" and the app "not mod
 | A locked note says "Locked" where its words would be, and is not copied, shared or dragged out from a list | The list must not say what the lock hides | Blurring the words |
 | Undo follows a release that changes something | A slide can end on the wrong row, so nothing done by letting go may be final | A confirmation |
 
-**The feel that was accepted**, so that later work starts from it: a hold is the system's long press; a card enters with damping 0.78 at medium-low stiffness from 86% of its size; a row under the finger grows with damping 0.62 at medium stiffness; a card shows at most four recent notes; the line moves a step for each 30dp of sliding; the drawer shrinks the page by 6% and rounds it to 32dp; frequent ticks are at least 35 ms apart.
+**The feel that was accepted**, so that later work starts from it (its springs and times now run at `PACE`, see above): a hold is the system's long press; a card enters with damping 0.78 at medium-low stiffness from 86% of its size; a row under the finger grows with damping 0.62 at medium stiffness; a card shows at most four recent notes; the line moves a step for each 30dp of sliding; the drawer shrinks the page by 6% and rounds it to 32dp; frequent ticks are at least 35 ms apart.
 
 **Lessons for the next gesture:**
 - A card placed from a finger's position uses `absoluteOffset` and absolute alignment. Plain `offset` mirrors in Arabic and opens the card away from the finger.

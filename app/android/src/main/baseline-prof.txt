@@ -1,0 +1,9 @@
+# What Android compiles ahead of time when the app is installed or updated, so that its first start and the first use of
+# each screen don't run interpreted: Sheaf's own code, its way into the Rust core, and coroutines, which bring no profile
+# of their own. Compose, Material and the AndroidX libraries bring theirs.
+HSPLapp/sheaf/**->**(**)**
+Lapp/sheaf/**;
+HSPLcom/sun/jna/**->**(**)**
+Lcom/sun/jna/**;
+HSPLkotlinx/coroutines/**->**(**)**
+Lkotlinx/coroutines/**;

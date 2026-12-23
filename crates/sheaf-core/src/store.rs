@@ -2,8 +2,13 @@
 //!
 //! One SQLite database holds every note as a snapshot plus the updates saved after it (the op log). Saving a
 //! note appends only what changed since the last save, so a keystroke costs a few bytes. After
-//! [`COMPACT_AFTER`] updates the log is folded into a new snapshot. The same transaction keeps a trigram FTS5
-//! index of folded text (see [`crate::search`]), so search finds substrings in Arabic and English alike.
+//! [`COMPACT_AFTER`] updates the log is folded into a new snapshot. A trigram FTS5 index of folded text (see
+//! [`crate::search`]) lets search find substrings in Arabic and English alike. Indexing a long note takes longer
+//! than all the rest of a save, so an editor's save only notes that the index is behind (`search_pending`), and the
+//! next search catches it up first: typing never waits for it, and a search never misses anything.
+//!
+//! A row of `notes` holds only what a list shows, so the library lists, sorts and counts by reading little; the
+//! whole text (`note_bodies`) and the snapshot (`note_snapshots`) have tables of their own.
 //!
 //! Pins and folders live in the note itself (so they sync like its text); the database copies them into columns,
 //! with the note's hashtags, links to other notes, to-do counts, word count and first picture, so the library can
@@ -23,26 +28,34 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use loro::VersionVector;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
+use crate::digest::{self, Digest};
 use crate::drawing;
 use crate::links;
 use crate::search::{self, Highlight};
 use crate::sync;
 use crate::table;
-use crate::{BlockKind, NoteDetails, NoteDoc, SheafError};
+use crate::{BlockKind, NoteDetails, NoteDoc, SheafError, Stroke};
 
 /// Updates kept in the log before they are folded into a snapshot.
 pub const COMPACT_AFTER: i64 = 32;
 
+/// The database version this code writes, and brings older ones up to.
+const SCHEMA: i64 = 9;
+
 /// Unused attachments younger than this are kept: a picture is stored before the block that shows it.
 const ATTACHMENT_GRACE_MS: i64 = 24 * 60 * 60 * 1000;
 
-const PREVIEW_CHARS: usize = 160;
+/// Statements kept prepared: about as many as the store has.
+const STATEMENTS: usize = 64;
 const MAX_FOLDER_NAME_CHARS: usize = 100;
 /// The longest name a folder's colour or icon can have; they name entries of the app's own palette and icon set.
 const MAX_FOLDER_LOOK_CHARS: usize = 32;
 
+/// Which notes have something to look at or listen to.
+const HAS_MEDIA: &str = "(n.thumbnail IS NOT NULL OR n.voice_ms > 0)";
+
 /// What every list query selects, in the order [`summary`] reads it.
-pub(crate) const SUMMARY: &str = "SELECT n.id, n.title, n.body, n.created_at, n.updated_at, n.trashed_at, n.pinned,
+pub(crate) const SUMMARY: &str = "SELECT n.id, n.title, n.preview, n.created_at, n.updated_at, n.trashed_at, n.pinned,
      (SELECT f.id FROM folders f WHERE f.id = n.folder), n.open_todos, n.done_todos,
      (SELECT group_concat(label, char(31)) FROM (SELECT label FROM note_tags t WHERE t.note = n.rowid
       ORDER BY label COLLATE NOCASE)),
@@ -104,6 +117,8 @@ pub struct LibraryCounts {
     pub todos: u32,
     /// Notes in no folder this device knows.
     pub unfiled: u32,
+    /// Notes with a picture, a place or a recording.
+    pub pictures: u32,
     pub trash: u32,
 }
 
@@ -124,6 +139,8 @@ pub enum NoteView {
     },
     /// Notes with to-dos left to tick.
     Todos,
+    /// Notes with a picture, a place or a recording.
+    Pictures,
     Trash,
 }
 
@@ -179,6 +196,11 @@ impl NoteStore {
         db.pragma_update(None, "journal_mode", "wal")?;
         db.pragma_update(None, "synchronous", "normal")?;
         db.pragma_update(None, "foreign_keys", true)?;
+        db.pragma_update(None, "temp_store", "memory")?;
+        // 8 MiB of pages: a big library's list rows stay in memory between one list and the next.
+        db.pragma_update(None, "cache_size", -8192)?;
+        db.set_prepared_statement_cache_capacity(STATEMENTS);
+        search::add_functions(&db)?;
         migrate(&mut db)?;
         Ok(Arc::new(Self {
             db: Mutex::new(db),
@@ -223,9 +245,15 @@ impl NoteStore {
     pub fn save_note(&self, id: String, note: Arc<NoteDoc>) -> Result<bool, SheafError> {
         let mut db = self.db()?;
         let tx = db.transaction()?;
-        let saved = save(&tx, &self.attachments, &id, &note)?;
+        let saved = save_changes(&tx, &self.attachments, &id, &note, Indexing::Later)?;
         tx.commit()?;
         Ok(saved)
+    }
+
+    /// Brings the search index up to the notes saved since the last search, so that search needn't. Returns how
+    /// many notes it was behind.
+    pub fn catch_up_search(&self) -> Result<u32, SheafError> {
+        index_pending(&mut *self.db()?)
     }
 
     /// Merges changes that came from another device. The note is created if this device hasn't seen it.
@@ -296,6 +324,7 @@ impl NoteStore {
                 Some(search::fold(tag.trim_start_matches('#'))),
             ),
             NoteView::Todos => (format!("{live} AND n.open_todos > 0"), None),
+            NoteView::Pictures => (format!("{live} AND {HAS_MEDIA}"), None),
             NoteView::Trash => ("n.trashed_at IS NOT NULL".into(), None),
         };
         let trash = filter.starts_with("n.trashed_at IS NOT NULL");
@@ -334,23 +363,25 @@ impl NoteStore {
     /// How many notes each smart view holds, in one query.
     pub fn library_counts(&self) -> Result<LibraryCounts, SheafError> {
         let db = self.db()?;
-        let mut stmt = db.prepare_cached(
+        let mut stmt = db.prepare_cached(&format!(
             "SELECT
                  coalesce(sum(n.trashed_at IS NULL), 0),
                  coalesce(sum(n.trashed_at IS NULL AND n.pinned = 1), 0),
                  coalesce(sum(n.trashed_at IS NULL AND n.open_todos > 0), 0),
                  coalesce(sum(n.trashed_at IS NULL
                      AND NOT EXISTS (SELECT 1 FROM folders f WHERE f.id = n.folder)), 0),
+                 coalesce(sum(n.trashed_at IS NULL AND {HAS_MEDIA}), 0),
                  coalesce(sum(n.trashed_at IS NOT NULL), 0)
              FROM notes n",
-        )?;
+        ))?;
         Ok(stmt.query_row([], |r| {
             Ok(LibraryCounts {
                 all: r.get::<_, i64>(0)? as u32,
                 pinned: r.get::<_, i64>(1)? as u32,
                 todos: r.get::<_, i64>(2)? as u32,
                 unfiled: r.get::<_, i64>(3)? as u32,
-                trash: r.get::<_, i64>(4)? as u32,
+                pictures: r.get::<_, i64>(4)? as u32,
+                trash: r.get::<_, i64>(5)? as u32,
             })
         })?)
     }
@@ -609,60 +640,63 @@ impl NoteStore {
         if terms.is_empty() {
             return Ok(Vec::new());
         }
-        // Trigrams need three characters; shorter words fall back to LIKE on the same table.
+        let mut db = self.db()?;
+        index_pending(&mut db)?;
+        // Trigrams need three characters; shorter words are looked for in the same folded text, note by note.
         let (long, short): (Vec<&String>, Vec<&String>) =
             terms.iter().partition(|t| t.chars().count() >= 3);
-
-        let mut sql = String::from(
-            "SELECT n.id, n.title, n.body, n.updated_at FROM notes_fts f
-             JOIN notes n ON n.rowid = f.rowid WHERE n.trashed_at IS NULL",
-        );
         let mut args: Vec<String> = Vec::new();
-        if !long.is_empty() {
-            sql.push_str(" AND notes_fts MATCH ?");
+        let mut sql = String::from(if long.is_empty() {
+            // From the newest note back, so a word many notes hold is found without looking through them all.
+            "SELECT n.rowid FROM notes n CROSS JOIN notes_fts f ON f.rowid = n.rowid
+             WHERE n.trashed_at IS NULL"
+        } else {
             let phrases: Vec<String> = long
                 .iter()
                 .map(|t| format!("\"{}\"", t.replace('"', "\"\"")))
                 .collect();
             args.push(phrases.join(" "));
-        }
+            "SELECT n.rowid FROM notes_fts f CROSS JOIN notes n ON n.rowid = f.rowid
+             WHERE notes_fts MATCH ? AND n.trashed_at IS NULL"
+        });
         for term in &short {
-            sql.push_str(" AND (f.title LIKE ? ESCAPE '\\' OR f.body LIKE ? ESCAPE '\\')");
-            let pattern = format!("%{}%", escape_like(term));
-            args.push(pattern.clone());
-            args.push(pattern);
+            sql.push_str(" AND (holds(f.title, ?) OR holds(f.body, ?))");
+            args.push(term.to_string());
+            args.push(term.to_string());
         }
         sql.push_str(if long.is_empty() {
             " ORDER BY n.updated_at DESC"
         } else {
             " ORDER BY bm25(notes_fts, 4.0, 1.0), n.updated_at DESC"
         });
-        sql.push_str(&format!(" LIMIT {}", limit.max(1)));
-
-        let db = self.db()?;
-        let mut stmt = db.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, i64>(3)?,
-            ))
-        })?;
-        let mut hits = Vec::new();
-        for row in rows {
-            let (id, title, body, updated_at) = row?;
-            // A window wider than the title keeps it whole, so the marks line up with the full title.
-            let (_, title_highlights) = search::snippet(&title, &terms, usize::MAX / 4);
-            let (snippet, snippet_highlights) = search::snippet(&body, &terms, SNIPPET_CHARS);
-            hits.push(SearchHit {
-                id,
-                title,
-                title_highlights,
-                snippet,
-                snippet_highlights,
-                updated_at,
-            });
+        sql.push_str(" LIMIT ");
+        sql.push_str(&limit.max(1).to_string());
+        // Only the notes that made it are read whole, for their excerpts.
+        let found: Vec<i64> = db
+            .prepare_cached(&sql)?
+            .query_map(rusqlite::params_from_iter(args.iter()), |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        let mut read = db.prepare_cached(
+            "SELECT n.id, n.title, coalesce(b.body, ''), n.updated_at
+             FROM notes n LEFT JOIN note_bodies b ON b.note = n.rowid WHERE n.rowid = ?1",
+        )?;
+        let mut hits = Vec::with_capacity(found.len());
+        for rowid in found {
+            hits.push(read.query_row([rowid], |r| {
+                let title: String = r.get(1)?;
+                // A window wider than the title keeps it whole, so the marks line up with the full title.
+                let (_, title_highlights) = search::snippet(&title, &terms, usize::MAX / 4);
+                let (snippet, snippet_highlights) =
+                    search::snippet(r.get_ref(2)?.as_str()?, &terms, SNIPPET_CHARS);
+                Ok(SearchHit {
+                    id: r.get(0)?,
+                    title,
+                    title_highlights,
+                    snippet,
+                    snippet_highlights,
+                    updated_at: r.get(3)?,
+                })
+            })?);
         }
         Ok(hits)
     }
@@ -761,7 +795,7 @@ impl NoteStore {
                 "SELECT n.rowid, n.id FROM notes n
                  WHERE n.trashed_at IS NULL AND n.created_at < ?1
                    AND trim(n.title, ' ' || char(9) || char(10) || char(13)) = ''
-                   AND trim(n.body, ' ' || char(9) || char(10) || char(13)) = ''
+                   AND n.preview = ''
                    AND NOT EXISTS (SELECT 1 FROM note_attachments a WHERE a.note = n.rowid)",
             )?
             .query_map([created_before_ms], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -925,6 +959,9 @@ impl NoteStore {
 
 fn migrate(db: &mut Connection) -> Result<(), SheafError> {
     let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if version == SCHEMA {
+        return Ok(());
+    }
     if version < 1 {
         let tx = db.transaction()?;
         tx.execute_batch(
@@ -932,11 +969,9 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
                  rowid INTEGER PRIMARY KEY,
                  id TEXT NOT NULL UNIQUE,
                  title TEXT NOT NULL DEFAULT '',
-                 body TEXT NOT NULL DEFAULT '',
                  created_at INTEGER NOT NULL,
                  updated_at INTEGER NOT NULL,
                  trashed_at INTEGER,
-                 snapshot BLOB,
                  version BLOB NOT NULL DEFAULT x'',
                  pending_updates INTEGER NOT NULL DEFAULT 0
              );
@@ -963,6 +998,10 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
              PRAGMA user_version = 1;",
         )?;
         tx.commit()?;
+    }
+    // Before the others: they read notes, which are read from where this puts them.
+    if version < 8 {
+        migrate_slim_rows(db)?;
     }
     if version < 2 {
         let tx = db.transaction()?;
@@ -993,7 +1032,7 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
             .collect::<Result<_, _>>()?;
         for rowid in rowids {
             if let Some(note) = load_for_migration(&tx, rowid)? {
-                index_organization(&tx, rowid, &note)?;
+                index_organization(&tx, rowid, &Digest::of(&note))?;
             }
         }
         tx.execute_batch("PRAGMA user_version = 2;")?;
@@ -1017,7 +1056,11 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
             .collect::<Result<_, _>>()?;
         for rowid in rowids {
             if let Some(note) = load_for_migration(&tx, rowid)? {
-                index_details(&tx, rowid, &note)?;
+                let digest = Digest::of(&note);
+                tx.execute(
+                    "UPDATE notes SET word_count = ?2, thumbnail = ?3 WHERE rowid = ?1",
+                    params![rowid, digest.words, digest.thumbnail()],
+                )?;
             }
         }
         tx.execute_batch("PRAGMA user_version = 3;")?;
@@ -1035,19 +1078,108 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
     if version < 7 {
         sync::migrate_heard(db)?;
     }
-    if version < 8 {
-        // No earlier version could record, so there is nothing to add up.
-        let tx = db.transaction()?;
-        for column in ["voice_ms", "arrived_at"] {
-            if !has_column(&tx, "notes", column)? {
-                tx.execute_batch(&format!(
-                    "ALTER TABLE notes ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0;"
-                ))?;
-            }
-        }
-        tx.execute_batch("PRAGMA user_version = 8;")?;
-        tx.commit()?;
+    if version < 9 {
+        migrate_media(db)?;
     }
+    db.pragma_update(None, "user_version", SCHEMA)?;
+    // What the migrations wrote is folded into the database now, rather than left in a log that size for good.
+    db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+    Ok(())
+}
+
+/// Version 9: how long a note speaks, and when another device's edit last came in. No earlier version could record or
+/// add a place, but one that syncs may have been sent such a note by a device that could. What that version made of it
+/// is put right here: otherwise its files would be asked for only once someone edits it.
+fn migrate_media(db: &mut Connection) -> Result<(), SheafError> {
+    let tx = db.transaction()?;
+    for column in ["voice_ms", "arrived_at"] {
+        if !has_column(&tx, "notes", column)? {
+            tx.execute_batch(&format!(
+                "ALTER TABLE notes ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0;"
+            ))?;
+        }
+    }
+    let synced: Vec<i64> = tx
+        .prepare("SELECT rowid FROM notes WHERE id IN (SELECT note FROM sync_sent)")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for rowid in synced {
+        let Some(note) = load_for_migration(&tx, rowid)? else {
+            continue;
+        };
+        let digest = Digest::of(&note);
+        tx.prepare_cached(
+            "UPDATE notes SET voice_ms = ?2, thumbnail = ?3, word_count = ?4, preview = ?5 WHERE rowid = ?1",
+        )?
+        .execute(params![
+            rowid,
+            digest.voice_ms,
+            digest.thumbnail(),
+            digest.words,
+            digest::preview(&digest.body)
+        ])?;
+        for hash in &digest.attachments {
+            tx.prepare_cached(
+                "INSERT OR IGNORE INTO note_attachments (note, hash) VALUES (?1, ?2)",
+            )?
+            .execute(params![rowid, hash])?;
+        }
+        let changed = tx
+            .prepare_cached("UPDATE note_bodies SET body = ?2 WHERE note = ?1 AND body != ?2")?
+            .execute(params![rowid, digest.body])?;
+        if changed > 0 {
+            tx.prepare_cached("INSERT OR IGNORE INTO search_pending (note) VALUES (?1)")?
+                .execute([rowid])?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Version 8: a note's whole text and its snapshot leave its row for tables of their own, and the row keeps the
+/// preview a list shows. A list used to read every note's text and step over every snapshot to reach the columns
+/// after them. All of it happens or none, and a database that has been through it is left as it is.
+fn migrate_slim_rows(db: &mut Connection) -> Result<(), SheafError> {
+    let tx = db.transaction()?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS note_bodies (
+             note INTEGER PRIMARY KEY REFERENCES notes (rowid) ON DELETE CASCADE,
+             body TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS note_snapshots (
+             note INTEGER PRIMARY KEY REFERENCES notes (rowid) ON DELETE CASCADE,
+             data BLOB NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS search_pending (
+             note INTEGER PRIMARY KEY REFERENCES notes (rowid) ON DELETE CASCADE
+         );",
+    )?;
+    if !has_column(&tx, "notes", "preview")? {
+        tx.execute_batch("ALTER TABLE notes ADD COLUMN preview TEXT NOT NULL DEFAULT '';")?;
+    }
+    if has_column(&tx, "notes", "body")? {
+        tx.execute_batch(
+            "INSERT OR REPLACE INTO note_bodies (note, body) SELECT rowid, body FROM notes WHERE body != '';
+             ALTER TABLE notes DROP COLUMN body;",
+        )?;
+        let mut set = tx.prepare("UPDATE notes SET preview = ?2 WHERE rowid = ?1")?;
+        let mut bodies = tx.prepare("SELECT note, body FROM note_bodies")?;
+        let mut rows = bodies.query([])?;
+        while let Some(row) = rows.next()? {
+            set.execute(params![
+                row.get::<_, i64>(0)?,
+                digest::preview(&row.get::<_, String>(1)?)
+            ])?;
+        }
+    }
+    if has_column(&tx, "notes", "snapshot")? {
+        tx.execute_batch(
+            "INSERT OR REPLACE INTO note_snapshots (note, data)
+                 SELECT rowid, snapshot FROM notes WHERE snapshot IS NOT NULL;
+             ALTER TABLE notes DROP COLUMN snapshot;",
+        )?;
+    }
+    tx.commit()?;
     Ok(())
 }
 
@@ -1177,38 +1309,71 @@ pub(crate) fn insert_note(tx: &Transaction, id: &str) -> Result<(), SheafError> 
     Ok(())
 }
 
-/// Copies a note's word count and first picture into the columns the library shows.
-fn index_details(tx: &Connection, rowid: i64, note: &NoteDoc) -> Result<(), SheafError> {
-    tx.execute(
-        "UPDATE notes SET word_count = ?2, thumbnail = ?3 WHERE rowid = ?1",
-        params![rowid, note.word_count(), note.thumbnail()],
-    )?;
-    Ok(())
-}
-
-/// Copies a note's pin, folder, hashtags and to-do counts into the columns the library filters on.
-fn index_organization(tx: &Connection, rowid: i64, note: &NoteDoc) -> Result<(), SheafError> {
-    let (open, done) = note.todo_counts();
+/// Copies a note's pin, folder, hashtags and to-do counts into the columns the library filters on, as version 2 has
+/// them.
+fn index_organization(tx: &Connection, rowid: i64, note: &Digest) -> Result<(), SheafError> {
     tx.execute(
         "UPDATE notes SET pinned = ?2, folder = ?3, open_todos = ?4, done_todos = ?5 WHERE rowid = ?1",
-        params![rowid, note.pinned(), note.folder(), open, done],
+        params![rowid, note.pinned, note.folder, note.open_todos, note.done_todos],
     )?;
-    tx.execute("DELETE FROM note_tags WHERE note = ?1", [rowid])?;
-    for (tag, label) in note.tag_keys() {
-        tx.execute(
-            "INSERT OR IGNORE INTO note_tags (note, tag, label) VALUES (?1, ?2, ?3)",
-            params![rowid, tag, label],
-        )?;
+    index_tags(tx, rowid, &note.tags)
+}
+
+fn index_tags(tx: &Connection, rowid: i64, tags: &[(String, String)]) -> Result<(), SheafError> {
+    tx.prepare_cached("DELETE FROM note_tags WHERE note = ?1")?
+        .execute([rowid])?;
+    let mut insert = tx
+        .prepare_cached("INSERT OR IGNORE INTO note_tags (note, tag, label) VALUES (?1, ?2, ?3)")?;
+    for (tag, label) in tags {
+        insert.execute(params![rowid, tag, label])?;
     }
     Ok(())
 }
 
+/// Puts a note's folded text in the search index in place of what was there.
+fn index_text(tx: &Connection, rowid: i64, title: &str, body: &str) -> Result<(), SheafError> {
+    tx.prepare_cached("DELETE FROM notes_fts WHERE rowid = ?1")?
+        .execute([rowid])?;
+    tx.prepare_cached("INSERT INTO notes_fts (rowid, title, body) VALUES (?1, ?2, ?3)")?
+        .execute(params![rowid, title, body])?;
+    tx.prepare_cached("DELETE FROM search_pending WHERE note = ?1")?
+        .execute([rowid])?;
+    Ok(())
+}
+
+/// Indexes the notes an editor saved since the index was last looked at. Returns how many there were.
+fn index_pending(db: &mut Connection) -> Result<u32, SheafError> {
+    let behind: Vec<i64> = db
+        .prepare_cached("SELECT note FROM search_pending")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    if behind.is_empty() {
+        return Ok(0);
+    }
+    let tx = db.transaction()?;
+    for rowid in &behind {
+        let (title, body) = tx
+            .prepare_cached(
+                "SELECT n.title, coalesce(b.body, '') FROM notes n
+                 LEFT JOIN note_bodies b ON b.note = n.rowid WHERE n.rowid = ?1",
+            )?
+            .query_row([rowid], |r| {
+                Ok((
+                    search::fold(r.get_ref(0)?.as_str()?),
+                    search::fold(r.get_ref(1)?.as_str()?),
+                ))
+            })?;
+        index_text(&tx, *rowid, &title, &body)?;
+    }
+    tx.commit()?;
+    Ok(behind.len() as u32)
+}
+
 pub(crate) fn load(db: &Connection, rowid: i64, peer: u64) -> Result<NoteDoc, SheafError> {
-    let snapshot: Option<Vec<u8>> = db.query_row(
-        "SELECT snapshot FROM notes WHERE rowid = ?1",
-        [rowid],
-        |r| r.get(0),
-    )?;
+    let snapshot: Option<Vec<u8>> = db
+        .prepare_cached("SELECT data FROM note_snapshots WHERE note = ?1")?
+        .query_row([rowid], |r| r.get(0))
+        .optional()?;
     let mut stmt = db.prepare_cached("SELECT data FROM updates WHERE note = ?1 ORDER BY seq")?;
     let updates: Vec<Vec<u8>> = stmt
         .query_map([rowid], |r| r.get(0))?
@@ -1223,31 +1388,48 @@ pub(crate) fn load(db: &Connection, rowid: i64, peer: u64) -> Result<NoteDoc, Sh
     Ok(note)
 }
 
+/// When a save brings the search index up to the note.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Indexing {
+    /// In the same transaction, for notes that arrive many at a time: none of them waits for a search.
+    Now,
+    /// Before the next search, for an editor, which saves the same note again and again as it is typed in.
+    Later,
+}
+
+/// Saves what changed in `note`, and indexes it for search. False when there was nothing to save.
 pub(crate) fn save(
     tx: &Transaction,
     attachments: &Path,
     id: &str,
     note: &NoteDoc,
 ) -> Result<bool, SheafError> {
+    save_changes(tx, attachments, id, note, Indexing::Now)
+}
+
+fn save_changes(
+    tx: &Transaction,
+    attachments: &Path,
+    id: &str,
+    note: &NoteDoc,
+    indexing: Indexing,
+) -> Result<bool, SheafError> {
     let (rowid, stored, pending): (i64, Vec<u8>, i64) = tx
-        .query_row(
-            "SELECT rowid, version, pending_updates FROM notes WHERE id = ?1",
-            [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
+        .prepare_cached("SELECT rowid, version, pending_updates FROM notes WHERE id = ?1")?
+        .query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .optional()?
         .ok_or_else(|| unknown_note(id))?;
     let stored_vv = decode_vv(&stored)?;
+    // Someone may be typing in the note: they wait while it is read, and not while what was read is written down.
+    let turn = note.turn();
     let note_vv = note.loro().oplog_vv();
     if stored_vv.includes_vv(&note_vv) {
         return Ok(false);
     }
 
     let update = note.export_updates(stored)?;
-    tx.execute(
-        "INSERT INTO updates (note, data) VALUES (?1, ?2)",
-        params![rowid, update],
-    )?;
+    tx.prepare_cached("INSERT INTO updates (note, data) VALUES (?1, ?2)")?
+        .execute(params![rowid, update])?;
     let mut merged = stored_vv.clone();
     merged.merge(&note_vv);
 
@@ -1259,60 +1441,75 @@ pub(crate) fn save(
         fresh = load(tx, rowid, 0)?;
         &fresh
     };
-    let details = current.details();
-    let title = current.title();
-    // A locked note keeps its words to itself: no preview, no search result, no sentence around a link.
-    let body = if details.locked {
-        String::new()
+    let digest = Digest::of(current);
+    // Everything stored for the note is in `current`, so once in a while the log folds into a snapshot of it.
+    let snapshot = if pending + 1 >= COMPACT_AFTER {
+        Some(current.export_snapshot()?)
     } else {
-        current.body_text()
+        None
     };
-    tx.execute(
-        "UPDATE notes SET title = ?2, body = ?3, updated_at = ?4, version = ?5,
-         pending_updates = pending_updates + 1 WHERE rowid = ?1",
-        params![rowid, title, body, now_ms(), merged.encode()],
-    )?;
-    tx.execute("DELETE FROM notes_fts WHERE rowid = ?1", [rowid])?;
-    tx.execute(
-        "INSERT INTO notes_fts (rowid, title, body) VALUES (?1, ?2, ?3)",
-        params![rowid, search::fold(&title), search::fold(&body)],
-    )?;
-    keep_drawing_pictures(tx, attachments, current)?;
-    tx.execute("DELETE FROM note_attachments WHERE note = ?1", [rowid])?;
-    for hash in current.attachments() {
-        tx.execute(
-            "INSERT OR IGNORE INTO note_attachments (note, hash) VALUES (?1, ?2)",
-            params![rowid, hash],
-        )?;
+    drop(turn);
+
+    let details = &digest.details;
+    tx.prepare_cached(
+        "UPDATE notes SET title = ?2, preview = ?3, updated_at = ?4, version = ?5, pending_updates = ?6,
+         pinned = ?7, folder = ?8, open_todos = ?9, done_todos = ?10, word_count = ?11, thumbnail = ?12,
+         color = ?13, font = ?14, paper = ?15, emoji = ?16, note_date = ?17, locked = ?18, remind_at = ?19,
+         voice_ms = ?20
+         WHERE rowid = ?1",
+    )?
+    .execute(params![
+        rowid,
+        digest.title,
+        digest::preview(&digest.body),
+        now_ms(),
+        merged.encode(),
+        if snapshot.is_some() { 0 } else { pending + 1 },
+        digest.pinned,
+        digest.folder,
+        digest.open_todos,
+        digest.done_todos,
+        digest.words,
+        digest.thumbnail(),
+        details.color,
+        details.font,
+        details.paper,
+        details.emoji,
+        details.date,
+        details.locked,
+        details.remind_at,
+        digest.voice_ms
+    ])?;
+    tx.prepare_cached(
+        "INSERT INTO note_bodies (note, body) VALUES (?1, ?2)
+         ON CONFLICT (note) DO UPDATE SET body = excluded.body",
+    )?
+    .execute(params![rowid, digest.body])?;
+    // A locked note leaves the index at once: its words must not be found a moment longer.
+    if indexing == Indexing::Now || details.locked {
+        let (title, body) = digest.folded();
+        index_text(tx, rowid, &title, &body)?;
+    } else {
+        tx.prepare_cached("INSERT OR IGNORE INTO search_pending (note) VALUES (?1)")?
+            .execute([rowid])?;
     }
-    index_organization(tx, rowid, current)?;
-    index_details(tx, rowid, current)?;
-    links::index(tx, rowid, current)?;
-    if details.locked {
-        tx.execute(
-            "UPDATE notes SET thumbnail = NULL, open_todos = 0, done_todos = 0 WHERE rowid = ?1",
-            [rowid],
-        )?;
-        tx.execute("DELETE FROM note_links WHERE note = ?1", [rowid])?;
-        tx.execute("DELETE FROM note_tags WHERE note = ?1", [rowid])?;
+    keep_drawing_pictures(tx, attachments, &digest.drawings)?;
+    tx.prepare_cached("DELETE FROM note_attachments WHERE note = ?1")?
+        .execute([rowid])?;
+    for hash in &digest.attachments {
+        tx.prepare_cached("INSERT OR IGNORE INTO note_attachments (note, hash) VALUES (?1, ?2)")?
+            .execute(params![rowid, hash])?;
     }
-    tx.execute(
-        "UPDATE notes SET color = ?2, font = ?3, paper = ?4, emoji = ?5, note_date = ?6, locked = ?7,
-         remind_at = ?8, voice_ms = ?9 WHERE rowid = ?1",
-        params![
-            rowid,
-            details.color,
-            details.font,
-            details.paper,
-            details.emoji,
-            details.date,
-            details.locked,
-            details.remind_at,
-            if details.locked { 0 } else { current.voice_ms() }
-        ],
-    )?;
-    if pending + 1 >= COMPACT_AFTER {
-        compact(tx, rowid)?;
+    index_tags(tx, rowid, &digest.tags)?;
+    links::index(tx, rowid, &digest.links)?;
+    if let Some(snapshot) = snapshot {
+        tx.prepare_cached(
+            "INSERT INTO note_snapshots (note, data) VALUES (?1, ?2)
+             ON CONFLICT (note) DO UPDATE SET data = excluded.data",
+        )?
+        .execute(params![rowid, snapshot])?;
+        tx.prepare_cached("DELETE FROM updates WHERE note = ?1")?
+            .execute([rowid])?;
     }
     Ok(true)
 }
@@ -1323,15 +1520,15 @@ pub(crate) fn save(
 fn keep_drawing_pictures(
     tx: &Transaction,
     attachments: &Path,
-    note: &NoteDoc,
+    drawings: &[Vec<Stroke>],
 ) -> Result<(), SheafError> {
-    for strokes in note.drawings() {
-        let (hash, rendered) = drawing::preview(&strokes);
+    for strokes in drawings {
+        let (hash, rendered) = drawing::preview(strokes);
         let path = attachment_file(attachments, &hash);
         let size = if path.exists() {
             fs::metadata(&path)?.len()
         } else {
-            let bytes = rendered.unwrap_or_else(|| drawing::render_png(&strokes));
+            let bytes = rendered.unwrap_or_else(|| drawing::render_png(strokes));
             write_attachment(&path, &bytes)?;
             bytes.len() as u64
         };
@@ -1361,33 +1558,11 @@ fn attachment_file(dir: &Path, hash: &str) -> PathBuf {
     dir.join(&hash[..2]).join(hash)
 }
 
-/// Folds the update log into a new snapshot of everything stored for the note.
-fn compact(tx: &Transaction, rowid: i64) -> Result<(), SheafError> {
-    let whole = load(tx, rowid, 0)?;
-    tx.execute(
-        "UPDATE notes SET snapshot = ?2, pending_updates = 0 WHERE rowid = ?1",
-        params![rowid, whole.export_snapshot()?],
-    )?;
-    tx.execute("DELETE FROM updates WHERE note = ?1", [rowid])?;
-    Ok(())
-}
-
 pub(crate) fn summary(r: &rusqlite::Row) -> rusqlite::Result<NoteSummary> {
-    let body: String = r.get(2)?;
-    // Lines stay apart, so a list can show its items as items; the space inside a line is squeezed.
-    let flat: String = body
-        .lines()
-        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
-        .chars()
-        .take(PREVIEW_CHARS)
-        .collect();
     Ok(NoteSummary {
         id: r.get(0)?,
         title: r.get(1)?,
-        preview: flat,
+        preview: r.get(2)?,
         created_at: r.get(3)?,
         updated_at: r.get(4)?,
         trashed_at: r.get(5)?,
@@ -1462,12 +1637,6 @@ pub(crate) fn folder_name(name: &str) -> Result<String, SheafError> {
         )));
     }
     Ok(name)
-}
-
-pub(crate) fn escape_like(term: &str) -> String {
-    term.replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
 }
 
 pub(crate) fn is_hash(s: &str) -> bool {

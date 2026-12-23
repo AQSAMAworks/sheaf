@@ -2,7 +2,7 @@
 package app.sheaf.desktop
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
+import app.sheaf.core.designsystem.motion.fadeIn
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -137,6 +137,8 @@ fun main() {
                 val store = noteEngine().openStore(data.resolve("notes").path)
                 val settings = SettingsRepository(store = store, scope = scope, io = Dispatchers.IO)
                 val notes = NoteRepository(store = store, scope = scope, io = Dispatchers.IO, edits = Dispatchers.Main)
+                // Only a head start, so the window's first look has the notes in it: the list reads them itself if this fails.
+                runCatching { runBlocking { notes.preload(settings.settings.value.sort) } }
                 val backups = AutoBackups(notes, settings, DesktopShelf(data) { downloadsFolder().resolve("Sheaf/Backups") }) {
                     appStrings(settings.settings.value.language, Locale.current.toLanguageTag()).untitled
                 }

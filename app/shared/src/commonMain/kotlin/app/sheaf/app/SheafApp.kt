@@ -4,11 +4,6 @@ package app.sheaf.app
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -100,6 +95,11 @@ import app.sheaf.core.designsystem.SheafSnackbarHost
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.dynamicColorAvailable
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.slideInHorizontally
+import app.sheaf.core.designsystem.motion.slideOutHorizontally
+import app.sheaf.core.designsystem.motion.tween
 import app.sheaf.core.designsystem.onWindowGround
 import app.sheaf.core.designsystem.sheafStrings
 import app.sheaf.core.designsystem.systemHours24

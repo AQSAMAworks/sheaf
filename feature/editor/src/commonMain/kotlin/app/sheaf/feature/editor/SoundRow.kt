@@ -7,10 +7,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +73,10 @@ import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.clock
+import app.sheaf.core.designsystem.motion.PACE
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.tween
 import app.sheaf.core.designsystem.tick
 import app.sheaf.core.designsystem.toggle
 import app.sheaf.core.model.Block
@@ -331,7 +332,8 @@ private fun RecordDot(paused: Boolean, modifier: Modifier) {
     val breath = if (paused) {
         1f
     } else {
-        rememberInfiniteTransition().animateFloat(1f, .35f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse)).value
+        // It breathes, for as long as the recording goes on: nobody waits for it, so it keeps its own time.
+        rememberInfiniteTransition().animateFloat(1f, .35f, infiniteRepeatable(tween(900 * PACE, easing = LinearEasing), RepeatMode.Reverse)).value
     }
     val color = if (paused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error
     Canvas(modifier.size(10.dp).graphicsLayer { alpha = breath }) { drawCircle(color) }

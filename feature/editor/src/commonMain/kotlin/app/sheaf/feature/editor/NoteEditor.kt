@@ -2,7 +2,7 @@
 package app.sheaf.feature.editor
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
+import app.sheaf.core.designsystem.motion.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -65,6 +65,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import app.sheaf.core.data.NoteRepository
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +78,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -83,7 +87,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -215,20 +218,24 @@ fun NoteEditor(
 ) = CompositionLocalProvider(LocalPageCover provides cover) {
     val strings = SheafTheme.strings
     val type = rememberEditorType(settings.textSize.scale, settings.font.family)
-    val content by controller.content.collectAsState()
+    // Never read here but through what follows, which changes only when the page itself does: a letter typed then draws
+    // again the line it is in, and neither the page nor the lines around it.
+    val content = controller.content.collectAsState()
+    val blocks = remember(controller) { derivedStateOf(structuralEqualityPolicy()) { PageLines(content.value.blocks) } }.value.blocks
+    val title by remember(controller) { derivedStateOf { content.value.title } }
     val focus by controller.focus.collectAsState()
     val cellFocus by controller.tables.focus.collectAsState()
     val caretCell by controller.tables.cell.collectAsState()
     val titleFocus by controller.titleFocus.collectAsState()
     val requesters = remember(controller) { HashMap<BlockId, FocusRequester>() }
     var collapsed by remember(controller) { mutableStateOf(emptySet<BlockId>()) }
-    val shown = remember(content.blocks, collapsed) { visibleBlocks(content.blocks, collapsed) }
-    val numbers = remember(content.blocks) { listNumbers(content.blocks) }
-    val onlyEmptyBlock = content.blocks.singleOrNull()?.let { it.kind.hasText && it.text.isEmpty() } == true
+    val shown = remember(blocks, collapsed) { visibleBlocks(blocks, collapsed) }
+    val numbers = remember(blocks) { listNumbers(blocks) }
+    val onlyEmptyBlock = blocks.singleOrNull()?.let { it.kind.hasText && it.text.isEmpty() } == true
     val headerItems = if (header != null) 2 else 1
     val marksByBlock = remember(find) { find.matches.groupBy { it.block } }
     // Pictures that follow each other share rows, so a row of the list is not always one block.
-    val aspects = rememberAspects(content.blocks, attachmentPath, arrivedFiles)
+    val aspects = rememberAspects(blocks, attachmentPath, arrivedFiles)
     val pageWidth = remember { mutableFloatStateOf(0f) }
     fun rowsOf(blocks: List<Block>) = PageShape(pageWidth.floatValue, aspects, together = !inking).rows(blocks)
     val paper = paperColor().takeIf { settings.paper != PaperStyle.Plain }
@@ -239,9 +246,9 @@ fun NoteEditor(
     // Bring the block that should get the caret on screen; its row then takes focus.
     LaunchedEffect(focus, cellFocus) {
         val target = focus?.block ?: cellFocus?.cell?.table ?: return@LaunchedEffect
-        val hiding = togglesHiding(content.blocks, target, collapsed)
+        val hiding = togglesHiding(blocks, target, collapsed)
         if (hiding.isNotEmpty()) collapsed = collapsed - hiding
-        val index = rowsOf(visibleBlocks(content.blocks, collapsed - hiding)).indexOfFirst { target in it }
+        val index = rowsOf(visibleBlocks(blocks, collapsed - hiding)).indexOfFirst { target in it }
         if (index < 0) return@LaunchedEffect
         val item = index + headerItems
         if (listState.layoutInfo.visibleItemsInfo.none { it.index == item }) listState.scrollToItem(item, scrollOffset = -cover.top)
@@ -267,7 +274,7 @@ fun NoteEditor(
     }
 
     // A line moved from the toolbar or its menu stays in view, with the caret in it.
-    val caretBlock = controller.selection.collectAsState().value?.block
+    val caretBlock = controller.selection.collectPart(controller) { it?.block }
     val caretIndex = if (caretBlock == null) -1 else rowsOf(shown).indexOfFirst { caretBlock in it }
     var placed by remember(controller) { mutableStateOf<Pair<BlockId?, Int>>(null to -1) }
     LaunchedEffect(caretBlock, caretIndex) {
@@ -289,10 +296,10 @@ fun NoteEditor(
             listState.animateScrollToItem(0)
             return@LaunchedEffect
         }
-        val hiding = togglesHiding(content.blocks, block, collapsed)
+        val hiding = togglesHiding(blocks, block, collapsed)
         val open = collapsed - hiding
         if (hiding.isNotEmpty()) collapsed = open
-        val index = rowsOf(visibleBlocks(content.blocks, open)).indexOfFirst { block in it }
+        val index = rowsOf(visibleBlocks(blocks, open)).indexOfFirst { block in it }
         if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index + headerItems }) {
             listState.animateScrollToItem(index + headerItems, scrollOffset = -cover.top)
         }
@@ -300,9 +307,9 @@ fun NoteEditor(
 
     LaunchedEffect(goTo) {
         val block = goTo ?: return@LaunchedEffect
-        val open = collapsed - togglesHiding(content.blocks, block, collapsed)
+        val open = collapsed - togglesHiding(blocks, block, collapsed)
         collapsed = open
-        val index = rowsOf(visibleBlocks(content.blocks, open)).indexOfFirst { block in it }
+        val index = rowsOf(visibleBlocks(blocks, open)).indexOfFirst { block in it }
         if (index >= 0) listState.animateScrollToItem(index + headerItems, scrollOffset = -cover.top)
         onWentTo()
     }
@@ -316,7 +323,11 @@ fun NoteEditor(
     touch.shown = shown
     touch.rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     val range by controller.range.range.collectAsState()
-    val across = remember(content.blocks, range) { range?.over(content.blocks) }
+    val across = range?.let { selected ->
+        // Its ends count letters, so it goes by what the lines say now.
+        val now = content.value.blocks
+        remember(now, selected) { selected.over(now) }
+    }
     LaunchedEffect(across == null) { if (across == null) controller.range.clear() }
     EditorBackHandler(enabled = across != null) { controller.range.clear() }
     RangeScrolling(touch, listState, headerItems)
@@ -370,7 +381,9 @@ fun NoteEditor(
     val rows = remember(shown, aspects, textWidth, inking) { rowsOf(shown) }
     touch.rows = rows
     val heads = remember(rows) { if (rows.size == shown.size) shown else rows.map { it.head } }
-    val pictures = PictureTools(controller, drag, { touch.root }, readOnly, attachmentPath, arrivedFiles, onOpenImage, onCaption)
+    val pictures = remember(controller, drag, touch, readOnly, attachmentPath, arrivedFiles, onOpenImage, onCaption) {
+        PictureTools(controller, drag, { touch.root }, readOnly, attachmentPath, arrivedFiles, onOpenImage, onCaption)
+    }
     // Room to go on writing by hand under the last line, and all of what already hangs below it.
     val overhang = shown.lastOrNull()?.let { with(density) { page.inkBottom(it).toDp() } } ?: 0.dp
     val inkRoom = maxOf(if (overhang > 0.dp) overhang + 48.dp else 0.dp, if (inking) overhang + maxHeight * .7f else 0.dp)
@@ -421,69 +434,82 @@ fun NoteEditor(
         item(key = "title", contentType = "title") {
             Box(Modifier.padding(sides).below(cover)) {
             TitleField(
-                title = content.title,
+                title = title,
                 controller = controller,
                 style = type.title,
                 marks = marksByBlock[null].orEmpty(),
                 current = current?.takeIf { it.block == null },
                 focusNow = titleFocus,
                 readOnly = readOnly,
-                onNext = { content.blocks.firstOrNull { it.kind.hasText }?.let { controller.requestFocus(it.id) } },
+                onNext = { blocks.firstOrNull { it.kind.hasText }?.let { controller.requestFocus(it.id) } },
             )
             }
         }
         if (header != null) item(key = "header", contentType = "header") { Box(Modifier.padding(sides)) { header() } }
         itemsIndexed(rows, key = { _, row -> row.head.id.value }, contentType = { _, row -> if (row.isMosaic) PageRow::class else row.head.kind::class }) { at, row ->
-            val block = row.head
+            val line = row.head
             val snug = if (row.blocks.all { it.kind.isNamed && it.ink.isEmpty() }) {
-                Modifier.snug(under = rows.getOrNull(at - 1)?.head?.kind?.hasText == true, over = rows.getOrNull(at + 1)?.head?.kind?.hasText == true)
+                val under = rows.getOrNull(at - 1)?.head?.kind?.hasText == true
+                val over = rows.getOrNull(at + 1)?.head?.kind?.hasText == true
+                remember(under, over) { Modifier.snug(under, over) }
             } else {
                 Modifier
             }
             val motion = MaterialTheme.motionScheme
+            // Read here, not inside: the row's own content then depends on nothing that changes with every letter, and
+            // a letter typed draws again only the line it is in.
+            val number = numbers[line.id] ?: 1
+            val folded = line.id in collapsed
+            val marks = marksByBlock[line.id].orEmpty()
+            val match = current?.takeIf { it.block == line.id }
+            val caret = focus?.takeIf { it.block == line.id }
+            val part = across?.parts?.get(line.id)
+            val ends = across?.let { (it.first.block == line.id) to (it.last.block == line.id) }
             DraggableBlock(
-                block = block,
-                blocks = content.blocks,
+                block = line,
+                caretHere = line.id == caretBlock,
                 drag = drag,
                 listState = listState,
                 controller = controller,
                 readOnly = readOnly,
                 // Written over, a picture keeps the width the marks were made at.
-                sides = if (block.kind.isNamed && !inking && block.ink.isEmpty()) evenSides else sides,
-                selected = !block.kind.hasText && row.blocks.any { b -> across?.parts?.get(b.id)?.let { it.start < it.end } == true },
+                sides = if (line.kind.isNamed && !inking && line.ink.isEmpty()) evenSides else sides,
+                selected = !line.kind.hasText && row.blocks.any { b -> across?.parts?.get(b.id)?.let { it.start < it.end } == true },
                 gripped = !row.isMosaic,
-                onCaption = { onCaption(block) },
+                onCaption = { onCaption(line) },
                 among = (across?.blocks?.size ?: 0) > 1,
                 onSelectAll = { touch.selectAll(RangeInput.Touch) },
                 // New blocks fade in and moved ones glide to their place, on the theme's expressive springs.
                 modifier = Modifier
                     // The handles of the table with the caret reach over the blocks around it.
-                    .zIndex(if (caretCell?.table == block.id || across?.first?.block == block.id || across?.last?.block == block.id) 1f else 0f)
-                    .animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec()),
+                    .zIndex(if (caretCell?.table == line.id || across?.first?.block == line.id || across?.last?.block == line.id) 1f else 0f)
+                    .animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec(), fadeOutSpec = motion.defaultEffectsSpec()),
             ) {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides whole) {
-                if (row.isMosaic) MosaicRow(row, pictures, snug.padding(start = (block.depth * 36).dp)) else BlockRow(
+                val block = content.now(line)
+                if (row.isMosaic) MosaicRow(row.saying { content.now(it) }, pictures, snug.padding(start = (line.depth * 36).dp)) else BlockRow(
                     block = block,
-                    number = numbers[block.id] ?: 1,
+                    number = number,
                     controller = controller,
                     settings = settings,
                     paint = paint,
                     type = type,
-                    caret = focus,
+                    caret = caret,
                     requester = requesters.getOrPut(block.id) { FocusRequester() },
                     placeholder = if (onlyEmptyBlock && !readOnly) strings.startWriting else null,
-                    marks = marksByBlock[block.id].orEmpty(),
-                    current = current?.takeIf { it.block == block.id },
+                    marks = marks,
+                    current = match,
                     lines = lines,
-                    collapsed = block.id in collapsed,
+                    collapsed = folded,
                     onToggle = { collapsed = if (block.id in collapsed) collapsed - block.id else collapsed + block.id },
                     pictures = pictures,
                     aspect = (block.kind as? BlockKind.Image)?.let { aspects[it.attachment] },
                     readOnly = readOnly,
                     wholePicture = inking || block.ink.isNotEmpty(),
                     touch = touch,
-                    part = across?.parts?.get(block.id),
-                    ends = across?.let { (it.first.block == block.id) to (it.last.block == block.id) },
+                    part = part,
+                    ends = ends,
+                    ranged = range != null,
                     modifier = snug,
                 )
                 }
@@ -510,7 +536,7 @@ fun NoteEditor(
     }
     CompositionLocalProvider(LocalGlassScene provides bared.takeIf { recorded }) { RangeBar(controller, touch, listState, readOnly) }
     // What is being dragged, lifted beside the pointer: the block's first words, or what it is.
-    val dragged = drag.id?.let { id -> content.blocks.firstOrNull { it.id == id } }
+    val dragged = drag.id?.let { id -> content.value.blocks.firstOrNull { it.id == id } }
     val carried = (dragged?.kind as? BlockKind.Image)?.takeIf { drag.pointerX >= 0f }
     if (carried != null) {
         CarriedPicture(carried, pictures)
@@ -548,6 +574,35 @@ fun NoteEditor(
     }
     }
 }
+
+/**
+ * The [blocks] of a note, equal to those before as long as the page has the same lines in the same places: what a line
+ * says is left out, but for whether it says anything and which way it reads. The text in [blocks] may so be an older
+ * one: a row asks [now] for its own.
+ */
+private class PageLines(val blocks: List<Block>) {
+    override fun equals(other: Any?): Boolean =
+        other is PageLines && blocks.size == other.blocks.size && blocks.indices.all { samePlace(blocks[it], other.blocks[it]) }
+
+    override fun hashCode(): Int = blocks.size
+
+    private fun samePlace(a: Block, b: Block): Boolean = a === b ||
+        a.id == b.id && a.parent == b.parent && a.depth == b.depth && a.kind == b.kind && a.ink == b.ink &&
+        a.text.let { was -> b.text.let { now -> was.isEmpty() == now.isEmpty() && directionOf(was) == directionOf(now) } }
+}
+
+/** The block [line] stands for, as it is now: what calls this is drawn again when that block changes, and only then. */
+@Composable
+private fun State<NoteRepository.NoteContent>.now(line: Block): Block = remember(this, line.id) {
+    var at = 0
+    // A line that has just gone keeps its last words for the frame that takes it away.
+    var last = line
+    derivedStateOf {
+        val blocks = value.blocks
+        if (blocks.getOrNull(at)?.id != line.id) at = blocks.indexOfFirst { it.id == line.id }
+        blocks.getOrNull(at)?.also { last = it } ?: last
+    }
+}.value
 
 /** How close to the top or the bottom, as a share of the note's height, a dragged block starts it scrolling. */
 private const val DragScrollEdge = .12f
@@ -675,7 +730,7 @@ private fun Modifier.snug(under: Boolean, over: Boolean) = layout { measurable, 
 @Composable
 private fun DraggableBlock(
     block: Block,
-    blocks: List<Block>,
+    caretHere: Boolean,
     drag: BlockDrag,
     listState: LazyListState,
     controller: EditorController,
@@ -698,10 +753,9 @@ private fun DraggableBlock(
     val end = sides.calculateEndPadding(direction)
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
-    val caretHere = controller.selection.collectAsState().value?.block == block.id
     val dragging = drag.id == block.id
     // A block inside the one being dragged goes with it.
-    val carried = drag.id != null && !dragging && isNestedIn(blocks, block.id, drag.id!!)
+    val carried = drag.id != null && !dragging && isNestedIn(controller.content.value.blocks, block.id, drag.id!!)
     // With several lines selected the handle would move only one of them.
     val visible = !readOnly && !among && (hovered || caretHere || dragging)
     val handleAlpha by animateFloatAsState(if (visible) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
@@ -991,6 +1045,7 @@ private fun BlockRow(
     touch: RangeTouch,
     part: RangePart?,
     ends: Pair<Boolean, Boolean>?,
+    ranged: Boolean,
     modifier: Modifier,
 ) {
     // A nested block starts where its parent's text does after a checkbox or a chevron.
@@ -1012,7 +1067,7 @@ private fun BlockRow(
             else -> {
                 val style = type.styleFor(kind)
                 val field = @Composable { m: Modifier ->
-                    BlockField(block, kind, controller, caret, requester, placeholder, style, marks, current, lines, readOnly, touch, part, ends, m)
+                    BlockField(block, kind, controller, caret, requester, placeholder, style, marks, current, lines, readOnly, touch, part, ends, ranged, m)
                 }
                 val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
                 when (kind) {
@@ -1128,7 +1183,7 @@ private fun ToggleChevron(collapsed: Boolean, onToggle: () -> Unit) {
             Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = if (collapsed) strings.expand else strings.collapse,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.rotate(angle),
+            modifier = Modifier.graphicsLayer { rotationZ = angle },
         )
     }
 }
@@ -1251,6 +1306,8 @@ private fun BlockField(
     part: RangePart?,
     /** With a selection across lines: whether it begins and whether it ends in this one. */
     ends: Pair<Boolean, Boolean>?,
+    /** Whether the note has a selection of its own, in this line or not. */
+    ranged: Boolean,
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1290,7 +1347,7 @@ private fun BlockField(
     val annotated = remember(block.spans, inline, marks, current, links) { block.spans.annotated(inline, marks, current).withLinks(links, inline.link) }
     val length = annotated.length
     // While the note has a selection of its own the field keeps only a caret, where what is typed reaches it.
-    val across = ends != null || controller.range.range.collectAsState().value != null
+    val across = ends != null || ranged
     LaunchedEffect(across) {
         if (!across || selection.collapsed) return@LaunchedEffect
         selection = TextRange(selection.end)

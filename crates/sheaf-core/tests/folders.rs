@@ -209,7 +209,7 @@ fn opening_a_version_3_database_orders_folders_by_name() {
     drop(store);
 
     // Turn it back into a version 3 database: no order, no colours, no icons.
-    let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
+    let db = super::slim_rows::with_wide_rows(&dir);
     db.execute_batch(
         "DROP TRIGGER sync_folder_new;
          DROP TRIGGER sync_folder_changed;

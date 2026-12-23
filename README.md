@@ -22,7 +22,7 @@ Sheaf is Android-first and built to grow to desktop (Linux, Windows, macOS) and 
 | UI | Compose Multiplatform (native Jetpack Compose on Android) |
 | App logic | Kotlin Multiplatform, unidirectional data flow with Kotlin Flow |
 | Document model | One [Loro](https://loro.dev) CRDT document per note: blocks in a movable tree with stable ids, rich text as text plus style marks, and undo and redo of each session's own edits (typing undoes in word-sized steps; changes from other devices are never undone). A Rust core bound to Kotlin with UniFFI |
-| Storage | SQLite inside the Rust core: an append-only update log per note folded into snapshots, a trigram FTS5 index that ignores case, accents and Arabic diacritics and spelling variants, content-addressed attachments, and a key/value table for this device's settings (theme, language, sort, text size, trash retention and the like), which don't sync |
+| Storage | SQLite inside the Rust core: an append-only update log per note folded into snapshots, small rows for the lists with each note's text kept apart, a trigram FTS5 index that ignores case, accents and Arabic diacritics and spelling variants, content-addressed attachments, and a key/value table for this device's settings (theme, language, sort, text size, trash retention and the like), which don't sync |
 | Attachments | Content-addressed files on disk |
 | Sync | Optional, and off until you choose a place you already have: a WebDAV server (Nextcloud, ownCloud, a NAS), Google Drive (a hidden folder of Sheaf's own; [needs client ids at build time](docs/google-drive.md)), or a folder another program such as Syncthing keeps in step. There is no Sheaf server. The place only stores files: each device writes its own copy of a note it changed and reads everyone's, and the Rust core merges them, so edits made on two devices at once are both kept and nothing needs a lock. Folders, trash and deletions travel in one file per device, pictures once by their hash. Files are not encrypted by Sheaf, so whoever runs the server can read them. A sync that breaks off anywhere is finished by the next one (`:core:sync`) |
 | Organizing | Pins and nested folders kept inside each note (so they sync with it), hashtags read from the text in any script (`#ideas`, `#أفكار`), and to-do counts. Each note's word count and first picture are kept beside it for the list, which sorts by date edited, date created, title (ignoring case, accents and Arabic spelling variants) or an order of your own, arranged by hand and kept on the device. Smart views (all notes, pinned, to-dos, not in a folder) are counted in one query; select notes with a long press to pin, move, duplicate or trash them together; the trash empties itself after a chosen number of days, or never |
@@ -52,6 +52,13 @@ cargo install cargo-ndk --locked
 ./gradlew jvmTest -Psheaf.skipScreenshots=true   # fast unit and UI tests without rendering screenshots
 ./gradlew :app:desktop:run                       # the desktop app
 cargo test --workspace                           # the Rust core alone
+```
+
+Two benchmarks, for comparing one build with another on the same machine; the number is how many notes to fill in:
+
+```sh
+cargo run --release --example perf -p sheaf-core -- 2000                                             # the store
+./gradlew :app:shared:jvmTest --tests '*Speed' -Dsheaf.speed=600 -Psheaf.rustRelease=true   # the app: opening, search, writing
 ```
 
 After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh` to refresh the Kotlin bindings.

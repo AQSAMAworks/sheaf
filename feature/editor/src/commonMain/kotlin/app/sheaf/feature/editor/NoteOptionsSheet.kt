@@ -69,6 +69,10 @@ import androidx.compose.ui.unit.sp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.expandVertically
+import app.sheaf.core.designsystem.motion.shrinkVertically
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
@@ -145,7 +149,7 @@ internal fun NoteOptionsSheet(
                 },
                 under = strings.contents,
             ) {
-                AnimatedVisibility(outline) {
+                AnimatedVisibility(outline, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                     Column(Modifier.padding(bottom = 8.dp)) {
                         for (heading in headings) {
                             val level = (heading.kind as BlockKind.Heading).level
@@ -227,7 +231,7 @@ private fun Tiles(content: NoteRepository.NoteContent, actions: NoteActions, lea
             tiles.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
         }
         val save = actions.save
-        AnimatedVisibility(saving && save != null) {
+        AnimatedVisibility(saving && save != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Tile(Icons.Rounded.PictureAsPdf, strings.saveAsPdf, Modifier.weight(1f)) { leave { save?.invoke(ExportFormat.Pdf) } }
                 Tile(Icons.Rounded.Image, strings.saveAsPicture, Modifier.weight(1f)) { leave { save?.invoke(ExportFormat.Image) } }

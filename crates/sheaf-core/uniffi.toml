@@ -1,3 +1,6 @@
 [bindings.kotlin]
 package_name = "app.sheaf.core.engine.ffi"
 cdylib_name = "sheaf_core"
+# The bindings are generated from the library they ship with, and CI fails when they differ, so the app needn't ask
+# the library about every function again each time it starts.
+omit_checksums = true

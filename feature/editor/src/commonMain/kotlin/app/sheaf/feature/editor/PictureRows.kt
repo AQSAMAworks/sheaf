@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -72,6 +71,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.hold
+import app.sheaf.core.designsystem.motion.animateFloatAsState
 import app.sheaf.core.designsystem.threshold
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind

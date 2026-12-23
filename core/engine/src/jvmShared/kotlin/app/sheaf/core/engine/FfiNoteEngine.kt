@@ -156,20 +156,10 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun listNotes(trashed: Boolean): List<NoteSummary> = ffi { store.listNotes(trashed).map { it.toModel() } }
 
-    override fun listView(view: NoteView, sort: NoteSort): List<NoteSummary> = ffi {
-        // Notes with a picture are the ones whose list shows a thumbnail; the core keeps that column already, and beside
-        // it how long a note's recordings are.
-        if (view == NoteView.Pictures) {
-            store.listView(FfiView.All, sort.toFfi()).filter { it.hasMedia }.map { it.toModel() }
-        } else {
-            store.listView(view.toFfi(), sort.toFfi()).map { it.toModel() }
-        }
-    }
+    override fun listView(view: NoteView, sort: NoteSort): List<NoteSummary> =
+        ffi { store.listView(view.toFfi(), sort.toFfi()).map { it.toModel() } }
 
-    override fun libraryCounts(): LibraryCounts = ffi {
-        val pictures = store.listView(FfiView.All, FfiSort.EDITED).count { it.hasMedia }
-        store.libraryCounts().toModel().copy(pictures = pictures)
-    }
+    override fun libraryCounts(): LibraryCounts = ffi { store.libraryCounts().toModel() }
 
     override fun duplicateNote(id: NoteId): NoteId = ffi { NoteId(store.duplicateNote(id.value)) }
 
@@ -200,6 +190,8 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
     override fun listFolders(): List<Folder> = ffi { store.listFolders().map { it.toModel() } }
 
     override fun listTags(): List<Tag> = ffi { store.listTags().map { Tag(it.label, it.noteCount.toInt()) } }
+
+    override fun catchUpSearch(): Int = ffi { store.catchUpSearch().toInt() }
 
     override fun search(query: String, limit: Int): List<SearchHit> =
         ffi { store.search(query, limit.coerceAtLeast(1).u()).map { it.toModel() } }
@@ -385,7 +377,6 @@ private fun NoteDetails.toFfi() = FfiDetails(color, font, paper, emoji, date, lo
 
 private fun FfiCaret.toModel() = Caret(BlockId(block), offset.toInt())
 
-private val FfiSummary.hasMedia: Boolean get() = thumbnail != null || voiceMs > 0u
 
 private fun FfiSummary.toModel() = NoteSummary(
     id = NoteId(id),
@@ -413,6 +404,7 @@ private fun FfiCounts.toModel() = LibraryCounts(
     todos = todos.toInt(),
     unfiled = unfiled.toInt(),
     trash = trash.toInt(),
+    pictures = pictures.toInt(),
 )
 
 private fun NoteSort.toFfi(): FfiSort = when (this) {
@@ -432,8 +424,7 @@ private fun NoteView.toFfi(): FfiView = when (this) {
     is NoteView.Tagged -> FfiView.Tagged(tag)
     NoteView.Todos -> FfiView.Todos
     NoteView.Trash -> FfiView.Trash
-    // Listed as All and narrowed in [FfiNoteEngine]'s listView.
-    NoteView.Pictures -> FfiView.All
+    NoteView.Pictures -> FfiView.Pictures
     // The calendar takes every note and lays them out by day itself.
     NoteView.Calendar -> FfiView.All
 }

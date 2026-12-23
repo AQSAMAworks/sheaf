@@ -729,7 +729,6 @@ internal object IntegrityCheckingUniffiLib {
     init {
         Native.register(IntegrityCheckingUniffiLib::class.java, findLibraryName(componentName = "sheaf_core"))
         uniffiCheckContractApiVersion(this)
-        uniffiCheckApiChecksums(this)
     }
 
     internal fun ensureInitialized() = Unit
@@ -848,6 +847,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sheaf_core_checksum_method_notestore_all_settings(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_attachment_path(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_catch_up_search(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_create_folder(
     ): Int
@@ -1106,6 +1107,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_attachment_path(`ptr`: Long,`hash`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_catch_up_search(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_sheaf_core_fn_method_notestore_create_folder(`ptr`: Long,`name`: RustBuffer.ByValue,`parent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_create_note(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1313,333 +1316,6 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
     val scaffolding_contract_version = lib.ffi_sheaf_core_uniffi_contract_version()
     if (bindings_contract_version != scaffolding_contract_version) {
         throw RuntimeException("UniFFI contract version mismatch: try cleaning and rebuilding your project")
-    }
-}
-@Suppress("UNUSED_PARAMETER")
-private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_details() and 0xFFFF) != 62732) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_set_details() and 0xFFFF) != 8130) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_add_stroke() and 0xFFFF) != 61165) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_add_style() and 0xFFFF) != 35209) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_append_markdown() and 0xFFFF) != 843) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_block() and 0xFFFF) != 2230) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_blocks() and 0xFFFF) != 30553) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_can_redo() and 0xFFFF) != 44603) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_can_undo() and 0xFFFF) != 6906) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_clear_drawing() and 0xFFFF) != 34341) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_block() and 0xFFFF) != 61342) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_text() and 0xFFFF) != 18545) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_erase_strokes() and 0xFFFF) != 10014) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_export_snapshot() and 0xFFFF) != 32060) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_export_updates() and 0xFFFF) != 58495) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_folder() and 0xFFFF) != 14527) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_import() and 0xFFFF) != 16405) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_block() and 0xFFFF) != 58687) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_text() and 0xFFFF) != 51200) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_merge_into_previous() and 0xFFFF) != 9803) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_move_block() and 0xFFFF) != 6925) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_new_undo_step() and 0xFFFF) != 12167) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_pinned() and 0xFFFF) != 41915) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_plain_text() and 0xFFFF) != 3275) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_redo() and 0xFFFF) != 16116) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_remove_style() and 0xFFFF) != 24456) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_set_folder() and 0xFFFF) != 5869) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_set_kind() and 0xFFFF) != 34936) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_set_pinned() and 0xFFFF) != 52235) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_set_title() and 0xFFFF) != 26291) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_split_block() and 0xFFFF) != 25366) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_tags() and 0xFFFF) != 18724) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_title() and 0xFFFF) != 33761) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_to_markdown() and 0xFFFF) != 57650) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_undo() and 0xFFFF) != 57180) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_version() and 0xFFFF) != 12134) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_add_ink() and 0xFFFF) != 1369) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_clear_ink() and 0xFFFF) != 13505) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_erase_ink() and 0xFFFF) != 64752) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_table_column() and 0xFFFF) != 22651) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_delete_table_row() and 0xFFFF) != 15162) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_fill_table() and 0xFFFF) != 38701) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_table_column() and 0xFFFF) != 63342) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_table_row() and 0xFFFF) != 40670) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_move_table_column() and 0xFFFF) != 40606) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_move_table_row() and 0xFFFF) != 29124) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_set_table_cell() and 0xFFFF) != 45265) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_soundreader_channels() and 0xFFFF) != 56272) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_soundreader_next() and 0xFFFF) != 2223) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_soundreader_sample_rate() and 0xFFFF) != 54636) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_soundreader_seek() and 0xFFFF) != 63793) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_attachments_of() and 0xFFFF) != 44784) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_prepare_restore() and 0xFFFF) != 24297) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_restore_from_backup() and 0xFFFF) != 20968) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_backlinks() and 0xFFFF) != 34641) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_link_targets() and 0xFFFF) != 2243) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_all_settings() and 0xFFFF) != 40345) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_attachment_path() and 0xFFFF) != 33569) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_create_folder() and 0xFFFF) != 54869) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_create_note() and 0xFFFF) != 21176) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_delete_folder() and 0xFFFF) != 54947) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_delete_note() and 0xFFFF) != 21793) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_discard_note() and 0xFFFF) != 46948) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_duplicate_note() and 0xFFFF) != 18472) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_export_markdown() and 0xFFFF) != 32423) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_export_note() and 0xFFFF) != 49457) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_get_setting() and 0xFFFF) != 37984) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_import_markdown() and 0xFFFF) != 27183) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_library_counts() and 0xFFFF) != 46015) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_folders() and 0xFFFF) != 51291) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_notes() and 0xFFFF) != 29856) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_tags() and 0xFFFF) != 44809) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_list_view() and 0xFFFF) != 62598) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_load_note() and 0xFFFF) != 7003) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_merge_remote() and 0xFFFF) != 32851) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_move_folder() and 0xFFFF) != 61340) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_move_note() and 0xFFFF) != 46715) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_note() and 0xFFFF) != 23401) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_place_folder() and 0xFFFF) != 6989) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_purge_trash() and 0xFFFF) != 16689) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_put_attachment() and 0xFFFF) != 27670) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_empty_notes() and 0xFFFF) != 21037) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_remove_unused_attachments() and 0xFFFF) != 3231) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_rename_folder() and 0xFFFF) != 63873) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_restore_note() and 0xFFFF) != 4833) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_save_note() and 0xFFFF) != 10629) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_search() and 0xFFFF) != 37052) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_details() and 0xFFFF) != 1572) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_folder_look() and 0xFFFF) != 35717) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_pinned() and 0xFFFF) != 25313) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_setting() and 0xFFFF) != 47251) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_set_settings() and 0xFFFF) != 35060) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_trash_note() and 0xFFFF) != 42992) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_attachments_to_send() and 0xFFFF) != 36282) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_forget_remote() and 0xFFFF) != 53220) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_library_state() and 0xFFFF) != 17552) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_mark_seen() and 0xFFFF) != 34483) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_mark_sent() and 0xFFFF) != 56078) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_merge_library() and 0xFFFF) != 40695) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_missing_attachments() and 0xFFFF) != 55576) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_notes_to_send() and 0xFFFF) != 52588) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_outgoing_note() and 0xFFFF) != 28032) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_receive_note() and 0xFFFF) != 16640) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_method_notestore_seen_files() and 0xFFFF) != 10517) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_constructor_notedoc_new() and 0xFFFF) != 1230) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_constructor_notedoc_open() and 0xFFFF) != 14560) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_constructor_soundreader_open() and 0xFFFF) != 33418) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sheaf_core_checksum_constructor_notestore_open() and 0xFFFF) != 27694) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
 
@@ -2231,8 +1907,8 @@ public interface NoteDocInterface {
     /**
      * What Backspace at the start of a block does: joins it onto the block above in reading order and
      * returns where the caret goes. Its children move up to take its place. An image, drawing, place, recording,
-     * divider or blank table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
-     * first block.
+     * divider or blank table above is deleted instead; a table with words in it stays, and so does the block.
+     * Returns `None` for the first block.
      */
     fun `mergeIntoPrevious`(`id`: kotlin.String): Caret?
     
@@ -2821,8 +2497,8 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
     /**
      * What Backspace at the start of a block does: joins it onto the block above in reading order and
      * returns where the caret goes. Its children move up to take its place. An image, drawing, place, recording,
-     * divider or blank table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
-     * first block.
+     * divider or blank table above is deleted instead; a table with words in it stays, and so does the block.
+     * Returns `None` for the first block.
      */
     @Throws(SheafException::class)override fun `mergeIntoPrevious`(`id`: kotlin.String): Caret? {
             return FfiConverterOptionalTypeCaret.lift(
@@ -3507,6 +3183,12 @@ public interface NoteStoreInterface {
     fun `attachmentPath`(`hash`: kotlin.String): kotlin.String?
     
     /**
+     * Brings the search index up to the notes saved since the last search, so that search needn't. Returns how
+     * many notes it was behind.
+     */
+    fun `catchUpSearch`(): kotlin.UInt
+    
+    /**
      * A new folder inside `parent` (or at the top). Returns its id.
      */
     fun `createFolder`(`name`: kotlin.String, `parent`: kotlin.String?): kotlin.String
@@ -3979,6 +3661,24 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
         it,
         
         FfiConverterString.lower(`hash`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Brings the search index up to the notes saved since the last search, so that search needn't. Returns how
+     * many notes it was behind.
+     */
+    @Throws(SheafException::class)override fun `catchUpSearch`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_catch_up_search(
+        it,
+        _status)
 }
     }
     )
@@ -5686,6 +5386,11 @@ data class LibraryCounts (
      */
     var `unfiled`: kotlin.UInt
     , 
+    /**
+     * Notes with a picture, a place or a recording.
+     */
+    var `pictures`: kotlin.UInt
+    , 
     var `trash`: kotlin.UInt
     
 ){
@@ -5708,6 +5413,7 @@ public object FfiConverterTypeLibraryCounts: FfiConverterRustBuffer<LibraryCount
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
         )
     }
 
@@ -5716,6 +5422,7 @@ public object FfiConverterTypeLibraryCounts: FfiConverterRustBuffer<LibraryCount
             FfiConverterUInt.allocationSize(value.`pinned`) +
             FfiConverterUInt.allocationSize(value.`todos`) +
             FfiConverterUInt.allocationSize(value.`unfiled`) +
+            FfiConverterUInt.allocationSize(value.`pictures`) +
             FfiConverterUInt.allocationSize(value.`trash`)
     )
 
@@ -5724,6 +5431,7 @@ public object FfiConverterTypeLibraryCounts: FfiConverterRustBuffer<LibraryCount
             FfiConverterUInt.write(value.`pinned`, buf)
             FfiConverterUInt.write(value.`todos`, buf)
             FfiConverterUInt.write(value.`unfiled`, buf)
+            FfiConverterUInt.write(value.`pictures`, buf)
             FfiConverterUInt.write(value.`trash`, buf)
     }
 }
@@ -7008,6 +6716,12 @@ sealed class NoteView {
     object Todos : NoteView()
     
     
+    /**
+     * Notes with a picture, a place or a recording.
+     */
+    object Pictures : NoteView()
+    
+    
     object Trash : NoteView()
     
     
@@ -7037,7 +6751,8 @@ public object FfiConverterTypeNoteView : FfiConverterRustBuffer<NoteView>{
                 FfiConverterString.read(buf),
                 )
             6 -> NoteView.Todos
-            7 -> NoteView.Trash
+            7 -> NoteView.Pictures
+            8 -> NoteView.Trash
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
@@ -7081,6 +6796,12 @@ public object FfiConverterTypeNoteView : FfiConverterRustBuffer<NoteView>{
                 4UL
             )
         }
+        is NoteView.Pictures -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
         is NoteView.Trash -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
@@ -7117,8 +6838,12 @@ public object FfiConverterTypeNoteView : FfiConverterRustBuffer<NoteView>{
                 buf.putInt(6)
                 Unit
             }
-            is NoteView.Trash -> {
+            is NoteView.Pictures -> {
                 buf.putInt(7)
+                Unit
+            }
+            is NoteView.Trash -> {
+                buf.putInt(8)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }

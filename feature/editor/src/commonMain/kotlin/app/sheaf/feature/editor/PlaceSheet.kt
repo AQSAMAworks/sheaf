@@ -2,9 +2,6 @@
 package app.sheaf.feature.editor
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -94,6 +91,9 @@ import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.confirm
 import app.sheaf.core.designsystem.glassChosen
 import app.sheaf.core.designsystem.glassScene
+import app.sheaf.core.designsystem.motion.animateFloatAsState
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
 import app.sheaf.core.designsystem.rememberGlassScene
 import app.sheaf.core.designsystem.tick
 import app.sheaf.core.model.Block

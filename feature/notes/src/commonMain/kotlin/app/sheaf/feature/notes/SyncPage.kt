@@ -79,6 +79,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.motion.expandVertically
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.shrinkVertically
 import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.SyncSettings
 import app.sheaf.core.sync.ConnectResult
@@ -170,7 +174,7 @@ fun SyncPage(
                 TextButton(onClick = controls::cancelConnecting, modifier = Modifier.align(Alignment.End)) { Text(strings.cancel) }
             }
         }
-        AnimatedVisibility(failure != null) {
+        AnimatedVisibility(failure != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             // Kept while it leaves.
             val shown = remember { failure } ?: return@AnimatedVisibility
             val text = strings.explain(shown.problem, shown.host)

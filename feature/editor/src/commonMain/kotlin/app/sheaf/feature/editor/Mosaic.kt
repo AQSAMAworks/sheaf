@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.runtime.Immutable
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
@@ -17,9 +18,11 @@ private val MosaicAspects = .5f..2.6f
 
 /**
  * One row of the page, which is one row of its list too: a single block, or [blocks] that are pictures side by side,
- * each as wide as its share ([aspects]) of the row's height.
+ * each as wide as its share ([aspects]) of the row's height. Compared by its contents, so a page laid out again draws only
+ * the rows that changed.
  */
-internal class PageRow(
+@Immutable
+internal data class PageRow(
     val blocks: List<Block>,
     val aspects: List<Float> = emptyList(),
     /** Whether the row begins, or ends, its group of pictures. */
@@ -31,6 +34,9 @@ internal class PageRow(
 
     /** Whether the row belongs to pictures that stand together, though it may hold only one of them. */
     val isMosaic: Boolean get() = aspects.isNotEmpty()
+
+    /** The same row with what its pictures are called [now]. */
+    inline fun saying(now: (Block) -> Block) = copy(blocks = blocks.map(now))
 
     operator fun contains(id: BlockId): Boolean = blocks.any { it.id == id }
 }

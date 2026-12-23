@@ -39,6 +39,7 @@ impl NoteDoc {
     /// Adds `stroke` over block `id` and returns the stroke's id (a new one when it has none). Each stroke is an
     /// undo step of its own.
     pub fn add_ink(&self, id: String, stroke: Stroke) -> Result<String, SheafError> {
+        let _turn = self.turn();
         let list = self.meta(&id)?.ensure_mergeable_list(INK)?;
         let mut stroke = checked(stroke)?;
         if stroke.id.is_empty() {
@@ -54,6 +55,7 @@ impl NoteDoc {
     /// Erases strokes over any number of blocks, in one change and one undo step. Blocks and strokes that have gone
     /// meanwhile are skipped. Returns how many were erased.
     pub fn erase_ink(&self, ink: Vec<InkOnBlock>) -> Result<u32, SheafError> {
+        let _turn = self.turn();
         self.new_undo_step()?;
         let mut erased = 0;
         for on in ink {
@@ -73,6 +75,7 @@ impl NoteDoc {
 
     /// Erases all the ink over the note's blocks in one undoable change.
     pub fn clear_ink(&self) -> Result<(), SheafError> {
+        let _turn = self.turn();
         self.new_undo_step()?;
         let mut cleared = false;
         for block in self.blocks() {

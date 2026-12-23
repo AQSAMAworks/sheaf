@@ -42,6 +42,7 @@ pub struct NoteDetails {
 #[uniffi::export]
 impl NoteDoc {
     pub fn details(&self) -> NoteDetails {
+        let _turn = self.turn();
         let props = self.props();
         NoteDetails {
             color: string(&props, COLOR),
@@ -56,6 +57,7 @@ impl NoteDoc {
 
     /// Makes the note's details `details`, writing only those that differ. Like a pin, they aren't undoable.
     pub fn set_details(&self, details: NoteDetails) -> Result<(), SheafError> {
+        let _turn = self.turn();
         let wanted = details.validated()?;
         let now = self.details();
         if now == wanted {

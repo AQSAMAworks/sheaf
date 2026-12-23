@@ -2,7 +2,7 @@
 package app.sheaf.feature.notes
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import app.sheaf.core.designsystem.motion.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +39,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.expandVertically
+import app.sheaf.core.designsystem.motion.shrinkVertically
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SidebarItem
 import app.sheaf.core.model.SidebarLayout
@@ -113,7 +117,7 @@ internal fun SidebarEditor(layout: SidebarLayout, onChange: (SidebarLayout) -> U
                 if (item.canHide) Switch(checked = shown, onCheckedChange = null)
             }
         }
-        AnimatedVisibility(layout != SidebarLayout.Default) {
+        AnimatedVisibility(layout != SidebarLayout.Default, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             TextButton(onClick = { onChange(SidebarLayout.Default) }, modifier = Modifier.padding(top = 4.dp)) { Text(strings.putBack) }
         }
     }
