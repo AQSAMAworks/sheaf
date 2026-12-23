@@ -7,11 +7,15 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.material3.DrawerDefaults
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalHapticFeedback
+import app.sheaf.core.designsystem.GlassWindow
+import app.sheaf.core.designsystem.onWindowGround
+import app.sheaf.core.designsystem.windowGround
 import app.sheaf.feature.notes.DragPreviewLayer
 import app.sheaf.feature.notes.DropKey
 import app.sheaf.feature.notes.LibraryDragState
@@ -109,6 +113,7 @@ import app.sheaf.core.designsystem.systemHours24
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteView
@@ -272,10 +277,11 @@ internal fun SheafRoot(
             TimeFormat.Hours12 -> false
             TimeFormat.Hours24 -> true
         },
+        glass = current.glass.takeIf { Experiment.LiquidGlass in current.experiments },
     ) {
         // The root surface gives every screen the theme's ground and its content colour, so nothing falls back to black.
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
-            Box(Modifier.fillMaxSize()) {
+            GlassWindow(Modifier.fillMaxSize()) {
                 AppLockGate(lock, on = current.appLock) {
                     Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
                 }
@@ -829,7 +835,12 @@ private fun Shell(
                 ShellLayout.Medium -> ModalNavigationDrawer(
                     drawerState = drawer,
                     gesturesEnabled = drawer.isOpen,
-                    drawerContent = { ModalDrawerSheet(drawerState = drawer, modifier = Modifier.width(modalDrawerWidth(width)), drawerContainerColor = SheafTheme.extras.ground) { drawerContent(false) } },
+                    drawerContent = {
+                        ModalDrawerSheet(drawerState = drawer, modifier = Modifier.width(modalDrawerWidth(width)), drawerContainerColor = SheafTheme.extras.ground, windowInsets = WindowInsets(0)) {
+                            // The ground goes on behind the system's bars, which the drawer's contents keep clear of.
+                            Box(Modifier.fillMaxSize().windowGround().windowInsetsPadding(DrawerDefaults.windowInsets)) { drawerContent(false) }
+                        }
+                    },
                 ) {
                     Row(Modifier.fillMaxSize()) {
                         LibraryRail(
@@ -855,7 +866,7 @@ private fun Shell(
                     drawerContent = {
                         PermanentDrawerSheet(
                             Modifier.width(PermanentDrawerWidth),
-                            drawerContainerColor = SheafTheme.extras.ground,
+                            drawerContainerColor = onWindowGround,
                             windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
                         ) { drawerContent(true) }
                     },

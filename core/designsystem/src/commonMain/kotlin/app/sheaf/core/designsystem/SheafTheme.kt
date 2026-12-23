@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.LayoutDirection
+import app.sheaf.core.model.GlassLook
 
 val LocalSheafExtras = staticCompositionLocalOf { sheafColorScheme(dark = false).sheafExtras() }
 val LocalSheafColors = staticCompositionLocalOf { sheafColorScheme(dark = false).toSheafColors(dark = false) }
@@ -31,6 +32,9 @@ val LocalSheafStrings = staticCompositionLocalOf<SheafStrings> { EnglishStrings 
  *
  * With [haptics] off, nothing inside vibrates. With [hours24], times of day read 14:05 rather than 2:05 PM.
  *
+ * With [glass], what floats over a page is that glass wherever the device can draw it and the screen says what lies
+ * under it ([LocalGlassScene]); otherwise it is a plain surface.
+ *
  * The layout direction follows [strings], so Arabic lays out right to left on every platform (desktop Compose
  * doesn't take the direction from the locale), and Arabic gets its own type tuning.
  */
@@ -44,6 +48,7 @@ fun SheafTheme(
     strings: SheafStrings = sheafStrings(Locale.current.toLanguageTag()),
     haptics: Boolean = true,
     hours24: Boolean = false,
+    glass: GlassLook? = null,
     content: @Composable () -> Unit,
 ) {
     val wallpaper = if (dynamicColor) platformDynamicColorScheme(darkTheme) else null
@@ -56,7 +61,10 @@ fun SheafTheme(
     val legacyColors = remember(scheme, darkTheme) { scheme.toSheafColors(darkTheme) }
     val legacyType = remember(typography) { typography.toSheafTypography() }
     val device = LocalHapticFeedback.current
+    val look = glass?.takeIf { glassAvailable }
     CompositionLocalProvider(
+        LocalGlassLook provides look,
+        LocalGlassLight provides rememberGlassLight(active = look != null),
         LocalHapticFeedback provides remember(device, haptics) { GatedHaptics(device, haptics) },
         LocalSheafExtras provides extras,
         LocalSheafColors provides legacyColors,

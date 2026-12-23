@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Colorize
@@ -58,6 +60,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteFont
@@ -106,7 +109,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
         s.groupAllNotes to listOf(Setting.Import, Setting.Export),
     )
     SettingsPage.Privacy -> listOf(null to listOf(Setting.AppLock))
-    SettingsPage.Experiments -> listOf(null to listOf(Setting.CalendarInDock, Setting.ColorFromPicture, Setting.PaintTicks))
+    SettingsPage.Experiments -> listOf(null to listOf(Setting.LiquidGlass, Setting.GlassKind), null to listOf(Setting.CalendarInDock, Setting.ColorFromPicture, Setting.PaintTicks))
     SettingsPage.About -> listOf(null to listOf(Setting.Version, Setting.Licence))
     SettingsPage.Sync -> emptyList()
 }
@@ -147,6 +150,7 @@ private fun segmentedChoices(page: SettingsPage, s: SheafStrings): List<List<Str
     SettingsPage.Notes -> listOf(newNoteOptions(s), layoutOptions(s))
     SettingsPage.Time -> listOf(languageOptions(s), clockOptions(s))
     SettingsPage.Saving -> listOf(formatOptions(s))
+    SettingsPage.Experiments -> listOf(glassOptions(s))
     else -> emptyList()
 }.map { options -> options.map { it.second } }
 
@@ -164,6 +168,8 @@ private fun layoutOptions(s: SheafStrings) = listOf(LibraryLayout.List to s.layo
 private fun clockOptions(s: SheafStrings) = listOf(TimeFormat.System to s.timeSystem, TimeFormat.Hours12 to s.time12, TimeFormat.Hours24 to s.time24)
 
 private fun formatOptions(s: SheafStrings) = listOf(SaveFormat.Image to s.formatImage, SaveFormat.Pdf to s.formatPdf)
+
+private fun glassOptions(s: SheafStrings) = listOf(GlassLook.Clear to s.glassClear, GlassLook.Frosted to s.glassFrosted)
 
 private val TrashChoices = listOf(7, 30, 60, 0)
 
@@ -263,6 +269,8 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
             }
         }
 
+        Setting.LiquidGlass -> ExperimentRow(setting, s.experimentGlass, settings, change)
+        Setting.GlassKind -> ChoiceRow(Icons.Outlined.BlurOn, title, glassOptions(s), settings.glass, hint) { v -> change { it.copy(glass = v) } }
         Setting.CalendarInDock -> ExperimentRow(setting, s.experimentCalendar, settings, change)
         Setting.ColorFromPicture -> ExperimentRow(setting, s.experimentColor, settings, change)
         Setting.PaintTicks -> ExperimentRow(setting, s.experimentPaint, settings, change)
@@ -277,6 +285,7 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
 private fun ExperimentRow(setting: Setting, words: ExperimentWords, settings: AppSettings, change: ((AppSettings) -> AppSettings) -> Unit) {
     val experiment = setting.experiment ?: return
     val icon = when (setting) {
+        Setting.LiquidGlass -> Icons.Outlined.WaterDrop
         Setting.CalendarInDock -> Icons.Outlined.CalendarMonth
         Setting.ColorFromPicture -> Icons.Outlined.Colorize
         else -> Icons.Outlined.DoneAll

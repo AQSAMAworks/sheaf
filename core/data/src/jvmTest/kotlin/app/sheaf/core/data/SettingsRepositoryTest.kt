@@ -16,6 +16,7 @@ import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteSort
@@ -54,6 +55,7 @@ class SettingsRepositoryTest {
         dynamicColor = false,
         accent = AccentSeed.Plum,
         pureBlack = true,
+        glass = GlassLook.Frosted,
         recentSearches = listOf("launch plan", "عدس"),
         foldedFolders = setOf(FolderId("one"), FolderId("two")),
         weekStart = WeekStart.Saturday,

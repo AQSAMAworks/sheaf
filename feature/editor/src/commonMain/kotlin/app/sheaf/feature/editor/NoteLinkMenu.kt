@@ -16,7 +16,6 @@ import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.Elapsed
+import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Folder
@@ -148,13 +148,13 @@ internal fun NoteLinkBar(target: NoteId, links: NoteLinks) {
     // Null until it is known whether the note is there.
     val found by produceState<Pair<NoteSummary?, Unit>?>(null, target, links) { links.summary(target).collect { value = it to Unit } }
     val note = (found ?: return).first
-    Surface(
-        onClick = { links.open(target) },
+    GlassSurface(
+        MaterialTheme.shapes.extraLarge,
+        colors.inverseSurface,
+        elevation = 4.dp,
+        ink = colors.inverseOnSurface,
         enabled = note != null,
-        color = colors.inverseSurface,
-        contentColor = colors.inverseOnSurface,
-        shape = MaterialTheme.shapes.extraLarge,
-        shadowElevation = 4.dp,
+        onClick = { links.open(target) },
     ) {
         Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.AutoMirrored.Rounded.StickyNote2, contentDescription = null, modifier = Modifier.size(18.dp))

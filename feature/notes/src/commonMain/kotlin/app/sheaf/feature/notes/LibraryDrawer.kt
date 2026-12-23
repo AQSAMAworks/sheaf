@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.runtime.CompositionLocalProvider
+import app.sheaf.core.designsystem.GlassDepth
+import app.sheaf.core.designsystem.GlassEdge
+import app.sheaf.core.designsystem.GlassSurface
+import app.sheaf.core.designsystem.LocalGlassScene
+import app.sheaf.core.designsystem.glass
+import app.sheaf.core.designsystem.glassChosen
+import app.sheaf.core.designsystem.glassScene
+import app.sheaf.core.designsystem.onGlass
+import app.sheaf.core.designsystem.onWindowGround
+import app.sheaf.core.designsystem.rememberGlassScene
+import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.WeekStart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -187,6 +199,9 @@ fun LibraryDrawerContent(
     BoxWithConstraints(modifier.fillMaxHeight()) {
         // Height counted in lines of text: large text shortens a screen as much as a small one does.
         val footFixed = maxHeight / LocalDensity.current.fontScale >= 600.dp
+        // Under glass the folders go on beneath the buttons at the foot, which float over them as the dock does.
+        val glass = glassChosen && footFixed && !permanent
+        val page = rememberGlassScene()
         val foot: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val named = if (permanent) Modifier.weight(1f) else Modifier
@@ -194,16 +209,26 @@ fun LibraryDrawerContent(
                 FootButton(Icons.Outlined.Delete, strings.trash, current == NoteView.Trash, named = permanent, count = counts.trash, drop = DropKey.Trash, modifier = named) { onSelect(NoteView.Trash) }
                 if (!permanent) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                        Button(onClick = { onNewNote(NewNoteKind.Text) }, modifier = Modifier.heightIn(min = 52.dp).semantics { contentDescription = strings.newNote }, contentPadding = PaddingValues(horizontal = 20.dp)) {
+                        val words = @Composable {
                             Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
                             Text(strings.newNote, style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.onlyWithRoom().padding(start = 8.dp).clearAndSetSemantics { })
+                        }
+                        val shape = Modifier.heightIn(min = 52.dp).semantics { contentDescription = strings.newNote }
+                        if (glass) {
+                            val scheme = MaterialTheme.colorScheme
+                            GlassSurface(CircleShape, scheme.primary, shape, depth = GlassDepth.Button, ink = scheme.onPrimary, colored = true, onClick = { onNewNote(NewNoteKind.Text) }, contentAlignment = Alignment.Center) {
+                                Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { words() }
+                            }
+                        } else {
+                            Button(onClick = { onNewNote(NewNoteKind.Text) }, modifier = shape, contentPadding = PaddingValues(horizontal = 20.dp)) { words() }
                         }
                     }
                 }
             }
         }
         Column(Modifier.fillMaxHeight()) {
-            Column(Modifier.weight(1f).fadingBottom(below && footFixed).verticalScroll(scroll)) {
+            val rest = Modifier.weight(1f)
+            Column((if (glass) rest.glassScene(page).windowGround() else rest.fadingBottom(below && footFixed)).verticalScroll(scroll)) {
                 Row(Modifier.fillMaxWidth().padding(end = Gutter), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         strings.appName,
@@ -267,10 +292,16 @@ fun LibraryDrawerContent(
                     }
                     TagChips(if (folds && !allTags) tags.take(TAGS_FOLDED) else tags, current, onSelect)
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(if (glass) FootRoom else 16.dp))
                 if (!footFixed) foot()
             }
-            if (footFixed) foot()
+            if (footFixed && !glass) foot()
+        }
+        if (glass) CompositionLocalProvider(LocalGlassScene provides page) {
+            Box(Modifier.align(Alignment.BottomCenter)) {
+                GlassEdge(SheafTheme.extras.ground, bottom = true)
+                foot()
+            }
         }
         if (snackbar == null) SheafSnackbarHost(ownSnackbar, Modifier.align(Alignment.BottomCenter))
     }
@@ -279,6 +310,9 @@ fun LibraryDrawerContent(
         if (current == NoteView.InFolder(id)) onSelect(NoteView.All)
     })
 }
+
+/** The foot's own height, for what goes on beneath it to end above it. */
+private val FootRoom = 92.dp
 
 /** The hashtags as chips, each with how many notes carry it. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -325,8 +359,7 @@ private fun FootButton(
             .then(if (drop != null) Modifier.noteDropTarget(drop) else Modifier)
             .heightIn(min = 52.dp)
             .then(if (named) Modifier else Modifier.widthIn(min = 52.dp))
-            .clip(CircleShape)
-            .background(fill)
+            .then(if (onGlass) Modifier.glass(CircleShape, fill, GlassDepth.Button, ink = ink) else Modifier.clip(CircleShape).background(fill))
             .selectable(selected, role = Role.Tab, onClick = onClick)
             .semantics(mergeDescendants = true) { if (!named) contentDescription = label }
             .padding(horizontal = if (named) 10.dp else 14.dp),
@@ -468,7 +501,7 @@ fun LibraryRail(
         Box(Modifier.verticalScroll(rememberScrollState())) {
             WideNavigationRail(
                 modifier = Modifier.height(tall),
-                colors = WideNavigationRailDefaults.colors(containerColor = SheafTheme.extras.ground),
+                colors = WideNavigationRailDefaults.colors(containerColor = onWindowGround),
                 header = {
                     // The rail places its header at its start edge and measures it unbounded, so the column takes the collapsed
                     // rail's own width to centre its buttons over the items below.

@@ -42,7 +42,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -68,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
@@ -125,7 +125,7 @@ internal fun NoteOptionsSheet(
             then()
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+    SheafSheet(onDismissRequest = onDismiss, sheetState = state) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),

@@ -16,7 +16,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -24,6 +23,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,12 +39,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,14 +59,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -71,6 +76,7 @@ import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationExceptio
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -88,12 +94,20 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -157,10 +171,10 @@ data class PeekNavStyle(
     val titleStyle: TextStyle,
     val rowStyle: TextStyle,
     val supportingStyle: TextStyle,
-    val barShape: Shape = CircleShape,
-    val cardShape: Shape = RoundedCornerShape(28.dp),
+    val barShape: CornerBasedShape = CircleShape,
+    val cardShape: CornerBasedShape = RoundedCornerShape(28.dp),
     val rowRadius: Dp = 18.dp,
-    val detachedShape: Shape = RoundedCornerShape(24.dp),
+    val detachedShape: CornerBasedShape = RoundedCornerShape(24.dp),
     val barHeight: Dp = 64.dp,
     /** The room each side of an item's icon. */
     val itemPadding: Dp = 16.dp,
@@ -324,38 +338,41 @@ private fun NavBar(
     val slots = remember { mutableStateMapOf<Int, Rect>() }
     val focus = state.peeked ?: state.target
     val lit = (if (state.scrubbing || state.isOpen || state.held) focus?.takeIf { it < items.size } else null) ?: selected
-    val pressed by animateFloatAsState(if (state.held && !state.scrubbing) 0.9f else 1f, spring(0.6f, Spring.StiffnessMediumLow), label = "press")
-    Box(
-        modifier
-            .height(style.barHeight)
-            .shadow(8.dp, style.barShape)
-            .background(style.bar, style.barShape)
-            .border(1.dp, style.barOutline, style.barShape)
-            .clip(style.barShape),
-    ) {
-        // The current item keeps a faint pill while the finger looks elsewhere: the way back stays marked.
-        val anchor = selected?.let { slots[it] }
-        val aim = lit?.let { slots[it] }
-        val away by animateFloatAsState(if (lit != selected) 0.45f else 0f, label = "anchor")
-        val shown by animateFloatAsState(if (aim != null) 1f else 0f, label = "pill")
-        val pill = rememberStretch(aim)
+    val glassy = onGlass
+    val pressed by animateFloatAsState(if (state.held && !state.scrubbing && !glassy) 0.9f else 1f, spring(0.6f, Spring.StiffnessMediumLow), label = "press")
+    // On glass the pill rises off the bar under the finger and becomes a lens of its own.
+    val lift = animateFloatAsState(if (glassy && state.held && !state.isOpen) 1f else 0f, spring(0.72f, 380f), label = "lift")
+    val bar = rememberGlassScene()
+    // The current item keeps a faint pill while the finger looks elsewhere: the way back stays marked.
+    val anchor = selected?.let { slots[it] }
+    val aim = lit?.let { slots[it] }
+    val away by animateFloatAsState(if (lit != selected) 0.45f else 0f, label = "anchor")
+    val shown by animateFloatAsState(if (aim != null) 1f else 0f, label = "pill")
+    val pill = rememberStretch(aim)
+    val fill = if (glassy) rememberLens(style.bar, style.content, style.pill, style.selectedContent) else 1f
+    Box(modifier.height(style.barHeight)) {
         Row(
             // The slots are measured inside the padding, so the pill is drawn inside it too.
             Modifier
-                .padding(horizontal = 6.dp, vertical = 6.dp)
+                .then(if (glassy) Modifier.glassScene(bar) else Modifier)
+                .glass(style.barShape, style.bar, GlassDepth.Bar, elevation = 8.dp, outline = style.barOutline, ink = style.content)
+                .fillMaxHeight()
+                .padding(BarPadding)
                 .drawBehind {
                     if (anchor != null && away > 0f) {
-                        drawRoundRect(style.pill, anchor.topLeft, anchor.size, CornerRadius(anchor.height / 2), alpha = away)
+                        drawRoundRect(style.pill, anchor.topLeft, anchor.size, CornerRadius(anchor.height / 2), alpha = away * fill)
                     }
                     val now = pill() ?: return@drawBehind
+                    val rest = 1f - lift.value.coerceIn(0f, 1f)
                     val inset = Offset(now.width * (1 - pressed) / 2, now.height * (1 - pressed) / 2)
                     drawRoundRect(
                         style.pill,
                         now.topLeft + inset,
                         Size(now.width * pressed, now.height * pressed),
                         CornerRadius(now.height / 2),
-                        alpha = shown,
+                        alpha = shown * rest * fill,
                     )
+                    if (glassy) drawPillRim(now, shown * rest)
                 },
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -397,7 +414,7 @@ private fun NavBar(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .offset(x = 12.dp, y = (-9).dp)
-                                            .background(style.bar, CircleShape)
+                                            .background(if (glassy) Color.Transparent else style.bar, CircleShape)
                                             .padding(2.dp)
                                             .background(style.accent, CircleShape)
                                             .defaultMinSize(minWidth = 17.dp)
@@ -419,8 +436,68 @@ private fun NavBar(
                 }
             }
         }
+        if (glassy) LiftedLens(bar, pill, lift, style)
     }
 }
+
+/** The room between the bar's edge and its items. */
+private val BarPadding = 6.dp
+
+/** A thin catch of light along the top of the pill, so it lies in the glass rather than being painted on it. */
+private fun DrawScope.drawPillRim(at: Rect, alpha: Float) {
+    if (alpha <= 0f) return
+    val line = 1.dp.toPx()
+    drawRoundRect(
+        Brush.verticalGradient(0f to Color.White.copy(alpha = 0.55f), 0.5f to Color.White.copy(alpha = 0.05f), 1f to Color.White.copy(alpha = 0.22f), startY = at.top, endY = at.bottom),
+        at.topLeft + Offset(line / 2, line / 2),
+        Size(at.width - line, at.height - line),
+        CornerRadius(at.height / 2),
+        style = Stroke(line),
+        alpha = alpha,
+    )
+}
+
+/**
+ * The pill while a finger is on the bar: a drop of clear glass standing a little proud of it, which magnifies the item
+ * under it and bends the others as they pass its edge. It is there only while it is raised.
+ */
+@Composable
+private fun BoxScope.LiftedLens(bar: GlassScene, pill: () -> Rect?, lift: State<Float>, style: PeekNavStyle) {
+    val raised by remember { derivedStateOf { lift.value > 0.01f } }
+    val scene = LocalGlassScene.current
+    if (!raised || scene == null) return
+    val both = rememberCombinedBackdrop(scene, bar)
+    val light = LocalGlassLight.current
+    Box(Modifier.matchParentSize()) {
+        Box(
+            Modifier
+                // As wide as the bar: a box of no size would start at the bar's other edge where the text runs right to left.
+                .layout { measurable, room ->
+                    val at = pill() ?: Rect.Zero
+                    val out = (LensGrowth.toPx() * lift.value).roundToInt()
+                    val inset = BarPadding.roundToPx()
+                    val placeable = measurable.measure(Constraints.fixed(at.width.roundToInt() + out * 2, at.height.roundToInt() + out * 2))
+                    layout(room.maxWidth, room.maxHeight) { placeable.place(at.left.roundToInt() + inset - out, at.top.roundToInt() + inset - out) }
+                }
+                .drawBackdrop(
+                    backdrop = both,
+                    shape = { CircleShape },
+                    effects = {
+                        val up = lift.value.coerceIn(0f, 1f)
+                        // Without the split of colours the bars have: over the badge, a solid disc, it is a rainbow.
+                        lens(12.dp.toPx() * up, 16.dp.toPx() * up, depthEffect = true, chromaticAberration = false)
+                    },
+                    highlight = { Highlight(width = 1.2.dp, blurRadius = 0.6.dp, alpha = lift.value.coerceIn(0f, 1f), style = GlassRim(Color.White, light.value)) },
+                    shadow = { Shadow(radius = 12.dp, offset = DpOffset(0.dp, 4.dp), color = Color.Black.copy(alpha = 0.22f), alpha = lift.value.coerceIn(0f, 1f)) },
+                    innerShadow = { InnerShadow(radius = 7.dp, offset = DpOffset(0.dp, 2.dp), color = Color.Black.copy(alpha = 0.18f), alpha = lift.value.coerceIn(0f, 1f)) },
+                    onDrawBackdrop = { draw -> scale(1f + 0.14f * lift.value) { draw() } },
+                    onDrawSurface = { drawRect(style.pill, alpha = 0.16f * lift.value.coerceIn(0f, 1f)) },
+                ),
+        )
+    }
+}
+
+private val LensGrowth = 9.dp
 
 @Composable
 private fun DetachedButton(
@@ -433,7 +510,9 @@ private fun DetachedButton(
     holdLabel: String,
 ) {
     val under = (state.peeked ?: state.target) == index
-    val scale by animateFloatAsState(if (under && !state.isOpen) 0.92f else if (under) 1.04f else 1f, spring(0.55f, Spring.StiffnessMediumLow), label = "detached")
+    // Glass swells under a finger where a plain surface gives way.
+    val touched = if (onGlass) 1.1f else 0.92f
+    val scale by animateFloatAsState(if (under && !state.isOpen) touched else if (under) 1.04f else 1f, spring(0.55f, Spring.StiffnessMediumLow), label = "detached")
     Box(
         Modifier
             .size(style.barHeight)
@@ -442,9 +521,7 @@ private fun DetachedButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .shadow(8.dp, style.detachedShape)
-            .background(style.detached, style.detachedShape)
-            .clip(style.detachedShape)
+            .glass(style.detachedShape, style.detached, GlassDepth.Bar, elevation = 8.dp, ink = style.onDetached, colored = true)
             .testTag(item.tag)
             .navItem(item, null, holdLabel, onClick = { onSelect(index) }, onHold = { state.open(index) }),
         contentAlignment = Alignment.Center,
@@ -511,9 +588,7 @@ private fun PeekCardLayer(
                 .onSizeChanged { size = it }
                 .onGloballyPositioned { geometry.card = it }
                 .width(with(density) { minOf(320.dp.toPx(), overlay.width - margin * 2).toDp() })
-                .shadow(16.dp, style.cardShape)
-                .background(style.card, style.cardShape)
-                .border(1.dp, style.cardOutline, style.cardShape)
+                .glass(style.cardShape, style.card, GlassDepth.Card, elevation = 16.dp, outline = style.cardOutline, ink = style.cardContent)
                 .animateContentSize(spring(0.9f, Spring.StiffnessMedium))
                 .padding(8.dp)
                 .testTag("peek-card")
@@ -600,8 +675,7 @@ private fun ScrubLabel(state: PeekNavState, items: List<PeekNavItem>, geometry: 
             modifier = Modifier
                 .onSizeChanged { size = it }
                 .padding(6.dp)
-                .shadow(6.dp, CircleShape)
-                .background(style.label, CircleShape)
+                .glass(CircleShape, style.label, GlassDepth.Button, elevation = 6.dp, ink = style.onLabel)
                 .padding(horizontal = 16.dp, vertical = 9.dp)
                 .testTag("peek-label"),
         )

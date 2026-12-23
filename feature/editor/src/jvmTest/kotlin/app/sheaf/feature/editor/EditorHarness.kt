@@ -24,10 +24,12 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.GlassWindow
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.NoteId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -110,6 +112,7 @@ abstract class EditorHarness {
         density: Float = 3f,
         fontScale: Float = 1f,
         settleAfter: Boolean = true,
+        glass: GlassLook? = null,
         act: ComposeUiTest.() -> Unit = {},
         content: @Composable () -> Unit,
     ) {
@@ -119,8 +122,8 @@ abstract class EditorHarness {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                     // The app's own theme, with its seed colours: what a phone without wallpaper colours shows.
-                    SheafTheme(darkTheme = dark, strings = strings) {
-                        Box(Modifier.drawWithContent { if (drawn) drawContent() }, propagateMinConstraints = true) { content() }
+                    SheafTheme(darkTheme = dark, strings = strings, glass = glass) {
+                        GlassWindow(Modifier.drawWithContent { if (drawn) drawContent() }) { content() }
                     }
                 }
             }

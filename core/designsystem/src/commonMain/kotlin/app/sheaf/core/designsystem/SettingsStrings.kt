@@ -125,6 +125,11 @@ interface SettingsStrings {
     val experimentCalendar: ExperimentWords
     val experimentColor: ExperimentWords
     val experimentPaint: ExperimentWords
+    val experimentGlass: ExperimentWords
+    val glassLook: String
+    val glassLookHint: String
+    val glassClear: String
+    val glassFrosted: String
 }
 
 internal object EnglishSettingsStrings : SettingsStrings {
@@ -233,6 +238,15 @@ internal object EnglishSettingsStrings : SettingsStrings {
         "Slide a finger down the boxes of a checklist to tick several. One undo takes them all back.",
         "In any note with a checklist, start on a box and slide.",
     )
+    override val experimentGlass = ExperimentWords(
+        "Liquid glass",
+        "What floats over your notes turns to glass that bends the page under it and catches the light as you tilt the phone. The notes stay paper.",
+        "Everywhere. Hold the bar at the bottom and slide, or scroll a note under its buttons.",
+    )
+    override val glassLook = "Kind of glass"
+    override val glassLookHint = "Clear shows the page through it. Frosted keeps only its colours."
+    override val glassClear = "Clear"
+    override val glassFrosted = "Frosted"
 }
 
 internal object ArabicSettingsStrings : SettingsStrings {
@@ -346,4 +360,13 @@ internal object ArabicSettingsStrings : SettingsStrings {
         "مرّر إصبعك على مربعات القائمة لتنجز عدة عناصر. تراجع واحد يعيدها كلها.",
         "في أي ملاحظة فيها قائمة مهام، ابدأ من مربع ثم اسحب.",
     )
+    override val experimentGlass = ExperimentWords(
+        "الزجاج السائل",
+        "كل ما يطفو فوق ملاحظاتك يصير زجاجًا يثني الصفحة تحته ويلمع مع إمالة الهاتف. أما الملاحظات فتبقى ورقًا.",
+        "في كل مكان. اضغط على الشريط السفلي وحرّك إصبعك، أو مرّر ملاحظة تحت أزرارها.",
+    )
+    override val glassLook = "نوع الزجاج"
+    override val glassLookHint = "الشفاف يُظهر الصفحة من خلاله، والمصنفر يُبقي ألوانها فقط."
+    override val glassClear = "شفاف"
+    override val glassFrosted = "مصنفر"
 }

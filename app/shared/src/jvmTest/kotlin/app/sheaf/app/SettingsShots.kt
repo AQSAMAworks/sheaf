@@ -78,6 +78,9 @@ abstract class SettingsShots(private val shard: Int) {
             add(Shot("tablet-appearance-$lang", SettingsPage.Appearance, width = 840, height = 1100, arabic = arabic))
             add(Shot("desktop-hub-$lang", null, width = 1280, height = 800, arabic = arabic, dark = arabic))
             add(Shot("wide-appearance-$lang", SettingsPage.Appearance, width = 1720, height = 960, arabic = arabic, dark = !arabic))
+            val glass: AppSettings.() -> AppSettings = { copy(experiments = experiments + Experiment.LiquidGlass) }
+            add(Shot("experiments-$lang-glass", SettingsPage.Experiments, arabic = arabic, dark = arabic, change = glass))
+            add(Shot("desktop-hub-$lang-glass", null, width = 1280, height = 800, arabic = arabic, dark = arabic, change = glass))
             add(
                 Shot("look-$lang", SettingsPage.Appearance, arabic = arabic, dark = !arabic) {
                     copy(accent = AccentSeed.Clay, font = NoteFont.Serif, textSize = TextSize.ExtraLarge, paper = PaperStyle.Lines, pureBlack = true)

@@ -95,6 +95,8 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.onWindowGround
+import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.SyncSettings
 import app.sheaf.core.sync.ConnectResult
@@ -155,8 +157,8 @@ fun SyncPage(
 
     val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     Scaffold(
-        modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
-        containerColor = SheafTheme.extras.ground,
+        modifier = modifier.windowGround().nestedScroll(scroll.nestedScrollConnection),
+        containerColor = onWindowGround,
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
         topBar = {
             TopAppBar(
@@ -168,7 +170,7 @@ fun SyncPage(
                 },
                 scrollBehavior = scroll,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = SheafTheme.extras.ground,
+                    containerColor = onWindowGround,
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
             )

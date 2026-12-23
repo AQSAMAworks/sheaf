@@ -35,6 +35,8 @@ data class AppSettings(
     val accent: AccentSeed = AccentSeed.Verdigris,
     /** A true black background in the dark theme. */
     val pureBlack: Boolean = false,
+    /** Which glass, while [Experiment.LiquidGlass] is on. */
+    val glass: GlassLook = GlassLook.Clear,
     /** Words searched for lately, newest first, at most [MAX_RECENT_SEARCHES]; kept on this device only. */
     val recentSearches: List<String> = emptyList(),
     /** Folders whose inner folders are folded away in the drawer. */
@@ -106,6 +108,9 @@ enum class Experiment {
 
     /** Slide down a checklist's boxes to tick several. */
     PaintTicks,
+
+    /** What floats over a page (the dock, the round buttons, toolbars, menus) is glass, over notes that stay paper. */
+    LiquidGlass,
 }
 
 /** Where notes sync to. */
@@ -137,6 +142,15 @@ data class SyncSettings(
 )
 
 enum class ThemeMode { System, Light, Dark }
+
+/** The glass that floats over a page while [Experiment.LiquidGlass] is on. */
+enum class GlassLook {
+    /** Bends what lies under it and shows it. */
+    Clear,
+
+    /** Keeps the colours under it and not the shapes. */
+    Frosted,
+}
 
 enum class AppLanguage { System, English, Arabic }
 

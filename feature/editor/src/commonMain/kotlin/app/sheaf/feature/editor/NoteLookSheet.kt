@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -68,6 +67,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.FolderColor
 import app.sheaf.core.designsystem.PLAIN_NOTE
+import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.noteColor
 import app.sheaf.core.designsystem.noteColorOfHue
@@ -126,7 +126,7 @@ internal fun NoteLookSheet(
         haptics.tick()
         onChange(to)
     }
-    ModalBottomSheet(
+    SheafSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         sheetMaxWidth = 520.dp,
