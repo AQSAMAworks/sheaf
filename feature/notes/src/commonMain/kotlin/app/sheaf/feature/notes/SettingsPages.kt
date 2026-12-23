@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,9 +49,19 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -53,23 +71,16 @@ import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.ExperimentWords
 import app.sheaf.core.designsystem.LocalDeviceLock
 import app.sheaf.core.designsystem.LocalReminders
+import app.sheaf.core.designsystem.Reminders
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.systemWeekStart
 import androidx.compose.material.icons.rounded.AutoAwesome
 import app.sheaf.core.model.AppIcon
-import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
-import app.sheaf.core.model.LibraryLayout
-import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
-import app.sheaf.core.model.PaperStyle
-import app.sheaf.core.model.SaveFormat
 import app.sheaf.core.model.SaveTo
-import app.sheaf.core.model.ThemeMode
-import app.sheaf.core.model.TimeFormat
-import app.sheaf.core.model.WeekStart
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
@@ -89,6 +100,16 @@ internal class SettingsActions(
     /** Plays an icon's opening over the whole of settings. */
     val onPreviewLaunch: (AppIcon) -> Unit,
 )
+
+/** Lets reminders through: asks where the system still lets an app ask, and opens its settings where it doesn't. */
+internal suspend fun SettingsActions.askForReminders(reminders: Reminders?) {
+    if (reminders?.allow() == false) reminders.openSettings()
+    onRemindersAsked()
+}
+
+/** When everything was last backed up, as a list says it; null when it never was. */
+internal fun AppSettings.lastBackupIn(s: SheafStrings): String? =
+    lastBackup?.let { s.stamp(stamp(it, Clock.System.now().toEpochMilliseconds(), TimeZone.currentSystemDefault())) }
 
 /** The cards of one page, top to bottom, as (title, settings). */
 private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<Setting>>> = when (page) {
@@ -132,10 +153,44 @@ internal fun SettingsPageContent(page: SettingsPage, settings: AppSettings, offe
             SettingsCard(title, all.filter(offer::has), marked, onMarkShown) { SettingControl(it, settings, offer, actions) }
         }
     }
+    ResetRow(page, settings, offer, actions.onChange)
     when (page) {
         SettingsPage.Privacy -> Column(Modifier.padding(top = 8.dp)) { s.appLockFacts.forEach { PageText(it) } }
         SettingsPage.Experiments -> PageText(s.experimentsBack)
         else -> Unit
+    }
+}
+
+/**
+ * Puts the page back to how Sheaf came, once something on it is different. It happens at once, and for as long as the
+ * page stays that way the same place offers it back.
+ */
+@Composable
+private fun ResetRow(page: SettingsPage, settings: AppSettings, offer: SettingsOffer, onChange: ((AppSettings) -> AppSettings) -> Unit) {
+    val s = SheafTheme.strings
+    var before by remember(page) { mutableStateOf<AppSettings?>(null) }
+    val changed = pageTaken(page, AppSettings(), settings, offer) != settings
+    val undo = before
+    AnimatedVisibility(changed || undo != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!changed && undo != null) {
+                Text(
+                    s.pageWasReset,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                TextButton(onClick = {
+                    before = null
+                    onChange { now -> pageTaken(page, undo, now, offer) }
+                }) { Text(s.undoAction) }
+            } else {
+                TextButton(onClick = {
+                    before = settings
+                    onChange { now -> pageTaken(page, AppSettings(), now, offer) }
+                }) { Text(s.resetPage) }
+            }
+        }
     }
 }
 
@@ -158,21 +213,6 @@ private fun segmentedChoices(page: SettingsPage, s: SheafStrings): List<List<Str
     else -> emptyList()
 }.map { options -> options.map { it.second } }
 
-private fun themeOptions(s: SheafStrings) = listOf(ThemeMode.System to s.themeSystem, ThemeMode.Light to s.themeLight, ThemeMode.Dark to s.themeDark)
-
-private fun paperOptions(s: SheafStrings) = listOf(PaperStyle.Plain to s.paperPlain, PaperStyle.Lines to s.paperLines, PaperStyle.Grid to s.paperGrid)
-
-private fun languageOptions(s: SheafStrings) = listOf(AppLanguage.System to s.languageSystem, AppLanguage.English to ENGLISH, AppLanguage.Arabic to ARABIC)
-
-private fun newNoteOptions(s: SheafStrings) =
-    listOf(NewNoteStyle.Title to s.startWithTitle, NewNoteStyle.Heading to s.startWithHeading, NewNoteStyle.Body to s.startWithBody)
-
-private fun layoutOptions(s: SheafStrings) = listOf(LibraryLayout.List to s.layoutList, LibraryLayout.Gallery to s.layoutGallery)
-
-private fun clockOptions(s: SheafStrings) = listOf(TimeFormat.System to s.timeSystem, TimeFormat.Hours12 to s.time12, TimeFormat.Hours24 to s.time24)
-
-private fun formatOptions(s: SheafStrings) = listOf(SaveFormat.Image to s.formatImage, SaveFormat.Pdf to s.formatPdf)
-
 private val TrashChoices = listOf(7, 30, 60, 0)
 
 @Composable
@@ -182,6 +222,11 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
     val hint = setting.hint(s)
     val change = actions.onChange
     val scope = rememberCoroutineScope()
+
+    @Composable
+    fun OnOffRow(icon: ImageVector, words: String? = hint) = setting.onOff?.let { onOff ->
+        SwitchRow(icon, title, words, onOff.isOn(settings)) { on -> change { onOff.turn(it, on) } }
+    }
 
     fun chooseFolder() {
         val pick = actions.pickSaveFolder ?: return
@@ -193,9 +238,9 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
 
     when (setting) {
         Setting.Theme -> ChoiceRow(Icons.Outlined.DarkMode, title, themeOptions(s), settings.theme) { v -> change { it.copy(theme = v) } }
-        Setting.DynamicColor -> SwitchRow(Icons.Outlined.Wallpaper, title, hint, settings.dynamicColor) { v -> change { it.copy(dynamicColor = v) } }
+        Setting.DynamicColor -> OnOffRow(Icons.Outlined.Wallpaper)
         Setting.Accent -> AccentRow(settings.accent, enabled = !(offer.dynamicColor && settings.dynamicColor)) { v -> change { it.copy(accent = v) } }
-        Setting.PureBlack -> SwitchRow(Icons.Outlined.Contrast, title, hint, settings.pureBlack) { v -> change { it.copy(pureBlack = v) } }
+        Setting.PureBlack -> OnOffRow(Icons.Outlined.Contrast)
         Setting.Font -> TileRow(Icons.Outlined.TextFields, title, hint, NoteFont.entries.map { it to s.fontSettingNames[it.ordinal] }, settings.font, { v -> change { it.copy(font = v) } }) { font ->
             Text(s.textSizeGlyph + if (s.rightToLeft) "ب" else "a", style = MaterialTheme.typography.headlineSmall, fontFamily = font.family)
         }
@@ -203,10 +248,10 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         Setting.Paper -> TileRow(Icons.Outlined.Texture, title, hint, paperOptions(s), settings.paper, { v -> change { it.copy(paper = v) } }) { paper ->
             Box(Modifier.fillMaxSize().paper(paper, 13.dp))
         }
-        Setting.Haptics -> SwitchRow(Icons.Rounded.Vibration, title, hint, settings.haptics) { v -> change { it.copy(haptics = v) } }
+        Setting.Haptics -> OnOffRow(Icons.Rounded.Vibration)
 
         Setting.AppIcon -> AppIconRow(settings, change, actions.onPreviewLaunch)
-        Setting.LaunchAnimation -> SwitchRow(Icons.Rounded.AutoAwesome, title, hint, settings.launchAnimation) { v -> change { it.copy(launchAnimation = v) } }
+        Setting.LaunchAnimation -> OnOffRow(Icons.Rounded.AutoAwesome)
 
         Setting.SidebarParts -> SidebarEditor(settings.sidebar, onChange = { layout -> change { it.copy(sidebar = layout) } })
 
@@ -214,37 +259,30 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         Setting.Sort -> MenuRow(
             Icons.AutoMirrored.Outlined.Sort,
             title,
-            listOf(NoteSort.Edited to s.sortEdited, NoteSort.Created to s.sortCreated, NoteSort.Title to s.sortTitle, NoteSort.Manual to s.sortManual),
+            sortOptions(s),
             settings.sort,
         ) { v -> change { it.copy(sort = v) } }
-        Setting.GroupByDate -> SwitchRow(Icons.Outlined.CalendarMonth, title, hint, settings.groupByDate) { v -> change { it.copy(groupByDate = v) } }
-        Setting.Previews -> SwitchRow(Icons.Outlined.ShortText, title, hint, settings.showPreviews) { v -> change { it.copy(showPreviews = v) } }
+        Setting.GroupByDate -> OnOffRow(Icons.Outlined.CalendarMonth, if (settings.sort == NoteSort.Title || settings.sort == NoteSort.Manual) s.groupByDateUnused else hint)
+        Setting.Previews -> OnOffRow(Icons.Outlined.ShortText)
         Setting.NewNote -> ChoiceRow(Icons.Outlined.Title, title, newNoteOptions(s), settings.newNoteStartsWith) { v -> change { it.copy(newNoteStartsWith = v) } }
-        Setting.NoteDate -> SwitchRow(Icons.Outlined.Today, title, hint, settings.showNoteDate) { v -> change { it.copy(showNoteDate = v) } }
-        Setting.CheckedToBottom -> SwitchRow(Icons.Outlined.Checklist, title, hint, settings.checkedToBottom) { v -> change { it.copy(checkedToBottom = v) } }
-        Setting.Sums -> SwitchRow(Icons.Outlined.Calculate, title, hint, settings.workOutSums) { v -> change { it.copy(workOutSums = v) } }
+        Setting.NoteDate -> OnOffRow(Icons.Outlined.Today)
+        Setting.CheckedToBottom -> OnOffRow(Icons.Outlined.Checklist)
+        Setting.Sums -> OnOffRow(Icons.Outlined.Calculate)
         Setting.TrashDays -> {
             // A number set elsewhere stays among the choices, so opening the menu never loses it.
-            val choices = (TrashChoices + settings.trashDays).distinct().map { days -> days to if (days == 0) s.keepForever else s.keepDays(days) }
+            val choices = (TrashChoices + settings.trashDays).distinct().map { days -> days to trashDaysName(days, s) }
             MenuRow(Icons.Outlined.DeleteSweep, title, choices, settings.trashDays) { v -> change { it.copy(trashDays = v) } }
         }
-        Setting.ConfirmDelete -> SwitchRow(Icons.Outlined.VerifiedUser, title, hint, settings.confirmDelete) { v -> change { it.copy(confirmDelete = v) } }
+        Setting.ConfirmDelete -> OnOffRow(Icons.Outlined.VerifiedUser)
         Setting.RemindersOff -> {
             val reminders = LocalReminders.current
             ActionRow(Icons.Outlined.NotificationsOff, title, hint) {
-                scope.launch {
-                    if (reminders?.allow() == false) reminders.openSettings()
-                    actions.onRemindersAsked()
-                }
+                scope.launch { actions.askForReminders(reminders) }
             }
         }
 
         Setting.Language -> ChoiceRow(Icons.Outlined.Language, title, languageOptions(s), settings.language) { v -> change { it.copy(language = v) } }
-        Setting.WeekStart -> {
-            val system = systemWeekStart()
-            val days = WeekStart.entries.map { it to if (it == WeekStart.System) s.systemIs(s.weekStartDay(system)) else s.weekStartDay(it.day(system)) }
-            MenuRow(Icons.Outlined.CalendarViewWeek, title, days, settings.weekStart) { v -> change { it.copy(weekStart = v) } }
-        }
+        Setting.WeekStart -> MenuRow(Icons.Outlined.CalendarViewWeek, title, weekOptions(s, systemWeekStart()), settings.weekStart) { v -> change { it.copy(weekStart = v) } }
         Setting.TimeFormat -> ChoiceRow(Icons.Outlined.Schedule, title, clockOptions(s), settings.timeFormat) { v -> change { it.copy(timeFormat = v) } }
 
         Setting.SaveTo -> {
@@ -260,7 +298,7 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         }
         Setting.SaveFolder -> ActionRow(Icons.Outlined.FolderOpen, title, settings.saveFolder?.let(actions.folderName) ?: s.chooseFolder, ::chooseFolder)
         Setting.QuickSaveFormat -> ChoiceRow(Icons.Outlined.InsertDriveFile, title, formatOptions(s), settings.quickSaveFormat, hint) { v -> change { it.copy(quickSaveFormat = v) } }
-        Setting.BackUp -> ActionRow(Icons.Outlined.Inventory2, title, s.lastBackup(settings.lastBackup?.let { s.stamp(stamp(it, Clock.System.now().toEpochMilliseconds(), TimeZone.currentSystemDefault())) }), actions.onBackUp)
+        Setting.BackUp -> ActionRow(Icons.Outlined.Inventory2, title, s.lastBackup(settings.lastBackupIn(s)), actions.onBackUp)
         Setting.Restore -> ActionRow(Icons.Outlined.SettingsBackupRestore, title, hint, actions.onRestore)
         Setting.Import -> ActionRow(Icons.Outlined.FileDownload, title, hint, actions.onImport)
         Setting.Export -> ActionRow(Icons.Outlined.FileUpload, title, hint, actions.onExport)

@@ -12,6 +12,12 @@ interface BackupStrings {
     /** When everything was last backed up; [time] is a date or a time of day, or null when it never was. */
     fun lastBackup(time: String?): String
 
+    // In the settings' first card
+    val noBackupYet: String
+    fun changedSince(count: Int): String
+    fun allBackedUp(time: String): String
+    val backUpNow: String
+
     // Making one
     val backUp: String
     val backUpAbout: String
@@ -62,6 +68,11 @@ internal object EnglishBackupStrings : BackupStrings {
     override val restoreBackupHint = "From a Sheaf backup, or a ZIP of Markdown files"
     override val backUpFolderEllipsis = "Back up folder…"
     override fun lastBackup(time: String?) = if (time == null) "Everything or one folder, as a ZIP you can restore" else "Last backup: $time"
+
+    override val noBackupYet = "Only on this device. No backup yet."
+    override fun changedSince(count: Int) = if (count == 1) "1 note changed since the last backup" else "$count notes changed since the last backup"
+    override fun allBackedUp(time: String) = "Last backup: $time. Nothing has changed since."
+    override val backUpNow = "Back up"
 
     override val backUp = "Back up"
     override val backUpAbout = "One ZIP with the notes, their pictures and folders. Sheaf brings them back just as they were, and the Markdown copy inside opens in any app. The trash stays out."
@@ -139,6 +150,11 @@ internal object ArabicBackupStrings : BackupStrings {
     override val restoreBackupHint = "من نسخة Sheaf، أو من ملف ZIP فيه ملفات Markdown"
     override val backUpFolderEllipsis = "نسخة احتياطية للمجلد…"
     override fun lastBackup(time: String?) = if (time == null) "كل شيء أو مجلد واحد، في ملف ZIP يمكن استعادته" else "آخر نسخة: $time"
+
+    override val noBackupYet = "على هذا الجهاز وحده، بلا نسخة احتياطية."
+    override fun changedSince(count: Int) = "تغيّرت ${notes(count)} منذ آخر نسخة"
+    override fun allBackedUp(time: String) = "آخر نسخة: $time. لم يتغير شيء بعدها."
+    override val backUpNow = "إنشاء نسخة"
 
     override val backUp = "نسخة احتياطية"
     override val backUpAbout = "ملف ZIP واحد فيه الملاحظات وصورها ومجلداتها. يعيدها Sheaf كما كانت تمامًا، وفيه نسخة Markdown يفتحها أي تطبيق. لا يشمل سلة المهملات."

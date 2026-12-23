@@ -141,7 +141,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
+import app.sheaf.feature.notes.LibraryGlance
 import app.sheaf.feature.notes.LibraryRail
+import kotlin.time.Clock
 import app.sheaf.feature.notes.LocalFolderBackup
 
 /**
@@ -682,6 +684,18 @@ private fun Shell(
                     )
                 }
                 DetailKey.Settings -> EntryScope(stores, entry.key) {
+                    val all by notes.notes.collectAsState(initial = null)
+                    val library = remember(all, folders, settings.lastBackup) {
+                        val now = Clock.System.now().toEpochMilliseconds()
+                        all?.let { list ->
+                            LibraryGlance(
+                                notes = list.size,
+                                folders = folders.size,
+                                changed = settings.lastBackup.let { at -> list.count { at == null || it.updatedAt > at } },
+                                reminding = list.any { note -> note.details.remindAt?.let { it > now } == true },
+                            )
+                        }
+                    }
                     SettingsScreen(
                         settings = settings,
                         onChange = change,
@@ -709,6 +723,7 @@ private fun Shell(
                             }
                         },
                         syncSummary = sync?.let { syncSummary(it) },
+                        library = library,
                     )
                 }
             }

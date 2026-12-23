@@ -61,6 +61,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -87,6 +88,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -121,7 +124,7 @@ import kotlinx.coroutines.launch
  * [dynamicColorAvailable] shows the wallpaper colour switch; [onImport] and [onExport] start the platform's import and
  * export. [pickSaveFolder] asks for a folder to save into and [folderName] says one's name. [syncPage] is the page for
  * syncing, with [syncSummary] on its row; without it the row is hidden. [onBackUp] and [onRestore] start making a backup
- * and taking one back; without them neither is offered.
+ * and taking one back; without them neither is offered. [library] is what the hub's first card says of the notes.
  */
 @Composable
 fun SettingsScreen(
@@ -142,6 +145,7 @@ fun SettingsScreen(
     syncSummary: String? = null,
     onBackUp: (() -> Unit)? = null,
     onRestore: (() -> Unit)? = null,
+    library: LibraryGlance? = null,
 ) {
     val reminders = LocalReminders.current
     // What the system says about notifications can change while the app is away, or from the row that asks.
@@ -181,7 +185,18 @@ fun SettingsScreen(
     val hubScroll = rememberScrollState()
     val summary: (SettingsPage) -> String? = summaryOf(settings, dynamicColorAvailable, version, folderName, syncSummary)
     val hub: @Composable (SettingsPage?, (() -> Unit)?) -> Unit = { current, back ->
-        Hub(query, { query = it }, offer, summary, current, hubScroll, back) { hit -> show(hit.page, hit.setting) }
+        Hub(
+            query = query,
+            onQuery = { query = it },
+            offer = offer,
+            settings = settings,
+            actions = actions,
+            summary = summary,
+            current = current,
+            scroll = hubScroll,
+            onBack = back,
+            glance = { library?.let { GlanceCard(it, settings, offer, actions) { hit -> show(hit.page, hit.setting) } } },
+        ) { hit -> show(hit.page, hit.setting) }
     }
     val pageOf: @Composable (SettingsPage, (() -> Unit)?) -> Unit = { shown, back ->
         if (shown == SettingsPage.Sync) syncPage?.invoke(back) else Page(shown, settings, offer, actions, marked, { marked = null }, back)
@@ -272,6 +287,41 @@ private fun summaryOf(
     return { page -> pageSummary(page, settings, strings, dynamicColorAvailable, week, version, folderName, syncSummary) }
 }
 
+/**
+ * One answer of the search: where it is and what it is set to now. What is only on or off is changed here, and what
+ * starts something (it asks before doing anything) starts here; the rest opens its page.
+ */
+@Composable
+private fun HitRow(index: Int, count: Int, hit: SettingHit, settings: AppSettings, actions: SettingsActions, summary: (SettingsPage) -> String?, onOpen: () -> Unit) {
+    val strings = SheafTheme.strings
+    val setting = hit.setting ?: return HubRow(index, count, hit.page.icon, hit.page.title(strings), summary(hit.page), onClick = onOpen)
+    val title = setting.title(strings)
+    val onOff = setting.onOff
+    HubRow(
+        index,
+        count,
+        hit.page.icon,
+        title,
+        listOfNotNull(hit.page.title(strings), setting.value(settings, strings, systemWeekStart(), actions.folderName)).joinToString(" · "),
+        trailing = onOff?.let {
+            {
+                Switch(
+                    checked = it.isOn(settings),
+                    onCheckedChange = { on -> actions.onChange { now -> it.turn(now, on) } },
+                    modifier = Modifier.semantics { contentDescription = title },
+                )
+            }
+        },
+        onClick = when (setting) {
+            Setting.BackUp -> actions.onBackUp
+            Setting.Restore -> actions.onRestore
+            Setting.Import -> actions.onImport
+            Setting.Export -> actions.onExport
+            else -> null
+        } ?: onOpen,
+    )
+}
+
 /** The hub's cards: how the app looks and writes, where the notes go, and the rest. */
 private val HubCards = listOf(
     listOf(SettingsPage.Appearance, SettingsPage.Icon, SettingsPage.Sidebar, SettingsPage.Notes, SettingsPage.Time),
@@ -299,10 +349,13 @@ private fun Hub(
     query: String,
     onQuery: (String) -> Unit,
     offer: SettingsOffer,
+    settings: AppSettings,
+    actions: SettingsActions,
     summary: (SettingsPage) -> String?,
     current: SettingsPage?,
     scroll: ScrollState,
     onBack: (() -> Unit)?,
+    glance: @Composable () -> Unit,
     onHit: (SettingHit) -> Unit,
 ) {
     val strings = SheafTheme.strings
@@ -330,10 +383,13 @@ private fun Hub(
         },
     ) {
         when {
-            query.isBlank() -> HubCards.map { it.filter(offer::has) }.filter { it.isNotEmpty() }.forEach { card ->
-                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
-                    card.forEachIndexed { i, page ->
-                        HubRow(i, card.size, page.icon, page.title(strings), summary(page), selected = page == current) { onHit(SettingHit(page, null)) }
+            query.isBlank() -> {
+                glance()
+                HubCards.map { it.filter(offer::has) }.filter { it.isNotEmpty() }.forEach { card ->
+                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
+                        card.forEachIndexed { i, page ->
+                            HubRow(i, card.size, page.icon, page.title(strings), summary(page), selected = page == current) { onHit(SettingHit(page, null)) }
+                        }
                     }
                 }
             }
@@ -348,10 +404,7 @@ private fun Hub(
                 )
             }
             else -> Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
-                hits.forEachIndexed { i, hit ->
-                    val title = hit.setting?.title(strings) ?: hit.page.title(strings)
-                    HubRow(i, hits.size, hit.page.icon, title, if (hit.setting != null) hit.page.title(strings) else summary(hit.page), selected = false) { onHit(hit) }
-                }
+                hits.forEachIndexed { i, hit -> HitRow(i, hits.size, hit, settings, actions, summary) { onHit(hit) } }
             }
         }
     }
@@ -359,7 +412,18 @@ private fun Hub(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HubRow(index: Int, count: Int, icon: ImageVector, title: String, supporting: String?, selected: Boolean, onClick: () -> Unit) {
+internal fun HubRow(
+    index: Int,
+    count: Int,
+    icon: ImageVector,
+    title: String,
+    supporting: String?,
+    selected: Boolean = false,
+    /** It could do with the person's attention. */
+    wants: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     SelectedInk(selected) {
         SegmentedListItem(
             selected = selected,
@@ -371,13 +435,14 @@ private fun HubRow(index: Int, count: Int, icon: ImageVector, title: String, sup
                 Surface(
                     Modifier.size(40.dp),
                     shape = MaterialTheme.shapes.medium,
-                    color = if (selected) colors.primary else colors.secondaryContainer,
-                    contentColor = if (selected) colors.onPrimary else colors.onSecondaryContainer,
+                    color = if (selected) colors.primary else if (wants) colors.tertiaryContainer else colors.secondaryContainer,
+                    contentColor = if (selected) colors.onPrimary else if (wants) colors.onTertiaryContainer else colors.onSecondaryContainer,
                 ) {
                     Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp)) }
                 }
             },
-            supportingContent = supporting?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+            supportingContent = supporting?.let { { Text(it, maxLines = 3, overflow = TextOverflow.Ellipsis) } },
+            trailingContent = trailing,
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium)
         }

@@ -29,6 +29,10 @@ interface SettingsStrings {
     val lockOn: String
     val lockOff: String
 
+    // The end of a page
+    val resetPage: String
+    val pageWasReset: String
+
     // Groups on the pages
     val groupColors: String
     val groupPage: String
@@ -54,6 +58,9 @@ interface SettingsStrings {
     // Notes
     val showPreviewsHint: String
     val groupByDateHint: String
+
+    /** In its place while the notes are in an order that has no dates. */
+    val groupByDateUnused: String
     val checkedToBottomHint: String
     val showNoteDate: String
     val showNoteDateHint: String
@@ -146,6 +153,8 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val lockOn = "App lock on"
     override val lockOff = "App lock off"
 
+    override val resetPage = "Reset this page"
+    override val pageWasReset = "This page is back to its original settings"
     override val groupColors = "Colours"
     override val groupPage = "The page"
     override val groupTouch = "Touch"
@@ -165,6 +174,7 @@ internal object EnglishSettingsStrings : SettingsStrings {
 
     override val showPreviewsHint = "The first lines of each note under its title"
     override val groupByDateHint = "Today, yesterday, last week and so on"
+    override val groupByDateUnused = "Shows once notes are sorted by date"
     override val checkedToBottomHint = "What is left stays at the top"
     override val showNoteDate = "Details under the title"
     override val showNoteDateHint = "A note’s day, folder and tags"
@@ -259,6 +269,8 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val lockOn = "قفل التطبيق مفعّل"
     override val lockOff = "قفل التطبيق متوقف"
 
+    override val resetPage = "إعادة ضبط هذه الصفحة"
+    override val pageWasReset = "عادت الصفحة إلى إعداداتها الأصلية"
     override val groupColors = "الألوان"
     override val groupPage = "الصفحة"
     override val groupTouch = "اللمس"
@@ -278,6 +290,7 @@ internal object ArabicSettingsStrings : SettingsStrings {
 
     override val showPreviewsHint = "السطور الأولى من كل ملاحظة تحت عنوانها"
     override val groupByDateHint = "اليوم وأمس والأسبوع الماضي وهكذا"
+    override val groupByDateUnused = "يظهر حين تُرتَّب الملاحظات حسب التاريخ"
     override val checkedToBottomHint = "يبقى ما لم يُنجز في الأعلى"
     override val showNoteDate = "التفاصيل تحت العنوان"
     override val showNoteDateHint = "يوم الملاحظة ومجلدها ووسومها"
