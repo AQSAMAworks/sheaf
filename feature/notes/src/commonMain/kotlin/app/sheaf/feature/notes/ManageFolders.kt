@@ -123,8 +123,19 @@ class FolderReorderState {
         val id = dragging ?: return
         dy += delta
         val y = startY + dy
-        val over = bounds.entries.firstOrNull { (other, rect) -> other != id && y >= rect.top && y < rect.bottom }
-        drop = over?.let { (target, rect) -> folderDrop(folders, id, target, (y - rect.top) / rect.height.coerceAtLeast(1f)) }
+        val own = bounds[id]
+        val rows = bounds.filterKeys { it != id }
+        val roots = folders.filter { it.id != id && it.parent == null }
+        drop = when {
+            // Not out of its own place yet.
+            own != null && y >= own.top && y < own.bottom -> null
+            // Past either end there is nothing under the finger, but no doubt where the folder should go.
+            rows.values.all { y < it.top } -> roots.firstOrNull()?.let { FolderDrop.Before(it.id) }
+            rows.values.all { y >= it.bottom } -> roots.lastOrNull()?.let { FolderDrop.After(it.id) }
+            // The nearest row, for the finger may be over the gap between two.
+            else -> rows.minByOrNull { (_, rect) -> maxOf(rect.top - y, y - rect.bottom, 0f) }
+                ?.let { (target, rect) -> folderDrop(folders, id, target, ((y - rect.top) / rect.height.coerceAtLeast(1f)).coerceIn(0f, 1f)) }
+        }
     }
 
     /** Ends the drag; returns where it landed, if anywhere. */
@@ -147,8 +158,8 @@ class FolderReorderState {
 
 /**
  * A folder row's part in a [reorder]: it reports where it is, follows the pointer while it is the one dragged, and
- * shows where a dragged folder would land on it (a line above or below, or the drop colour for inside). With
- * [longPress] the drag starts on a long press anywhere on the row (the drawer); otherwise at once (a drag handle).
+ * shows where a dragged folder would land on it (a line above or below, or the drop colour for inside). A long press
+ * anywhere on it starts the drag, unless [gesture] is off; its [folderReorderGrip], if it has one, does at once.
  */
 @Composable
 internal fun Modifier.folderReorderRow(
@@ -156,45 +167,13 @@ internal fun Modifier.folderReorderRow(
     folder: Folder,
     folders: List<Folder>,
     onPlace: (FolderId, FolderPlace) -> Unit,
-    longPress: Boolean,
     gesture: Boolean = true,
 ): Modifier {
-    val haptics = LocalHapticFeedback.current
-    val all by rememberUpdatedState(folders)
-    val place by rememberUpdatedState(onPlace)
     DisposableEffect(folder.id) { onDispose { reorder.forget(folder.id) } }
     val line = MaterialTheme.colorScheme.primary
     val drop = reorder.drop?.takeIf { it.target == folder.id }
     val lifted = reorder.dragging == folder.id
     val elevation by animateDpAsState(if (lifted) 8.dp else 0.dp, label = "lift")
-    val gestures: Modifier = if (!gesture) {
-        Modifier
-    } else {
-        Modifier.pointerInput(folder.id, longPress) {
-            val start = { _: Offset ->
-                haptics.threshold()
-                reorder.start(folder.id)
-            }
-            val end = {
-                reorder.finish(all)?.let { (id, at) ->
-                    haptics.confirm()
-                    place(id, at)
-                }
-                Unit
-            }
-            if (longPress) {
-                detectDragGesturesAfterLongPress(onDragStart = start, onDragEnd = end, onDragCancel = reorder::cancel) { change, amount ->
-                    change.consume()
-                    reorder.move(amount.y, all)
-                }
-            } else {
-                detectDragGestures(onDragStart = start, onDragEnd = end, onDragCancel = reorder::cancel) { change, amount ->
-                    change.consume()
-                    reorder.move(amount.y, all)
-                }
-            }
-        }
-    }
     return this
         .onGloballyPositioned { if (reorder.dragging != folder.id) reorder.place(folder.id, it.boundsInRoot()) }
         .zIndex(if (lifted) 1f else 0f)
@@ -215,7 +194,49 @@ internal fun Modifier.folderReorderRow(
                 else -> Unit
             }
         }
-        .then(gestures)
+        .then(if (gesture) Modifier.folderReorderDrag(reorder, folder, folders, onPlace, longPress = true) else Modifier)
+}
+
+/** The handle on a folder's row, which drags it at once. The row does the moving, and the handle goes with it. */
+@Composable
+internal fun Modifier.folderReorderGrip(reorder: FolderReorderState, folder: Folder, folders: List<Folder>, onPlace: (FolderId, FolderPlace) -> Unit): Modifier =
+    folderReorderDrag(reorder, folder, folders, onPlace, longPress = false)
+
+@Composable
+private fun Modifier.folderReorderDrag(
+    reorder: FolderReorderState,
+    folder: Folder,
+    folders: List<Folder>,
+    onPlace: (FolderId, FolderPlace) -> Unit,
+    longPress: Boolean,
+): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val all by rememberUpdatedState(folders)
+    val place by rememberUpdatedState(onPlace)
+    return pointerInput(folder.id, longPress) {
+        val start = { _: Offset ->
+            haptics.threshold()
+            reorder.start(folder.id)
+        }
+        val end = {
+            reorder.finish(all)?.let { (id, at) ->
+                haptics.confirm()
+                place(id, at)
+            }
+            Unit
+        }
+        if (longPress) {
+            detectDragGesturesAfterLongPress(onDragStart = start, onDragEnd = end, onDragCancel = reorder::cancel) { change, amount ->
+                change.consume()
+                reorder.move(amount.y, all)
+            }
+        } else {
+            detectDragGestures(onDragStart = start, onDragEnd = end, onDragCancel = reorder::cancel) { change, amount ->
+                change.consume()
+                reorder.move(amount.y, all)
+            }
+        }
+    }
 }
 
 /** Whether a dragged folder would land inside [folder]: its row then takes the drop colour. */
@@ -288,12 +309,14 @@ fun ManageFoldersScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
-            Text(
-                if (tree.isEmpty()) strings.foldersEmpty else strings.manageFoldersHint,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Gutter + 8.dp, vertical = 8.dp),
-            )
+            if (tree.size != 1) {
+                Text(
+                    if (tree.isEmpty()) strings.foldersEmpty else strings.manageFoldersHint,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Gutter + 8.dp, vertical = 8.dp),
+                )
+            }
             tree.forEachIndexed { index, (folder, depth) ->
                 ManagedFolderRow(
                     folder = folder,
@@ -334,7 +357,7 @@ private fun ManagedFolderRow(
             .padding(horizontal = Gutter)
             .padding(bottom = if (index < count - 1) SegmentGap else 0.dp)
             .fillMaxWidth()
-            .folderReorderRow(reorder, folder, folders, onPlace, longPress = true)
+            .folderReorderRow(reorder, folder, folders, onPlace, gesture = count > 1)
             .clip(shape)
             .background(if (inside) SheafTheme.extras.dropTarget else SheafTheme.extras.listContainer)
             .selectable(selected = false, role = Role.Button, onClick = onOpen)
@@ -343,15 +366,19 @@ private fun ManagedFolderRow(
             .padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The handle drags at once; anywhere else on the row, after a long press.
-        Box(
-            Modifier
-                .size(48.dp)
-                .folderReorderRow(reorder, folder, folders, onPlace, longPress = false)
-                .semantics { contentDescription = strings.reorderFolder },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = colors.onSurfaceVariant)
+        // The handle drags at once; anywhere else on the row, after a long press. A folder alone has nowhere to go.
+        if (count > 1) {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .folderReorderGrip(reorder, folder, folders, onPlace)
+                    .semantics { contentDescription = strings.reorderFolder },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = colors.onSurfaceVariant)
+            }
+        } else {
+            Spacer(Modifier.width(12.dp))
         }
         Spacer(Modifier.width((depth * 20).dp))
         val tones = folderTones(folder)

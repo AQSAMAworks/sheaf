@@ -20,6 +20,8 @@ import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.ThemeMode
+import app.sheaf.feature.editor.ExportDelivery
+import app.sheaf.feature.editor.LocalExportDelivery
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +33,7 @@ import java.io.File
 import java.nio.file.Files
 
 /** The whole app over a library of its own, for tests that walk through it with a finger. */
-internal class AppHarness(private val backups: BackupFiles? = null, private val lock: DeviceLock = NoDeviceLock, private val reminders: Reminders? = null, change: AppSettings.() -> AppSettings = { this }) {
+internal class AppHarness(private val backups: BackupFiles? = null, private val lock: DeviceLock = NoDeviceLock, private val reminders: Reminders? = null, private val delivery: ExportDelivery? = null, change: AppSettings.() -> AppSettings = { this }) {
     private val store = noteEngine().openStore(Files.createTempDirectory("sheaf-app").toString())
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val notes = NoteRepository(store, scope, Dispatchers.IO)
@@ -50,7 +52,7 @@ internal class AppHarness(private val backups: BackupFiles? = null, private val 
     fun run(width: Int = 390, height: Int = 844, density: Float = 1f, start: ShellStart = ShellStart(), block: suspend ComposeUiTest.() -> Unit) {
         SkikoComposeUiTest(width = (width * density).toInt(), height = (height * density).toInt(), density = Density(density)).runTest {
             setContent {
-                CompositionLocalProvider(LocalDeviceLock provides lock, LocalReminders provides reminders) {
+                CompositionLocalProvider(LocalDeviceLock provides lock, LocalReminders provides reminders, LocalExportDelivery provides delivery) {
                     SheafRoot(notes = notes, settings = settings, start = start, saveExport = { true }, onShare = { _, _ -> }, version = "0.1.0", slots = SettingsSlots(backups = backups))
                 }
             }

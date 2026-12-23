@@ -286,7 +286,7 @@ fun LibraryDrawerContent(
                             landing = reorder.landsInside(folder.id),
                             fold = if (folder.id in parents) Fold(closed, if (closed) strings.showInside(folder.name) else strings.hideInside(folder.name)) { onFold(folder.id, !closed) } else null,
                             actions = folderAccessibilityActions(folder, folders, strings, LocalFolderBackup.current) { dialog = it },
-                            modifier = Modifier.folderReorderRow(reorder, folder, folders, place, longPress = true, gesture = !dragging),
+                            modifier = Modifier.folderReorderRow(reorder, folder, folders, place, gesture = !dragging),
                         ) { onSelect(NoteView.InFolder(folder.id)) }
                     }
                 }
