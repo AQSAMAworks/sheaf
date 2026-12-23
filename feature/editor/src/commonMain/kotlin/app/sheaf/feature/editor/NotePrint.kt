@@ -3,6 +3,7 @@ package app.sheaf.feature.editor
 
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -14,6 +15,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke as LineStyle
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.AnnotatedString
@@ -54,6 +56,8 @@ internal class PrintNote(
     val pictures: Map<String, PrintPicture>,
     /** The typeface the note is set in; null for the system's own. */
     val family: FontFamily? = null,
+    /** What a place or a recording is called when nobody named it. */
+    val unnamed: (BlockKind) -> String = { "" },
 )
 
 /**
@@ -145,7 +149,7 @@ internal class PrintLayout(
 }
 
 /** One piece of the flow, [height] pixels tall, drawn from its own top-left at [x] in the content box. */
-internal abstract class Piece(val x: Float, val height: Float) {
+internal abstract class Piece(val x: Float, open val height: Float) {
     /** Space above it, unless it starts a page. */
     var before = 0f
 
@@ -259,9 +263,19 @@ internal fun layoutNote(
 
     val numbers = listNumbers(note.blocks)
     var previous: BlockKind? = null
-    for (block in note.blocks) {
+    // Pictures stand together on paper as they do on the screen.
+    val shape = PageShape(width / u / PRINT_PER_DP, note.pictures.mapValues { (_, it) -> it.width.toFloat() / it.height })
+    val under = body.copy(color = PrintInk.muted, fontSize = 9.sp, lineHeight = 12.sp)
+    for (row in shape.rows(note.blocks)) {
+        val block = row.head
         val indent = block.depth * 18 * u
         val kind = block.kind
+        if (row.isMosaic) {
+            pieces += MosaicPiece(indent, width - indent, row, note, spec, u) { text, w -> measure(AnnotatedString(text), under, w) }
+                .apply { before = (if (row.opens) 8f else MosaicGap * PRINT_PER_DP) * u }
+            previous = kind
+            continue
+        }
         val inList = kind is BlockKind.Bullet || kind is BlockKind.Numbered || kind is BlockKind.Todo
         val gap = when {
             kind is BlockKind.Heading -> if (kind.level == 1) 16 else 12
@@ -297,12 +311,31 @@ internal fun layoutNote(
                 PicturePiece(indent, width - indent, picture, spec, u)
             }
             is BlockKind.Drawing -> DrawingPiece(indent, width - indent, kind, spec, u)
+            is BlockKind.Place -> {
+                val name = body.copy(fontWeight = FontWeight.SemiBold)
+                val room = width - indent - 24 * u
+                PlacePiece(
+                    indent, width - indent, note.pictures[kind.map],
+                    measure(AnnotatedString(block.text.ifBlank { note.unnamed(kind) }), name, room),
+                    measure(AnnotatedString(kind.address.ifBlank { coordinates(kind.latitude, kind.longitude) }), under, room),
+                    u,
+                )
+            }
+            is BlockKind.Audio -> SoundPiece(
+                indent, width - indent, kind.levels,
+                measure(AnnotatedString(block.text.ifBlank { note.unnamed(kind) }), body.copy(fontWeight = FontWeight.SemiBold), width - indent - 90 * u),
+                measure(AnnotatedString(clock(kind.durationMs)), under.copy(textDirection = TextDirection.Ltr), 60 * u, fill = false),
+                u,
+            )
             is BlockKind.Table -> tablePiece(indent, width - indent, kind, spec, u, uiDirection, body) { t, style, w -> measure(t, style, w) }
             BlockKind.Paragraph -> TextPiece(indent, measure(block.printed(), body, width - indent))
         }
         piece.before = gap
         pieces += piece
         previous = kind
+        if (kind is BlockKind.Image && block.text.isNotBlank()) {
+            pieces += CaptionPiece(indent, width - indent, measure(AnnotatedString(block.text), under, width - indent - 40 * u, fill = false)).apply { before = 4 * u }
+        }
         if (block.ink.isEmpty()) continue
         val span = piece.inkSpan ?: (0f to width)
         val page = InkPage(span.first, span.second, width = span.second + spec.margin * u, dp = u * PRINT_PER_DP)
@@ -619,6 +652,111 @@ private class PicturePiece(
         }
         // Shrunk to fit a page, it stands centred.
         drawImage(image, dstOffset = IntOffset(((width - w) / 2).toInt(), 0), dstSize = IntSize(w.toInt(), height.toInt()), filterQuality = FilterQuality.High)
+    }
+}
+
+/** The words under a picture, centred on it. */
+private class CaptionPiece(x: Float, private val width: Float, private val text: TextLayoutResult) : Piece(x, text.size.height.toFloat()) {
+    override val rtl = text.rtl()
+
+    override fun DrawScope.draw() {
+        drawText(text, topLeft = Offset((width - text.size.width) / 2, 0f))
+    }
+}
+
+/** A row of pictures side by side, each over its own caption. */
+private class MosaicPiece(
+    x: Float,
+    private val width: Float,
+    private val row: PageRow,
+    private val note: PrintNote,
+    spec: PageSpec,
+    private val u: Float,
+    measure: (String, Float) -> TextLayoutResult,
+) : Piece(x, 0f) {
+    private val gap = MosaicGap * PRINT_PER_DP * u
+    private val tall = ((width - gap * (row.blocks.size - 1)) / row.aspects.sum()).let { if (spec.height.isInfinite()) it else min(it, (spec.height - 2 * spec.margin) * u * .8f) }
+    private val captions = row.blocks.mapIndexed { i, block -> block.text.ifBlank { null }?.let { measure(it, tall * row.aspects[i] - 8 * u) } }
+    override val height = tall + (captions.maxOfOrNull { it?.size?.height ?: 0 } ?: 0).let { if (it > 0) it + 6 * u else 0f }
+
+    override fun DrawScope.draw() {
+        val detail = pictureDetail(u)
+        var at = 0f
+        row.blocks.forEachIndexed { i, block ->
+            val w = tall * row.aspects[i]
+            // In a right-to-left app the first picture stands on the right, as it does on the screen.
+            val left = if (note.rightToLeft) width - at - w else at
+            at += w + gap
+            val picture = note.pictures[(block.kind as BlockKind.Image).attachment]
+            val image = picture?.let { it.decode(ceil(maxOf(w, tall * it.width / it.height) * detail).toInt(), ceil(maxOf(tall, w * it.height / it.width) * detail).toInt()) }
+            if (image == null) {
+                drawRoundRect(PrintInk.rule, topLeft = Offset(left, 0f), size = Size(w, tall), cornerRadius = CornerRadius(4 * u), style = LineStyle(width = u))
+            } else {
+                drawFilling(image, left, w, tall)
+            }
+            captions[i]?.let { drawText(it, topLeft = Offset(left + (w - it.size.width) / 2, tall + 4 * u)) }
+        }
+    }
+}
+
+/** [image] over all of a box [w] by [h] at [left], its middle kept and its sides cut where the shapes differ. */
+private fun DrawScope.drawFilling(image: ImageBitmap, left: Float, w: Float, h: Float) {
+    val scale = min(image.width / w, image.height / h)
+    val cutW = (w * scale).toInt().coerceIn(1, image.width)
+    val cutH = (h * scale).toInt().coerceIn(1, image.height)
+    drawImage(
+        image,
+        srcOffset = IntOffset((image.width - cutW) / 2, (image.height - cutH) / 2),
+        srcSize = IntSize(cutW, cutH),
+        dstOffset = IntOffset(left.toInt(), 0),
+        dstSize = IntSize(ceil(w).toInt(), ceil(h).toInt()),
+        filterQuality = FilterQuality.High,
+    )
+}
+
+/** A place: its map with a pin on it, when the note keeps one, over its name and where it is. */
+private class PlacePiece(
+    x: Float,
+    private val width: Float,
+    private val map: PrintPicture?,
+    private val name: TextLayoutResult,
+    private val address: TextLayoutResult,
+    private val u: Float,
+) : Piece(x, (if (map == null) 0f else width * MapShape) + name.size.height + address.size.height + 22 * u) {
+    override val rtl = name.rtl()
+
+    override fun DrawScope.draw() {
+        val mapHeight = if (map == null) 0f else width * MapShape
+        val round = CornerRadius(6 * u)
+        if (map != null) {
+            val detail = pictureDetail(u)
+            val image = map.decode(ceil(width * detail).toInt(), ceil(width * detail * map.height / map.width).toInt())
+            val outline = Path().apply { addRoundRect(RoundRect(0f, 0f, width, mapHeight, topLeftCornerRadius = round, topRightCornerRadius = round)) }
+            clipPath(outline) { if (image != null) drawFilling(image, 0f, width, mapHeight) else drawRect(PrintInk.code, size = Size(width, mapHeight)) }
+            drawPin(Offset(width / 2, mapHeight / 2), 15 * u, PrintInk.accent, Color.White)
+        }
+        drawRoundRect(PrintInk.rule, size = Size(width, height), cornerRadius = round, style = LineStyle(width = .75f * u))
+        drawText(name, topLeft = Offset(12 * u, mapHeight + 9 * u))
+        drawText(address, topLeft = Offset(12 * u, mapHeight + 11 * u + name.size.height))
+    }
+}
+
+/** A recording, which paper can only name: its length and the shape of its sound. */
+private class SoundPiece(
+    x: Float,
+    private val width: Float,
+    private val levels: String,
+    private val name: TextLayoutResult,
+    private val length: TextLayoutResult,
+    private val u: Float,
+) : Piece(x, name.size.height + 46 * u) {
+    override val rtl = name.rtl()
+
+    override fun DrawScope.draw() {
+        drawRoundRect(PrintInk.rule, size = Size(width, height), cornerRadius = CornerRadius(6 * u), style = LineStyle(width = .75f * u))
+        drawText(name, topLeft = Offset(if (rtl) width - 12 * u - name.size.width else 12 * u, 10 * u))
+        drawText(length, topLeft = Offset(if (rtl) 12 * u else width - 12 * u - length.size.width, 10 * u + (name.size.height - length.size.height) / 2f))
+        translate(12 * u, name.size.height + 16 * u) { drawLevels(levels, Size(width - 24 * u, 20 * u), PrintInk.accent, 2 * u) }
     }
 }
 

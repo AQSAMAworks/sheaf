@@ -22,10 +22,11 @@ import com.kyant.backdrop.isRuntimeShaderSupported
  * Where a page runs out under the controls at its top or, with [bottom], at its foot. Under glass the page goes out of
  * focus by degrees the nearer it gets to the edge, keeping its colours for the glass to catch; without glass, or where
  * the device can't blur by degrees (before Android 13), it fades into [ground]. It cuts off whatever is drawn in it, so
- * it goes on a box of its own behind the controls, or their shadows would end in a straight line.
+ * it goes on a box of its own behind the controls, or their shadows would end in a straight line. A pane that stands
+ * beside others takes no [veil] of the ground's colour: the window's ground isn't one colour, so its sides would show.
  */
 @Composable
-fun Modifier.scrollEdge(ground: Color, bottom: Boolean = false): Modifier {
+fun Modifier.scrollEdge(ground: Color, bottom: Boolean = false, veil: Boolean = true): Modifier {
     val scene = LocalGlassScene.current
     if (!onGlass || scene == null || !isRuntimeShaderSupported()) {
         val fade = remember(ground, bottom) {
@@ -37,7 +38,7 @@ fun Modifier.scrollEdge(ground: Color, bottom: Boolean = false): Modifier {
         }
         return background(fade)
     }
-    val effects: BackdropEffectScope.() -> Unit = remember(ground, bottom) {
+    val effects: BackdropEffectScope.() -> Unit = remember(ground, bottom, veil) {
         {
             // Across and then down: two narrow passes are one wide blur.
             for (down in 0..1) {
@@ -46,7 +47,7 @@ fun Modifier.scrollEdge(ground: Color, bottom: Boolean = false): Modifier {
                     setFloatUniform("along", 1f - down, down.toFloat())
                     setFloatUniform("bottom", if (bottom) 1f else 0f)
                     setFloatUniform("reach", EdgeBlur.toPx())
-                    setFloatUniform("veil", if (down == 1) EdgeVeil else 0f)
+                    setFloatUniform("veil", if (down == 1 && veil) EdgeVeil else 0f)
                     setColorUniform("ground", ground)
                 }
             }

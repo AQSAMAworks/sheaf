@@ -4,44 +4,37 @@ package app.sheaf.desktop
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import app.sheaf.app.isDark
-import app.sheaf.core.model.AppIcon
-import app.sheaf.core.model.AppLanguage
-import app.sheaf.core.model.AppSettings
-import app.sheaf.core.model.ThemeMode
-import kotlinx.coroutines.delay
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyShortcut
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
@@ -62,35 +55,34 @@ import app.sheaf.app.SettingsSlots
 import app.sheaf.app.SheafApp
 import app.sheaf.app.appStrings
 import app.sheaf.app.downloadsFolder
-import app.sheaf.core.data.exportFileNames
+import app.sheaf.app.isDark
 import app.sheaf.app.keepFile
+import app.sheaf.core.data.AutoBackupPlace
+import app.sheaf.core.data.AutoBackups
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.data.exportFileNames
 import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.rememberAppIconPainter
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.AppIcon
+import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.ThemeMode
+import app.sheaf.core.sync.OpenStreetMap
 import app.sheaf.core.sync.SyncManager
+import app.sheaf.feature.editor.DesktopSoundPlayer
+import app.sheaf.feature.editor.DesktopVoiceRecorder
 import app.sheaf.feature.editor.ExportDelivery
 import app.sheaf.feature.editor.ExportedFile
 import app.sheaf.feature.editor.Kept
 import app.sheaf.feature.editor.LocalExportDelivery
-import androidx.compose.runtime.CompositionLocalProvider
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.completeWith
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.withContext
+import app.sheaf.feature.editor.NoteMedia
+import app.sheaf.feature.editor.TakePicture
+import app.sheaf.feature.editor.keepRecordings
 import java.awt.Dimension
 import java.awt.FileDialog
 import java.awt.Frame
@@ -99,9 +91,26 @@ import java.io.File
 import java.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.util.Properties
 import javax.swing.JFileChooser
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.completeWith
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The open store's ways in, and sync over them. */
 private class Opened(val notes: NoteRepository, val settings: SettingsRepository, val sync: SyncManager)
@@ -134,6 +143,11 @@ fun main() {
                     // starts, so nothing is open yet. Skipped when the file system can't say whether another copy
                     // of the app is running: housekeeping can wait for a start that knows.
                     if (alone == true) scope.launch { open.notes.startupMaintenance(settings.trashDaysAtStart) }
+                    // Backups are made while the app runs; one that came due while it was closed is made as it opens.
+                    val backups = AutoBackups(notes, settings, DesktopShelf { downloadsFolder().resolve("Sheaf/Backups") }) {
+                        appStrings(settings.settings.value.language, Locale.current.toLanguageTag()).untitled
+                    }
+                    scope.launch { backups.follow() }
                 }
             },
         )
@@ -149,15 +163,21 @@ fun main() {
     val commands = Channel<AppCommand>(Channel.BUFFERED)
     val windowFile = data.resolve("window.properties")
 
+    val recorder = DesktopVoiceRecorder()
     val state = restoredWindow(windowFile)
     application {
         val open by produceState<Opened?>(null) { value = opening.await() }
+        val leaving = rememberCoroutineScope()
         fun quit() {
             save(state, windowFile)
             // Out of sight at once; what was just written still goes to the other devices if that takes a moment.
             Frame.getFrames().forEach { it.isVisible = false }
-            open?.let { runBlocking { it.notes.closeAll(); withTimeoutOrNull(QUIT_SYNC_MS) { it.sync.runInBackground() } } }
-            exitApplication()
+            leaving.launch {
+                // What is being recorded goes into its note first.
+                withTimeoutOrNull(KEEP_RECORDING_MS) { keepRecordings() }
+                open?.let { runBlocking { it.notes.closeAll(); withTimeoutOrNull(QUIT_SYNC_MS) { it.sync.runInBackground() } } }
+                exitApplication()
+            }
         }
         // The window wears the icon picked in settings, and the last one picked until they are open.
         val icon by produceState(appearance.icon, open) { open?.settings?.settings?.collect { value = it.appIcon } }
@@ -209,11 +229,19 @@ fun main() {
             LaunchedEffect(ready) {
                 bell.ring(Reminding(notes, bell, System::currentTimeMillis) { e -> System.err.println("Sheaf: reminders weren't checked: ${e.describe()}") })
             }
+            val media = remember(window) {
+                NoteMedia(
+                    choosePictures = { take -> choosePictures(window, take) },
+                    recorder = recorder,
+                    player = DesktopSoundPlayer(),
+                    maps = OpenStreetMap(data.resolve("map")),
+                )
+            }
             CompositionLocalProvider(LocalExportDelivery provides delivery, LocalReminders provides bell) {
             SheafApp(
                 notes = notes,
                 settings = settings,
-                pickImage = { pickImage(window) },
+                media = media,
                 pickMarkdownFiles = { pickMarkdown(window, strings.importMarkdownEllipsis) },
                 saveExport = { files -> exportTo(window, files, strings) },
                 commands = commands.receiveAsFlow(),
@@ -221,7 +249,7 @@ fun main() {
                 // The menu bar below carries the shortcuts, so the app doesn't answer them a second time.
                 keyShortcuts = false,
                 sync = ready.sync,
-                slots = remember(window, strings) { SettingsSlots(pickSaveFolder = { pickSaveFolder(window, strings.chooseFolder) }, backups = DesktopBackups(window, strings)) },
+                slots = remember(window, strings) { SettingsSlots(pickSaveFolder = { pickSaveFolder(window, strings.chooseFolder) }, backups = DesktopBackups(window, strings), autoBackups = AutoBackupPlace.Downloads) },
                 playLaunchAnimation = true,
             )
             }
@@ -311,12 +339,11 @@ private val imageTypes = mapOf(
     "webp" to "image/webp",
 )
 
-/** A picture the person picks, as bytes and its MIME type. */
-private suspend fun pickImage(owner: Frame): Pair<ByteArray, String>? {
-    val file = chooseFiles(owner, title = null, multiple = false) { it.extension.lowercase() in imageTypes }.firstOrNull() ?: return null
-    val type = imageTypes.getValue(file.extension.lowercase())
-    return withContext(Dispatchers.IO) {
-        runCatching { file.takeIf { it.length() <= MAX_IMAGE_BYTES }?.let { it.readBytes() to type } }.getOrNull()
+/** The pictures the person picks, handed to [take] one after another. */
+private suspend fun choosePictures(owner: Frame, take: TakePicture) {
+    for (file in chooseFiles(owner, title = null, multiple = true) { it.extension.lowercase() in imageTypes }) {
+        val bytes = withContext(Dispatchers.IO) { runCatching { file.takeIf { it.length() <= MAX_IMAGE_BYTES }?.readBytes() }.getOrNull() }
+        if (bytes != null) take(bytes, imageTypes.getValue(file.extension.lowercase()))
     }
 }
 
@@ -357,7 +384,7 @@ private suspend fun exportTo(owner: Frame, files: List<Pair<String, String>>, st
 
 /** [file]'s name on disk: its title made safe, with the format's extension. */
 private fun fileName(file: ExportedFile, strings: SheafStrings) =
-    exportFileNames(listOf(file.title), strings.untitled).single().removeSuffix(".md") + "." + file.format.extension
+    exportFileNames(listOf(file.title), strings.untitled).single().removeSuffix(".md") + "." + file.extension
 
 /** A folder for saved files; null when the person backs out. */
 private fun pickSaveFolder(owner: Frame, title: String): String? {
@@ -370,7 +397,7 @@ private fun pickSaveFolder(owner: Frame, title: String): String? {
 
 /** Saves one exported note where the person picks, named after its title. False when they cancel or it fails. */
 private suspend fun saveFile(owner: Frame, file: ExportedFile, strings: SheafStrings): Boolean {
-    val extension = "." + file.format.extension
+    val extension = "." + file.extension
     val dialog = FileDialog(owner, strings.exportNote, FileDialog.SAVE).apply {
         this.file = fileName(file, strings)
     }

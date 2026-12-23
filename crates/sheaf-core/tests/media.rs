@@ -1,0 +1,206 @@
+//! Pictures with captions, places and recordings: how they are kept, merged, written as Markdown and listed.
+
+use sheaf_core::{Block, BlockKind, NoteDoc, NoteStore};
+
+fn hash(letter: &str) -> String {
+    letter.repeat(64)
+}
+
+fn place(attachment: &str) -> BlockKind {
+    BlockKind::Place {
+        latitude: 35_468_050,
+        longitude: -44_392_220,
+        zoom: 15,
+        address: "Mutanabbi Street, Old Town -- by the river -->, Baghdad".into(),
+        attachment: attachment.into(),
+    }
+}
+
+fn audio() -> BlockKind {
+    BlockKind::Audio {
+        attachment: hash("b"),
+        duration_ms: 245_300,
+        levels: "09az4".into(),
+    }
+}
+
+fn shape(blocks: &[Block]) -> Vec<(u32, BlockKind, String)> {
+    blocks
+        .iter()
+        .map(|b| {
+            let text = b.spans.iter().map(|s| s.text.as_str()).collect();
+            (b.depth, b.kind.clone(), text)
+        })
+        .collect()
+}
+
+fn note(blocks: &[(BlockKind, &str)]) -> std::sync::Arc<NoteDoc> {
+    let note = NoteDoc::new(1).unwrap();
+    for (i, (kind, text)) in blocks.iter().enumerate() {
+        note.insert_block(None, i as u32, kind.clone(), (*text).into())
+            .unwrap();
+    }
+    note
+}
+
+#[test]
+fn they_survive_markdown_whatever_they_are_called() {
+    let picture = BlockKind::Image {
+        attachment: hash("a"),
+    };
+    let original = note(&[
+        (picture.clone(), "The bridge [at noon](really) *hot*"),
+        (picture.clone(), ""),
+        (place(&hash("c")), "شارع المتنبي"),
+        (place(""), ""),
+        (audio(), "Interview - part 1"),
+        (audio(), ""),
+        (BlockKind::Paragraph, "After them"),
+    ]);
+    let markdown = original.to_markdown();
+    let copy = NoteDoc::new(2).unwrap();
+    copy.append_markdown(markdown.clone()).unwrap();
+    assert_eq!(
+        shape(&copy.blocks()),
+        shape(&original.blocks()),
+        "{markdown}"
+    );
+    assert_eq!(copy.to_markdown(), markdown);
+
+    // Elsewhere they are a picture and links that lead somewhere.
+    assert!(
+        markdown.contains(
+            "[شارع المتنبي](https://www.openstreetmap.org/?mlat=35.468050&mlon=-44.392220#map=15/35.468050/-44.392220)<!--"
+        ),
+        "{markdown}"
+    );
+    assert!(
+        markdown.contains(&format!("[4:05](sheaf:{})<!--", hash("b"))),
+        "{markdown}"
+    );
+}
+
+#[test]
+fn a_comment_that_makes_no_sense_is_text() {
+    let note = NoteDoc::new(1).unwrap();
+    note.append_markdown(
+        "[a](sheaf:zz)<!-- sheaf-audio 5 - -->\n\n[b](https://x.example)<!-- sheaf-place 91000000,0,3 - -->\n\n[c](sheaf:ab)<!-- sheaf-audio -4 - -->"
+            .into(),
+    )
+    .unwrap();
+    assert!(note.blocks().iter().all(|b| b.kind == BlockKind::Paragraph));
+}
+
+#[test]
+fn what_is_nowhere_on_the_map_or_no_recording_is_refused() {
+    let note = NoteDoc::new(1).unwrap();
+    let refused = |kind: BlockKind| {
+        assert!(note.insert_block(None, 0, kind, String::new()).is_err());
+    };
+    let at = |latitude, longitude, zoom| BlockKind::Place {
+        latitude,
+        longitude,
+        zoom,
+        address: String::new(),
+        attachment: String::new(),
+    };
+    refused(at(90_000_001, 0, 10));
+    refused(at(0, -180_000_001, 10));
+    refused(at(0, 0, 0));
+    refused(BlockKind::Audio {
+        attachment: String::new(),
+        duration_ms: 1,
+        levels: String::new(),
+    });
+    refused(BlockKind::Audio {
+        attachment: hash("b"),
+        duration_ms: 1,
+        levels: "a b".into(),
+    });
+}
+
+/// Two devices that move one place at once both end at one of the two, never at the crossing of both.
+#[test]
+fn a_place_moved_on_two_devices_is_at_one_of_them() {
+    let a = note(&[(place(""), "Home")]);
+    let b = NoteDoc::new(2).unwrap();
+    b.import(a.export_snapshot().unwrap()).unwrap();
+    let id = a.blocks()[0].id.clone();
+    let moved = |latitude, longitude| BlockKind::Place {
+        latitude,
+        longitude,
+        zoom: 12,
+        address: String::new(),
+        attachment: String::new(),
+    };
+    a.set_kind(id.clone(), moved(1, 2)).unwrap();
+    b.set_kind(id.clone(), moved(30, 40)).unwrap();
+    a.import(b.export_snapshot().unwrap()).unwrap();
+    b.import(a.export_snapshot().unwrap()).unwrap();
+    let kind = a.blocks()[0].kind.clone();
+    assert_eq!(kind, b.blocks()[0].kind);
+    assert!(kind == moved(1, 2) || kind == moved(30, 40), "{kind:?}");
+}
+
+#[test]
+fn backspace_after_one_removes_it_and_never_takes_its_name() {
+    let doc = note(&[
+        (BlockKind::Paragraph, "First"),
+        (audio(), "Interview"),
+        (BlockKind::Paragraph, "Last"),
+    ]);
+    let ids: Vec<String> = doc.blocks().into_iter().map(|b| b.id).collect();
+    assert!(doc.merge_into_previous(ids[1].clone()).is_err());
+    let caret = doc.merge_into_previous(ids[2].clone()).unwrap().unwrap();
+    assert_eq!((caret.block, caret.offset), (ids[2].clone(), 0));
+    assert_eq!(doc.plain_text(), "\nFirst\nLast");
+}
+
+#[test]
+fn the_store_keeps_their_files_and_finds_their_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = NoteStore::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    let put = |bytes: &[u8], mime: &str| store.put_attachment(bytes.to_vec(), mime.into()).unwrap();
+    let (map, sound, picture) = (
+        put(b"map", "image/png"),
+        put(b"sound", "audio/mp4"),
+        put(b"picture", "image/jpeg"),
+    );
+    let id = store.create_note().unwrap();
+    let doc = store.load_note(id.clone(), 1).unwrap();
+    let sound = BlockKind::Audio {
+        attachment: sound.clone(),
+        duration_ms: 1000,
+        levels: String::new(),
+    };
+    doc.insert_block(None, 0, sound, String::new()).unwrap();
+    store.save_note(id.clone(), doc.clone()).unwrap();
+    let shown = || store.note(id.clone()).unwrap().unwrap().thumbnail;
+    assert_eq!(shown(), None, "a recording has no picture");
+    // Nothing is written in it, and still it isn't empty.
+    assert_eq!(
+        store.remove_empty_notes(i64::MAX, Vec::new()).unwrap(),
+        Vec::<String>::new()
+    );
+
+    doc.insert_block(None, 1, place(&map), "Café".into())
+        .unwrap();
+    store.save_note(id.clone(), doc.clone()).unwrap();
+    assert_eq!(shown(), Some(map), "a map, while there is no picture");
+    doc.insert_block(
+        None,
+        2,
+        BlockKind::Image {
+            attachment: picture.clone(),
+        },
+        "The bridge at noon".into(),
+    )
+    .unwrap();
+    store.save_note(id.clone(), doc).unwrap();
+    assert_eq!(shown(), Some(picture));
+    assert_eq!(store.attachments_to_send().unwrap().len(), 3);
+
+    for words in ["Mutanabbi", "Café", "bridge"] {
+        assert_eq!(store.search(words.into(), 10).unwrap().len(), 1, "{words}");
+    }
+}

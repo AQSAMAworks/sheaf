@@ -36,7 +36,7 @@ sealed interface BlockKind {
 
     data object Divider : BlockKind
 
-    /** [attachment] is the content hash of the file in the attachment store. */
+    /** A picture. [attachment] is the content hash of the file in the attachment store, and the block's text its caption. */
     data class Image(val attachment: String) : BlockKind
 
     /** A sketch, its [strokes] in drawing order. Strokes are added and erased one at a time through the note. */
@@ -61,8 +61,23 @@ sealed interface BlockKind {
         }
     }
 
-    /** Whether the block shows editable text of its own. A table's is in its cells. */
-    val hasText: Boolean get() = this != Divider && this !is Image && this !is Drawing && this !is Table
+    /**
+     * A place on the map, called by the block's text. [latitude] and [longitude] are in millionths of a degree, and
+     * [map] is the content hash of a picture of the map there, or blank while there is none.
+     */
+    data class Place(val latitude: Int, val longitude: Int, val zoom: Int = 16, val address: String = "", val map: String = "") : BlockKind
+
+    /**
+     * A sound recording, called by the block's text. [levels] draws how loud it is along its length, one character from
+     * `0` (silence) to `z` for each part.
+     */
+    data class Audio(val attachment: String, val durationMs: Long, val levels: String = "") : BlockKind
+
+    /** Whether the block is a line of text. A table's words are in its cells, and a picture's or a place's only name it. */
+    val hasText: Boolean get() = this != Divider && this !is Drawing && this !is Table && !isNamed
+
+    /** Whether the block's text names what it shows (a caption, a place's name) instead of being what it shows. */
+    val isNamed: Boolean get() = this is Image || this is Place || this is Audio
 }
 
 /** One row of a [BlockKind.Table]: its [id], stable across devices, and the text of each cell in column order. */

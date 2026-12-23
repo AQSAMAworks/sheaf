@@ -18,13 +18,16 @@ import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.HorizontalRule
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.ShortText
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material.icons.rounded.ShortText
-import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +41,7 @@ import app.sheaf.core.model.BlockKind
  * What the "/" menu offers, each with the words it answers to besides its name in the app's language, so "/h2",
  * "/todo" or "/sketch" find their block in English and Arabic alike.
  */
-internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val words: List<String>) {
+internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val words: List<String>, val attaches: Attachable? = null) {
     Text(Icons.AutoMirrored.Rounded.Notes, BlockKind.Paragraph, listOf("text", "body", "paragraph", "plain")),
     Title(Icons.Rounded.Title, BlockKind.Heading(1), listOf("title", "h1", "heading 1")),
     Heading(Icons.Rounded.TextFields, BlockKind.Heading(2), listOf("heading", "h2")),
@@ -52,13 +55,16 @@ internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val
     Toggle(Icons.Rounded.UnfoldMore, BlockKind.Toggle, listOf("toggle", "collapse", "details", "fold")),
     Divider(Icons.Rounded.HorizontalRule, BlockKind.Divider, listOf("divider", "line", "rule", "hr", "---")),
     Table(Icons.Rounded.TableChart, BlockKind.Table(), listOf("table", "grid", "columns", "rows")),
-    Picture(Icons.Rounded.AddPhotoAlternate, null, listOf("picture", "image", "photo", "img")),
+    Picture(Icons.Rounded.AddPhotoAlternate, null, listOf("picture", "image", "photo", "img", "gallery"), Attachable.Pictures),
+    Photo(Icons.Rounded.PhotoCamera, null, listOf("camera", "take a photo"), Attachable.Photo),
+    Recording(Icons.Rounded.Mic, null, listOf("recording", "record", "voice", "audio", "sound"), Attachable.Recording),
+    Place(Icons.Rounded.Place, null, listOf("place", "location", "map", "address"), Attachable.Place),
     Drawing(Icons.Rounded.Draw, BlockKind.Drawing(), listOf("drawing", "draw", "sketch", "pen")),
     NoteLink(Icons.Rounded.Link, null, listOf("link", "mention", "note link", "[[")),
     ;
 
     /** It adds something new (a rule, a table, a picture, a drawing, a link) rather than turning the line into another kind. */
-    val inserts: Boolean get() = this == Divider || this == Table || this == Picture || this == Drawing || this == NoteLink
+    val inserts: Boolean get() = this == Divider || this == Table || this == Drawing || this == NoteLink || attaches != null
 
     fun label(strings: SheafStrings): String = when (this) {
         Text -> strings.styleBody
@@ -74,7 +80,10 @@ internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val
         Toggle -> strings.toggleList
         Divider -> strings.divider
         Table -> strings.table
-        Picture -> strings.picture
+        Picture -> strings.choosePictures
+        Photo -> strings.takePicture
+        Recording -> strings.recordVoice
+        Place -> strings.addPlace
         Drawing -> strings.drawing
         NoteLink -> strings.linkToNote
     }
@@ -85,12 +94,12 @@ internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val
  * it, then a later word of the name or a longer phrase, then names or words that contain it. So "/he"
  * puts Heading before Title, which answers to "heading 1" too. The kinds a line can turn into and what can be
  * inserted stay in two runs, the run with the best match first, so the menu's "Insert" heading is shown once.
- * Picture is offered only when the screen can pick one ([pictures]), a link to a note only when it can find them
+ * What is attached is offered only when the screen has a way to ([attached]), a link to a note only when it can find them
  * ([links]).
  */
-internal fun slashChoices(query: String, strings: SheafStrings, pictures: Boolean, links: Boolean = true): List<SlashChoice> {
+internal fun slashChoices(query: String, strings: SheafStrings, attached: List<Attachable>, links: Boolean = true): List<SlashChoice> {
     val q = query.trim().lowercase()
-    val offered = SlashChoice.entries.filter { (pictures || it != SlashChoice.Picture) && (links || it != SlashChoice.NoteLink) }
+    val offered = SlashChoice.entries.filter { (it.attaches == null || it.attaches in attached) && (links || it != SlashChoice.NoteLink) }
     if (q.isEmpty()) return offered
     fun rank(choice: SlashChoice): Int? {
         val label = choice.label(strings).lowercase()

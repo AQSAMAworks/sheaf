@@ -24,7 +24,8 @@ pub enum BlockKind {
     Toggle,
     Callout,
     Divider,
-    /// `attachment` is the content hash of the file in the attachment store.
+    /// A picture; its caption is the block's text. `attachment` is the content hash of the file in the attachment
+    /// store.
     Image {
         attachment: String,
     },
@@ -38,6 +39,23 @@ pub enum BlockKind {
     Table {
         columns: Vec<String>,
         rows: Vec<TableRow>,
+    },
+    /// A place on the map; its name is the block's text. The degrees are in millionths, about the width of a hand,
+    /// so blocks compare exactly. `attachment` is a picture of the map there, kept with the note so that it shows
+    /// without a connection, or blank while there is none.
+    Place {
+        latitude: i32,
+        longitude: i32,
+        zoom: u8,
+        address: String,
+        attachment: String,
+    },
+    /// A sound recording; its name is the block's text. `levels` draws how loud it is along its length, one
+    /// character from `0` (silence) to `z` for each part.
+    Audio {
+        attachment: String,
+        duration_ms: u32,
+        levels: String,
     },
 }
 
@@ -66,7 +84,16 @@ const LEVEL: &str = "level";
 const CHECKED: &str = "checked";
 const LANGUAGE: &str = "language";
 const ATTACHMENT: &str = "attachment";
-const PROPS: [&str; 4] = [LEVEL, CHECKED, LANGUAGE, ATTACHMENT];
+/// A place's `latitude,longitude,zoom`: one value, so two devices moving it at once never mix their halves.
+const AT: &str = "at";
+const ADDRESS: &str = "address";
+const DURATION: &str = "duration";
+const LEVELS: &str = "levels";
+const PROPS: [&str; 8] = [
+    LEVEL, CHECKED, LANGUAGE, ATTACHMENT, AT, ADDRESS, DURATION, LEVELS,
+];
+const MAX_ADDRESS_CHARS: usize = 500;
+const MAX_LEVELS: usize = 512;
 /// A drawing's list of strokes. Left in place when the block becomes another kind, so turning it back keeps them.
 pub(crate) const STROKES: &str = "strokes";
 
@@ -86,6 +113,8 @@ impl BlockKind {
             BlockKind::Image { .. } => "image",
             BlockKind::Drawing { .. } => "drawing",
             BlockKind::Table { .. } => table::TAG,
+            BlockKind::Place { .. } => "place",
+            BlockKind::Audio { .. } => "audio",
         }
     }
 
@@ -104,6 +133,32 @@ impl BlockKind {
                 Ok(())
             }
             BlockKind::Table { columns, rows } => table::validate(columns, rows),
+            BlockKind::Place {
+                latitude,
+                longitude,
+                zoom,
+                address,
+                ..
+            } => {
+                if !on_earth(*latitude, *longitude, *zoom) {
+                    return Err(SheafError::invalid("that place is not on the map"));
+                }
+                if address.chars().count() > MAX_ADDRESS_CHARS {
+                    return Err(SheafError::invalid("the address is too long"));
+                }
+                Ok(())
+            }
+            BlockKind::Audio {
+                attachment, levels, ..
+            } => {
+                if attachment.is_empty() {
+                    return Err(SheafError::invalid("a recording needs an attachment hash"));
+                }
+                if levels.len() > MAX_LEVELS || !levels.chars().all(is_level) {
+                    return Err(SheafError::invalid("those are not a recording's levels"));
+                }
+                Ok(())
+            }
             _ => Ok(()),
         }
     }
@@ -143,6 +198,28 @@ impl BlockKind {
                 table::write(meta, columns, rows)?;
                 &[]
             }
+            BlockKind::Place {
+                latitude,
+                longitude,
+                zoom,
+                address,
+                attachment,
+            } => {
+                meta.insert(AT, format!("{latitude},{longitude},{zoom}"))?;
+                meta.insert(ADDRESS, address.as_str())?;
+                meta.insert(ATTACHMENT, attachment.as_str())?;
+                &[AT, ADDRESS, ATTACHMENT]
+            }
+            BlockKind::Audio {
+                attachment,
+                duration_ms,
+                levels,
+            } => {
+                meta.insert(ATTACHMENT, attachment.as_str())?;
+                meta.insert(DURATION, i64::from(*duration_ms))?;
+                meta.insert(LEVELS, levels.as_str())?;
+                &[ATTACHMENT, DURATION, LEVELS]
+            }
             _ => &[],
         };
         for key in PROPS {
@@ -151,6 +228,16 @@ impl BlockKind {
             }
         }
         Ok(())
+    }
+
+    /// A place's address, when it has one.
+    pub(crate) fn read_address(meta: &LoroMap) -> Option<String> {
+        // Asked of every line of every note that is saved: nothing else of the kind is read for it.
+        meta.get(ADDRESS)?;
+        match BlockKind::read(meta) {
+            BlockKind::Place { address, .. } if !address.is_empty() => Some(address),
+            _ => None,
+        }
     }
 
     /// Reads a kind back. A kind this version does not know reads as a paragraph, so its text still shows.
@@ -192,9 +279,50 @@ impl BlockKind {
                 let (columns, rows) = table::read(meta);
                 BlockKind::Table { columns, rows }
             }
+            // A place that is nowhere has only its name left to show.
+            "place" => match read_at(&string(AT)) {
+                Some((latitude, longitude, zoom)) => BlockKind::Place {
+                    latitude,
+                    longitude,
+                    zoom,
+                    address: string(ADDRESS).chars().take(MAX_ADDRESS_CHARS).collect(),
+                    attachment: string(ATTACHMENT),
+                },
+                None => BlockKind::Paragraph,
+            },
+            "audio" => BlockKind::Audio {
+                attachment: string(ATTACHMENT),
+                duration_ms: match value(DURATION) {
+                    Some(LoroValue::I64(ms)) => ms.clamp(0, i64::from(u32::MAX)) as u32,
+                    _ => 0,
+                },
+                levels: string(LEVELS)
+                    .chars()
+                    .filter(|c| is_level(*c))
+                    .take(MAX_LEVELS)
+                    .collect(),
+            },
             _ => BlockKind::Paragraph,
         }
     }
+}
+
+fn is_level(c: char) -> bool {
+    c.is_ascii_digit() || c.is_ascii_lowercase()
+}
+
+fn on_earth(latitude: i32, longitude: i32, zoom: u8) -> bool {
+    latitude.abs() <= 90_000_000 && longitude.abs() <= 180_000_000 && (1..=20).contains(&zoom)
+}
+
+/// A place's `latitude,longitude,zoom`, when it is one.
+pub(crate) fn read_at(text: &str) -> Option<(i32, i32, u8)> {
+    let mut parts = text.split(',');
+    let latitude = parts.next()?.parse().ok()?;
+    let longitude = parts.next()?.parse().ok()?;
+    let zoom = parts.next()?.parse().ok()?;
+    (parts.next().is_none() && on_earth(latitude, longitude, zoom))
+        .then_some((latitude, longitude, zoom))
 }
 
 /// Makes a drawing's list hold `strokes`: nothing changes when it already does, so turning a drawing into a

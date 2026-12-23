@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.android
 
-import app.sheaf.core.model.AppLanguage
+import android.content.ActivityNotFoundException
 import android.content.ClipData
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.core.content.FileProvider
-import app.sheaf.feature.editor.ExportDelivery
-import app.sheaf.feature.editor.ExportFormat
-import app.sheaf.feature.editor.ExportedFile
-import app.sheaf.feature.editor.Kept
-import app.sheaf.feature.editor.LocalExportDelivery
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -26,8 +20,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -36,22 +30,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import app.sheaf.core.designsystem.SheafTheme
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.lifecycleScope
@@ -62,33 +56,45 @@ import app.sheaf.app.Reminding
 import app.sheaf.app.SettingsSlots
 import app.sheaf.app.SheafApp
 import app.sheaf.app.appStrings
-import app.sheaf.core.data.exportFileNames
 import app.sheaf.app.isDark
+import app.sheaf.core.data.AutoBackups
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.data.exportFileNames
 import app.sheaf.core.designsystem.LocalDeviceLock
 import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.engine.noteEngine
-import app.sheaf.core.sync.AndroidSyncPlatform
-import app.sheaf.core.sync.SyncManager
+import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.NoteId
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import app.sheaf.core.sync.AndroidSyncPlatform
+import app.sheaf.core.sync.OpenStreetMap
+import app.sheaf.core.sync.SyncManager
+import app.sheaf.feature.editor.ExportDelivery
+import app.sheaf.feature.editor.ExportFormat
+import app.sheaf.feature.editor.ExportedFile
+import app.sheaf.feature.editor.Kept
+import app.sheaf.feature.editor.LocalExportDelivery
+import app.sheaf.feature.editor.NoteMedia
+import app.sheaf.feature.editor.TakePicture
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     /** What other apps and shortcuts sent, waiting for the app to take it. */
@@ -98,17 +104,22 @@ class MainActivity : ComponentActivity() {
     private val pendingPermission: PendingPermission by viewModels()
     private val deviceUnlock = DeviceUnlock(this) { pendingUnlock }
     private val reminders = ReminderPermission(this) { pendingPermission }
+    private val mediaPermissions = MediaPermissions(this) { pendingPermission }
+    private val allowMedia: suspend (List<String>) -> Boolean = mediaPermissions::allow
 
     /** Picker requests in flight; they outlive this activity when it is made again while a picker is open. */
     private val picks: PendingPicks by viewModels()
 
     // Registered again by each new activity; the system hands a result to whichever is current.
-    private val pickVisualMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { picks.finishImage(it) }
+    private val pickPictures = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { picks.finishPictures(it) }
+    private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { picks.finishPhoto(it) }
     private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picks.finishDocuments(it) }
     private val createZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { picks.finishExport(it) }
     private val openZip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { picks.finishBackup(it) }
     private val createPdf = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { picks.finishFile(it) }
-    private val createPng = registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { picks.finishFile(it) }
+
+    // A picture or a recording, saved as it came: its name says what it is.
+    private val createFile = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { picks.finishFile(it) }
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picks.finishFolder(it) }
 
     private val backups by lazy {
@@ -156,6 +167,10 @@ class MainActivity : ComponentActivity() {
             val notes = ready.notes
             val settings = ready.settings
             DisposableEffect(ready) {
+                ready.allow = allowMedia
+                onDispose { if (ready.allow === allowMedia) ready.allow = null }
+            }
+            DisposableEffect(ready) {
                 val picker: suspend () -> Uri? = { withContext(Dispatchers.Main) { picks.startFolder().also { pickFolder.launch(null) }.await() } }
                 ready.syncPlatform.folderPicker = picker
                 onDispose { if (ready.syncPlatform.folderPicker === picker) ready.syncPlatform.folderPicker = null }
@@ -196,13 +211,22 @@ class MainActivity : ComponentActivity() {
                 sharedText = arrivals.sharedText,
                 onSharedTextHandled = arrivals::sharedTextTaken,
                 onShare = ::share,
-                pickImage = ::pickImage,
+                media = remember(ready) {
+                    NoteMedia(
+                        choosePictures = ::choosePictures,
+                        photograph = if (packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) ::photograph else null,
+                        recorder = ready.recorder,
+                        player = ready.player,
+                        maps = ready.maps,
+                        whereAmI = ready.whereabouts,
+                    )
+                },
                 pickMarkdownFiles = ::pickMarkdownFiles,
                 saveExport = { exportZip(it, settings) },
                 commands = arrivals.taken,
                 version = version,
                 sync = ready.sync,
-                slots = SettingsSlots(::pickSaveFolder, ::saveFolderName, backups),
+                slots = SettingsSlots(::pickSaveFolder, ::saveFolderName, backups, autoBackupPlace),
                 lock = Lock,
                 playLaunchAnimation = true,
             )
@@ -265,6 +289,8 @@ class MainActivity : ComponentActivity() {
             // A reminder set just before leaving is scheduled now, not a moment later.
             open.reminding.check()
             if (leaving && open.sync.onBackground()) SyncJob.schedule(context, open.settings.settings.value.sync)
+            // What was just written may be the change a backup was waiting for.
+            BackupJob.schedule(context, open.autoBackups)
         }
     }
 
@@ -321,23 +347,44 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * A picture from the system photo picker, as bytes and MIME type; null when the person backs out or it is too
-     * large. The application's resolver reads it, so a result that arrives after this activity was made again
-     * still loads (the editor waits in a scope that outlives the activity).
+     * Pictures from the system photo picker, handed to [take] in the order they were chosen. The application's resolver
+     * reads them, so what arrives after this activity was made again still loads (the editor waits in a scope that
+     * outlives the activity).
      */
-    private suspend fun pickImage(): Pair<ByteArray, String>? {
-        val request = picks.startImage()
-        pickVisualMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        val uri = request.await() ?: return null
+    private suspend fun choosePictures(take: TakePicture) {
+        val request = picks.startPictures()
+        pickPictures.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly, isOrderedSelection = true))
         val resolver = applicationContext.contentResolver
-        val picture = withContext(Dispatchers.IO) {
-            runCatching {
-                val type = resolver.getType(uri) ?: "image/*"
-                resolver.readAtMost(uri, MAX_IMAGE_BYTES)?.let { it to type }
-            }.getOrNull()
+        // One at a time: many large pictures at once would fill the memory.
+        for (uri in request.await()) {
+            val picture = withContext(Dispatchers.IO) {
+                runCatching { resolver.readAtMost(uri, MAX_IMAGE_BYTES)?.let { it to (resolver.getType(uri) ?: "image/*") } }.getOrNull()
+            }
+            if (picture == null) tooLarge() else take(picture.first, picture.second)
         }
-        if (picture == null) tooLarge()
-        return picture
+    }
+
+    /** A photo from the phone's own camera app, which needs no permission of ours: it writes into a file lent to it. */
+    private suspend fun photograph(take: TakePicture) {
+        val folder = File(cacheDir, "camera")
+        val file = File(folder, "photo.jpg")
+        withContext(Dispatchers.IO) {
+            folder.mkdirs()
+            file.delete()
+        }
+        val request = picks.startPhoto()
+        try {
+            takePhoto.launch(FileProvider.getUriForFile(this, "$packageName.exports", file))
+        } catch (e: ActivityNotFoundException) {
+            picks.finishPhoto(false)
+            return
+        }
+        if (!request.await()) return
+        val bytes = withContext(Dispatchers.IO) {
+            val fits = file.length() in 1..MAX_IMAGE_BYTES
+            runCatching { if (fits) file.readBytes() else null }.getOrNull().also { file.delete() }
+        }
+        if (bytes == null) tooLarge() else take(bytes, "image/jpeg")
     }
 
     /**
@@ -406,7 +453,7 @@ class MainActivity : ComponentActivity() {
     /** [file]'s name on disk: the note's title made safe for a file name, with the format's extension. */
     private fun ExportedFile.fileName(): String {
         val strings = appStrings(Notes.ready()?.settings?.settings?.value?.language ?: AppLanguage.System, Locale.getDefault().toLanguageTag())
-        return exportFileNames(listOf(title), strings.untitled).single().removeSuffix(".md") + "." + format.extension
+        return exportFileNames(listOf(title), strings.untitled).single().removeSuffix(".md") + "." + extension
     }
 
     /**
@@ -422,7 +469,7 @@ class MainActivity : ComponentActivity() {
         }
         val uri = FileProvider.getUriForFile(this, "$packageName.exports", written)
         val send = Intent(Intent.ACTION_SEND)
-            .setType(file.format.mimeType)
+            .setType(file.mimeType)
             .putExtra(Intent.EXTRA_STREAM, uri)
             .putExtra(Intent.EXTRA_SUBJECT, file.title)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -433,7 +480,7 @@ class MainActivity : ComponentActivity() {
     /** Saves an exported note wherever the person picks. False when they cancel or it can't be written. */
     private suspend fun saveFile(file: ExportedFile): Boolean {
         val request = picks.startFile()
-        (if (file.format == ExportFormat.Pdf) createPdf else createPng).launch(file.fileName())
+        (if (file.mimeType == ExportFormat.Pdf.mimeType) createPdf else createFile).launch(file.fileName())
         val uri = request.awaitOrElse { late -> if (late != null) writeTo(late, file.bytes) } ?: return false
         return writeTo(uri, file.bytes)
     }
@@ -465,7 +512,8 @@ class MainActivity : ComponentActivity() {
     private suspend fun clearOldExports() = withContext(Dispatchers.IO) {
         val before = System.currentTimeMillis() - 60 * 60 * 1000
         // This runs each time the screen is made, so what is in use now stays.
-        (exportsDir().listFiles().orEmpty().toList() + DeviceBackups.copies(cacheDir)).filter { it.lastModified() < before }.forEach { it.delete() }
+        val leftOver = listOf("camera", DeviceVoiceRecorder.FOLDER).flatMap { File(cacheDir, it).listFiles().orEmpty().toList() }
+        (exportsDir().listFiles().orEmpty().toList() + leftOver + DeviceBackups.copies(cacheDir)).filter { it.lastModified() < before }.forEach { it.delete() }
     }
 
     /** A short message in the app's language, for work that finished after its screen went away. */
@@ -532,14 +580,30 @@ internal object Notes {
         val settings: SettingsRepository,
         val scope: CoroutineScope,
         val syncPlatform: AndroidSyncPlatform,
+        val autoBackups: AutoBackups,
         bell: ReminderBell,
+        app: Context,
+        /** Sets when the next backup is made. */
+        planBackup: suspend (AutoBackups) -> Unit,
     ) {
+        /** Asks the person for what a recording or a place needs, while there is a screen to ask on. */
+        var allow: (suspend (List<String>) -> Boolean)? = null
+        private val asked: suspend (List<String>) -> Boolean = { allow?.invoke(it) == true }
+
+        /** One microphone and one speaker for the whole process: a recording outlives the screen it was begun on. */
+        val recorder = DeviceVoiceRecorder(app, asked)
+        val player = DeviceSoundPlayer(app)
+        val maps = OpenStreetMap(File(app.cacheDir, "map"))
+        val whereabouts = DeviceWhereabouts(app, asked)
+
         val sync = SyncManager(notes, settings, scope, syncPlatform)
         val reminding = Reminding(notes, bell, System::currentTimeMillis) { e -> Log.e("Sheaf", "Reminders weren't checked: ${e.describe()}") }
 
         init {
             // For as long as the process lives, whichever screen is up: a reminder can be set, moved or synced in.
             scope.launch { reminding.follow() }
+            // A plan that changed counts from now on, wherever it was changed. How the last one went is no part of it.
+            scope.launch { settings.settings.map { it.backups.copy(failed = false) }.distinctUntilChanged().collect { planBackup(autoBackups) } }
         }
 
         fun checkReminders() {
@@ -574,8 +638,10 @@ internal object Notes {
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
                 val settings = SettingsRepository(store, scope, Dispatchers.IO)
                 val app = context.applicationContext
-                val bell = ReminderAlarms(app) { appStrings(settings.settings.value.language, Locale.getDefault().toLanguageTag()) }
-                Open(NoteRepository(store, scope, Dispatchers.IO, edits = Dispatchers.Main), settings, scope, AndroidSyncPlatform(app), bell)
+                val strings = { appStrings(settings.settings.value.language, Locale.getDefault().toLanguageTag()) }
+                val notes = NoteRepository(store, scope, Dispatchers.IO, edits = Dispatchers.Main)
+                val backups = AutoBackups(notes, settings, DeviceShelf(app.contentResolver), untitled = { strings().untitled })
+                Open(notes, settings, scope, AndroidSyncPlatform(app), backups, ReminderAlarms(app, strings), app) { BackupJob.schedule(app, it) }
             }.also { instance = it }
         }
     }
@@ -598,7 +664,8 @@ internal object Notes {
  * One of each kind at a time: asking again replaces (and cancels) the one before.
  */
 internal class PendingPicks : ViewModel() {
-    private var image: CompletableDeferred<Uri?>? = null
+    private var pictures: CompletableDeferred<List<Uri>>? = null
+    private var photo: CompletableDeferred<Boolean>? = null
     private var documents: CompletableDeferred<List<Uri>>? = null
     private var export: CompletableDeferred<Uri?>? = null
     private var file: CompletableDeferred<Uri?>? = null
@@ -637,9 +704,14 @@ internal class PendingPicks : ViewModel() {
         file = null
     }
 
-    fun startImage(): CompletableDeferred<Uri?> = CompletableDeferred<Uri?>().also {
-        image?.cancel()
-        image = it
+    fun startPictures(): CompletableDeferred<List<Uri>> = CompletableDeferred<List<Uri>>().also {
+        pictures?.cancel()
+        pictures = it
+    }
+
+    fun startPhoto(): CompletableDeferred<Boolean> = CompletableDeferred<Boolean>().also {
+        photo?.cancel()
+        photo = it
     }
 
     fun startDocuments(): CompletableDeferred<List<Uri>> = CompletableDeferred<List<Uri>>().also {
@@ -652,9 +724,15 @@ internal class PendingPicks : ViewModel() {
         export = it
     }
 
-    fun finishImage(uri: Uri?) {
-        image?.complete(uri)
-        image = null
+    fun finishPictures(uris: List<Uri>) {
+        pictures?.complete(uris)
+        pictures = null
+    }
+
+    /** Whether the camera [took] one. */
+    fun finishPhoto(took: Boolean) {
+        photo?.complete(took)
+        photo = null
     }
 
     fun finishDocuments(uris: List<Uri>) {

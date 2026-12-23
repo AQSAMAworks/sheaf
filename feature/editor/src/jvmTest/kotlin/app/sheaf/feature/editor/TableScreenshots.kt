@@ -66,7 +66,7 @@ class TableScreenshots {
         val seeded = seed(markdown)
         harness.shoot(name, dark, strings, widthDp, heightDp, if (wide) 2f else 3f, fontScale, act = act) {
             CompositionLocalProvider(LocalExportDelivery provides Saves) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = if (wide) null else ({}), wide = wide, onShare = { _, _ -> }, pickImage = { null })
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = if (wide) null else ({}), wide = wide, onShare = { _, _ -> }, media = TestMedia)
             }
         }
     }

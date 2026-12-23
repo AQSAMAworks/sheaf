@@ -69,7 +69,7 @@ pub struct NoteSummary {
     pub tags: Vec<String>,
     pub open_todos: u32,
     pub done_todos: u32,
-    /// The attachment hash of the note's first picture, for a thumbnail in the list.
+    /// The attachment hash of the note's first picture, or else its first map, for a thumbnail in the list.
     pub thumbnail: Option<String>,
     /// Words in the title and text.
     pub word_count: u32,
@@ -774,7 +774,10 @@ impl NoteStore {
                 && note.blocks().iter().all(|b| {
                     b.ink.is_empty()
                         && match &b.kind {
-                            BlockKind::Divider | BlockKind::Image { .. } => false,
+                            BlockKind::Divider
+                            | BlockKind::Image { .. }
+                            | BlockKind::Place { .. }
+                            | BlockKind::Audio { .. } => false,
                             // A drawing with nothing on it is as empty as a line with no words.
                             BlockKind::Drawing { strokes } => strokes.is_empty(),
                             BlockKind::Table { rows, .. } => table::is_blank(rows),
@@ -1160,11 +1163,7 @@ pub(crate) fn insert_note(tx: &Transaction, id: &str) -> Result<(), SheafError> 
 fn index_details(tx: &Connection, rowid: i64, note: &NoteDoc) -> Result<(), SheafError> {
     tx.execute(
         "UPDATE notes SET word_count = ?2, thumbnail = ?3 WHERE rowid = ?1",
-        params![
-            rowid,
-            note.word_count(),
-            note.attachments().into_iter().next()
-        ],
+        params![rowid, note.word_count(), note.thumbnail()],
     )?;
     Ok(())
 }

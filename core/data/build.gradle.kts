@@ -26,6 +26,7 @@ kotlin {
         commonMain.dependencies {
             api(projects.core.engine)
             api(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.datetime)
         }
         // Backups are zip files, which both JVM targets read and write alike.
         androidMain {

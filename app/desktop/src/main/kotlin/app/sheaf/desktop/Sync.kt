@@ -22,6 +22,9 @@ import javax.swing.JFileChooser
 /** How long quitting may go on for a last sync. */
 internal const val QUIT_SYNC_MS = 5_000L
 
+/** How long a recording still going may take to be put into its note as the app quits. */
+internal const val KEEP_RECORDING_MS = 5_000L
+
 /** Sync's files lie in `sync` beside the notes in [data]. */
 internal fun syncPlatform(data: File, settings: SettingsRepository): DesktopSyncPlatform {
     fun strings() = appStrings(settings.settings.value.language, Locale.getDefault().toLanguageTag())

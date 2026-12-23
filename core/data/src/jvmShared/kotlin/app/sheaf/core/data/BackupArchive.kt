@@ -178,18 +178,6 @@ private class ReadableCopy(contents: BackupContents, untitled: String, private v
     }
 }
 
-private fun endingOf(mimeType: String): String = when (mimeType) {
-    "image/png" -> ".png"
-    "image/jpeg" -> ".jpg"
-    "image/gif" -> ".gif"
-    "image/webp" -> ".webp"
-    "image/bmp" -> ".bmp"
-    "image/avif" -> ".avif"
-    "image/heic" -> ".heic"
-    "application/pdf" -> ".pdf"
-    else -> ""
-}
-
 /**
  * Opens [file], a backup or any other zip with Markdown files in it, such as an export from another app. [onClose] runs
  * once it is closed, or when it can't be opened.

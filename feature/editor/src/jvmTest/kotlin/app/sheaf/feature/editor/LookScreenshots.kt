@@ -56,7 +56,7 @@ class LookScreenshots : EditorHarness() {
     @Composable
     private fun Screen(seeded: Seeded, saves: ExportDelivery = Saves(), settings: AppSettings = AppSettings(), wide: Boolean = false) =
         CompositionLocalProvider(LocalExportDelivery provides saves, LocalDeviceLock provides Phone, LocalReminders provides Phone) {
-            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, onNew = {}, pickImage = { null }, onOpenNote = {}, settings = settings, wide = wide, folderPicker = { _, _, _ -> })
+            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, onNew = {}, media = TestMedia, onOpenNote = {}, settings = settings, wide = wide, folderPicker = { _, _, _ -> })
         }
 
     private fun Seeded.look(details: NoteDetails) = runBlocking { notes.changeDetails(note) { details } }

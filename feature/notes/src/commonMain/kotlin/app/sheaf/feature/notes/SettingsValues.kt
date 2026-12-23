@@ -2,15 +2,16 @@
 package app.sheaf.feature.notes
 
 import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.designsystem.Stamp
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.BackupRhythm
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.PaperStyle
-import app.sheaf.core.model.SaveFormat
 import app.sheaf.core.model.SaveTo
 import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.ThemeMode
@@ -57,7 +58,11 @@ internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekSta
         SaveTo.Ask -> s.saveToAsk
     }
     Setting.SaveFolder -> settings.saveFolder?.let(folderName)
-    Setting.QuickSaveFormat -> formatOptions(s).nameOf(settings.quickSaveFormat)
+    Setting.BackupEvery -> rhythmOptions(s).nameOf(settings.backups.every)
+    Setting.BackupAt -> timeOfDay(settings.backups.at, s)
+    Setting.BackupAfter -> backupAfterName(settings.backups.afterChanges, s)
+    Setting.BackupFolder -> settings.backups.folder?.let(folderName) ?: s.backupOwnFolder
+    Setting.BackupKeep -> backupKeepName(settings.backups.keep, s)
     Setting.GlassKind -> glassOptions(s).nameOf(settings.glass)
     Setting.AppLock -> if (settings.appLock) s.lockOn else s.lockOff
     else -> null
@@ -81,7 +86,15 @@ internal fun sortOptions(s: SheafStrings) =
 
 internal fun clockOptions(s: SheafStrings) = listOf(TimeFormat.System to s.timeSystem, TimeFormat.Hours12 to s.time12, TimeFormat.Hours24 to s.time24)
 
-internal fun formatOptions(s: SheafStrings) = listOf(SaveFormat.Image to s.formatImage, SaveFormat.Pdf to s.formatPdf)
+internal fun rhythmOptions(s: SheafStrings) =
+    listOf(BackupRhythm.Off to s.backupNever, BackupRhythm.Daily to s.backupDaily, BackupRhythm.Weekly to s.backupWeekly, BackupRhythm.Monthly to s.backupMonthly)
+
+internal fun backupAfterName(count: Int, s: SheafStrings) = if (count == 0) s.backupAfterOff else s.backupAfterCount(count)
+
+internal fun backupKeepName(count: Int, s: SheafStrings) = if (count == 0) s.backupKeepAll else s.backupKeepCount(count)
+
+/** A time of day as the clock's setting writes it. */
+internal fun timeOfDay(minutes: Int, s: SheafStrings) = s.stamp(Stamp.Time(minutes / 60, minutes % 60))
 
 internal fun glassOptions(s: SheafStrings) = listOf(GlassLook.Clear to s.glassClear, GlassLook.Frosted to s.glassFrosted)
 
@@ -111,7 +124,6 @@ internal fun Setting.taken(from: AppSettings, into: AppSettings): AppSettings {
         Setting.WeekStart -> into.copy(weekStart = from.weekStart)
         Setting.TimeFormat -> into.copy(timeFormat = from.timeFormat)
         Setting.SaveTo -> into.copy(saveTo = from.saveTo)
-        Setting.QuickSaveFormat -> into.copy(quickSaveFormat = from.quickSaveFormat)
         Setting.GlassKind -> into.copy(glass = from.glass)
         else -> into
     }
@@ -132,10 +144,12 @@ class LibraryGlance(
     val changed: Int,
     /** A note has a reminder still to come. */
     val reminding: Boolean,
+    /** Locked notes, which a backup made without anyone there leaves out. */
+    val locked: Int = 0,
 )
 
-/** Whether the notes are kept anywhere but here, in a line. [due] when a backup would add something. */
-internal class Safekeeping(val words: String, val due: Boolean)
+/** Whether the notes are kept anywhere but here, in a few words. [wants] when that could do with someone's attention. */
+internal class Safekeeping(val words: String, val wants: Boolean)
 
 /**
  * [backedUp] is when everything was last backed up, in words. Null when there is nothing to keep, where backups can't be
@@ -143,7 +157,8 @@ internal class Safekeeping(val words: String, val due: Boolean)
  */
 internal fun safekeeping(glance: LibraryGlance, settings: AppSettings, offer: SettingsOffer, s: SheafStrings, backedUp: String?): Safekeeping? = when {
     glance.notes == 0 || !offer.backups || (offer.sync && settings.sync.provider != SyncProvider.None) -> null
-    backedUp == null -> Safekeeping(s.noBackupYet, due = true)
-    glance.changed > 0 -> Safekeeping(s.changedSince(glance.changed), due = true)
-    else -> Safekeeping(s.allBackedUp(backedUp), due = false)
+    offer.autoBackups && settings.backups.on && settings.backups.failed -> Safekeeping(s.autoBackupFailed, wants = true)
+    backedUp == null -> Safekeeping(s.noBackupYet, wants = true)
+    glance.changed > 0 -> Safekeeping(s.changedSince(glance.changed), wants = false)
+    else -> Safekeeping(s.lastBackup(backedUp), wants = false)
 }

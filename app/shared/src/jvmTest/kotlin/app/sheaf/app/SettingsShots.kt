@@ -19,9 +19,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
-import app.sheaf.core.sync.ConnectResult
-import app.sheaf.core.sync.SyncControls
-import app.sheaf.core.sync.SyncState
+import app.sheaf.core.data.AutoBackupPlace
+import app.sheaf.core.data.Backup
+import app.sheaf.core.data.BackupFiles
+import app.sheaf.core.data.BackupRequest
+import app.sheaf.core.data.BackupWritten
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
 import app.sheaf.core.designsystem.ArabicStrings
@@ -32,24 +34,29 @@ import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.BackupPlan
+import app.sheaf.core.model.BackupRhythm
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.PaperStyle
 import app.sheaf.core.model.SaveTo
 import app.sheaf.core.model.TextSize
 import app.sheaf.core.model.ThemeMode
+import app.sheaf.core.sync.ConnectResult
+import app.sheaf.core.sync.SyncControls
+import app.sheaf.core.sync.SyncState
 import app.sheaf.feature.notes.SettingsPage
-import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
-import java.io.File
-import java.nio.file.Files
-import kotlin.test.Test
 
 /** Captures of the settings hub, each page and the lock, beside [Screenshots]' own; `-Dsheaf.shots=` picks among them too. */
 @OptIn(ExperimentalTestApi::class)
@@ -86,7 +93,14 @@ abstract class SettingsShots(private val shard: Int) {
             add(Shot("desktop-hub-$lang", null, width = 1280, height = 800, arabic = arabic, dark = arabic))
             add(Shot("wide-appearance-$lang", SettingsPage.Appearance, width = 1720, height = 960, arabic = arabic, dark = !arabic))
             val glass: AppSettings.() -> AppSettings = { copy(experiments = experiments + Experiment.LiquidGlass) }
-            add(Shot("experiments-$lang-glass", SettingsPage.Experiments, arabic = arabic, dark = arabic, change = glass))
+            for (dark in listOf(false, true)) {
+                val tone = "$lang-glass-${if (dark) "dark" else "light"}"
+                add(Shot("hub-$tone", null, arabic = arabic, dark = dark, change = glass))
+                add(Shot("appearance-$tone", SettingsPage.Appearance, arabic = arabic, dark = dark, change = glass))
+                add(Shot("saving-$tone", SettingsPage.Saving, height = 1300, arabic = arabic, dark = dark) { glass().copy(backups = BackupPlan(BackupRhythm.Weekly, afterChanges = 25)) })
+            }
+            add(Shot("small-appearance-$lang-glass", SettingsPage.Appearance, width = 320, height = 700, arabic = arabic, font = 1.6f, change = glass))
+            add(Shot("saving-$lang-failed", SettingsPage.Saving, height = 1300, arabic = arabic, dark = arabic) { copy(backups = BackupPlan(BackupRhythm.Daily, failed = true)) })
             add(Shot("desktop-hub-$lang-glass", null, width = 1280, height = 800, arabic = arabic, dark = arabic, change = glass))
             add(
                 Shot("look-$lang", SettingsPage.Appearance, arabic = arabic, dark = !arabic) {
@@ -100,6 +114,12 @@ abstract class SettingsShots(private val shard: Int) {
         override val available = true
 
         override suspend fun unlock(reason: String): Boolean = awaitCancellation()
+    }
+
+    private object NoBackups : BackupFiles {
+        override suspend fun save(notes: NoteRepository, name: String, request: BackupRequest, progress: (Float) -> Unit): BackupWritten? = null
+
+        override suspend fun open(notes: NoteRepository): Backup? = null
     }
 
     @Test
@@ -140,7 +160,7 @@ abstract class SettingsShots(private val shard: Int) {
                                 saveExport = { true },
                                 version = "0.1.0",
                                 start = ShellStart(ShellRoute(detail = DetailKey.Settings, settingsPage = shot.page?.name)),
-                                slots = SettingsSlots(pickSaveFolder = { null }),
+                                slots = SettingsSlots(pickSaveFolder = { null }, backups = NoBackups, autoBackups = AutoBackupPlace.Downloads),
                                 sync = ShotSync,
                                 lock = lock,
                             )

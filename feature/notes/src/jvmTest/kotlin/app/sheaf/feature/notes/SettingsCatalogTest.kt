@@ -11,7 +11,6 @@ import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
-import app.sheaf.core.model.SaveFormat
 import app.sheaf.core.model.SaveTo
 import app.sheaf.core.model.ThemeMode
 import app.sheaf.core.model.TimeFormat
@@ -22,7 +21,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SettingsCatalogTest {
-    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, glassOn = true)
+    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, glassOn = true, autoBackups = true, autoBackupsOn = true, backupClock = true)
 
     private fun first(query: String, s: SheafStrings, offer: SettingsOffer = everything) = searchSettings(query, s, offer).firstOrNull()
 
@@ -57,6 +56,9 @@ class SettingsCatalogTest {
         assertFinds(Setting.BackUp, "backup", e)
         assertFinds(Setting.Restore, "recover", e)
         assertFinds(Setting.BackUp, "zip", e)
+        assertFinds(Setting.BackupEvery, "automatic backup", e)
+        assertFinds(Setting.BackupEvery, "schedule", e)
+        assertFinds(Setting.LiquidGlass, "glass", e)
         assertFinds(Setting.Export, "markdown", e)
         assertFinds(Setting.TimeFormat, "24", e)
         assertFinds(Setting.WeekStart, "saturday", e)
@@ -80,6 +82,9 @@ class SettingsCatalogTest {
         assertFinds(Setting.Accent, "لون", a)
         assertFinds(Setting.BackUp, "نسخ احتياطي", a)
         assertFinds(Setting.BackUp, "مضغوط", a)
+        assertFinds(Setting.BackupEvery, "تلقائي", a)
+        assertFinds(Setting.BackupAt, "وقت", a)
+        assertFinds(Setting.LiquidGlass, "زجاج", a)
         assertFinds(Setting.Restore, "استرجاع", a)
         // The other language works too, whatever the app is showing.
         assertFinds(Setting.Theme, "dark", a)
@@ -114,8 +119,8 @@ class SettingsCatalogTest {
         val a = ArabicStrings
         val chosen = AppSettings(
             theme = ThemeMode.Dark, accent = AccentSeed.Verdigris, language = AppLanguage.English, weekStart = WeekStart.Monday, timeFormat = TimeFormat.Hours24,
-            defaultView = LibraryLayout.Gallery, sort = NoteSort.Title, saveTo = SaveTo.Folder, saveFolder = "/home/sara/Papers/", quickSaveFormat = SaveFormat.Pdf,
-            appLock = true, experiments = setOf(Experiment.CalendarInDock, Experiment.PaintTicks), font = NoteFont.Serif,
+            defaultView = LibraryLayout.Gallery, sort = NoteSort.Title, saveTo = SaveTo.Folder, saveFolder = "/home/sara/Papers/",
+            appLock = true, experiments = setOf(Experiment.CalendarInDock, Experiment.PaintTicks, Experiment.LiquidGlass), font = NoteFont.Serif,
         )
         assertEquals("Dark, Verdigris, Serif", summary(SettingsPage.Appearance, chosen, e))
         assertEquals("داكنة، زنجاري، نسخي", summary(SettingsPage.Appearance, chosen, a))
@@ -125,8 +130,10 @@ class SettingsCatalogTest {
         assertEquals("Gallery, by title", summary(SettingsPage.Notes, chosen, e))
         assertEquals("English, week from Monday, 24-hour", summary(SettingsPage.Time, chosen, e))
         assertEquals("System, week from Saturday", summary(SettingsPage.Time, AppSettings(), e))
-        assertEquals("Papers, PDF", summary(SettingsPage.Saving, chosen, e))
-        assertEquals("Downloads, Image", summary(SettingsPage.Saving, AppSettings(), e))
+        assertEquals("Papers", summary(SettingsPage.Saving, chosen, e))
+        assertEquals("Downloads", summary(SettingsPage.Saving, AppSettings(), e))
+        // Whether the notes are kept anywhere but here matters more than where a picture goes.
+        assertEquals("No backup yet", pageSummary(SettingsPage.Saving, chosen, e, false, 6, "0.1.0", ::lastFolder, null, kept = "No backup yet"))
         assertEquals("App lock on", summary(SettingsPage.Privacy, chosen, e))
         assertEquals("2 on", summary(SettingsPage.Experiments, chosen, e))
         assertEquals("اثنتان مفعّلتان", summary(SettingsPage.Experiments, chosen, a))

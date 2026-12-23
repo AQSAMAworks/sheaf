@@ -142,9 +142,9 @@ class NoteLinksTest {
     fun theBlockMenuLeadsToTheNotes() = runTest {
         val editor = editor()
         editor.type("See /link")
-        assertEquals(SlashChoice.NoteLink, slashChoices("link", EnglishStrings, pictures = true).first())
-        assertEquals(SlashChoice.NoteLink, slashChoices("رابط", ArabicStrings, pictures = true).first())
-        assertTrue(slashChoices("link", EnglishStrings, pictures = true, links = false).none { it == SlashChoice.NoteLink })
+        assertEquals(SlashChoice.NoteLink, slashChoices("link", EnglishStrings, attached = Attachable.entries).first())
+        assertEquals(SlashChoice.NoteLink, slashChoices("رابط", ArabicStrings, attached = Attachable.entries).first())
+        assertTrue(slashChoices("link", EnglishStrings, attached = Attachable.entries, links = false).none { it == SlashChoice.NoteLink })
         editor.startNoteLink()
         assertEquals("See [[", editor.first.text)
         assertEquals(SlashQuery(editor.first.id, 4, "", mark = "[["), editor.slash.value)

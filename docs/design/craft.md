@@ -50,7 +50,7 @@ On 23 December 2026 the owner sent a recording from their phone (POCO F3, Arabic
 
 ### A note's own look, ink, sync and settings
 
-The owner asked for these in December 2026, with June's settings, calendar and note themes as the standard. June (GPL-3.0) was read as a reference; none of its code or artwork is here. Built and rendered, not yet tried by the owner on a phone.
+The owner asked for these in December 2026, with June's settings, calendar and note themes as the standard. June (GPL-3.0) was read as a reference; none of its code or artwork is in the app (`reference/june` keeps the parts worth reading). Built and rendered, not yet tried by the owner on a phone.
 
 | Decision | Why | Instead of |
 | --- | --- | --- |
@@ -85,6 +85,26 @@ The owner asked for liquid glass across the app in December 2026, left every cho
 | The [backdrop](https://github.com/Kyant0/AndroidLiquidGlass) library (Apache-2.0) draws the blur and the lens; the recorded page, the rim, the scroll edge and the tint are Sheaf's | It bends real pixels in Compose on both platforms | Our own lens shader |
 
 Glass needs Android 12 for the blur, and Android 13 for the lens and the edge that blurs by degrees; on older phones the experiment isn't offered.
+
+### Pictures, voice, places and backups that make themselves
+
+The owner asked for these on 23 December 2026, with June as the thing to beat. Built and rendered, not yet tried by the owner on a phone.
+
+| Decision | Why | Instead of |
+| --- | --- | --- |
+| Pictures that follow each other stand in justified rows, each whole and in its own shape. There is no gallery block to make: put pictures side by side and they are one | A photo's shape is part of it, and the note's order already says which belong together | June's strip to swipe through, which hides all but one; square crops |
+| Hold a picture to lift it: let go where it is for its menu, or carry it anywhere | One hold, as on the grip of a line | A handle on each picture |
+| A caption is the picture's own text, under one alone and over the foot of one among others | It is searched, synced and exported like any words | A field that is always there, empty |
+| One paper clip holds pictures, camera, voice and place | The toolbar has room for what is used every minute; these are used once a note | Four more buttons |
+| Recording is a bar over the toolbar, and the note stays open to write in | People write while someone speaks | A screen or a sheet of its own |
+| Leaving a note, a full recording and quitting the app all keep what was said; only Discard throws it away, and asks after five seconds | It can't be said again | A question on the way out |
+| Sound runs from the left in Arabic too, with its play button on the side reading starts | Every recorder does, and Material says so | A mirrored waveform |
+| A place keeps a picture of its map in the note | It shows on a plane, on every device, and in the PDF, and asks no server again | A live map in the page |
+| The pin stands still and the map moves under it | The finger never covers what it points at | Dragging a pin |
+| OpenStreetMap, drawn here, darkened for a dark theme | No key, no account, no company watching; and it works on phones without Google | A maps SDK |
+| Backup says how it is doing on its own row of the settings, with a dot only when there has never been one or the last one failed | A warning that is always there is not read. The owner called the card at the top ugly | A card above everything |
+| Backups come by the calendar, by how many notes changed, or both, and only when something changed | Ten quiet days need no copy; one busy day does | A schedule alone |
+| What a table is saved as is asked when it is saved, not in the settings | The save button already offers both | A setting that says it twice |
 
 ### PR #19
 
@@ -148,7 +168,7 @@ Next, best first:
 
 From looking at June, Apple Notes, Samsung Notes, Obsidian and Notion; each needs the owner's yes:
 - **A home screen widget** and a quick tile: capture without opening the app.
-- **Voice notes** in a note, with the words written out on the device.
+- **The words of a recording** written out on the device, so they are found by search.
 - **Scanning a page** into a note, and finding notes by the words in their pictures.
 - **Going back to an earlier version** of a note. The update log already holds it.
 - **Encryption before sync**, with a passphrase; and clearing out remote files no note uses.

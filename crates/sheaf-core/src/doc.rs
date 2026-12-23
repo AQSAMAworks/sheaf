@@ -438,8 +438,8 @@ impl NoteDoc {
     }
 
     /// What Backspace at the start of a block does: joins it onto the block above in reading order and
-    /// returns where the caret goes. Its children move up to take its place. An image, drawing, divider or blank
-    /// table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
+    /// returns where the caret goes. Its children move up to take its place. An image, drawing, place, recording,
+    /// divider or blank table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
     /// first block.
     pub fn merge_into_previous(&self, id: String) -> Result<Option<Caret>, SheafError> {
         let node = self.node(&id)?;
@@ -456,9 +456,22 @@ impl NoteDoc {
         if table::is_table(&tree.get_meta(node)?) {
             return Err(SheafError::invalid("a table can't join the block above"));
         }
+        // Their words are a caption or a name, which would be left behind without what it names.
+        if matches!(
+            BlockKind::read(&tree.get_meta(node)?),
+            BlockKind::Image { .. } | BlockKind::Place { .. } | BlockKind::Audio { .. }
+        ) {
+            return Err(SheafError::invalid(
+                "a picture, place or recording can't join the block above",
+            ));
+        }
         let above = BlockKind::read(&prev_meta);
         let goes = match &above {
-            BlockKind::Divider | BlockKind::Image { .. } | BlockKind::Drawing { .. } => true,
+            BlockKind::Divider
+            | BlockKind::Image { .. }
+            | BlockKind::Drawing { .. }
+            | BlockKind::Place { .. }
+            | BlockKind::Audio { .. } => true,
             BlockKind::Table { rows, .. } => table::is_blank(rows),
             _ => false,
         };
@@ -522,13 +535,19 @@ impl NoteDoc {
         self.block_lines().join("\n")
     }
 
-    /// Attachment hashes the note shows, in reading order: those image blocks point at and the pictures of its
-    /// drawings.
+    /// The files the note uses, by their hashes, in reading order: its pictures, those of its drawings and maps, and
+    /// its recordings.
     pub(crate) fn attachments(&self) -> Vec<String> {
         self.blocks()
             .into_iter()
             .filter_map(|b| match b.kind {
-                BlockKind::Image { attachment } if !attachment.is_empty() => Some(attachment),
+                BlockKind::Image { attachment }
+                | BlockKind::Place { attachment, .. }
+                | BlockKind::Audio { attachment, .. }
+                    if !attachment.is_empty() =>
+                {
+                    Some(attachment)
+                }
                 // A drawing with nothing on it has no picture to show.
                 BlockKind::Drawing { strokes } if !strokes.is_empty() => {
                     Some(drawing::preview_hash(&strokes))
@@ -536,6 +555,26 @@ impl NoteDoc {
                 _ => None,
             })
             .collect()
+    }
+
+    /// The picture a list shows the note by: its first, or the map of its first place.
+    pub(crate) fn thumbnail(&self) -> Option<String> {
+        let mut map = None;
+        for block in self.blocks() {
+            match block.kind {
+                BlockKind::Image { attachment } if !attachment.is_empty() => {
+                    return Some(attachment);
+                }
+                BlockKind::Drawing { strokes } if !strokes.is_empty() => {
+                    return Some(drawing::preview_hash(&strokes));
+                }
+                BlockKind::Place { attachment, .. } if !attachment.is_empty() => {
+                    map.get_or_insert(attachment);
+                }
+                _ => {}
+            }
+        }
+        map
     }
 
     /// The strokes of each drawing, for the store to keep their pictures.
@@ -665,7 +704,13 @@ impl NoteDoc {
                 if table::is_table(&meta) {
                     return Some(table::line(&table::read(&meta).1));
                 }
-                text_of(&meta).ok().map(|text| text.to_string())
+                let text = text_of(&meta).ok()?.to_string();
+                match BlockKind::read_address(&meta) {
+                    // Many a place is called by the first words of its address.
+                    Some(address) if address.starts_with(&text) => Some(address),
+                    Some(address) => Some(format!("{text}, {address}")),
+                    None => Some(text),
+                }
             })
             .collect()
     }

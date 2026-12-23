@@ -9,27 +9,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
@@ -47,7 +38,6 @@ import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -55,15 +45,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -79,7 +65,6 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentType
@@ -92,11 +77,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafTheme
-import app.sheaf.core.designsystem.onWindowGround
-import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.SyncSettings
 import app.sheaf.core.sync.ConnectResult
@@ -114,7 +96,6 @@ enum class SyncStep { Status, Choose, WebDav }
  * itself, and the way out. [onBack] leaves the page (null shows no back button at its first step), and [systemBack]
  * lets the system's Back go through its steps too. [start] is where it opens, for the capture harness.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SyncPage(
     controls: SyncControls,
@@ -155,73 +136,49 @@ fun SyncPage(
     val back = stepBack ?: onBack
     systemBack(back != null) { back?.invoke() }
 
-    val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
-    Scaffold(
-        modifier = modifier.windowGround().nestedScroll(scroll.nestedScrollConnection),
-        containerColor = onWindowGround,
-        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
-        topBar = {
-            TopAppBar(
-                title = { Text(if (step == SyncStep.WebDav) strings.syncWebDav else strings.sync, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    if (back != null) {
-                        IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.back) }
+    BarredPage(if (step == SyncStep.WebDav) strings.syncWebDav else strings.sync, back, modifier) {
+        when (step) {
+            SyncStep.Status -> Status(
+                controls,
+                settings,
+                onChange,
+                onSignIn = {
+                    when (settings.provider) {
+                        SyncProvider.WebDav -> step = SyncStep.WebDav
+                        SyncProvider.GoogleDrive -> connect(SyncProvider.GoogleDrive, controls::connectDrive)
+                        SyncProvider.Folder -> connect(SyncProvider.Folder, controls::connectFolder)
+                        SyncProvider.None -> Unit
                     }
                 },
-                scrollBehavior = scroll,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = onWindowGround,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
+                onChangePlace = { step = SyncStep.Choose },
+                onDisconnect = { scope.launch { controls.disconnect() } },
             )
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = 720.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                when (step) {
-                    SyncStep.Status -> Status(
-                        controls,
-                        settings,
-                        onChange,
-                        onSignIn = {
-                            when (settings.provider) {
-                                SyncProvider.WebDav -> step = SyncStep.WebDav
-                                SyncProvider.GoogleDrive -> connect(SyncProvider.GoogleDrive, controls::connectDrive)
-                                SyncProvider.Folder -> connect(SyncProvider.Folder, controls::connectFolder)
-                                SyncProvider.None -> Unit
-                            }
-                        },
-                        onChangePlace = { step = SyncStep.Choose },
-                        onDisconnect = { scope.launch { controls.disconnect() } },
-                    )
-                    SyncStep.Choose -> Choose(
-                        controls,
-                        onWebDav = { failure = null; step = SyncStep.WebDav },
-                        onDrive = { connect(SyncProvider.GoogleDrive, controls::connectDrive) },
-                        onFolder = { connect(SyncProvider.Folder, controls::connectFolder) },
-                    )
-                    SyncStep.WebDav -> WebDavForm(
-                        settings,
-                        busy = waiting == SyncProvider.WebDav,
-                        onConnect = { address, user, password -> connect(SyncProvider.WebDav) { controls.connectWebDav(address, user, password) } },
-                    )
-                }
-                if (waiting == SyncProvider.GoogleDrive) {
-                    Notice(Icons.Outlined.Cloud, strings.syncWaitingForBrowser, null, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer) {
-                        TextButton(onClick = controls::cancelConnecting, modifier = Modifier.align(Alignment.End)) { Text(strings.cancel) }
-                    }
-                }
-                AnimatedVisibility(failure != null) {
-                    // Kept while it leaves.
-                    val shown = remember { failure } ?: return@AnimatedVisibility
-                    val text = strings.explain(shown.problem, shown.host)
-                    // It opens below the button, where the keyboard may have left no room to see it.
-                    val view = remember { BringIntoViewRequester() }
-                    LaunchedEffect(transition.currentState) { if (transition.currentState == EnterExitState.Visible) view.bringIntoView() }
-                    Box(Modifier.bringIntoViewRequester(view).padding(bottom = 16.dp)) {
-                        Notice(Icons.Outlined.ErrorOutline, text.title, text.advice, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
-                    }
-                }
+            SyncStep.Choose -> Choose(
+                controls,
+                onWebDav = { failure = null; step = SyncStep.WebDav },
+                onDrive = { connect(SyncProvider.GoogleDrive, controls::connectDrive) },
+                onFolder = { connect(SyncProvider.Folder, controls::connectFolder) },
+            )
+            SyncStep.WebDav -> WebDavForm(
+                settings,
+                busy = waiting == SyncProvider.WebDav,
+                onConnect = { address, user, password -> connect(SyncProvider.WebDav) { controls.connectWebDav(address, user, password) } },
+            )
+        }
+        if (waiting == SyncProvider.GoogleDrive) {
+            Notice(Icons.Outlined.Cloud, strings.syncWaitingForBrowser, null, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer) {
+                TextButton(onClick = controls::cancelConnecting, modifier = Modifier.align(Alignment.End)) { Text(strings.cancel) }
+            }
+        }
+        AnimatedVisibility(failure != null) {
+            // Kept while it leaves.
+            val shown = remember { failure } ?: return@AnimatedVisibility
+            val text = strings.explain(shown.problem, shown.host)
+            // It opens below the button, where the keyboard may have left no room to see it.
+            val view = remember { BringIntoViewRequester() }
+            LaunchedEffect(transition.currentState) { if (transition.currentState == EnterExitState.Visible) view.bringIntoView() }
+            Box(Modifier.bringIntoViewRequester(view).padding(bottom = 16.dp)) {
+                Notice(Icons.Outlined.ErrorOutline, text.title, text.advice, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
             }
         }
     }
@@ -483,20 +440,20 @@ private fun PageRow(index: Int, count: Int, icon: ImageVector, title: String, hi
     val leading: @Composable () -> Unit = { Icon(icon, contentDescription = null) }
     val supporting: (@Composable () -> Unit)? = hint?.let { { Text(it) } }
     if (onClick != null) {
-        SegmentedListItem(onClick = onClick, enabled = enabled, shapes = segmentShapes(index, count), colors = rowColors(), leadingContent = leading, supportingContent = supporting) { Text(title) }
+        SegmentedListItem(onClick = onClick, enabled = enabled, shapes = paneShapes(index, count), colors = paneColors(), modifier = Modifier.paneRim(index, count), leadingContent = leading, supportingContent = supporting) { Text(title) }
     } else {
-        SegmentedListItem(shapes = segmentShapes(index, count), colors = rowColors(), leadingContent = leading, supportingContent = supporting) { Text(title) }
+        SegmentedListItem(shapes = paneShapes(index, count), colors = paneColors(), modifier = Modifier.paneRim(index, count), leadingContent = leading, supportingContent = supporting) { Text(title) }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PageSwitch(index: Int, count: Int, icon: ImageVector, title: String, hint: String, checked: Boolean, enabled: Boolean = true, onChecked: (Boolean) -> Unit) {
-    val shapes = segmentShapes(index, count)
+    val shapes = paneShapes(index, count)
     SegmentedListItem(
         shapes = shapes,
-        colors = rowColors(),
-        modifier = Modifier.clip(shapes.shape).toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChecked),
+        colors = paneColors(),
+        modifier = Modifier.paneRim(index, count).clip(shapes.shape).toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChecked),
         leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         supportingContent = { Text(hint) },
         trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },

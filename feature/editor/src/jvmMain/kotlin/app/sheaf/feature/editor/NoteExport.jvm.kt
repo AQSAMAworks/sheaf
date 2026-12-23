@@ -4,22 +4,23 @@ package app.sheaf.feature.editor
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.Deflater
+import kotlin.math.roundToInt
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.SamplingMode
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.util.zip.Deflater
-import kotlin.math.roundToInt
 
 /**
  * Skia as the desktop ships it has no PDF writer, so each page is drawn at [PrintDpi] and kept as a compressed
@@ -117,6 +118,8 @@ internal actual fun pictureSize(path: String): IntSize? = runCatching {
     // Skia reads an encoded picture lazily: its size comes from the header, its pixels only when drawn.
     Image.makeFromEncoded(File(path).readBytes()).use { IntSize(it.width, it.height) }.takeIf { it.width > 0 && it.height > 0 }
 }.getOrNull()
+
+internal actual fun decodePicture(bytes: ByteArray): ImageBitmap? = readPicture { Image.makeFromEncoded(bytes).toComposeImageBitmap() }
 
 internal actual fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): ImageBitmap? = readPicture {
     Image.makeFromEncoded(File(path).readBytes()).use { full ->

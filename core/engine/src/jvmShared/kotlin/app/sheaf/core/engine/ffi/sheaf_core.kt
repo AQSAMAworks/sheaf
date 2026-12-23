@@ -827,6 +827,14 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_set_table_cell(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_soundreader_channels(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_soundreader_next(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_soundreader_sample_rate(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_soundreader_seek(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_attachments_of(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_prepare_restore(
@@ -936,6 +944,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sheaf_core_checksum_constructor_notedoc_new(
     ): Int
     external fun uniffi_sheaf_core_checksum_constructor_notedoc_open(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_constructor_soundreader_open(
     ): Int
     external fun uniffi_sheaf_core_checksum_constructor_notestore_open(
     ): Int
@@ -1061,6 +1071,20 @@ internal object UniffiLib {
     external fun uniffi_sheaf_core_fn_method_notedoc_move_table_row(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_set_table_cell(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_clone_soundreader(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_sheaf_core_fn_free_soundreader(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_constructor_soundreader_open(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_sheaf_core_fn_method_soundreader_channels(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_sheaf_core_fn_method_soundreader_next(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_soundreader_sample_rate(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_sheaf_core_fn_method_soundreader_seek(`ptr`: Long,`ms`: Int,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_clone_notestore(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
@@ -1350,7 +1374,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_insert_text() and 0xFFFF) != 51200) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_merge_into_previous() and 0xFFFF) != 36345) {
+    if ((lib.uniffi_sheaf_core_checksum_method_notedoc_merge_into_previous() and 0xFFFF) != 9803) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_move_block() and 0xFFFF) != 6925) {
@@ -1432,6 +1456,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notedoc_set_table_cell() and 0xFFFF) != 45265) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_soundreader_channels() and 0xFFFF) != 56272) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_soundreader_next() and 0xFFFF) != 2223) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_soundreader_sample_rate() and 0xFFFF) != 54636) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_method_soundreader_seek() and 0xFFFF) != 63793) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_method_notestore_attachments_of() and 0xFFFF) != 44784) {
@@ -1597,6 +1633,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_constructor_notedoc_open() and 0xFFFF) != 14560) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sheaf_core_checksum_constructor_soundreader_open() and 0xFFFF) != 33418) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sheaf_core_checksum_constructor_notestore_open() and 0xFFFF) != 27694) {
@@ -2191,8 +2230,8 @@ public interface NoteDocInterface {
     
     /**
      * What Backspace at the start of a block does: joins it onto the block above in reading order and
-     * returns where the caret goes. Its children move up to take its place. An image, drawing, divider or blank
-     * table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
+     * returns where the caret goes. Its children move up to take its place. An image, drawing, place, recording,
+     * divider or blank table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
      * first block.
      */
     fun `mergeIntoPrevious`(`id`: kotlin.String): Caret?
@@ -2781,8 +2820,8 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
     
     /**
      * What Backspace at the start of a block does: joins it onto the block above in reading order and
-     * returns where the caret goes. Its children move up to take its place. An image, drawing, divider or blank
-     * table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
+     * returns where the caret goes. Its children move up to take its place. An image, drawing, place, recording,
+     * divider or blank table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
      * first block.
      */
     @Throws(SheafException::class)override fun `mergeIntoPrevious`(`id`: kotlin.String): Caret? {
@@ -4834,6 +4873,347 @@ public object FfiConverterTypeNoteStore: FfiConverter<NoteStore, Long> {
 }
 
 
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * A recording read from its file piece by piece, as signed 16-bit little-endian samples.
+ */
+public interface SoundReaderInterface {
+    
+    fun `channels`(): kotlin.UInt
+    
+    /**
+     * The next samples, or nothing at the end.
+     */
+    fun `next`(): kotlin.ByteArray
+    
+    fun `sampleRate`(): kotlin.UInt
+    
+    /**
+     * Goes on from `ms` after the start.
+     */
+    fun `seek`(`ms`: kotlin.UInt)
+    
+    companion object
+}
+
+/**
+ * A recording read from its file piece by piece, as signed 16-bit little-endian samples.
+ */
+open class SoundReader: Disposable, AutoCloseable, SoundReaderInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_sheaf_core_fn_free_soundreader(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_sheaf_core_fn_clone_soundreader(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    @Throws(SheafException::class)override fun `channels`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_soundreader_channels(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The next samples, or nothing at the end.
+     */
+    @Throws(SheafException::class)override fun `next`(): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_soundreader_next(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SheafException::class)override fun `sampleRate`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_soundreader_sample_rate(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Goes on from `ms` after the start.
+     */
+    @Throws(SheafException::class)override fun `seek`(`ms`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_soundreader_seek(
+        it,
+        
+        FfiConverterUInt.lower(`ms`),_status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * Opens an AAC (`m4a`) or WAV file. Fails for anything else.
+     */
+    @Throws(SheafException::class) fun `open`(`path`: kotlin.String): SoundReader {
+            return FfiConverterTypeSoundReader.lift(
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_constructor_soundreader_open(
+    
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSoundReader: FfiConverter<SoundReader, Long> {
+    override fun lower(value: SoundReader): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): SoundReader {
+        return SoundReader(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): SoundReader {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: SoundReader) = 8UL
+
+    override fun write(value: SoundReader, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
 
 /**
  * An attachment a note uses.
@@ -5558,7 +5938,7 @@ data class NoteSummary (
     var `doneTodos`: kotlin.UInt
     , 
     /**
-     * The attachment hash of the note's first picture, for a thumbnail in the list.
+     * The attachment hash of the note's first picture, or else its first map, for a thumbnail in the list.
      */
     var `thumbnail`: kotlin.String?
     , 
@@ -6103,7 +6483,8 @@ sealed class BlockKind {
     
     
     /**
-     * `attachment` is the content hash of the file in the attachment store.
+     * A picture; its caption is the block's text. `attachment` is the content hash of the file in the attachment
+     * store.
      */
     data class Image(
         val `attachment`: kotlin.String) : BlockKind()
@@ -6134,6 +6515,39 @@ sealed class BlockKind {
     data class Table(
         val `columns`: List<kotlin.String>, 
         val `rows`: List<app.sheaf.core.engine.ffi.TableRow>) : BlockKind()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A place on the map; its name is the block's text. The degrees are in millionths, about the width of a hand,
+     * so blocks compare exactly. `attachment` is a picture of the map there, kept with the note so that it shows
+     * without a connection, or blank while there is none.
+     */
+    data class Place(
+        val `latitude`: kotlin.Int, 
+        val `longitude`: kotlin.Int, 
+        val `zoom`: kotlin.UByte, 
+        val `address`: kotlin.String, 
+        val `attachment`: kotlin.String) : BlockKind()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A sound recording; its name is the block's text. `levels` draws how loud it is along its length, one
+     * character from `0` (silence) to `z` for each part.
+     */
+    data class Audio(
+        val `attachment`: kotlin.String, 
+        val `durationMs`: kotlin.UInt, 
+        val `levels`: kotlin.String) : BlockKind()
         
     {
         
@@ -6182,6 +6596,18 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
             13 -> BlockKind.Table(
                 FfiConverterSequenceString.read(buf),
                 FfiConverterSequenceTypeTableRow.read(buf),
+                )
+            14 -> BlockKind.Place(
+                FfiConverterInt.read(buf),
+                FfiConverterInt.read(buf),
+                FfiConverterUByte.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            15 -> BlockKind.Audio(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -6273,6 +6699,26 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 + FfiConverterSequenceTypeTableRow.allocationSize(value.`rows`)
             )
         }
+        is BlockKind.Place -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`latitude`)
+                + FfiConverterInt.allocationSize(value.`longitude`)
+                + FfiConverterUByte.allocationSize(value.`zoom`)
+                + FfiConverterString.allocationSize(value.`address`)
+                + FfiConverterString.allocationSize(value.`attachment`)
+            )
+        }
+        is BlockKind.Audio -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`attachment`)
+                + FfiConverterUInt.allocationSize(value.`durationMs`)
+                + FfiConverterString.allocationSize(value.`levels`)
+            )
+        }
     }
 
     override fun write(value: BlockKind, buf: ByteBuffer) {
@@ -6334,6 +6780,22 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 buf.putInt(13)
                 FfiConverterSequenceString.write(value.`columns`, buf)
                 FfiConverterSequenceTypeTableRow.write(value.`rows`, buf)
+                Unit
+            }
+            is BlockKind.Place -> {
+                buf.putInt(14)
+                FfiConverterInt.write(value.`latitude`, buf)
+                FfiConverterInt.write(value.`longitude`, buf)
+                FfiConverterUByte.write(value.`zoom`, buf)
+                FfiConverterString.write(value.`address`, buf)
+                FfiConverterString.write(value.`attachment`, buf)
+                Unit
+            }
+            is BlockKind.Audio -> {
+                buf.putInt(15)
+                FfiConverterString.write(value.`attachment`, buf)
+                FfiConverterUInt.write(value.`durationMs`, buf)
+                FfiConverterString.write(value.`levels`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }

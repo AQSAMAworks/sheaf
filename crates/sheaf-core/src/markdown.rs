@@ -11,12 +11,19 @@
 //!
 //! Ink drawn over a block follows it on a line of its own in such a comment, `<!-- sheaf-ink <stroke> … -->`.
 //!
+//! A picture's caption is its alternative text. A place is a link to it on OpenStreetMap and a recording a link to its
+//! file, each called by its name, and what else they hold is in such a comment on the same line:
+//! `[Name](https://…)<!-- sheaf-place <latitude,longitude,zoom> <map's hash or -> <address> -->` and
+//! `[Name](sheaf:<hash>)<!-- sheaf-audio <milliseconds> <levels or -> -->`. One without a name is called by where it is
+//! or how long it lasts, and reads back without one.
+//!
 //! A table is written as a GitHub pipe table. Its cells are plain text, so marks in them are escaped, a line break
 //! is `<br>` and a space at a cell's edge, which Markdown trims, is `&#32;`. Reading one from elsewhere keeps the
 //! words of styled cells and drops the column alignment, which Sheaf's tables don't have.
 
 use std::collections::HashMap;
 
+use crate::block::read_at;
 use crate::drawing::{self, Stroke};
 use crate::ink;
 use crate::table::{self, TableRow};
@@ -28,6 +35,10 @@ const ATTACHMENT_SCHEME: &str = "sheaf:";
 const DRAWING_MARK: &str = "<!-- sheaf-drawing";
 /// Opens the comment that carries the ink over the block before it.
 const INK_MARK: &str = "<!-- sheaf-ink";
+/// Opens the comment that carries where a place is.
+const PLACE_MARK: &str = "<!-- sheaf-place ";
+/// Opens the comment that carries how long a recording is and how loud.
+const AUDIO_MARK: &str = "<!-- sheaf-audio ";
 /// Indent per nesting level on export; import accepts any consistent indent.
 const INDENT: &str = "    ";
 
@@ -79,7 +90,52 @@ pub(crate) fn write(note: &NoteDoc) -> String {
             BlockKind::Quote => format!("> {text}"),
             BlockKind::Callout => format!("> [!NOTE]\n{indent}> {text}"),
             BlockKind::Divider => "---".to_owned(),
-            BlockKind::Image { attachment } => format!("![]({ATTACHMENT_SCHEME}{attachment})"),
+            BlockKind::Image { attachment } => {
+                let caption = escape(&one_line(&block.spans));
+                format!("![{caption}]({ATTACHMENT_SCHEME}{attachment})")
+            }
+            BlockKind::Place {
+                latitude,
+                longitude,
+                zoom,
+                address,
+                attachment,
+            } => {
+                let name = one_line(&block.spans);
+                let label = if name.is_empty() {
+                    degrees(*latitude, *longitude, ", ")
+                } else {
+                    escape(&name)
+                };
+                let map = if attachment.is_empty() {
+                    "-"
+                } else {
+                    attachment
+                };
+                format!(
+                    "[{label}](https://www.openstreetmap.org/?mlat={}&mlon={}#map={zoom}/{}){PLACE_MARK}{latitude},{longitude},{zoom} {map} {}-->",
+                    degree(*latitude),
+                    degree(*longitude),
+                    degrees(*latitude, *longitude, "/"),
+                    comment_text(address),
+                )
+            }
+            BlockKind::Audio {
+                attachment,
+                duration_ms,
+                levels,
+            } => {
+                let name = one_line(&block.spans);
+                let label = if name.is_empty() {
+                    clock(*duration_ms)
+                } else {
+                    escape(&name)
+                };
+                let levels = if levels.is_empty() { "-" } else { levels };
+                format!(
+                    "[{label}]({ATTACHMENT_SCHEME}{attachment}){AUDIO_MARK}{duration_ms} {levels} -->"
+                )
+            }
             BlockKind::Drawing { strokes } => {
                 let mut line = format!(
                     "![Drawing]({ATTACHMENT_SCHEME}{}){DRAWING_MARK}",
@@ -129,6 +185,63 @@ pub(crate) fn write(note: &NoteDoc) -> String {
             }
             out.push_str(" -->\n");
         }
+    }
+    out
+}
+
+/// A caption or a name: its words on one line, without the spaces around them.
+fn one_line(spans: &[Span]) -> String {
+    let text: String = spans.iter().map(|s| s.text.as_str()).collect();
+    let words: Vec<&str> = text.lines().map(str::trim).collect();
+    words.join(" ").trim().to_owned()
+}
+
+/// Millionths of a degree as a decimal.
+fn degree(millionths: i32) -> String {
+    let sign = if millionths < 0 { "-" } else { "" };
+    let size = millionths.unsigned_abs();
+    format!("{sign}{}.{:06}", size / 1_000_000, size % 1_000_000)
+}
+
+fn degrees(latitude: i32, longitude: i32, between: &str) -> String {
+    format!("{}{between}{}", degree(latitude), degree(longitude))
+}
+
+/// How long a recording lasts, as `4:05`.
+fn clock(ms: u32) -> String {
+    let seconds = ms / 1000;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// Text inside an HTML comment, which ends at `-->`: every `-` is escaped, so none can end it. A space follows words.
+fn comment_text(text: &str) -> String {
+    let mut out = String::new();
+    for c in text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+    {
+        if matches!(c, '-' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    if !out.is_empty() {
+        out.push(' ');
+    }
+    out
+}
+
+fn read_comment_text(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.trim().chars();
+    while let Some(c) = chars.next() {
+        out.push(if c == '\\' {
+            chars.next().unwrap_or(c)
+        } else {
+            c
+        });
     }
     out
 }
@@ -501,13 +614,17 @@ pub(crate) fn read(note: &NoteDoc, markdown: &str) -> Result<(), SheafError> {
             )?;
             continue;
         }
-        if let Some(hash) = image(line) {
+        if let Some((kind, name)) = place_line(line).or_else(|| audio_line(line)) {
+            builder.block(indent, kind, Inline::plain(name))?;
+            continue;
+        }
+        if let Some((hash, caption)) = image(line) {
             builder.block(
                 indent,
                 BlockKind::Image {
                     attachment: hash.to_owned(),
                 },
-                Inline::plain(String::new()),
+                Inline::plain(parse_inline(caption).text),
             )?;
             continue;
         }
@@ -851,12 +968,70 @@ fn ink_line(line: &str) -> Option<Vec<Stroke>> {
     Some(body.split_whitespace().filter_map(ink::decode).collect())
 }
 
-fn image(line: &str) -> Option<&str> {
-    let target = line.strip_prefix("![")?;
-    let close = target.find("](")?;
-    let rest = target[close + 2..].strip_suffix(')')?;
-    let hash = rest.strip_prefix(ATTACHMENT_SCHEME)?;
-    (!hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit())).then_some(hash)
+/// An image block's hash and caption, as it is written.
+fn image(line: &str) -> Option<(&str, &str)> {
+    let (caption, target) = whole_link(line.strip_prefix('!')?)?;
+    Some((hash(target.strip_prefix(ATTACHMENT_SCHEME)?)?, caption))
+}
+
+/// The words and the target of a line that is one link and nothing else.
+fn whole_link(line: &str) -> Option<(&str, &str)> {
+    // The target has no brackets, and the words may have escaped ones: the last pair is the one between them.
+    let (words, target) = line
+        .strip_prefix('[')?
+        .strip_suffix(')')?
+        .rsplit_once("](")?;
+    Some((words, target))
+}
+
+fn hash(text: &str) -> Option<&str> {
+    (!text.is_empty() && text.chars().all(|c| c.is_ascii_hexdigit())).then_some(text)
+}
+
+/// A place written as Sheaf writes one, and its name.
+fn place_line(line: &str) -> Option<(BlockKind, String)> {
+    let (shown, kept) = line.strip_suffix("-->")?.split_once(PLACE_MARK)?;
+    let (words, _) = whole_link(shown)?;
+    let mut parts = kept.splitn(3, ' ');
+    let (latitude, longitude, zoom) = read_at(parts.next()?)?;
+    let map = parts.next()?;
+    let kind = BlockKind::Place {
+        latitude,
+        longitude,
+        zoom,
+        address: read_comment_text(parts.next().unwrap_or_default()),
+        attachment: hash(map).unwrap_or_default().to_owned(),
+    };
+    kind.validate().ok()?;
+    let unnamed = words == degrees(latitude, longitude, ", ");
+    Some((kind, name_of(words, unnamed)))
+}
+
+/// A recording written as Sheaf writes one, and its name.
+fn audio_line(line: &str) -> Option<(BlockKind, String)> {
+    let (shown, kept) = line.strip_suffix("-->")?.split_once(AUDIO_MARK)?;
+    let (words, target) = whole_link(shown)?;
+    let mut parts = kept.split_whitespace();
+    let duration_ms: u32 = parts.next()?.parse().ok()?;
+    let kind = BlockKind::Audio {
+        attachment: hash(target.strip_prefix(ATTACHMENT_SCHEME)?)?.to_owned(),
+        duration_ms,
+        levels: parts
+            .next()
+            .filter(|levels| *levels != "-")
+            .unwrap_or_default()
+            .to_owned(),
+    };
+    kind.validate().ok()?;
+    Some((kind, name_of(words, words == clock(duration_ms))))
+}
+
+fn name_of(words: &str, unnamed: bool) -> String {
+    if unnamed {
+        String::new()
+    } else {
+        parse_inline(words).text
+    }
 }
 
 /// Plain text with styles over UTF-16 ranges.

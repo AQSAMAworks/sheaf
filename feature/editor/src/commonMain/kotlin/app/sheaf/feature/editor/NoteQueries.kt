@@ -34,7 +34,7 @@ fun findMatches(title: String, blocks: List<Block>, query: String): List<FindMat
         val kind = block.kind
         if (kind is BlockKind.Table) {
             for (row in kind.rows) kind.columns.forEachIndexed { i, column -> scan(block.id, row.cells[i], TableCell(block.id, row.id, column)) }
-        } else if (kind.hasText) {
+        } else if (kind.hasText || kind.isNamed) {
             scan(block.id, block.text)
         }
     }

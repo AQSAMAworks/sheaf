@@ -2,27 +2,28 @@
 package app.sheaf.core.data
 
 import app.sheaf.core.engine.NoteStore
-import app.sheaf.core.model.Experiment
-import app.sheaf.core.model.NoteFont
-import app.sheaf.core.model.SaveFormat
-import app.sheaf.core.model.SaveTo
-import app.sheaf.core.model.SidebarLayout
-import app.sheaf.core.model.SyncProvider
-import app.sheaf.core.model.SyncSettings
-import app.sheaf.core.model.TimeFormat
-import app.sheaf.core.model.WeekStart
 import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.BackupPlan
+import app.sheaf.core.model.BackupRhythm
+import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NewNoteStyle
+import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.PaperStyle
+import app.sheaf.core.model.SaveTo
+import app.sheaf.core.model.SidebarLayout
+import app.sheaf.core.model.SyncProvider
+import app.sheaf.core.model.SyncSettings
 import app.sheaf.core.model.TextSize
 import app.sheaf.core.model.ThemeMode
+import app.sheaf.core.model.TimeFormat
+import app.sheaf.core.model.WeekStart
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -119,7 +120,6 @@ internal object SettingsCodec {
             "showNoteDate" to showNoteDate.toString(),
             "saveTo" to saveTo.name,
             "saveFolder" to saveFolder.orEmpty(),
-            "quickSaveFormat" to quickSaveFormat.name,
             "appLock" to appLock.toString(),
             "experiments" to experiments.sortedBy { it.ordinal }.joinToString(" ") { it.name },
             "syncProvider" to sync.provider.name,
@@ -133,6 +133,12 @@ internal object SettingsCodec {
             "appIcon" to appIcon.name,
             "launchAnimation" to launchAnimation.toString(),
             "lastBackup" to (lastBackup?.toString() ?: ""),
+            "backupEvery" to backups.every.name,
+            "backupAt" to backups.at.toString(),
+            "backupAfter" to backups.afterChanges.toString(),
+            "backupKeep" to backups.keep.toString(),
+            "backupFolder" to backups.folder.orEmpty(),
+            "backupFailed" to backups.failed.toString(),
         )
     }
 
@@ -175,7 +181,6 @@ internal object SettingsCodec {
             showNoteDate = flag("showNoteDate", defaults.showNoteDate),
             saveTo = stored.enum("saveTo", SaveTo.entries) ?: defaults.saveTo,
             saveFolder = stored["saveFolder"]?.ifEmpty { null },
-            quickSaveFormat = stored.enum("quickSaveFormat", SaveFormat.entries) ?: defaults.quickSaveFormat,
             appLock = flag("appLock", defaults.appLock),
             // A trial that has ended is no longer a name this version knows.
             experiments = stored["experiments"]?.split(' ')?.mapNotNullTo(LinkedHashSet()) { name -> Experiment.entries.firstOrNull { it.name == name } }
@@ -193,6 +198,14 @@ internal object SettingsCodec {
             appIcon = stored.enum("appIcon", AppIcon.entries) ?: defaults.appIcon,
             launchAnimation = flag("launchAnimation", defaults.launchAnimation),
             lastBackup = stored["lastBackup"]?.toLongOrNull(),
+            backups = BackupPlan(
+                every = stored.enum("backupEvery", BackupRhythm.entries) ?: defaults.backups.every,
+                at = stored["backupAt"]?.toIntOrNull()?.takeIf { it in 0 until 24 * 60 } ?: defaults.backups.at,
+                afterChanges = stored["backupAfter"]?.toIntOrNull()?.takeIf { it >= 0 } ?: defaults.backups.afterChanges,
+                keep = stored["backupKeep"]?.toIntOrNull()?.takeIf { it >= 0 } ?: defaults.backups.keep,
+                folder = stored["backupFolder"]?.ifEmpty { null },
+                failed = flag("backupFailed", defaults.backups.failed),
+            ),
         )
     }
 

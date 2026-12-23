@@ -60,7 +60,7 @@ class TableSaveTest {
         runDesktopComposeUiTest(width = 390, height = 800) {
             setContent {
                 CompositionLocalProvider(LocalExportDelivery provides folder) {
-                    SheafTheme(strings = s, glass = glass) { GlassWindow { NoteEditorScreen(notes, id, onBack = {}, pickImage = { null }) } }
+                    SheafTheme(strings = s, glass = glass) { GlassWindow { NoteEditorScreen(notes, id, onBack = {}, media = TestMedia) } }
                 }
             }
             settleUi()

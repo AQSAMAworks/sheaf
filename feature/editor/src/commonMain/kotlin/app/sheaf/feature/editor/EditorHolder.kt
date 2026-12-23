@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.engine.EngineException
+import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,6 +28,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -36,7 +39,7 @@ import kotlinx.coroutines.launch
  * Opening and letting go both run on the main thread, so a holder cleared while its note is still opening lets
  * the note go as soon as it arrives.
  */
-internal class EditorHolder(notes: NoteRepository, id: NoteId, newNote: NewNoteStyle?) : ViewModel() {
+internal class EditorHolder(private val notes: NoteRepository, id: NoteId, newNote: NewNoteStyle?) : ViewModel() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var cleared = false
 
@@ -111,10 +114,66 @@ internal class EditorHolder(notes: NoteRepository, id: NoteId, newNote: NewNoteS
      */
     fun launch(work: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = work)
 
+    /** The microphone, while it records into this note. */
+    var recorder by mutableStateOf<VoiceRecorder?>(null)
+        private set
+
+    /** What plays this note's recordings; it falls silent when the note is let go. */
+    var player: SoundPlayer? = null
+
+    // What was said is kept even when the note is left in the middle of it, so this isn't ended with the holder.
+    private val keeping = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var kept: Job? = null
+
+    /** Records into this note with [microphone]; [onRefused] hears why when it can't. */
+    fun record(microphone: VoiceRecorder, onRefused: suspend (RecordingStart) -> Unit) {
+        if (recorder != null) return
+        scope.launch {
+            player?.stop()
+            val start = try {
+                microphone.start()
+            } catch (gone: CancellationException) {
+                // The note was left while the person was being asked: nothing may go on listening for it.
+                microphone.discard()
+                throw gone
+            }
+            if (start != RecordingStart.Started) return@launch onRefused(start)
+            recorder = microphone
+            Recording += this@EditorHolder
+            // Over when it was discarded; when it can't get longer, it is kept.
+            val last = microphone.now.first { it == null || it.full }
+            if (recorder !== microphone) return@launch
+            if (last != null) keepRecording() else recorder = null
+        }
+    }
+
+    /** Ends the recording and puts it where the caret is. */
+    fun keepRecording(): Job? {
+        val microphone = recorder ?: return kept?.takeIf { it.isActive }
+        recorder = null
+        return keeping.launch {
+            Recording -= this@EditorHolder
+            val made = microphone.finish() ?: return@launch
+            val attachment = notes.putAttachment(made.bytes, made.mimeType)
+            _controller.value?.takeIf { it.isOpen }?.insertRecording(BlockKind.Audio(attachment, made.durationMs, made.levels))
+        }.also { kept = it }
+    }
+
+    /** [then], once a recording still going has been put into the note. */
+    private fun afterRecording(then: () -> Unit) {
+        val recording = keepRecording() ?: return then()
+        keeping.launch {
+            recording.join()
+            then()
+        }
+    }
+
     /** Saves, closes and moves the note to the trash. */
     fun trash() {
-        _controller.value?.trash()
-        _trashed.value = true
+        afterRecording {
+            _controller.value?.trash()
+            _trashed.value = true
+        }
     }
 
     /** Lets go of the note. Safe to call more than once. */
@@ -122,11 +181,20 @@ internal class EditorHolder(notes: NoteRepository, id: NoteId, newNote: NewNoteS
         if (cleared) return
         cleared = true
         scope.cancel()
-        _controller.value?.release()
+        val open = _controller.value ?: return
+        val playing = player?.now?.value?.key?.substringBefore('/')
+        if (playing != null && open.content.value.blocks.any { it.id.value == playing }) player?.stop()
+        afterRecording(open::release)
     }
 
     override fun onCleared() = close()
 }
+
+/** The notes being recorded into: one at most, as there is one microphone. */
+private val Recording = mutableSetOf<EditorHolder>()
+
+/** Puts a recording still going into its note, for an app about to close. Called on the main thread. */
+suspend fun keepRecordings() = Recording.toList().forEach { it.keepRecording()?.join() }
 
 /** How long the app may be out of sight before a locked note asks again. */
 private val LOCK_AGAIN_AFTER = 60.seconds

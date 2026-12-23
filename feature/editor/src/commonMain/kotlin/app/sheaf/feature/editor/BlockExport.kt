@@ -23,12 +23,9 @@ import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
-import app.sheaf.core.model.SaveFormat
 
 /** Saves one table, drawing or picture of the note on its own, without leaving the note. */
 internal class BlockExport(
-    /** What a save is offered as first. */
-    val preferred: SaveFormat,
     val canShare: Boolean,
     val save: (Block, ExportFormat) -> Unit,
     val share: (Block, ExportFormat) -> Unit,
@@ -38,21 +35,20 @@ internal class BlockExport(
 internal val LocalBlockExport = staticCompositionLocalOf<BlockExport?> { null }
 
 /** Whether [kind] is worth a file of its own. */
-internal val BlockKind.savesAlone: Boolean get() = this is BlockKind.Table || (this is BlockKind.Drawing && strokes.isNotEmpty()) || this is BlockKind.Image
-
-internal val SaveFormat.export: ExportFormat get() = if (this == SaveFormat.Pdf) ExportFormat.Pdf else ExportFormat.Image
+internal val BlockKind.savesAlone: Boolean get() = this is BlockKind.Table || (this is BlockKind.Drawing && strokes.isNotEmpty()) || this is BlockKind.Image || this is BlockKind.Audio
 
 /** The name of a file of [kind] alone: the note's title, and what it is. */
 internal fun partTitle(strings: SheafStrings, kind: BlockKind, note: String): String {
     val part = when (kind) {
         is BlockKind.Table -> strings.table
         is BlockKind.Drawing -> strings.drawing
+        is BlockKind.Audio -> strings.recording
         else -> strings.picture
     }
     return strings.partOf(part, note.ifBlank { strings.untitled })
 }
 
-/** The ways to save [block] as menu entries, the format chosen in settings first; [close] shuts the menu they are in. */
+/** The ways to save [block] as menu entries; [close] shuts the menu they are in. */
 @Composable
 internal fun SaveEntries(block: Block, export: BlockExport, close: () -> Unit) {
     val strings = SheafTheme.strings
@@ -65,14 +61,19 @@ internal fun SaveEntries(block: Block, export: BlockExport, close: () -> Unit) {
             run()
         },
     )
-    val formats = listOf(ExportFormat.Image, ExportFormat.Pdf).sortedByDescending { it == export.preferred.export }
-    for (format in formats) {
-        if (format == ExportFormat.Image) {
-            entry(strings.saveAsPicture, Icons.Rounded.Image) { export.save(block, format) }
-        } else {
-            entry(strings.saveAsPdf, Icons.Rounded.PictureAsPdf) { export.save(block, format) }
-        }
+    // A picture is saved as it came, with nothing lost on the way.
+    if (block.kind is BlockKind.Image) {
+        entry(strings.savePicture, Icons.Rounded.SaveAlt) { export.save(block, ExportFormat.Image) }
+        if (export.canShare) entry(strings.sharePicture, Icons.Rounded.Share) { export.share(block, ExportFormat.Image) }
+        return
     }
+    if (block.kind is BlockKind.Audio) {
+        entry(strings.saveRecording, Icons.Rounded.SaveAlt) { export.save(block, ExportFormat.Image) }
+        if (export.canShare) entry(strings.shareRecording, Icons.Rounded.Share) { export.share(block, ExportFormat.Image) }
+        return
+    }
+    entry(strings.saveAsPicture, Icons.Rounded.Image) { export.save(block, ExportFormat.Image) }
+    entry(strings.saveAsPdf, Icons.Rounded.PictureAsPdf) { export.save(block, ExportFormat.Pdf) }
     if (export.canShare) entry(strings.shareAsPicture, Icons.Rounded.Share) { export.share(block, ExportFormat.Image) }
 }
 

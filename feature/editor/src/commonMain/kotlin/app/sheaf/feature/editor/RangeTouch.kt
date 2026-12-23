@@ -78,6 +78,12 @@ internal class RangeTouch(private val controller: EditorController, private val 
     /** The lines as they are on screen, those inside a folded toggle left out. */
     var shown: List<Block> = emptyList()
 
+    /** The rows those lines stand in: pictures share theirs. */
+    var rows: List<PageRow> = emptyList()
+
+    /** Whether the page is laid out from the right. */
+    var rightToLeft = false
+
     var input by mutableStateOf(RangeInput.Touch)
         private set
 
@@ -125,15 +131,17 @@ internal class RangeTouch(private val controller: EditorController, private val 
 
     // ---- Finding places ----
 
-    private class Row(val block: Block, val top: Float, val bottom: Float)
+    private class Row(val page: PageRow, val top: Float, val bottom: Float) {
+        val block: Block get() = page.head
+    }
 
     private fun rows(): List<Row> {
         val info = list.layoutInfo
-        val byId = shown.associateBy { it.id.value }
+        val byId = rows.associateBy { it.head.id.value }
         return info.visibleItemsInfo.mapNotNull { item ->
-            val block = byId[item.key as? String ?: return@mapNotNull null] ?: return@mapNotNull null
+            val row = byId[item.key as? String ?: return@mapNotNull null] ?: return@mapNotNull null
             val top = (item.offset - info.viewportStartOffset).toFloat()
-            Row(block, top, top + item.size)
+            Row(row, top, top + item.size)
         }
     }
 
@@ -142,7 +150,7 @@ internal class RangeTouch(private val controller: EditorController, private val 
         val rows = rows()
         val row = rows.firstOrNull { at.y < it.bottom } ?: rows.lastOrNull() ?: return null
         val block = row.block
-        if (!block.kind.hasText) return Caret(block.id, if (at.y < (row.top + row.bottom) / 2) 0 else 1)
+        if (!block.kind.hasText) return if (at.y < (row.top + row.bottom) / 2) Caret(block.id, 0) else Caret(row.page.blocks.last().id, 1)
         if (at.y < row.top) return Caret(block.id, 0)
         if (at.y >= row.bottom) return Caret(block.id, block.text.length)
         val (layout, to) = inField(block.id, at) ?: return Caret(block.id, 0)
@@ -161,7 +169,7 @@ internal class RangeTouch(private val controller: EditorController, private val 
     fun rectAt(caret: Caret): Rect? {
         val block = shown.firstOrNull { it.id == caret.block } ?: return null
         if (!block.kind.hasText) {
-            val row = rows().firstOrNull { it.block.id == caret.block } ?: return null
+            val row = rows().firstOrNull { caret.block in it.page } ?: return null
             val width = (root?.size?.width ?: 0) / 2f
             return Rect(width, if (caret.offset == 0) row.top else row.bottom - 1f, width, if (caret.offset == 0) row.top + 1f else row.bottom)
         }
@@ -475,9 +483,9 @@ internal fun RangeScrolling(touch: RangeTouch, list: LazyListState, headerItems:
         val id = reveal ?: return@LaunchedEffect
         touch.reveal = null
         val info = list.layoutInfo
-        val row = info.visibleItemsInfo.firstOrNull { it.key == id.value }
+        val index = touch.rows.indexOfFirst { id in it }
+        val row = info.visibleItemsInfo.firstOrNull { it.index == index + headerItems }
         if (row != null && row.offset >= info.viewportStartOffset + touch.cover.top && row.offset + row.size <= info.viewportEndOffset - touch.cover.bottom) return@LaunchedEffect
-        val index = touch.shown.indexOfFirst { it.id == id }
         if (index >= 0) list.animateScrollToItem(index + headerItems, scrollOffset = -info.viewportSize.height / 3)
     }
 }

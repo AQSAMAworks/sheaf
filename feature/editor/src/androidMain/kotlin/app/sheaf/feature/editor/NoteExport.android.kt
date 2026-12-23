@@ -75,6 +75,8 @@ private fun pictureTurn(path: String): Turn = runCatching {
     }
 }.getOrDefault(Turn(0, false))
 
+internal actual fun decodePicture(bytes: ByteArray): ImageBitmap? = readPicture { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+
 internal actual fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): ImageBitmap? = readPicture {
     val turn = pictureTurn(path)
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
