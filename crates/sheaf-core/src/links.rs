@@ -120,6 +120,11 @@ pub(crate) fn note_id(url: &str) -> Option<&str> {
     })
 }
 
+/// The url of a link that opens note `id`.
+pub(crate) fn note_url(id: &str) -> String {
+    format!("{SCHEME}{id}")
+}
+
 /// One note's first link to another note.
 struct NoteLink {
     target: String,

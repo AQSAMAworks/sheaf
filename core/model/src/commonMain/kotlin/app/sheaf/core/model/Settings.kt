@@ -41,6 +41,8 @@ data class AppSettings(
     val recentSearches: List<String> = emptyList(),
     /** Folders whose inner folders are folded away in the drawer. */
     val foldedFolders: Set<FolderId> = emptySet(),
+    /** What the drawer shows, and in which order. */
+    val sidebar: SidebarLayout = SidebarLayout.Default,
     /** Small vibrations as the finger moves over choices, holds and swipes. */
     val haptics: Boolean = true,
     /** The first day of a week in the calendar and the drawer. */
@@ -65,6 +67,8 @@ data class AppSettings(
     val appIcon: AppIcon = AppIcon.Sheaf,
     /** Play the chosen icon's signature animation when the app opens. */
     val launchAnimation: Boolean = true,
+    /** When everything was last backed up into a file, in milliseconds since the Unix epoch. */
+    val lastBackup: Long? = null,
 ) {
     /** These settings with [query] remembered as the newest search: trimmed, once, the oldest dropped past the limit. */
     fun withRecentSearch(query: String): AppSettings {

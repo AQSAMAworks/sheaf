@@ -62,7 +62,7 @@ import app.sheaf.app.Reminding
 import app.sheaf.app.SettingsSlots
 import app.sheaf.app.SheafApp
 import app.sheaf.app.appStrings
-import app.sheaf.app.exportFileNames
+import app.sheaf.core.data.exportFileNames
 import app.sheaf.app.isDark
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
@@ -106,9 +106,19 @@ class MainActivity : ComponentActivity() {
     private val pickVisualMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { picks.finishImage(it) }
     private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picks.finishDocuments(it) }
     private val createZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { picks.finishExport(it) }
+    private val openZip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { picks.finishBackup(it) }
     private val createPdf = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { picks.finishFile(it) }
     private val createPng = registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { picks.finishFile(it) }
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picks.finishFolder(it) }
+
+    private val backups by lazy {
+        DeviceBackups(
+            applicationContext,
+            askForPlace = { name -> picks.startExport().also { createZip.launch(name) }.await() },
+            // Many file apps don't know a zip when they see one, and offer it as a file of no kind.
+            askForFile = { picks.startBackup().also { openZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }.await() },
+        )
+    }
 
     /** Where an exported note goes: the share sheet, or a file the person picks. */
     private val exportDelivery = object : ExportDelivery {
@@ -192,7 +202,7 @@ class MainActivity : ComponentActivity() {
                 commands = arrivals.taken,
                 version = version,
                 sync = ready.sync,
-                slots = SettingsSlots(::pickSaveFolder, ::saveFolderName),
+                slots = SettingsSlots(::pickSaveFolder, ::saveFolderName, backups),
                 lock = Lock,
                 playLaunchAnimation = true,
             )
@@ -454,7 +464,8 @@ class MainActivity : ComponentActivity() {
      */
     private suspend fun clearOldExports() = withContext(Dispatchers.IO) {
         val before = System.currentTimeMillis() - 60 * 60 * 1000
-        exportsDir().listFiles()?.filter { it.lastModified() < before }?.forEach { it.delete() }
+        // This runs each time the screen is made, so what is in use now stays.
+        (exportsDir().listFiles().orEmpty().toList() + DeviceBackups.copies(cacheDir)).filter { it.lastModified() < before }.forEach { it.delete() }
     }
 
     /** A short message in the app's language, for work that finished after its screen went away. */
@@ -597,6 +608,18 @@ internal class PendingPicks : ViewModel() {
     fun startFolder(): CompletableDeferred<Uri?> = CompletableDeferred<Uri?>().also {
         folder?.cancel()
         folder = it
+    }
+
+    private var backup: CompletableDeferred<Uri?>? = null
+
+    fun startBackup(): CompletableDeferred<Uri?> = CompletableDeferred<Uri?>().also {
+        backup?.cancel()
+        backup = it
+    }
+
+    fun finishBackup(uri: Uri?) {
+        backup?.complete(uri)
+        backup = null
     }
 
     fun finishFolder(uri: Uri?) {

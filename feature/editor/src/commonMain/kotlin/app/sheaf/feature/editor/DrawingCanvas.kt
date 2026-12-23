@@ -71,7 +71,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -95,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.step
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.DrawingCanvas
@@ -288,7 +288,7 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
             for (s in now.strokes) {
                 if (s.id !in erasing && s.touches(at.x, at.y, eraserRadius)) {
                     erasing += s.id
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    haptics.step()
                 }
             }
         }
@@ -375,7 +375,6 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
 @Composable
 internal fun InkTools(modifier: Modifier) {
     val strings = SheafTheme.strings
-    val haptics = LocalHapticFeedback.current
     val paper = MaterialTheme.colorScheme.surfaceContainerLowest
     val erasing = InkChoice.tool == DrawTool.Eraser
     GlassSurface(MaterialTheme.shapes.extraLarge, MaterialTheme.colorScheme.surfaceContainerHighest, modifier.widthIn(max = 560.dp)) {
@@ -386,7 +385,6 @@ internal fun InkTools(modifier: Modifier) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     for (color in Ink.colors) {
                         Swatch(color, paper, swatchWidth, selected = !erasing && InkChoice.color == color, label = colorName(strings, color)) {
-                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             InkChoice.color = color
                             if (erasing) InkChoice.tool = DrawTool.Pen
                         }

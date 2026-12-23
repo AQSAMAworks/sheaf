@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Card
@@ -501,6 +502,8 @@ internal fun GalleryCard(
     wide: Boolean = false,
     folder: Folder? = null,
     day: String? = null,
+    /** While the notes are being arranged, a handle has the pin's corner. */
+    handle: Boolean = false,
 ) {
     // The outline and the badges lie outside the fill, so they keep the theme's own colour.
     val accent = MaterialTheme.colorScheme.primary
@@ -545,8 +548,8 @@ internal fun GalleryCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(
                                 start = if (overTitle && selecting) BadgeClearance else 0.dp,
-                                end = if (overTitle && note.pinned) BadgeClearance else 0.dp,
-                                top = if (overTitle && (selecting || note.pinned)) 6.dp else 0.dp,
+                                end = if (overTitle && (note.pinned || handle)) BadgeClearance else 0.dp,
+                                top = if (overTitle && (selecting || note.pinned || handle)) 6.dp else 0.dp,
                             ),
                         )
                         val preview = rowPreview(note.underHeadline, note.tags)
@@ -566,7 +569,11 @@ internal fun GalleryCard(
                     }
                 }
                 // The pin stays at the top end while notes are picked; the pick mark takes the top start.
-                if (note.pinned) {
+                if (handle) {
+                    CardBadge(Modifier.align(Alignment.TopEnd)) {
+                        Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    }
+                } else if (note.pinned) {
                     CardBadge(Modifier.align(Alignment.TopEnd)) {
                         Icon(Icons.Rounded.PushPin, contentDescription = strings.pinned, tint = accent, modifier = Modifier.size(18.dp))
                     }

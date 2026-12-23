@@ -59,6 +59,9 @@ enum class NoteSort {
 
     /** By title, ignoring case, accents and Arabic spelling variants; notes without a title last. */
     Title,
+
+    /** As someone put them by hand (see [NoteOrder]); the engine lists them as [Edited] and the repository orders them. */
+    Manual,
 }
 
 /** How many notes each smart view of the library holds. */

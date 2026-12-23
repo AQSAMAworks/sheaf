@@ -43,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.toggle
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.NoteId
@@ -170,7 +170,7 @@ internal fun TodoLine(item: TodoItem, done: Boolean, onSet: (Boolean) -> Unit, m
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
             .toggleable(done, enabled = enabled, role = Role.Checkbox) {
-                haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                haptics.toggle(it)
                 onSet(it)
             }
             .heightIn(min = 48.dp),

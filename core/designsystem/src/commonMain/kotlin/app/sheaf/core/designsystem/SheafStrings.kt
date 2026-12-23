@@ -12,6 +12,8 @@ interface SheafStrings :
     SyncStrings,
     SettingsStrings,
     CalendarStrings,
+    ArrangeStrings,
+    BackupStrings,
     LookStrings {
     /** The BCP 47 language this catalog speaks. */
     val language: String
@@ -102,6 +104,9 @@ interface SheafStrings :
     val picture: String
     val copyAsMarkdown: String
     val copied: String
+    val copy: String
+    val cut: String
+    val paste: String
     val share: String
 
     // Markdown import
@@ -635,6 +640,8 @@ object EnglishStrings :
     SyncStrings by EnglishSyncStrings,
     SettingsStrings by EnglishSettingsStrings,
     CalendarStrings by EnglishCalendarStrings,
+    ArrangeStrings by EnglishArrangeStrings,
+    BackupStrings by EnglishBackupStrings,
     LookStrings by EnglishLookStrings {
     override val language = "en"
     override val rightToLeft = false
@@ -719,6 +726,9 @@ object EnglishStrings :
     override val picture = "Picture"
     override val copyAsMarkdown = "Copy as Markdown"
     override val copied = "Copied"
+    override val copy = "Copy"
+    override val cut = "Cut"
+    override val paste = "Paste"
     override val share = "Share"
 
     override val importMarkdown = "Import Markdown"
@@ -1235,6 +1245,8 @@ object ArabicStrings :
     SyncStrings by ArabicSyncStrings,
     SettingsStrings by ArabicSettingsStrings,
     CalendarStrings by ArabicCalendarStrings,
+    ArrangeStrings by ArabicArrangeStrings,
+    BackupStrings by ArabicBackupStrings,
     LookStrings by ArabicLookStrings {
     override val language = "ar"
     override val rightToLeft = true
@@ -1321,6 +1333,9 @@ object ArabicStrings :
     override val picture = "صورة"
     override val copyAsMarkdown = "نسخ بصيغة Markdown"
     override val copied = "تم النسخ"
+    override val copy = "نسخ"
+    override val cut = "قص"
+    override val paste = "لصق"
     override val share = "مشاركة"
 
     override val importMarkdown = "استيراد Markdown"

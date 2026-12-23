@@ -107,7 +107,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
@@ -131,7 +130,6 @@ import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.GlassDepth
 import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafTheme
-import app.sheaf.core.designsystem.hold
 import app.sheaf.core.designsystem.onGlass
 import app.sheaf.core.designsystem.tick
 import app.sheaf.core.model.BlockKind
@@ -143,10 +141,15 @@ import kotlinx.coroutines.flow.first
  * What the toolbar knows about the caret: the focused block's kind, whether text is selected, and the styles that
  * show as on: those the whole selection shares, or with only a caret, those the next letter typed will get.
  */
-private class Caretstate(val kind: BlockKind?, val hasRange: Boolean, val styles: Set<InlineStyle>) {
+private class Caretstate(
+    val kind: BlockKind?,
+    val hasRange: Boolean,
+    val styles: Set<InlineStyle>,
     /** B, I, U, S and highlight work on a selection, and with only a caret for what is typed next. */
-    val canStyle: Boolean get() = kind?.hasText == true
-}
+    val canStyle: Boolean = kind?.hasText == true,
+    /** More than one line is selected. */
+    val manyLines: Boolean = false,
+)
 
 @Composable
 private fun caretState(editor: EditorController): Caretstate {
@@ -154,6 +157,12 @@ private fun caretState(editor: EditorController): Caretstate {
     val content by editor.content.collectAsState()
     val pending by editor.pending.collectAsState()
     val sel = selection
+    if (editor.range.range.collectAsState().value != null) {
+        return remember(content.blocks, editor.range.range.value) {
+            val range = editor.range
+            Caretstate(range.kind(), hasRange = true, range.styles(), canStyle = true, manyLines = (range.lines()?.blocks?.size ?: 0) > 1)
+        }
+    }
     val block = content.blocks.firstOrNull { it.id == sel?.block }
     val styles = when {
         sel == null -> emptySet()
@@ -269,19 +278,19 @@ private fun ContinueActions(editor: EditorController, onPanel: (Boolean) -> Unit
 @Composable
 private fun RowScope.QuickActions(editor: EditorController, onFormat: () -> Unit, onInsertImage: (() -> Unit)?) {
     val strings = SheafTheme.strings
-    val haptics = LocalHapticFeedback.current
     val caret = caretState(editor)
     ToolButton(Icons.Rounded.TextFields, strings.format, onClick = onFormat)
-    if (caret.hasRange) {
-        InlineStyleButtons(editor, caret)
-    } else {
+    if (caret.hasRange) InlineStyleButtons(editor, caret, few = caret.manyLines)
+    // Several lines are as often turned into a list as made bold.
+    if (!caret.hasRange || caret.manyLines) {
         ToolToggle(Icons.Rounded.Checklist, strings.checklist, checked = caret.kind is BlockKind.Todo) {
-            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
             editor.toggleKind(BlockKind.Todo(false))
         }
         ToolToggle(Icons.AutoMirrored.Rounded.FormatListBulleted, strings.bulletedList, checked = caret.kind == BlockKind.Bullet) {
             editor.toggleKind(BlockKind.Bullet)
         }
+    }
+    if (!caret.hasRange) {
         ToolToggle(numberedListIcon(), strings.numberedList, checked = caret.kind == BlockKind.Numbered) {
             editor.toggleKind(BlockKind.Numbered)
         }
@@ -312,8 +321,8 @@ private fun MoveLineGrip(editor: EditorController) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     down.consume()
+                    // Seen at once and felt only as the line moves: a finger passing over on its way to Back feels nothing.
                     held = true
-                    haptics.hold()
                     val travel = LineTravel(step)
                     try {
                         drag(down.id) { change ->
@@ -389,14 +398,14 @@ private fun numberedListIcon(): ImageVector =
     if (LocalLayoutDirection.current == LayoutDirection.Rtl) Icons.Rounded.FormatListNumberedRtl else Icons.Rounded.FormatListNumbered
 
 @Composable
-private fun InlineStyleButtons(editor: EditorController, caret: Caretstate) {
+private fun InlineStyleButtons(editor: EditorController, caret: Caretstate, few: Boolean = false) {
     val strings = SheafTheme.strings
     listOf(
         Triple(Icons.Rounded.FormatBold, strings.bold, InlineStyle.Bold),
         Triple(Icons.Rounded.FormatItalic, strings.italic, InlineStyle.Italic),
         Triple(Icons.Rounded.FormatUnderlined, strings.underline, InlineStyle.Underline),
         Triple(Icons.Rounded.FormatStrikethrough, strings.strikethrough, InlineStyle.Strikethrough),
-    ).forEach { (icon, label, style) ->
+    ).take(if (few) 2 else 4).forEach { (icon, label, style) ->
         ToolToggle(icon, label, checked = style in caret.styles, enabled = caret.canStyle) { editor.toggleStyle(style) }
     }
 }
@@ -575,7 +584,6 @@ private fun StyleLabel(choice: ParagraphStyle, size: TextUnit, autoSize: TextAut
 @Composable
 private fun ParagraphStyleStrip(editor: EditorController, kind: BlockKind?, choices: List<ParagraphStyle>, modifier: Modifier) {
     val strings = SheafTheme.strings
-    val haptics = LocalHapticFeedback.current
     val state = rememberLazyListState()
     val selected = choices.indexOfFirst { it.isOn(kind) }
     val fade = with(LocalDensity.current) { StripFade.toPx() }
@@ -610,7 +618,6 @@ private fun ParagraphStyleStrip(editor: EditorController, kind: BlockKind?, choi
             ToggleButton(
                 checked = choice.isOn(kind),
                 onCheckedChange = {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     editor.applyKind(choice.kind)
                 },
                 enabled = kind?.hasText == true,
@@ -664,7 +671,6 @@ private fun Modifier.fadingEdges(state: LazyListState, width: Dp): Modifier =
 @Composable
 private fun ParagraphStyles(editor: EditorController, kind: BlockKind?, choices: List<ParagraphStyle>, modifier: Modifier) {
     val strings = SheafTheme.strings
-    val haptics = LocalHapticFeedback.current
     Row(
         modifier.semantics { contentDescription = strings.paragraphStyles },
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -673,7 +679,6 @@ private fun ParagraphStyles(editor: EditorController, kind: BlockKind?, choices:
             ToggleButton(
                 checked = choice.isOn(kind),
                 onCheckedChange = {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     editor.applyKind(choice.kind)
                 },
                 enabled = kind?.hasText == true,

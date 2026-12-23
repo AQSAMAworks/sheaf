@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.core.designsystem
+
+/** Backing notes up into a file, and taking them back. Part of [SheafStrings]. */
+interface BackupStrings {
+    val groupBackup: String
+    val backUpEllipsis: String
+    val restoreBackupEllipsis: String
+    val restoreBackupHint: String
+    val backUpFolderEllipsis: String
+
+    /** When everything was last backed up; [time] is a date or a time of day, or null when it never was. */
+    fun lastBackup(time: String?): String
+
+    // In the settings' first card
+    val noBackupYet: String
+    fun changedSince(count: Int): String
+    fun allBackedUp(time: String): String
+    val backUpNow: String
+
+    // Making one
+    val backUp: String
+    val backUpAbout: String
+    val everything: String
+    val saveBackup: String
+    val makingBackup: String
+
+    /** What is in a backup: "48 notes, 6 folders, 12 pictures, 3.4 MB", leaving out what there is none of. */
+    fun backupHolds(notes: Int, folders: Int, pictures: Int, bytes: Long = 0): String
+    fun lockedGoAlong(count: Int): String
+    fun lockedStayOut(count: Int): String
+    fun backedUp(notes: Int): String
+    val backupFailed: String
+
+    // Taking one back
+    val restoreBackup: String
+    val restoreMarkdown: String
+    val restoreAction: String
+    val restoringBackup: String
+
+    /** [day] is a date in words. */
+    fun backupMade(day: String): String
+    fun backupOfFolder(name: String): String
+
+    /** How many of a backup's [notes] aren't here. */
+    fun backupBrings(coming: Int, notes: Int): String
+    val restoreMarkdownBrings: String
+    val restoreKeeps: String
+    fun restored(back: Int, merged: Int, failed: Int): String
+    val notABackup: String
+    val newerBackup: String
+}
+
+/** "820 KB", "3.4 MB". */
+private fun size(bytes: Long, kilo: String, mega: String): String {
+    val tenths = (bytes * 10 + 524_288) / 1_048_576
+    return when {
+        bytes < 1_000_000 -> "${(bytes / 1024).coerceAtLeast(1)} $kilo"
+        tenths < 100 && tenths % 10 != 0L -> "${tenths / 10}.${tenths % 10} $mega"
+        else -> "${(tenths + 5) / 10} $mega"
+    }
+}
+
+internal object EnglishBackupStrings : BackupStrings {
+    override val groupBackup = "Backup"
+    override val backUpEllipsis = "Back up…"
+    override val restoreBackupEllipsis = "Restore…"
+    override val restoreBackupHint = "From a Sheaf backup, or a ZIP of Markdown files"
+    override val backUpFolderEllipsis = "Back up folder…"
+    override fun lastBackup(time: String?) = if (time == null) "Everything or one folder, as a ZIP you can restore" else "Last backup: $time"
+
+    override val noBackupYet = "Only on this device. No backup yet."
+    override fun changedSince(count: Int) = if (count == 1) "1 note changed since the last backup" else "$count notes changed since the last backup"
+    override fun allBackedUp(time: String) = "Last backup: $time. Nothing has changed since."
+    override val backUpNow = "Back up"
+
+    override val backUp = "Back up"
+    override val backUpAbout = "One ZIP with the notes, their pictures and folders. Sheaf brings them back just as they were, and the Markdown copy inside opens in any app. The trash stays out."
+    override val everything = "Everything"
+    override val saveBackup = "Save ZIP"
+    override val makingBackup = "Making the backup…"
+    override fun backupHolds(notes: Int, folders: Int, pictures: Int, bytes: Long) = listOfNotNull(
+        if (notes == 1) "1 note" else "$notes notes",
+        if (folders == 0) null else if (folders == 1) "1 folder" else "$folders folders",
+        if (pictures == 0) null else if (pictures == 1) "1 picture" else "$pictures pictures",
+        if (bytes == 0L) null else size(bytes, "KB", "MB"),
+    ).joinToString(", ")
+    override fun lockedGoAlong(count: Int) = if (count == 1) "1 locked note goes along once you unlock" else "$count locked notes go along once you unlock"
+    override fun lockedStayOut(count: Int) =
+        if (count == 1) "1 locked note stays out, because this device has no screen lock" else "$count locked notes stay out, because this device has no screen lock"
+    override fun backedUp(notes: Int) = if (notes == 1) "Backed up 1 note" else "Backed up $notes notes"
+    override val backupFailed = "The backup couldn’t be saved"
+
+    override val restoreBackup = "Restore this backup?"
+    override val restoreMarkdown = "Bring in these notes?"
+    override val restoreAction = "Restore"
+    override val restoringBackup = "Restoring…"
+    override fun backupMade(day: String) = "Made on $day"
+    override fun backupOfFolder(name: String) = "Of the folder “$name”"
+    override fun backupBrings(coming: Int, notes: Int) = when {
+        coming == 0 -> "All of these are here already"
+        coming == notes -> if (notes == 1) "It isn’t here now, and will come back" else "None of them is here now, and all will come back"
+        coming == 1 -> "1 of them isn’t here now, and will come back"
+        else -> "$coming of them aren’t here now, and will come back"
+    }
+    override val restoreMarkdownBrings = "Each Markdown file becomes a note, in the folders of the ZIP"
+    override val restoreKeeps = "What you have stays as it is: nothing is deleted or replaced."
+    override fun restored(back: Int, merged: Int, failed: Int) = listOfNotNull(
+        when {
+            back == 1 -> "1 note came back"
+            back > 1 -> "$back notes came back"
+            merged == 0 && failed == 0 -> "Everything was here already"
+            else -> null
+        },
+        if (merged == 0) null else if (merged == 1) "1 note was completed" else "$merged notes were completed",
+        if (failed == 0) null else if (failed == 1) "1 note couldn’t be read" else "$failed notes couldn’t be read",
+    ).joinToString(". ")
+    override val notABackup = "Sheaf can’t read a backup in that file"
+    override val newerBackup = "That backup is from a newer Sheaf. Update the app here to restore it."
+}
+
+internal object ArabicBackupStrings : BackupStrings {
+    private fun notes(count: Int) = ArabicStrings.noteCount(count)
+
+    /** The count after a preposition or a noun, where two takes its other form. */
+    private fun ofNotes(count: Int) = if (arabicPlural(count.toLong()) == ArabicPlural.Two) "ملاحظتين" else notes(count)
+    private fun folders(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.One -> "مجلد واحد"
+        ArabicPlural.Two -> "مجلدان"
+        ArabicPlural.Few -> "$count مجلدات"
+        ArabicPlural.Many -> "$count مجلدًا"
+        else -> "$count مجلد"
+    }
+    private fun pictures(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.One -> "صورة واحدة"
+        ArabicPlural.Two -> "صورتان"
+        ArabicPlural.Few -> "$count صور"
+        else -> "$count صورة"
+    }
+    private fun locked(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.One -> "ملاحظة مقفلة"
+        ArabicPlural.Two -> "ملاحظتان مقفلتان"
+        ArabicPlural.Few -> "$count ملاحظات مقفلة"
+        else -> "$count ملاحظة مقفلة"
+    }
+
+    override val groupBackup = "النسخ الاحتياطي"
+    override val backUpEllipsis = "إنشاء نسخة احتياطية…"
+    override val restoreBackupEllipsis = "استعادة نسخة…"
+    override val restoreBackupHint = "من نسخة Sheaf، أو من ملف ZIP فيه ملفات Markdown"
+    override val backUpFolderEllipsis = "نسخة احتياطية للمجلد…"
+    override fun lastBackup(time: String?) = if (time == null) "كل شيء أو مجلد واحد، في ملف ZIP يمكن استعادته" else "آخر نسخة: $time"
+
+    override val noBackupYet = "على هذا الجهاز وحده، بلا نسخة احتياطية."
+    override fun changedSince(count: Int) = "تغيّرت ${notes(count)} منذ آخر نسخة"
+    override fun allBackedUp(time: String) = "آخر نسخة: $time. لم يتغير شيء بعدها."
+    override val backUpNow = "إنشاء نسخة"
+
+    override val backUp = "نسخة احتياطية"
+    override val backUpAbout = "ملف ZIP واحد فيه الملاحظات وصورها ومجلداتها. يعيدها Sheaf كما كانت تمامًا، وفيه نسخة Markdown يفتحها أي تطبيق. لا يشمل سلة المهملات."
+    override val everything = "كل شيء"
+    override val saveBackup = "حفظ ملف ZIP"
+    override val makingBackup = "جارٍ إنشاء النسخة…"
+    override fun backupHolds(notes: Int, folders: Int, pictures: Int, bytes: Long) = listOfNotNull(
+        notes(notes),
+        if (folders == 0) null else folders(folders),
+        if (pictures == 0) null else pictures(pictures),
+        if (bytes == 0L) null else size(bytes, "ك.ب", "م.ب"),
+    ).joinToString("، ")
+    override fun lockedGoAlong(count: Int) = "معها ${locked(count)}، بعد فتح القفل"
+    override fun lockedStayOut(count: Int) = "لا تشمل ${if (arabicPlural(count.toLong()) == ArabicPlural.Two) "ملاحظتين مقفلتين" else locked(count)}، لأن الجهاز بلا قفل شاشة"
+    override fun backedUp(notes: Int) = "حُفظت النسخة: ${notes(notes)}"
+    override val backupFailed = "تعذّر حفظ النسخة الاحتياطية"
+
+    override val restoreBackup = "استعادة هذه النسخة؟"
+    override val restoreMarkdown = "إضافة هذه الملاحظات؟"
+    override val restoreAction = "استعادة"
+    override val restoringBackup = "جارٍ الاستعادة…"
+    override fun backupMade(day: String) = "أُنشئت يوم $day"
+    override fun backupOfFolder(name: String) = "للمجلد «$name»"
+    override fun backupBrings(coming: Int, notes: Int) = when (coming) {
+        0 -> "كلها موجودة هنا أصلًا"
+        notes -> if (notes == 1) "ليست هنا الآن، وستعود" else "ليست هنا الآن، وستعود كلها"
+        else -> "غير موجود هنا وسيعود: ${notes(coming)}"
+    }
+    override val restoreMarkdownBrings = "يصبح كل ملف Markdown ملاحظة، في مجلدات ملف ZIP نفسها"
+    override val restoreKeeps = "ما لديك يبقى كما هو: لا يُحذف شيء ولا يُستبدل."
+    override fun restored(back: Int, merged: Int, failed: Int) = listOfNotNull(
+        when {
+            back > 0 -> "عادت ${notes(back)}"
+            merged == 0 && failed == 0 -> "كل ما في النسخة موجود هنا أصلًا"
+            else -> null
+        },
+        if (merged == 0) null else "اكتمل ما نقص من ${ofNotes(merged)}",
+        if (failed == 0) null else "تعذّرت قراءة ${ofNotes(failed)}",
+    ).joinToString(". ")
+    override val notABackup = "لم يجد Sheaf نسخة احتياطية في هذا الملف"
+    override val newerBackup = "هذه النسخة من إصدار أحدث من Sheaf. حدّث التطبيق هنا لاستعادتها."
+}

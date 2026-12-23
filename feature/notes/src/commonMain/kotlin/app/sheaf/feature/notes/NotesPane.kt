@@ -68,6 +68,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -106,7 +107,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -117,6 +117,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -125,6 +126,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.LocalGlassScene
 import app.sheaf.core.designsystem.SheafSnackbarHost
@@ -137,6 +139,7 @@ import app.sheaf.core.designsystem.DateGroup
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.hold
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
@@ -264,6 +267,14 @@ fun NotesPane(
     }
     val gallery = settings.defaultView == LibraryLayout.Gallery && !trash && !todos
     val current = list.orEmpty()
+    // The trash, the to-dos and the calendar have an order of their own.
+    val arrangeable = !trash && !todos && !calendar && settings.sort == NoteSort.Manual && !state.selecting && !state.searching
+    val arranging = state.arranging && arrangeable
+    val startArranging = {
+        state.clearSelection()
+        state.arranging = true
+    }
+    LaunchedEffect(settings.sort) { if (settings.sort != NoteSort.Manual) state.arranging = false }
     val sections = remember(current, view, settings.sort, settings.groupByDate, now / DAY_MS) {
         if (calendar) {
             daySections(current, zone, headings = pickedDay == null)
@@ -272,16 +283,20 @@ fun NotesPane(
         }
     }
     // Folded pinned notes are out of sight, so the arrow keys and Select all pass them by.
+    LaunchedEffect(sections, state.arrangement.carried) { state.arrangement.heard(sections.map { section -> section.notes.map { it.id } }) }
+    LaunchedEffect(arranging) { if (!arranging) state.arrangement.end() }
+    val latestSections by rememberUpdatedState(sections)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val ordered = remember(sections, state.pinnedCollapsed) { sections.filterNot { it.folded(state) }.flatMap { it.notes } }
     // On a phone, All notes shows its pinned notes as a carousel across the top instead of a section of rows.
-    val carousel = phone && view == NoteView.All && !state.searching && sections.any { it.title == SectionTitle.Pinned }
+    val carousel = phone && view == NoteView.All && !state.searching && !arranging && sections.any { it.title == SectionTitle.Pinned }
     val shownSections = if (carousel) sections.filterNot { it.title == SectionTitle.Pinned } else sections
     val pinnedNotes = if (carousel) sections.first { it.title == SectionTitle.Pinned }.notes else emptyList()
     // Notes whose to-dos are ticked from here, on a pinned card or in the To-dos view.
     val checkedToBottom by rememberUpdatedState(settings.checkedToBottom)
     val ticks = remember(notes, view) { TodoTicks(notes, scope) { checkedToBottom } }
     if (todos) remember(ticks, current) { ticks.take(current) }
-    val noteDrag = if (trash) null else rememberNoteDrag(notes, state, current)
+    val noteDrag = if (trash || arranging) null else rememberNoteDrag(notes, state, current)
     val dragging = LocalLibraryDrag.current?.payload != null
     // With the last to-do ticked here, its note's card stays, struck through, rather than the empty message.
     val empty = list != null && current.isEmpty() && !(todos && ticks.shown.isNotEmpty())
@@ -294,7 +309,7 @@ fun NotesPane(
     val actions = remember(notes, snackbar, strings, scope) { NoteActions(notes, snackbar, strings, scope) }
     val folderWrites = rememberFolderWrites(notes, snackbar, scope)
     // On a phone: what the dock needs to know, and whether it is there.
-    val docked = phone && !state.selecting && !state.searching
+    val docked = phone && !state.selecting && !state.searching && !arranging
     val everything by remember(phone) { if (phone) notes.notes else flowOf(emptyList()) }.collectAsState(initial = emptyList())
     // In a long library, notes the eye wouldn't land on anyway; elsewhere simply the ones edited last.
     val resume = remember(everything, view, settings.sort) {
@@ -489,6 +504,8 @@ fun NotesPane(
                             onRestore = restorePicked,
                             onDeleteForever = { deleteForever(state.selection) },
                         )
+                    } else if (arranging) {
+                        ArrangeBar({ state.arranging = false }, Modifier.align(Alignment.Center).padding(horizontal = Gutter, vertical = 8.dp))
                     } else {
                         PaneSearchBar(
                             notes = notes,
@@ -503,6 +520,7 @@ fun NotesPane(
                             onMenu = onMenu,
                             trash = trash,
                             hitRow = hitRow,
+                            onArrange = startArranging,
                         )
                     }
                 }
@@ -535,7 +553,16 @@ fun NotesPane(
             // The first row starts under a phone's top buttons, and the last scrolls clear of its dock.
             val top = if (phone) phoneTopRoom() else 0.dp
             val bottom = if (phone) phoneBottomRoom() + 24.dp else 24.dp
-            BoxWithConstraints(Modifier.fillMaxSize().padding(padding).then(keys).then(importTarget)) {
+            val room = remember(state, gallery, rtl) {
+                ArrangeRoom(
+                    state = state,
+                    gallery = gallery,
+                    rtl = rtl,
+                    sections = { latestSections.map { section -> state.arrangement.arranged(section.notes).map { it.id } } },
+                    onPlace = { note, after, before -> scope.launch { notes.arrange(note, after, before) } },
+                )
+            }
+            BoxWithConstraints(Modifier.fillMaxSize().padding(padding).then(keys).then(importTarget).arrangesNotes(room, arranging)) {
                 // A narrow pane at a large font size: rows keep their title to a line and put a picture under the text.
                 val tight = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f) < 300.dp
                 val lead: @Composable () -> Unit = {
@@ -574,6 +601,7 @@ fun NotesPane(
                         inset = inset,
                         large = phone,
                         today = if (view == NoteView.All) todayLine(now, zone, strings) else null,
+                        onArrange = startArranging.takeIf { arrangeable && !arranging && current.size > 1 },
                     )
                 }
                 val chips: (@Composable () -> Unit)? = subfolderChips(view, folders, onViewChange)
@@ -584,12 +612,22 @@ fun NotesPane(
                         .then(noteDrag?.let { Modifier.noteDragSource(enabled = true, callbacks = it(note)) } ?: Modifier)
                         .noteContainer(note.id.takeIf { phone && !state.searching })
                 }
-                val rowFor: @Composable (NoteSummary, Int, Int, Modifier) -> Unit = { note, index, count, mod ->
+                val rowFor: @Composable (NoteSummary, Int, Int, Modifier, Modifier) -> Unit = { note, index, count, still, mod ->
                     val time = if (calendar) timeOfDay(note, zone, strings) else noteTime(note, settings.sort == NoteSort.Created, now, zone, strings)
                     // The calendar lists a note under its day already.
                     val day = if (calendar) null else ownDay(note, now, zone, strings)
                     val click = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) }
-                    if (gallery) {
+                    if (arranging) {
+                        ArrangeItem(note.id, noteName(note, strings), room, mod, still) {
+                            if (gallery) {
+                                val folder = folderLabel(note, folderMap, (view as? NoteView.InFolder)?.id)
+                                GalleryCard(note, notes, time, folder, selecting = false, selected = false, active = false, onClick = {}, onLongClick = {}, wide = singleColumnGallery, folder = note.folder?.let(folderMap::get), day = day, handle = true)
+                            } else {
+                                val line = listOfNotNull(time, folderLabel(note, folderMap, (view as? NoteView.InFolder)?.id)).joinToString(PREVIEW_SEPARATOR)
+                                ArrangeRow(note, index, count, line, lifted = state.arrangement.carried == note.id)
+                            }
+                        }
+                    } else if (gallery) {
                         val card: @Composable (Modifier) -> Unit = { cardModifier -> GalleryCard(
                             note = note,
                             notes = notes,
@@ -613,7 +651,7 @@ fun NotesPane(
                             onPin = { actions.pin(note.id, !note.pinned) },
                             onTrash = { trashNotes(setOf(note.id)) },
                             preview = state.swipePreview?.takeIf { it.first == note.id }?.second,
-                            modifier = mod.semantics {
+                            modifier = still.then(mod).semantics {
                                 customActions = listOf(
                                     CustomAccessibilityAction(if (note.pinned) strings.unpin else strings.pin) { actions.pin(note.id, !note.pinned); true },
                                     CustomAccessibilityAction(strings.moveToTrash) { trashNotes(setOf(note.id)); true },
@@ -635,7 +673,7 @@ fun NotesPane(
                             onToggle = { state.toggle(note.id) },
                             onRestore = { actions.restore(setOf(note.id)) },
                             onDeleteForever = { deleteForever(setOf(note.id)) },
-                            modifier = mod,
+                            modifier = still.then(mod),
                         )
                     } else {
                         SwipeableNoteRow(
@@ -655,7 +693,7 @@ fun NotesPane(
                             onLongClick = { state.toggle(note.id) },
                             onPin = { actions.pin(note.id, !note.pinned) },
                             onTrash = { trashNotes(setOf(note.id)) },
-                            modifier = mod,
+                            modifier = still.then(mod),
                             rowModifier = carry(note),
                             tight = tight,
                             swipeable = phone && !dragging,
@@ -694,7 +732,7 @@ fun NotesPane(
                     }
                 }
                 val sectionHeading: @Composable (NoteSection, SectionTitle, Dp) -> Unit = { section, title, inset ->
-                    if (title == SectionTitle.Pinned) {
+                    if (title == SectionTitle.Pinned && !arranging) {
                         PinnedHeader(collapsed = state.pinnedCollapsed, count = section.notes.size, inset = inset) {
                             state.pinnedCollapsed = !state.pinnedCollapsed
                         }
@@ -721,8 +759,8 @@ fun NotesPane(
                         if (empty) fullLine("empty") { emptyContent() }
                         shownSections.forEach { section ->
                             section.title?.let { title -> fullLine("title:${section.key}") { sectionHeading(section, title, 0.dp) } }
-                            if (!section.folded(state)) {
-                                items(section.notes, key = { it.id.value }) { note -> rowFor(note, 0, 1, Modifier.animateItem()) }
+                            if (arranging || !section.folded(state)) {
+                                items(state.arrangement.arranged(section.notes), key = { it.id.value }) { note -> rowFor(note, 0, 1, Modifier.animateItem(), Modifier) }
                             }
                         }
                     }
@@ -761,13 +799,13 @@ fun NotesPane(
                             section.title?.let { title ->
                                 item(key = "title:${section.key}", contentType = "section") { sectionHeading(section, title, Gutter) }
                             }
-                            if (!section.folded(state)) noteItems(section.notes) { note, index, count ->
+                            if (arranging || !section.folded(state)) noteItems(state.arrangement.arranged(section.notes)) { note, index, count ->
                                 rowFor(
                                     note,
                                     index,
                                     count,
+                                    Modifier.animateItem(),
                                     Modifier
-                                        .animateItem()
                                         .padding(horizontal = Gutter)
                                         .padding(bottom = if (index < count - 1) SegmentGap else 0.dp),
                                 )
@@ -793,8 +831,9 @@ fun NotesPane(
                 onTitle = toTop,
                 onClear = state::clearSelection,
                 onSelectAll = { state.select(ordered.map { it.id }) },
-            ) { ViewOptionsButton(settings, onSettingsChange, trash, round = true, ordered = !calendar) }
+            ) { ViewOptionsButton(settings, onSettingsChange, trash, round = true, ordered = !calendar, onArrange = startArranging.takeIf { !todos }) }
             DockFade(Modifier.align(Alignment.BottomCenter))
+            ArrangeDock(arranging, onDone = { state.arranging = false }, modifier = Modifier.align(Alignment.BottomCenter))
             SelectionDock(
                 visible = state.selecting,
                 trash = trash,
@@ -1016,7 +1055,7 @@ internal fun noteSections(
     val out = ArrayList<NoteSection>()
     if (pinned.isNotEmpty()) out += NoteSection("pinned", SectionTitle.Pinned, pinned)
     if (rest.isEmpty()) return out
-    if (groupByDate && sort != NoteSort.Title) {
+    if (groupByDate && sort != NoteSort.Title && sort != NoteSort.Manual) {
         val time: (NoteSummary) -> Long = when {
             view == NoteView.Trash -> { note -> note.trashedAt ?: note.updatedAt }
             sort == NoteSort.Created -> NoteSummary::createdAt
@@ -1078,6 +1117,8 @@ private fun PaneHeader(
     inset: Dp,
     today: String?,
     large: Boolean,
+    /** Starts putting the notes in order by hand, while that is their order. */
+    onArrange: (() -> Unit)?,
 ) {
     val strings = SheafTheme.strings
     Row(
@@ -1098,6 +1139,9 @@ private fun PaneHeader(
             if (line.isNotEmpty()) {
                 Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+        if (onArrange != null) {
+            IconButton(onClick = onArrange) { Icon(Icons.Rounded.SwapVert, contentDescription = strings.arrangeNotes, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (folder != null) {
             // The folder's own icon and colour lead its menu, so the list says which folder it is at a glance.
@@ -1295,7 +1339,7 @@ private fun SwipeableNoteRow(
             active = active && !selecting,
             onClick = onClick,
             onLongClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                haptics.hold()
                 onLongClick()
             },
             tight = tight,
@@ -1528,6 +1572,7 @@ private fun PaneSearchBar(
     onMenu: (() -> Unit)?,
     trash: Boolean,
     hitRow: @Composable (SearchHit, Int, Int, Modifier) -> Unit,
+    onArrange: () -> Unit,
 ) {
     val strings = SheafTheme.strings
     val margin by animateDpAsState(if (state.searching) 0.dp else Gutter, label = "search margin")
@@ -1559,7 +1604,7 @@ private fun PaneSearchBar(
                         state.searching && state.query.isNotEmpty() -> IconButton(onClick = { state.query = "" }) {
                             Icon(Icons.Rounded.Close, contentDescription = strings.clear)
                         }
-                        !state.searching -> ViewOptionsButton(settings, onSettingsChange, trash, ordered = view != NoteView.Calendar)
+                        !state.searching -> ViewOptionsButton(settings, onSettingsChange, trash, ordered = view != NoteView.Calendar, onArrange = onArrange.takeIf { view != NoteView.Todos })
                         else -> Unit
                     }
                 },
@@ -1801,7 +1846,7 @@ private fun HitRow(hit: SearchHit, index: Int, count: Int, time: String, onClick
  * order of its own, so without [ordered] the first two are left out.
  */
 @Composable
-private fun ViewOptionsButton(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, trash: Boolean, round: Boolean = false, ordered: Boolean = true) {
+private fun ViewOptionsButton(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, trash: Boolean, round: Boolean = false, ordered: Boolean = true, onArrange: (() -> Unit)? = null) {
     val strings = SheafTheme.strings
     var open by remember { mutableStateOf(false) }
     Box {
@@ -1820,8 +1865,18 @@ private fun ViewOptionsButton(settings: AppSettings, onChange: ((AppSettings) ->
                 )
                 listOf(NoteSort.Edited to strings.sortEdited, NoteSort.Created to strings.sortCreated, NoteSort.Title to strings.sortTitle)
                     .forEach { (sort, label) -> CheckItem(label, settings.sort == sort) { onChange { it.copy(sort = sort) } } }
+                if (!trash) {
+                    // An order of one's own begins with making it.
+                    CheckItem(strings.sortManual, settings.sort == NoteSort.Manual) {
+                        onChange { it.copy(sort = NoteSort.Manual) }
+                        if (onArrange != null) {
+                            open = false
+                            onArrange()
+                        }
+                    }
+                }
                 HorizontalDivider()
-                CheckItem(strings.groupByDate, settings.groupByDate) { onChange { it.copy(groupByDate = !it.groupByDate) } }
+                if (settings.sort != NoteSort.Manual || trash) CheckItem(strings.groupByDate, settings.groupByDate) { onChange { it.copy(groupByDate = !it.groupByDate) } }
             }
             CheckItem(strings.showPreviews, settings.showPreviews) { onChange { it.copy(showPreviews = !it.showPreviews) } }
             if (!trash) {

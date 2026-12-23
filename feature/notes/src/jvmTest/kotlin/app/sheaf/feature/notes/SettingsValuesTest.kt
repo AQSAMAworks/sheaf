@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.notes
+
+import app.sheaf.core.designsystem.ArabicStrings
+import app.sheaf.core.designsystem.EnglishStrings
+import app.sheaf.core.model.AccentSeed
+import app.sheaf.core.model.AppIcon
+import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.Experiment
+import app.sheaf.core.model.GlassLook
+import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.NewNoteStyle
+import app.sheaf.core.model.NoteFont
+import app.sheaf.core.model.NoteSort
+import app.sheaf.core.model.PaperStyle
+import app.sheaf.core.model.SaveFormat
+import app.sheaf.core.model.SaveTo
+import app.sheaf.core.model.SyncProvider
+import app.sheaf.core.model.SyncSettings
+import app.sheaf.core.model.TextSize
+import app.sheaf.core.model.ThemeMode
+import app.sheaf.core.model.TimeFormat
+import app.sheaf.core.model.WeekStart
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class SettingsValuesTest {
+    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true)
+
+    /** Every setting away from where it starts. */
+    private val changed = AppSettings().let { start ->
+        start.copy(
+            theme = ThemeMode.Dark, dynamicColor = !start.dynamicColor, accent = AccentSeed.entries.last(), pureBlack = !start.pureBlack,
+            font = NoteFont.Serif, textSize = TextSize.entries.last(), paper = PaperStyle.Grid, haptics = !start.haptics,
+            appIcon = AppIcon.entries.last(), launchAnimation = !start.launchAnimation,
+            defaultView = LibraryLayout.Gallery, sort = NoteSort.Title, groupByDate = !start.groupByDate, showPreviews = !start.showPreviews,
+            newNoteStartsWith = NewNoteStyle.entries.first { it != start.newNoteStartsWith }, showNoteDate = !start.showNoteDate,
+            checkedToBottom = !start.checkedToBottom, workOutSums = !start.workOutSums, trashDays = 7, confirmDelete = !start.confirmDelete,
+            language = AppLanguage.Arabic, weekStart = WeekStart.Monday, timeFormat = TimeFormat.Hours24,
+            saveTo = SaveTo.Ask, quickSaveFormat = SaveFormat.Pdf, appLock = true, experiments = Experiment.entries.toSet(), glass = GlassLook.Frosted,
+        )
+    }
+
+    @Test
+    fun aPagePutBackIsAsItStartedAndTouchesNoOtherPage() {
+        val back = SettingsPage.entries.associateWith { pageTaken(it, AppSettings(), changed, everything) }
+        val start = AppSettings()
+        assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, font = start.font, textSize = start.textSize, paper = start.paper, haptics = start.haptics), back[SettingsPage.Appearance])
+        assertEquals(changed.copy(saveTo = start.saveTo, quickSaveFormat = start.quickSaveFormat), back[SettingsPage.Saving])
+        assertEquals(changed.copy(experiments = emptySet(), glass = start.glass), back[SettingsPage.Experiments])
+        // The language someone reads, and a lock someone set, are not swept along.
+        assertEquals(changed.copy(weekStart = start.weekStart, timeFormat = start.timeFormat), back[SettingsPage.Time])
+        assertEquals(changed, back[SettingsPage.Privacy])
+        // All of them together leave nothing but those.
+        val all = SettingsPage.entries.fold(changed) { now, page -> pageTaken(page, AppSettings(), now, everything) }
+        assertEquals(start.copy(language = AppLanguage.Arabic, appLock = true), all)
+    }
+
+    @Test
+    fun whatAPageLostComesBackAndLaterChangesElsewhereStay() {
+        val reset = pageTaken(SettingsPage.Appearance, AppSettings(), changed, everything)
+        val later = reset.copy(trashDays = 60)
+        assertEquals(changed.copy(trashDays = 60), pageTaken(SettingsPage.Appearance, changed, later, everything))
+    }
+
+    /** The switch that shows which glass is on the page it is put back with. */
+    @Test
+    fun theKindOfGlassGoesAndComesBackWithTheGlass() {
+        val reset = pageTaken(SettingsPage.Experiments, AppSettings(), changed, everything)
+        assertEquals(changed, pageTaken(SettingsPage.Experiments, changed, reset, everything))
+        // With glass off again, a kind chosen before isn't something to put back.
+        val off = AppSettings(glass = GlassLook.Frosted)
+        assertEquals(off, pageTaken(SettingsPage.Experiments, AppSettings(), off, everything))
+    }
+
+    @Test
+    fun aSwitchThisDeviceLacksIsNotCounted() {
+        val computer = SettingsOffer()
+        val settings = AppSettings().copy(dynamicColor = !AppSettings().dynamicColor)
+        assertEquals(settings, pageTaken(SettingsPage.Appearance, AppSettings(), settings, computer))
+        assertNotEquals(settings, pageTaken(SettingsPage.Appearance, AppSettings(), settings, everything))
+    }
+
+    @Test
+    fun eachSettingIsASwitchOrSaysItsValueOrDoesSomething() {
+        val does = setOf(Setting.SidebarParts, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.Version, Setting.Licence)
+        val settings = changed.copy(saveFolder = "/home/sara/Papers/")
+        for (s in listOf(EnglishStrings, ArabicStrings)) {
+            for (setting in Setting.entries - does) {
+                val value = setting.value(settings, s, systemWeekStart = 6, folderName = ::lastFolder)
+                if (setting.onOff == null) assertNotNull(value, "$setting") else assertNull(value, "$setting")
+            }
+        }
+        // The lock is no switch to flip in passing.
+        assertNull(Setting.AppLock.onOff)
+        for (setting in Setting.entries) {
+            val onOff = setting.onOff ?: continue
+            for (on in listOf(true, false)) assertEquals(on, onOff.isOn(onOff.turn(settings, on)), "$setting")
+        }
+    }
+
+    @Test
+    fun theFirstCardSaysWhetherTheNotesAreKeptElsewhere() {
+        fun said(notes: Int = 48, changed: Int = 0, provider: SyncProvider = SyncProvider.None, offer: SettingsOffer = everything, backedUp: String? = null) =
+            safekeeping(LibraryGlance(notes, 6, changed, reminding = false), AppSettings(sync = SyncSettings(provider = provider)), offer, EnglishStrings, backedUp)
+                ?.run { words to due }
+        assertEquals("Only on this device. No backup yet." to true, said())
+        assertEquals("7 notes changed since the last backup" to true, said(changed = 7, backedUp = "Yesterday"))
+        assertEquals("Last backup: Yesterday. Nothing has changed since." to false, said(backedUp = "Yesterday"))
+        assertNull(said(notes = 0))
+        assertNull(said(provider = SyncProvider.WebDav))
+        assertNull(said(offer = everything.copy(backups = false)))
+    }
+}

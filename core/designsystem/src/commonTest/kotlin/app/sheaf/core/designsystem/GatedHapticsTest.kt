@@ -31,6 +31,22 @@ class GatedHapticsTest {
         assertEquals(HapticFeedbackType.Confirm, felt.all.last())
     }
 
+    /** Two effects a frame apart run into each other, and the hand feels a buzz. */
+    @Test
+    fun aTickRightAfterSomethingElseIsLeftOut() {
+        val felt = Felt()
+        val clock = TestTimeSource()
+        val haptics = GatedHaptics(felt, on = true, clock)
+        haptics.threshold()
+        clock += 16.milliseconds
+        haptics.step()
+        haptics.tick()
+        assertEquals(listOf(HapticFeedbackType.GestureThresholdActivate), felt.all)
+        clock += 30.milliseconds
+        haptics.tick()
+        assertEquals(2, felt.all.size)
+    }
+
     @Test
     fun offIsSilent() {
         val felt = Felt()

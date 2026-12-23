@@ -34,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -43,6 +42,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.confirm
+import app.sheaf.core.designsystem.threshold
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -78,7 +79,7 @@ internal fun SwipeActionsRow(
     val offset = remember { Animatable(0f) }
     val progress = if (width == 0) 0f else (offset.value / width).coerceIn(-1f, 1f)
     val armed = abs(progress) >= SWIPE_THRESHOLD
-    LaunchedEffect(armed) { if (armed && preview == null) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
+    LaunchedEffect(armed) { if (armed && preview == null) haptics.threshold() }
     LaunchedEffect(preview, width) { if (preview != null && width > 0) offset.snapTo(preview * width) }
     val drag = rememberDraggableState { delta -> scope.launch { offset.snapTo(offset.value + delta) } }
 
@@ -132,12 +133,12 @@ internal fun SwipeActionsRow(
                         val share = if (width == 0) 0f else offset.value / width
                         when {
                             share >= SWIPE_THRESHOLD -> {
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                haptics.confirm()
                                 onPin()
                                 offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
                             }
                             share <= -SWIPE_THRESHOLD -> {
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                haptics.confirm()
                                 offset.animateTo(-width.toFloat(), tween(180))
                                 onTrash()
                                 // Back in place for when Undo brings the note back.

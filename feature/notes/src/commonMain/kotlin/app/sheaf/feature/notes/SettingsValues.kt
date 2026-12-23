@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.notes
+
+import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.Experiment
+import app.sheaf.core.model.GlassLook
+import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.NewNoteStyle
+import app.sheaf.core.model.NoteSort
+import app.sheaf.core.model.PaperStyle
+import app.sheaf.core.model.SaveFormat
+import app.sheaf.core.model.SaveTo
+import app.sheaf.core.model.SyncProvider
+import app.sheaf.core.model.ThemeMode
+import app.sheaf.core.model.TimeFormat
+import app.sheaf.core.model.WeekStart
+
+/** How a setting that is only on or off is read and changed. */
+internal class OnOff(val isOn: (AppSettings) -> Boolean, val turn: AppSettings.(Boolean) -> AppSettings)
+
+/** Null for a setting with more to choose, and for the app's lock, which changes only past an unlock. */
+internal val Setting.onOff: OnOff?
+    get() = when (this) {
+        Setting.DynamicColor -> OnOff({ it.dynamicColor }) { copy(dynamicColor = it) }
+        Setting.PureBlack -> OnOff({ it.pureBlack }) { copy(pureBlack = it) }
+        Setting.Haptics -> OnOff({ it.haptics }) { copy(haptics = it) }
+        Setting.LaunchAnimation -> OnOff({ it.launchAnimation }) { copy(launchAnimation = it) }
+        Setting.GroupByDate -> OnOff({ it.groupByDate }) { copy(groupByDate = it) }
+        Setting.Previews -> OnOff({ it.showPreviews }) { copy(showPreviews = it) }
+        Setting.NoteDate -> OnOff({ it.showNoteDate }) { copy(showNoteDate = it) }
+        Setting.CheckedToBottom -> OnOff({ it.checkedToBottom }) { copy(checkedToBottom = it) }
+        Setting.Sums -> OnOff({ it.workOutSums }) { copy(workOutSums = it) }
+        Setting.ConfirmDelete -> OnOff({ it.confirmDelete }) { copy(confirmDelete = it) }
+        else -> experiment?.let { trial -> OnOff({ trial in it.experiments }) { on -> copy(experiments = if (on) experiments + trial else experiments - trial) } }
+    }
+
+/** What a setting with choices is set to, in words; null for the others. */
+internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekStart: Int, folderName: (String) -> String): String? = when (this) {
+    Setting.Theme -> themeOptions(s).nameOf(settings.theme)
+    Setting.Accent -> s.accentNames[settings.accent.ordinal]
+    Setting.Font -> s.fontSettingNames[settings.font.ordinal]
+    Setting.TextSize -> s.textSizeNames[settings.textSize.ordinal]
+    Setting.Paper -> paperOptions(s).nameOf(settings.paper)
+    Setting.AppIcon -> s.appIconNames[settings.appIcon.ordinal]
+    Setting.DefaultView -> layoutOptions(s).nameOf(settings.defaultView)
+    Setting.Sort -> sortOptions(s).nameOf(settings.sort)
+    Setting.NewNote -> newNoteOptions(s).nameOf(settings.newNoteStartsWith)
+    Setting.TrashDays -> trashDaysName(settings.trashDays, s)
+    Setting.Language -> languageOptions(s).nameOf(settings.language)
+    Setting.WeekStart -> weekOptions(s, systemWeekStart).nameOf(settings.weekStart)
+    Setting.TimeFormat -> clockOptions(s).nameOf(settings.timeFormat)
+    Setting.SaveTo -> when (settings.saveTo) {
+        SaveTo.Downloads -> s.saveToDownloads
+        SaveTo.Folder -> settings.saveFolder?.let(folderName) ?: s.saveToFolder
+        SaveTo.Ask -> s.saveToAsk
+    }
+    Setting.SaveFolder -> settings.saveFolder?.let(folderName)
+    Setting.QuickSaveFormat -> formatOptions(s).nameOf(settings.quickSaveFormat)
+    Setting.GlassKind -> glassOptions(s).nameOf(settings.glass)
+    Setting.AppLock -> if (settings.appLock) s.lockOn else s.lockOff
+    else -> null
+}
+
+private fun <T> List<Pair<T, String>>.nameOf(value: T): String? = firstOrNull { it.first == value }?.second
+
+internal fun themeOptions(s: SheafStrings) = listOf(ThemeMode.System to s.themeSystem, ThemeMode.Light to s.themeLight, ThemeMode.Dark to s.themeDark)
+
+internal fun paperOptions(s: SheafStrings) = listOf(PaperStyle.Plain to s.paperPlain, PaperStyle.Lines to s.paperLines, PaperStyle.Grid to s.paperGrid)
+
+internal fun languageOptions(s: SheafStrings) = listOf(AppLanguage.System to s.languageSystem, AppLanguage.English to ENGLISH, AppLanguage.Arabic to ARABIC)
+
+internal fun newNoteOptions(s: SheafStrings) =
+    listOf(NewNoteStyle.Title to s.startWithTitle, NewNoteStyle.Heading to s.startWithHeading, NewNoteStyle.Body to s.startWithBody)
+
+internal fun layoutOptions(s: SheafStrings) = listOf(LibraryLayout.List to s.layoutList, LibraryLayout.Gallery to s.layoutGallery)
+
+internal fun sortOptions(s: SheafStrings) =
+    listOf(NoteSort.Edited to s.sortEdited, NoteSort.Created to s.sortCreated, NoteSort.Title to s.sortTitle, NoteSort.Manual to s.sortManual)
+
+internal fun clockOptions(s: SheafStrings) = listOf(TimeFormat.System to s.timeSystem, TimeFormat.Hours12 to s.time12, TimeFormat.Hours24 to s.time24)
+
+internal fun formatOptions(s: SheafStrings) = listOf(SaveFormat.Image to s.formatImage, SaveFormat.Pdf to s.formatPdf)
+
+internal fun glassOptions(s: SheafStrings) = listOf(GlassLook.Clear to s.glassClear, GlassLook.Frosted to s.glassFrosted)
+
+internal fun weekOptions(s: SheafStrings, system: Int) =
+    WeekStart.entries.map { it to if (it == WeekStart.System) s.systemIs(s.weekStartDay(system)) else s.weekStartDay(it.day(system)) }
+
+internal fun trashDaysName(days: Int, s: SheafStrings) = if (days == 0) s.keepForever else s.keepDays(days)
+
+/**
+ * [into] with this setting as it is in [from]. A few stay as they are: the lock, which changes only past an unlock; the
+ * sidebar, which has a way back of its own; and the language, since a page put back into one that someone can't read
+ * would leave them stranded.
+ */
+internal fun Setting.taken(from: AppSettings, into: AppSettings): AppSettings {
+    onOff?.let { return it.turn(into, it.isOn(from)) }
+    return when (this) {
+        Setting.Theme -> into.copy(theme = from.theme)
+        Setting.Accent -> into.copy(accent = from.accent)
+        Setting.Font -> into.copy(font = from.font)
+        Setting.TextSize -> into.copy(textSize = from.textSize)
+        Setting.Paper -> into.copy(paper = from.paper)
+        Setting.AppIcon -> into.copy(appIcon = from.appIcon)
+        Setting.DefaultView -> into.copy(defaultView = from.defaultView)
+        Setting.Sort -> into.copy(sort = from.sort)
+        Setting.NewNote -> into.copy(newNoteStartsWith = from.newNoteStartsWith)
+        Setting.TrashDays -> into.copy(trashDays = from.trashDays)
+        Setting.WeekStart -> into.copy(weekStart = from.weekStart)
+        Setting.TimeFormat -> into.copy(timeFormat = from.timeFormat)
+        Setting.SaveTo -> into.copy(saveTo = from.saveTo)
+        Setting.QuickSaveFormat -> into.copy(quickSaveFormat = from.quickSaveFormat)
+        Setting.GlassKind -> into.copy(glass = from.glass)
+        else -> into
+    }
+}
+
+/** [into] with everything [page] shows here as it is in [from]. With new [AppSettings], that puts the page back. */
+internal fun pageTaken(page: SettingsPage, from: AppSettings, into: AppSettings, offer: SettingsOffer): AppSettings {
+    // Which glass is only shown while glass is on, a switch of the same page: the two go together, and come back together.
+    val shown = offer.copy(glassOn = listOf(from, into).any { Experiment.LiquidGlass in it.experiments })
+    return Setting.entries.filter { it.page == page && shown.has(it) }.fold(into) { settings, setting -> setting.taken(from, settings) }
+}
+
+/** What the settings say about the notes themselves. */
+class LibraryGlance(
+    val notes: Int,
+    val folders: Int,
+    /** Notes made or changed since the last backup of everything. */
+    val changed: Int,
+    /** A note has a reminder still to come. */
+    val reminding: Boolean,
+)
+
+/** Whether the notes are kept anywhere but here, in a line. [due] when a backup would add something. */
+internal class Safekeeping(val words: String, val due: Boolean)
+
+/**
+ * [backedUp] is when everything was last backed up, in words. Null when there is nothing to keep, where backups can't be
+ * made, and when the notes are synced: the row of that page already says how that is going.
+ */
+internal fun safekeeping(glance: LibraryGlance, settings: AppSettings, offer: SettingsOffer, s: SheafStrings, backedUp: String?): Safekeeping? = when {
+    glance.notes == 0 || !offer.backups || (offer.sync && settings.sync.provider != SyncProvider.None) -> null
+    backedUp == null -> Safekeeping(s.noBackupYet, due = true)
+    glance.changed > 0 -> Safekeeping(s.changedSince(glance.changed), due = true)
+    else -> Safekeeping(s.allBackedUp(backedUp), due = false)
+}

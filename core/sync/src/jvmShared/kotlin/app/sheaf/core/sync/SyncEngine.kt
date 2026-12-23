@@ -2,6 +2,7 @@
 package app.sheaf.core.sync
 
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.data.mimeTypeOf
 import app.sheaf.core.engine.EngineException
 import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.model.LibraryState

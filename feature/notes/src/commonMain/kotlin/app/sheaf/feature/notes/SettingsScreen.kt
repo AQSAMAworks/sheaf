@@ -3,7 +3,10 @@ package app.sheaf.feature.notes
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.DashboardCustomize
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
@@ -56,6 +60,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -82,6 +87,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -105,6 +112,7 @@ import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.SaveTo
+import kotlinx.coroutines.launch
 
 /**
  * Settings: a hub with a search over every setting and a row for each page with its present state, and the pages
@@ -118,7 +126,8 @@ import app.sheaf.core.model.SaveTo
  *
  * [dynamicColorAvailable] shows the wallpaper colour switch; [onImport] and [onExport] start the platform's import and
  * export. [pickSaveFolder] asks for a folder to save into and [folderName] says one's name. [syncPage] is the page for
- * syncing, with [syncSummary] on its row; without it the row is hidden.
+ * syncing, with [syncSummary] on its row; without it the row is hidden. [onBackUp] and [onRestore] start making a backup
+ * and taking one back; without them neither is offered. [library] is what the hub's first card says of the notes.
  */
 @Composable
 fun SettingsScreen(
@@ -137,6 +146,9 @@ fun SettingsScreen(
     folderName: (String) -> String = ::lastFolder,
     syncPage: (@Composable (onBack: (() -> Unit)?) -> Unit)? = null,
     syncSummary: String? = null,
+    onBackUp: (() -> Unit)? = null,
+    onRestore: (() -> Unit)? = null,
+    library: LibraryGlance? = null,
 ) {
     val reminders = LocalReminders.current
     // What the system says about notifications can change while the app is away, or from the row that asks.
@@ -151,13 +163,14 @@ fun SettingsScreen(
         lock = LocalDeviceLock.current !== NoDeviceLock,
         sync = syncPage != null,
         export = onExport != null,
+        backups = onBackUp != null,
         saveFolder = settings.saveTo == SaveTo.Folder && pickSaveFolder != null,
         remindersOff = remindersOff,
         glass = glassAvailable,
         glassOn = Experiment.LiquidGlass in settings.experiments,
     )
     var launching by remember { mutableStateOf<AppIcon?>(null) }
-    val actions = SettingsActions(onChange, onImport, onExport, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onPreviewLaunch = { launching = it })
+    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onPreviewLaunch = { launching = it })
     var query by rememberSaveable { mutableStateOf("") }
     var marked by remember { mutableStateOf<Setting?>(null) }
     // A page saved by a version, or on a device, that had it.
@@ -177,7 +190,18 @@ fun SettingsScreen(
     val hubScroll = rememberScrollState()
     val summary: (SettingsPage) -> String? = summaryOf(settings, dynamicColorAvailable, version, folderName, syncSummary)
     val hub: @Composable (SettingsPage?, (() -> Unit)?) -> Unit = { current, back ->
-        Hub(query, { query = it }, offer, summary, current, hubScroll, back) { hit -> show(hit.page, hit.setting) }
+        Hub(
+            query = query,
+            onQuery = { query = it },
+            offer = offer,
+            settings = settings,
+            actions = actions,
+            summary = summary,
+            current = current,
+            scroll = hubScroll,
+            onBack = back,
+            glance = { library?.let { GlanceCard(it, settings, offer, actions) { hit -> show(hit.page, hit.setting) } } },
+        ) { hit -> show(hit.page, hit.setting) }
     }
     val pageOf: @Composable (SettingsPage, (() -> Unit)?) -> Unit = { shown, back ->
         if (shown == SettingsPage.Sync) syncPage?.invoke(back) else Page(shown, settings, offer, actions, marked, { marked = null }, back)
@@ -212,23 +236,28 @@ fun SettingsScreen(
             val seek = remember { SeekableTransitionState(open) }
             val progress = backProgress()
             LaunchedEffect(open, progress) {
-                if (open != null && progress > 0f) {
+                when {
                     // Under a Back gesture the page goes part of the way and waits; letting go finishes or takes it back.
-                    seek.seekTo(progress * BACK_REACH, targetState = null)
-                } else {
-                    seek.animateTo(open)
+                    open != null && progress > 0f -> seek.seekTo(progress * BACK_REACH, targetState = null)
+                    seek.currentState != open -> seek.animateTo(open)
+                    // Taken back: the way it came. Animating to the page it never left would play its entrance again.
+                    else -> {
+                        val from = seek.fraction
+                        if (from > 0f) animate(from, 0f, animationSpec = tween((from * SLIDE_MS).toInt())) { at, _ -> launch { if (at > 0f) seek.seekTo(at) } }
+                        seek.snapTo(open)
+                    }
                 }
             }
+            val lean by animateFloatAsState(if (open == null) progress else 0f, if (progress > 0f) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "lean")
             rememberTransition(seek, label = "settings").AnimatedContent(
                 // The hub has nowhere further to go inside settings, so a Back gesture on it leans the whole screen.
                 modifier = Modifier.graphicsLayer {
-                    val lean = if (open == null) backProgress() else 0f
                     scaleX = 1f - 0.06f * lean
                     scaleY = scaleX
                 },
                 transitionSpec = {
                     val deeper = if (targetState != null) towards else -towards
-                    val slide = tween<IntOffset>(280)
+                    val slide = tween<IntOffset>(SLIDE_MS)
                     (slideInHorizontally(slide) { deeper * it / 4 } + fadeIn(tween(200, 60))) togetherWith
                         (slideOutHorizontally(slide) { -deeper * it / 4 } + fadeOut(tween(140)))
                 },
@@ -247,6 +276,9 @@ private val HubWidth = 340.dp
 /** How much of the way to the hub a whole Back gesture takes the page before it is let go. */
 private const val BACK_REACH = 0.4f
 
+/** How long a page takes to slide to or from the hub. */
+private const val SLIDE_MS = 280
+
 @Composable
 private fun summaryOf(
     settings: AppSettings,
@@ -260,9 +292,44 @@ private fun summaryOf(
     return { page -> pageSummary(page, settings, strings, dynamicColorAvailable, week, version, folderName, syncSummary) }
 }
 
+/**
+ * One answer of the search: where it is and what it is set to now. What is only on or off is changed here, and what
+ * starts something (it asks before doing anything) starts here; the rest opens its page.
+ */
+@Composable
+private fun HitRow(index: Int, count: Int, hit: SettingHit, settings: AppSettings, actions: SettingsActions, summary: (SettingsPage) -> String?, onOpen: () -> Unit) {
+    val strings = SheafTheme.strings
+    val setting = hit.setting ?: return HubRow(index, count, hit.page.icon, hit.page.title(strings), summary(hit.page), onClick = onOpen)
+    val title = setting.title(strings)
+    val onOff = setting.onOff
+    HubRow(
+        index,
+        count,
+        hit.page.icon,
+        title,
+        listOfNotNull(hit.page.title(strings), setting.value(settings, strings, systemWeekStart(), actions.folderName)).joinToString(" · "),
+        trailing = onOff?.let {
+            {
+                Switch(
+                    checked = it.isOn(settings),
+                    onCheckedChange = { on -> actions.onChange { now -> it.turn(now, on) } },
+                    modifier = Modifier.semantics { contentDescription = title },
+                )
+            }
+        },
+        onClick = when (setting) {
+            Setting.BackUp -> actions.onBackUp
+            Setting.Restore -> actions.onRestore
+            Setting.Import -> actions.onImport
+            Setting.Export -> actions.onExport
+            else -> null
+        } ?: onOpen,
+    )
+}
+
 /** The hub's cards: how the app looks and writes, where the notes go, and the rest. */
 private val HubCards = listOf(
-    listOf(SettingsPage.Appearance, SettingsPage.Icon, SettingsPage.Notes, SettingsPage.Time),
+    listOf(SettingsPage.Appearance, SettingsPage.Icon, SettingsPage.Sidebar, SettingsPage.Notes, SettingsPage.Time),
     listOf(SettingsPage.Sync, SettingsPage.Saving, SettingsPage.Privacy),
     listOf(SettingsPage.Experiments, SettingsPage.About),
 )
@@ -271,6 +338,7 @@ private val SettingsPage.icon: ImageVector
     get() = when (this) {
         SettingsPage.Appearance -> Icons.Outlined.Palette
         SettingsPage.Icon -> Icons.Outlined.Apps
+        SettingsPage.Sidebar -> Icons.Outlined.DashboardCustomize
         SettingsPage.Notes -> Icons.Outlined.EditNote
         SettingsPage.Time -> Icons.Outlined.Public
         SettingsPage.Sync -> Icons.Outlined.Sync
@@ -286,10 +354,13 @@ private fun Hub(
     query: String,
     onQuery: (String) -> Unit,
     offer: SettingsOffer,
+    settings: AppSettings,
+    actions: SettingsActions,
     summary: (SettingsPage) -> String?,
     current: SettingsPage?,
     scroll: ScrollState,
     onBack: (() -> Unit)?,
+    glance: @Composable () -> Unit,
     onHit: (SettingHit) -> Unit,
 ) {
     val strings = SheafTheme.strings
@@ -317,10 +388,13 @@ private fun Hub(
         },
     ) {
         when {
-            query.isBlank() -> HubCards.map { it.filter(offer::has) }.filter { it.isNotEmpty() }.forEach { card ->
-                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
-                    card.forEachIndexed { i, page ->
-                        HubRow(i, card.size, page.icon, page.title(strings), summary(page), selected = page == current) { onHit(SettingHit(page, null)) }
+            query.isBlank() -> {
+                glance()
+                HubCards.map { it.filter(offer::has) }.filter { it.isNotEmpty() }.forEach { card ->
+                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
+                        card.forEachIndexed { i, page ->
+                            HubRow(i, card.size, page.icon, page.title(strings), summary(page), selected = page == current) { onHit(SettingHit(page, null)) }
+                        }
                     }
                 }
             }
@@ -335,10 +409,7 @@ private fun Hub(
                 )
             }
             else -> Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
-                hits.forEachIndexed { i, hit ->
-                    val title = hit.setting?.title(strings) ?: hit.page.title(strings)
-                    HubRow(i, hits.size, hit.page.icon, title, if (hit.setting != null) hit.page.title(strings) else summary(hit.page), selected = false) { onHit(hit) }
-                }
+                hits.forEachIndexed { i, hit -> HitRow(i, hits.size, hit, settings, actions, summary) { onHit(hit) } }
             }
         }
     }
@@ -346,7 +417,18 @@ private fun Hub(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HubRow(index: Int, count: Int, icon: ImageVector, title: String, supporting: String?, selected: Boolean, onClick: () -> Unit) {
+internal fun HubRow(
+    index: Int,
+    count: Int,
+    icon: ImageVector,
+    title: String,
+    supporting: String?,
+    selected: Boolean = false,
+    /** It could do with the person's attention. */
+    wants: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     SelectedInk(selected) {
         SegmentedListItem(
             selected = selected,
@@ -358,13 +440,14 @@ private fun HubRow(index: Int, count: Int, icon: ImageVector, title: String, sup
                 Surface(
                     Modifier.size(40.dp),
                     shape = MaterialTheme.shapes.medium,
-                    color = if (selected) colors.primary else colors.secondaryContainer,
-                    contentColor = if (selected) colors.onPrimary else colors.onSecondaryContainer,
+                    color = if (selected) colors.primary else if (wants) colors.tertiaryContainer else colors.secondaryContainer,
+                    contentColor = if (selected) colors.onPrimary else if (wants) colors.onTertiaryContainer else colors.onSecondaryContainer,
                 ) {
                     Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp)) }
                 }
             },
-            supportingContent = supporting?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+            supportingContent = supporting?.let { { Text(it, maxLines = 3, overflow = TextOverflow.Ellipsis) } },
+            trailingContent = trailing,
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium)
         }

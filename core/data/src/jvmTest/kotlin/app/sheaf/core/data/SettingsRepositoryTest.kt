@@ -7,6 +7,8 @@ import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.SaveFormat
 import app.sheaf.core.model.SaveTo
+import app.sheaf.core.model.SidebarItem
+import app.sheaf.core.model.SidebarLayout
 import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.SyncSettings
 import app.sheaf.core.model.TimeFormat
@@ -58,6 +60,7 @@ class SettingsRepositoryTest {
         glass = GlassLook.Frosted,
         recentSearches = listOf("launch plan", "عدس"),
         foldedFolders = setOf(FolderId("one"), FolderId("two")),
+        sidebar = SidebarLayout.Default.show(SidebarItem.Week, false).inOrder(SidebarItem.entries.reversed()),
         weekStart = WeekStart.Saturday,
         timeFormat = TimeFormat.Hours24,
         font = NoteFont.Serif,

@@ -96,7 +96,7 @@ fun FolderPickerSheet(notes: NoteRepository, current: FolderId?, onPick: (Folder
 }
 
 @Composable
-private fun PickerRow(icon: ImageVector, label: String, depth: Int, chosen: Boolean, accent: Boolean = false, folder: app.sheaf.core.model.Folder? = null, onClick: () -> Unit) {
+internal fun PickerRow(icon: ImageVector, label: String, depth: Int, chosen: Boolean, accent: Boolean = false, folder: app.sheaf.core.model.Folder? = null, onClick: () -> Unit) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
     ListItem(

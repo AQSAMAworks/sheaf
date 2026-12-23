@@ -8,6 +8,13 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -105,5 +112,27 @@ class UnderGlassTest {
         settleUi()
         val panel = onNodeWithText(EnglishStrings.styleTitle).fetchSemanticsNode().boundsInRoot
         assertTrue(caret().bottom <= panel.top, "the caret is at ${caret()} and the panel at $panel")
+    }
+
+    @Test
+    fun theSelectionsBarKeepsClearOfTheButtonsAndTheToolbar() = open(lines) {
+        val top = named(EnglishStrings.backToNotes).bottom
+        val foot = { named(EnglishStrings.format).top }
+        val bar = { onNodeWithTag("range:bar").fetchSemanticsNode().boundsInRoot }
+        fun hold(line: Int) {
+            val at = bounds("Line $line.")
+            onRoot().performTouchInput { longClick(Offset(at.left + 20f, at.center.y)) }
+            settleUi()
+        }
+        // The highest line there is no room over, then the lowest there is no room under.
+        onNode(hasScrollToIndexAction()).performScrollToIndex(12)
+        settleUi()
+        hold((1..40).first { runCatching { bounds("Line $it.").top >= top }.getOrDefault(false) })
+        assertTrue(bar().top >= top && bar().bottom <= foot(), "the bar is at ${bar()} under $top")
+        onNode(hasText(EnglishStrings.selectAll) and hasAnyAncestor(hasTestTag("range:bar"))).performClick()
+        settleUi()
+        assertTrue(bar().top >= top && bar().bottom <= foot(), "with all selected it is at ${bar()} under $top")
+        hold((1..40).last { runCatching { bounds("Line $it.").bottom <= foot() }.getOrDefault(false) })
+        assertTrue(bar().top >= top && bar().bottom <= foot(), "the bar is at ${bar()} over ${foot()}")
     }
 }

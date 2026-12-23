@@ -57,7 +57,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -76,6 +75,8 @@ import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.confirm
+import app.sheaf.core.designsystem.threshold
 import app.sheaf.core.designsystem.onWindowGround
 import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.Folder
@@ -171,12 +172,12 @@ internal fun Modifier.folderReorderRow(
     } else {
         Modifier.pointerInput(folder.id, longPress) {
             val start = { _: Offset ->
-                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                haptics.threshold()
                 reorder.start(folder.id)
             }
             val end = {
                 reorder.finish(all)?.let { (id, at) ->
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    haptics.confirm()
                     place(id, at)
                 }
                 Unit
@@ -222,9 +223,9 @@ internal fun FolderReorderState.landsInside(folder: FolderId): Boolean = (drop a
 
 /**
  * The actions of a folder for screen readers and keyboards, the same as its menu: rename, colour and icon, a new
- * folder inside, move up, move down, move into another, delete.
+ * folder inside, move up, move down, move into another, back up, delete.
  */
-internal fun folderAccessibilityActions(folder: Folder, folders: List<Folder>, strings: SheafStrings, onAction: (FolderDialog) -> Unit): List<CustomAccessibilityAction> =
+internal fun folderAccessibilityActions(folder: Folder, folders: List<Folder>, strings: SheafStrings, onBackUp: ((FolderId) -> Unit)? = null, onAction: (FolderDialog) -> Unit): List<CustomAccessibilityAction> =
     buildList {
         add(CustomAccessibilityAction(strings.rename) { onAction(FolderDialog.Rename(folder)); true })
         add(CustomAccessibilityAction(strings.folderLook) { onAction(FolderDialog.Look(folder)); true })
@@ -232,6 +233,7 @@ internal fun folderAccessibilityActions(folder: Folder, folders: List<Folder>, s
         if (folderStep(folders, folder.id, up = true) != null) add(CustomAccessibilityAction(strings.moveUp) { onAction(FolderDialog.Step(folder, up = true)); true })
         if (folderStep(folders, folder.id, up = false) != null) add(CustomAccessibilityAction(strings.moveDown) { onAction(FolderDialog.Step(folder, up = false)); true })
         add(CustomAccessibilityAction(strings.moveInto) { onAction(FolderDialog.MoveInto(folder)); true })
+        if (onBackUp != null) add(CustomAccessibilityAction(strings.backUpFolderEllipsis) { onBackUp(folder.id); true })
         add(CustomAccessibilityAction(strings.deleteNamed(folder.name)) { onAction(FolderDialog.Delete(folder)); true })
     }
 
@@ -323,6 +325,7 @@ private fun ManagedFolderRow(
     onAction: (FolderDialog) -> Unit,
 ) {
     val strings = SheafTheme.strings
+    val backUp = LocalFolderBackup.current
     val colors = MaterialTheme.colorScheme
     val inside = reorder.landsInside(folder.id)
     val shape = segmentCorners(index, count)
@@ -336,7 +339,7 @@ private fun ManagedFolderRow(
             .background(if (inside) SheafTheme.extras.dropTarget else SheafTheme.extras.listContainer)
             .selectable(selected = false, role = Role.Button, onClick = onOpen)
             .heightIn(min = 64.dp)
-            .semantics { customActions = folderAccessibilityActions(folder, folders, strings, onAction) }
+            .semantics { customActions = folderAccessibilityActions(folder, folders, strings, backUp, onAction) }
             .padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -7,6 +7,7 @@
 //! [`NoteStore`] keeps notes in SQLite as snapshots plus an update log, with a full-text index, and organizes
 //! them with pins, folders and the hashtags written in their text.
 
+mod backup;
 mod block;
 mod details;
 mod doc;
@@ -22,6 +23,7 @@ mod sync;
 mod table;
 mod tags;
 
+pub use backup::{RestorePlan, Restored};
 pub use block::{Block, BlockKind, Span};
 pub use details::NoteDetails;
 pub use doc::{Caret, NoteDoc, UNDO_MERGE_MS};

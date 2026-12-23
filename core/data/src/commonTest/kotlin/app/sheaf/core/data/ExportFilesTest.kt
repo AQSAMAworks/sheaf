@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package app.sheaf.app
+package app.sheaf.core.data
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

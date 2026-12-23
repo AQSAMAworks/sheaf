@@ -2,7 +2,7 @@
 
 The app's brief for the `app-craft` skill. Correct it when the code or the owner says otherwise.
 
-Updated 22 December 2026 after PR #19, which rebuilt the phone's structure on top of PR #15, with sync, the calendar, a note's own look and ink over it. Notes app, Compose Multiplatform for Android and desktop.
+Updated 23 December 2026 after the owner's first days with PR #22 on their phone. PR #19 rebuilt the phone's structure on top of PR #15, and #22 added sync, the calendar, a note's own look and ink over it. Notes app, Compose Multiplatform for Android and desktop.
 
 **Job:** catch a thought in seconds, find it again without filing it.
 
@@ -28,6 +28,25 @@ The wide rail and the permanent drawer keep their places and have the same tiles
 **Only the owner can answer:** whether they keep to-dos in Sheaf, and whether they file into folders or search.
 
 ## Decisions
+
+### After the owner's days with PR #22
+
+On 23 December 2026 the owner sent a recording from their phone (POCO F3, Arabic) with a list of what bothered them and what they wanted, and left the design to us: "fix all this and show me what you can do". Built, tested and rendered; not yet tried on a phone. Their words are quoted in the first column.
+
+| Asked | Decision | Why | Instead of |
+| --- | --- | --- | --- |
+| "I can't select all the text in a note, or more than one line together" | The note keeps one selection over all its lines (`RangeController`): a hold takes a word, and its handles or the same finger go on to any line. The title is not part of Select all | Each line is a text field of its own, and a field's selection can't leave it | Turning the note into one field, which would give up blocks |
+| "Reorder the folders and notes, only in the interface" | "My order" is one of the sorts. Choosing it starts arranging; a note goes by its handle or by a hold anywhere, and Done sits where the dock was. The order is one list, kept on the device | Moving a note must not edit it, date it or send it to other devices | A position inside each note |
+| "Order, show and hide what is in the sidebar" | Edited in the sidebar itself or in settings, with a way back to the original. All notes can't be hidden | It is judged where it is seen | A list of switches in settings alone |
+| "Pressing the calendar in the sidebar opens it, and it only goes back by pressing the same day" | An open day folds with a tap anywhere else in the sidebar, a tap or a pull on its foot, or when the sidebar closes | The way out has to be where the finger already is | A close button |
+| "I only just found how to save a table as a picture" | The table has a save button on its own corner, as a drawing does, and the toolbar shows one while the caret is in a table | It is about this table, so it is on this table | A line in the note's menu |
+| "The saved notice doesn't show while the keyboard is open" | Messages are drawn above the toolbar and the keyboard | | Closing the keyboard to show them |
+| "Export everything, or one folder, as a zip, and restore it, not only as Markdown" | One ZIP does both jobs: the notes as Sheaf keeps them, to restore, and a Markdown copy to read anywhere. Nobody chooses a format | The person can't know which one they will need on the day they need it | Two exports |
+| | Restoring only adds. A note that is here takes in what it lacks, one deleted for good comes back under a new id that is the same on every device, and nothing here is deleted or replaced. A ZIP of Markdown from elsewhere comes in too | Restoring is done in a fright, so it can't be able to make things worse | Replacing the library with the backup |
+| | The trash and the device's settings stay out, and the sheet says so of the trash; someone's own order goes along | A backup shouldn't bring back what was thrown away | |
+| "The settings could be better, more practical and smarter" | The hub opens with how many notes there are, whether they are backed up and how many changed since, with the backup a tap away. What isn't working (reminders the system hides, a lock on a device without one) shows there only when it matters | Settings know things worth saying before anyone asks | A page of statistics |
+| | A search result shows what the setting is set to, turns a switch on the spot and starts what it starts | Most visits change one thing, and that is the shortest way to it | Only leading to the page |
+| | A changed page offers to go back to how it came, with Undo. The language and the app's lock are left alone | Trying things out costs nothing | One reset for everything |
 
 ### A note's own look, ink, sync and settings
 
@@ -62,7 +81,7 @@ The owner asked for liquid glass across the app in December 2026, left every cho
 | The pill under the dock's item rises into a drop of clear glass while a finger slides | It shows what the finger is choosing, larger than the finger hides | A second pill |
 | The light on the edges follows how the phone is held, through one gravity sensor for the whole app, listened to only while the app is in front, and not when the person has turned animations off | It is what makes it a thing and not a picture of one | A fixed highlight |
 | Clear or Frosted is asked only once glass is on | Some want to see through it, some want calm | Sliders for blur and opacity |
-| Dialogs and the undo message stay solid | They interrupt, and must read at a glance | Glass everywhere |
+| Dialogs and the short messages (undone, saved) stay solid | They interrupt, and must read at a glance | Glass everywhere |
 | The [backdrop](https://github.com/Kyant0/AndroidLiquidGlass) library (Apache-2.0) draws the blur and the lens; the recorded page, the rim, the scroll edge and the tint are Sheaf's | It bends real pixels in Compose on both platforms | Our own lens shader |
 
 Glass needs Android 12 for the blur, and Android 13 for the lens and the edge that blurs by degrees; on older phones the experiment isn't offered.
@@ -103,7 +122,7 @@ The owner had found the drawer "far from creative or smart" and the app "not mod
 - Current Compose with Material 3 Expressive, so nothing in the toolchain limits it.
 - On a phone: `PhoneChrome.kt` (dock, top buttons, picking, search) and `PushDrawer.kt`. Wide layouts and the desktop have a rail or a permanent drawer and need a mouse and keyboard answer for every gesture.
 - Already there: swipe to pin or trash with a threshold haptic (rows and gallery cards), hold to select that turns into dragging onto folders, a view menu that stays open, recent searches, templates. Build on these. A lift menu would fight the hold on note rows.
-- Every vibration passes through `GatedHaptics` (one setting, at most one frequent tick in 35 ms). New gestures use the named helpers in `Haptics.kt` (`tick`, `hold`, `threshold`, `confirm`); some older calls still name the Compose type directly.
+- Every vibration passes through `GatedHaptics` (one setting, at most one frequent tick in 35 ms). All of them use the named helpers in `Haptics.kt`. The owner wants haptics and never a buzz: a plain tap on a button is silent, only gestures and ticking a box are felt, two effects never run into each other, and an effect the motor can't play crisply is left out (`crispHaptics`).
 - Wallpaper colours can make `secondaryContainer` dark in a light theme, so anything on a selected fill goes inside `SelectedInk`.
 - Strings go to both catalogs in `SheafStrings.kt`; counts go through functions.
 - Proof: the `Screenshots` harness and Compose UI tests. The Rust core must be built for anything that opens notes; the owner's laptop is too small for that, so build, test and render on GitHub Actions (the owner asked, 23 December 2026). CI's release job gives a phone build.
@@ -112,7 +131,7 @@ The owner had found the drawer "far from creative or smart" and the app "not mod
 
 Built, and accepted by the owner on a phone:
 1. **Hold a dock item, slide, let go.** Notes: four to pick up again. To-dos: the next ones, and letting go on one ticks it without opening a note (Undo follows). Search: recent words. Create: template, drawing, checklist, note. A tap makes a plain note at once. Tuned in `PeekNavState`.
-2. **Hold and slide a line** (Sheaf's own). The typing row's arrows move the line the caret is in, a step per row's height, so the thumb stays by the keyboard. The handle in the margin is a pill a thumb can hit: drag to move, tap for move, duplicate and delete. It keeps Android's Back gesture off its bit of the edge.
+2. **Hold and slide a line** (Sheaf's own). The typing row's arrows move the line the caret is in, a step per row's height, so the thumb stays by the keyboard. The handle in the margin is a pill a thumb can hit: drag to move, tap for move, duplicate and delete. It only takes a finger that sets off up or down, so a swipe from the edge that starts on it is still Android's Back. (It used to keep Back off its bit of the edge; the owner felt that as a buzz on the way out of a note, 23 December 2026.)
 3. **Slide along the week** in the drawer.
 
 On trial, off until turned on in the settings' experiments. Decide each by 31 January 2027: keep it for everyone or take it out.

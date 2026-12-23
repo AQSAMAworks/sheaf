@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File
@@ -194,6 +195,23 @@ class SyncManagerTest {
         manager.stopInBackground()
         until { it is SyncState.Idle }
         storage.gate = null
+    }
+
+    @Test
+    fun aSyncAskedForAsAnotherEndsIsNotLost() = test {
+        manager.connectFolder()
+        until { it is SyncState.Idle && it.last != null }
+        settings.update { it.copy(sync = it.sync.copy(automatic = false)) }
+        // Unconfined: it asks in the very moment the end is told, inside the sync that tells it.
+        val again = scope.launch(Dispatchers.Unconfined) {
+            manager.state.first { it is SyncState.Running }
+            manager.state.first { it is SyncState.Idle }
+            manager.syncNow()
+            manager.state.first { it is SyncState.Running }
+        }
+        manager.syncNow()
+        withTimeout(5.seconds) { again.join() }
+        until { it is SyncState.Idle }
     }
 
     @Test
