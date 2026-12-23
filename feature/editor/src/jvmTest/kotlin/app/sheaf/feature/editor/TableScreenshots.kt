@@ -3,12 +3,15 @@ package app.sheaf.feature.editor
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performKeyInput
@@ -33,6 +36,16 @@ class TableScreenshots {
 
     private class Seeded(val notes: NoteRepository, val note: NoteId)
 
+    private object Saves : ExportDelivery {
+        override val canShare = true
+
+        override suspend fun share(file: ExportedFile) = Unit
+
+        override suspend fun save(file: ExportedFile) = true
+
+        override suspend fun keep(file: ExportedFile): Kept = Kept.Saved("Pictures/Sheaf")
+    }
+
     private fun seed(markdown: String): Seeded = runBlocking {
         val store = noteEngine().openStore(Files.createTempDirectory("sheaf-table-shots").toString())
         val notes = NoteRepository(store, scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
@@ -52,7 +65,9 @@ class TableScreenshots {
     ) {
         val seeded = seed(markdown)
         harness.shoot(name, dark, strings, widthDp, heightDp, if (wide) 2f else 3f, fontScale, act = act) {
-            NoteEditorScreen(seeded.notes, seeded.note, onBack = if (wide) null else ({}), wide = wide, onShare = { _, _ -> }, pickImage = { null })
+            CompositionLocalProvider(LocalExportDelivery provides Saves) {
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = if (wide) null else ({}), wide = wide, onShare = { _, _ -> }, pickImage = { null })
+            }
         }
     }
 
@@ -75,6 +90,17 @@ class TableScreenshots {
         }
         shoot("table-focus-ar", RIHLA, ar, act = { tap(ar, "البند", 3, "وقود السيارة") })
         shoot("table-focus-header", TRIP, en, act = { onNodeWithContentDescription(en.tableHeader("Item")).performClick() })
+        shoot("table-save-menu-ar", RIHLA, ar, act = {
+            tap(ar, "البند", 3, "وقود السيارة")
+            onAllNodes(hasContentDescription(ar.savePart))[0].performClick()
+        })
+        shoot("table-saved-ar", RIHLA, ar, dark = true, act = {
+            tap(ar, "البند", 3, "وقود السيارة")
+            onAllNodes(hasContentDescription(ar.savePart))[0].performClick()
+            with(harness) { settle() }
+            onNodeWithText(ar.saveAsPicture).performClick()
+            with(harness) { settle() }
+        })
         shoot("table-row-menu", TRIP, en, act = {
             tap(en, "Item", 3, "Fuel")
             onNodeWithContentDescription(en.tableRow).performClick()

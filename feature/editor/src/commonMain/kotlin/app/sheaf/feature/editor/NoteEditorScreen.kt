@@ -531,11 +531,14 @@ private fun EditorScreen(
     val drawingId = editor?.drawing?.collectAsState()?.value?.takeIf { !readOnly }
     // Where the note's page ends in the window, above the toolbar; the "/" menu and the link bar stay clear of it.
     var pageFloor by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    var screenFloor by remember { mutableIntStateOf(0) }
     Box(
-        modifier.dragAndDropTarget(
-            shouldStartDragAndDrop = { event -> editor != null && !readOnly && dropReader.accepts(event) },
-            target = dropTarget,
-        ),
+        modifier
+            .onGloballyPositioned { screenFloor = it.boundsInWindow().bottom.roundToInt() }
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = { event -> editor != null && !readOnly && dropReader.accepts(event) },
+                target = dropTarget,
+            ),
     ) {
     Scaffold(
         // The Scaffold sizes the box, as it sized the screen before; the canvas matches it.
@@ -656,7 +659,6 @@ private fun EditorScreen(
                 }
             }
         },
-        snackbarHost = { SheafSnackbarHost(snackbar) },
         containerColor = SheafTheme.extras.paper,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
@@ -671,7 +673,7 @@ private fun EditorScreen(
             // being read, so there it is docked, full width, above the keyboard while that is up.
             val floating = !readOnly && wide
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalNoteLinks provides noteLinks) {
+                CompositionLocalProvider(LocalNoteLinks provides noteLinks, LocalBlockExport provides blockExport) {
                     when {
                         trashedHere || missing || gone -> Text(
                             if (trashedHere) strings.movedToTrash else strings.noteGone,
@@ -693,7 +695,7 @@ private fun EditorScreen(
                                     // A phone's end margin has room for a line's handle.
                                     val sideEnd = if (wide || readOnly) side else maxOf(side, 34.dp)
                                     val listState = rememberLazyListState()
-                                    CompositionLocalProvider(LocalPageFloor provides { pageFloor }, LocalBlockExport provides blockExport) {
+                                    CompositionLocalProvider(LocalPageFloor provides { pageFloor }) {
                                         NoteEditor(
                                             controller = editor,
                                             modifier = Modifier.fillMaxSize(),
@@ -797,6 +799,14 @@ private fun EditorScreen(
     if (drawingId != null && editor != null) {
         EditorBackHandler(enabled = true) { editor.closeDrawing() }
     }
+    // Over the canvas too, as a drawing is saved from there; and above the toolbar and the keyboard, which would hide it.
+    val overTools = with(LocalDensity.current) { (screenFloor - pageFloor).coerceAtLeast(0).toDp() }
+    SheafSnackbarHost(
+        snackbar,
+        Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = maxOf(overTools + if (wide && !readOnly) FloatingToolbarRoom else 0.dp, if (drawingId != null) CanvasToolsRoom else 0.dp)),
+    )
     // While something from outside is held over the note: a frame around it and a word on what a drop does.
     AnimatedVisibility(
         visible = dropHover,
@@ -1038,6 +1048,9 @@ private val FloatingToolbarMargin = 16.dp
  * it, and a little more for its shadow), so it never covers what is written.
  */
 private val FloatingToolbarRoom = 112.dp
+
+/** Room at the foot of the open canvas for its pens, which a message leaves clear. */
+private val CanvasToolsRoom = 88.dp
 
 /** [folder] itself, from the folder list (a short list, unlike the notes). */
 @Composable

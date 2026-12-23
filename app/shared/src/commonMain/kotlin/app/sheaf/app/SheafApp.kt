@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -874,7 +875,10 @@ private fun Shell(
             }
             // On a phone the list (and its snackbars) is hidden under a note or settings; show them here instead.
             if (!layout.twoPane && route.detail != null) {
-                SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+                SheafSnackbarHost(
+                    snackbar,
+                    Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = if (route.detail is DetailKey.Note) NoteToolbarRoom else 0.dp),
+                )
             }
             // On a phone, notes dragged to the start edge open the drawer, so the folders come into reach.
             if (layout == ShellLayout.Compact && drag.payload != null && !drawer.isOpen) {
@@ -911,6 +915,9 @@ private fun Shell(
 
 /** How wide the strip at a phone's start edge is that opens the drawer under dragged notes. */
 private val DrawerEdgeWidth = 28.dp
+
+/** Room for a phone's toolbar at the foot of a note, which a message leaves clear. */
+private val NoteToolbarRoom = 68.dp
 
 /** The list beside the detail. The detail fades through when it changes; with nothing open it shows [nothingOpen]. */
 @Composable

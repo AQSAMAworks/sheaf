@@ -2,6 +2,7 @@
 package app.sheaf.feature.editor
 
 import app.sheaf.core.engine.NoteDocument
+import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -333,6 +334,8 @@ class TableController internal constructor(private val editor: EditorController)
 
     /** Asks for the caret again after [cell]'s row or column moved. */
     private fun keep(cell: TableCell) = requestFocus(cell, if (_cell.value == cell) caret else Int.MAX_VALUE)
+
+    internal fun block(id: BlockId): Block? = editor.block(id)
 
     private fun table(id: BlockId): BlockKind.Table? = editor.block(id)?.kind as? BlockKind.Table
 
