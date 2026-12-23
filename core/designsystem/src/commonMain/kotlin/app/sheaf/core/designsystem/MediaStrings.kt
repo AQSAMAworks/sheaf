@@ -20,6 +20,7 @@ interface MediaStrings {
     val moveEarlier: String
     val moveLater: String
     val savePicture: String
+    val pictureDeleted: String
     val sharePicture: String
     /** "4032 × 3024, 3.1 MB". */
     fun pictureFacts(width: Int, height: Int, bytes: Long): String
@@ -35,7 +36,10 @@ interface MediaStrings {
     val discard: String
     val microphoneDenied: String
     val recordingFailed: String
-    /** After leaving a note while it was recording. */
+
+    /** Something brought into the note couldn't be stored. */
+    val notStored: String
+    val tryAgain: String
     val recordingMissing: String
     val recordingUnplayable: String
     val play: String
@@ -63,7 +67,11 @@ interface MediaStrings {
     val copyAddress: String
     val zoomIn: String
     val zoomOut: String
+
+    /** Whose map it is and what they see of it: said before the first map, and again where one searches. */
+    val mapTitle: String
     val placePrivacy: String
+    val showMap: String
 }
 
 internal object EnglishMediaStrings : MediaStrings {
@@ -81,6 +89,7 @@ internal object EnglishMediaStrings : MediaStrings {
     override val moveEarlier = "Move earlier"
     override val moveLater = "Move later"
     override val savePicture = "Save picture"
+    override val pictureDeleted = "Picture deleted"
     override val sharePicture = "Share picture"
     override fun pictureFacts(width: Int, height: Int, bytes: Long) = "$width × $height, ${size(bytes, "KB", "MB")}"
 
@@ -92,6 +101,8 @@ internal object EnglishMediaStrings : MediaStrings {
     override val discardRecording = "Discard recording"
     override val discardRecordingQuestion = "Discard this recording?"
     override val discard = "Discard"
+    override val notStored = "Couldn’t save it. The device may be out of space."
+    override val tryAgain = "Try again"
     override val microphoneDenied = "Sheaf can’t use the microphone. Allow it in the system’s settings to record."
     override val recordingFailed = "Couldn’t record. Another app may be using the microphone."
     override val recordingMissing = "This recording isn’t on this device yet"
@@ -119,7 +130,9 @@ internal object EnglishMediaStrings : MediaStrings {
     override val copyAddress = "Copy address"
     override val zoomIn = "Zoom in"
     override val zoomOut = "Zoom out"
-    override val placePrivacy = "The map and the search come from OpenStreetMap. Only what you look for is asked of it, never your notes."
+    override val mapTitle = "The map comes from the internet"
+    override val placePrivacy = "OpenStreetMap sends it, and sees the part you look at, so also where you are if you go there, and what you search for. Never your notes."
+    override val showMap = "Show the map"
 }
 
 internal object ArabicMediaStrings : MediaStrings {
@@ -137,6 +150,7 @@ internal object ArabicMediaStrings : MediaStrings {
     override val moveEarlier = "تقديم"
     override val moveLater = "تأخير"
     override val savePicture = "حفظ الصورة"
+    override val pictureDeleted = "حُذفت الصورة"
     override val sharePicture = "مشاركة الصورة"
     override fun pictureFacts(width: Int, height: Int, bytes: Long) = "\u2066$width × $height\u2069، ${size(bytes, "كيلوبايت", "ميجابايت")}"
 
@@ -149,6 +163,8 @@ internal object ArabicMediaStrings : MediaStrings {
     override val discardRecordingQuestion = "هل تريد تجاهل هذا التسجيل؟"
     override val discard = "تجاهل"
     override val microphoneDenied = "لا يستطيع التطبيق استخدام الميكروفون. اسمح له من إعدادات النظام لتتمكن من التسجيل."
+    override val notStored = "تعذّر حفظه. ربما امتلأت ذاكرة الجهاز."
+    override val tryAgain = "حاول مجددًا"
     override val recordingFailed = "تعذّر التسجيل. ربما يستخدم تطبيق آخر الميكروفون."
     override val recordingMissing = "هذا التسجيل ليس على هذا الجهاز بعد"
     override val recordingUnplayable = "تعذّر تشغيل هذا التسجيل هنا"
@@ -175,5 +191,7 @@ internal object ArabicMediaStrings : MediaStrings {
     override val copyAddress = "نسخ العنوان"
     override val zoomIn = "تكبير"
     override val zoomOut = "تصغير"
-    override val placePrivacy = "الخريطة والبحث من OpenStreetMap. لا يُرسل إليها إلا ما تبحث عنه، ولا شيء من ملاحظاتك."
+    override val mapTitle = "الخريطة تأتي من الإنترنت"
+    override val placePrivacy = "ترسلها خدمة OpenStreetMap، فتعرف الجزء الذي تنظر إليه، ومنه مكانك إن عرضته، وما تبحث عنه. ولا يصلها شيء من ملاحظاتك."
+    override val showMap = "عرض الخريطة"
 }

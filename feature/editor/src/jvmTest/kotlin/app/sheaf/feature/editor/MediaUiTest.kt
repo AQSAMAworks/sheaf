@@ -2,11 +2,17 @@
 package app.sheaf.feature.editor
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasImeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -15,9 +21,11 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -30,7 +38,10 @@ import app.sheaf.core.data.WhereAmI
 import app.sheaf.core.data.Whereabouts
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.engine.EngineException
+import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.NoteId
@@ -52,8 +63,14 @@ import kotlinx.coroutines.runBlocking
 @OptIn(ExperimentalTestApi::class)
 class MediaUiTest {
     private val strings = EnglishStrings
+
+    /** Whether there is no room for another file. */
+    private var full = false
+    private val store = noteEngine().openStore(Files.createTempDirectory("sheaf-media-ui").toString())
     private val notes = NoteRepository(
-        noteEngine().openStore(Files.createTempDirectory("sheaf-media-ui").toString()),
+        object : NoteStore by store {
+            override fun putAttachment(bytes: ByteArray, mimeType: String): String = if (full) throw EngineException("disk full") else store.putAttachment(bytes, mimeType)
+        },
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         io = Dispatchers.IO,
         saveDelay = Duration.ZERO,
@@ -67,15 +84,27 @@ class MediaUiTest {
 
     private fun blocks(id: NoteId): List<Block> = runBlocking { notes.open(id).let { session -> session.content.value.blocks.also { session.close() } } }
 
-    private fun screen(id: NoteId, media: NoteMedia, act: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(width = 800, height = 900) {
+    /** Which way up the phone is: the screen is made again at each turn, and what the note holds stays. */
+    private var turned by mutableIntStateOf(0)
+
+    private fun ComposeUiTest.turn() {
+        SwingUtilities.invokeAndWait { turned++ }
+        settleUi()
+    }
+
+    /** The map is known already, unless a test is about the first time. */
+    private fun screen(id: NoteId, media: NoteMedia, knowsMap: Boolean = true, act: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(width = 800, height = 900) {
         val browser = object : UriHandler {
             override fun openUri(uri: String) {
                 opened += uri
             }
         }
+        var settings by mutableStateOf(AppSettings(knowsMap = knowsMap))
         setContent {
             CompositionLocalProvider(LocalUriHandler provides browser, LocalViewModelStoreOwner provides entry) {
-                SheafTheme(strings = strings) { NoteEditorScreen(notes, id, onBack = {}, media = media) }
+                SheafTheme(strings = strings) {
+                    key(turned) { NoteEditorScreen(notes, id, onBack = {}, media = media, settings = settings, onMapKnown = { settings = settings.copy(knowsMap = true) }) }
+                }
             }
         }
         settleUi()
@@ -102,7 +131,7 @@ class MediaUiTest {
         settleUi()
     }
 
-    private fun pictures(vararg shapes: Pair<Int, Int>) = NoteMedia(choosePictures = { take -> shapes.forEachIndexed { i, (w, h) -> take(landscape(i, w, h), "image/jpeg") } })
+    private fun pictures(vararg shapes: Pair<Int, Int>) = NoteMedia(choosePictures = { _, take -> shapes.forEachIndexed { i, (w, h) -> take(landscape(i, w, h), "image/jpeg") } })
 
     @Test
     fun severalPicturesStandSideBySideInTheOrderTheyWereChosen() {
@@ -174,6 +203,34 @@ class MediaUiTest {
             settleUi()
             assertEquals(1, attachments(id).size)
             assertEquals(0, onAllNodesWithContentDescription("The pier").fetchSemanticsNodes().size)
+            onNodeWithText(strings.pictureDeleted).assertExists()
+            onNodeWithText(strings.undoAction).performClick()
+            settleUi()
+            assertEquals(2, attachments(id).size)
+            onNodeWithContentDescription("The pier").assertExists()
+        }
+    }
+
+    @Test
+    fun turningThePhoneKeepsThePictureBeingLookedAt() {
+        val id = add()
+        screen(id, pictures(600 to 400, 400 to 400)) {
+            attach(strings.choosePictures)
+            onAllNodesWithContentDescription(strings.picture).onFirst().performClick()
+            settleUi()
+            turn()
+            onNodeWithText(strings.pictureNumber(1, 2)).assertExists()
+        }
+    }
+
+    @Test
+    fun aPictureThereIsNoRoomForIsSaidToBeLost() {
+        val id = add()
+        full = true
+        screen(id, pictures(600 to 400)) {
+            attach(strings.choosePictures)
+            onNodeWithText(strings.notStored).assertExists()
+            assertEquals(0, attachments(id).size)
         }
     }
 
@@ -223,6 +280,27 @@ class MediaUiTest {
             recorder.now.value = recorder.now.value!!.copy(full = true)
             settleUi()
             assertNull(recorder.now.value)
+            leave()
+        }
+        assertEquals(1, blocks(id).count { it.kind is BlockKind.Audio })
+    }
+
+    @Test
+    fun aRecordingThereIsNoRoomForWaitsToBeTriedAgain() {
+        val id = add()
+        var letGo = 0
+        val recorder = FakeRecorder().apply { made = made!!.let { Recorded(it.bytes, it.mimeType, it.durationMs, it.levels) { letGo++ } } }
+        full = true
+        screen(id, NoteMedia(recorder = recorder)) {
+            attach(strings.recordVoice)
+            onNodeWithContentDescription(strings.finishRecording).performClick()
+            settleUi()
+            onNodeWithText(strings.notStored).assertExists()
+            assertEquals(0, letGo, "its file is all there is of it")
+            full = false
+            onNodeWithText(strings.tryAgain).performClick()
+            settleUi()
+            assertEquals(1, letGo)
             leave()
         }
         assertEquals(1, blocks(id).count { it.kind is BlockKind.Audio })
@@ -281,7 +359,7 @@ class MediaUiTest {
         assertEquals(IntSize(400, 600), pictureSize(file.path))
         assertEquals(400 to 600, loadPicture(file.path, 2_000, 2_000)!!.let { it.width to it.height })
         val id = add()
-        screen(id, NoteMedia(choosePictures = { take -> take(photo, "image/jpeg") })) {
+        screen(id, NoteMedia(choosePictures = { _, take -> take(photo, "image/jpeg") })) {
             attach(strings.choosePictures)
             val shown = onNodeWithContentDescription(strings.picture).fetchSemanticsNode().boundsInRoot
             assertTrue(shown.height > shown.width, "$shown")
@@ -294,6 +372,89 @@ class MediaUiTest {
     private class Reachable(var online: Boolean, private val town: MapSource) : MapSource by town {
         override suspend fun tile(zoom: Int, x: Int, y: Int): ByteArray? = if (online) town.tile(zoom, x, y) else null
         override suspend fun nameOf(at: GeoPoint, zoom: Int, language: String): FoundPlace? = if (online) town.nameOf(at, zoom, language) else null
+    }
+
+    private fun assertNear(expected: GeoPoint, actual: BlockKind.Place) =
+        assertTrue(kotlin.math.abs(actual.latitude - expected.latitude) < 40 && kotlin.math.abs(actual.longitude - expected.longitude) < 40, "$actual")
+
+    private fun ComposeUiTest.search(words: String) {
+        onNode(hasImeAction(ImeAction.Search)).performTextInput(words)
+        onNode(hasImeAction(ImeAction.Search)).performImeAction()
+        settleUi()
+    }
+
+    @Test
+    fun nothingIsAskedOfTheMapBeforeItIsSaidWhoseItIs() {
+        val id = add()
+        var asked = 0
+        val town = SampleMap(listOf(FoundPlace("Shabandar Café", "", river)))
+        val map = object : MapSource {
+            override suspend fun tile(zoom: Int, x: Int, y: Int): ByteArray? = town.tile(zoom, x, y).also { asked++ }
+            override suspend fun search(text: String, around: GeoPoint?, language: String) = town.search(text, around, language).also { asked++ }
+            override suspend fun nameOf(at: GeoPoint, zoom: Int, language: String) = town.nameOf(at, zoom, language).also { asked++ }
+        }
+        val media = NoteMedia(maps = map, whereAmI = WhereAmI { asked++; Whereabouts.Here(river) })
+        screen(id, media, knowsMap = false) {
+            attach(strings.addPlace)
+            onNodeWithText(strings.placePrivacy).assertExists()
+            assertEquals(0, asked)
+            onNodeWithText(strings.cancel).performClick()
+            settleUi()
+            assertEquals(0, asked)
+            attach(strings.addPlace)
+            onNodeWithText(strings.showMap).performClick()
+            settleUi()
+            assertTrue(asked > 0)
+            onNodeWithText(strings.usePlace).performClick()
+            settleUi()
+            // Once is enough.
+            attach(strings.addPlace)
+            onNodeWithText(strings.placePrivacy).assertDoesNotExist()
+            leave()
+        }
+        assertEquals(1, blocks(id).count { it.kind is BlockKind.Place })
+    }
+
+    @Test
+    fun aPlaceChosenByNameStaysWhenTheirOwnIsFoundLater() {
+        val id = add()
+        val bridge = GeoPoint(33_300_000, 44_400_000)
+        val here = CompletableDeferred<Whereabouts>()
+        screen(id, NoteMedia(maps = SampleMap(listOf(FoundPlace("The bridge", "Baghdad", bridge))), whereAmI = WhereAmI { here.await() })) {
+            attach(strings.addPlace)
+            search("bridge")
+            onNodeWithText("Baghdad").performClick()
+            settleUi()
+            here.complete(Whereabouts.Here(GeoPoint(51_500_000, -120_000)))
+            settleUi()
+            turn()
+            onNodeWithText(strings.usePlace).performClick()
+            settleUi()
+            leave()
+        }
+        val block = blocks(id).single { it.kind is BlockKind.Place }
+        assertEquals("The bridge", block.text)
+        assertNear(bridge, block.kind as BlockKind.Place)
+    }
+
+    @Test
+    fun addingWhileTheMapIsOnItsWayAddsWhereItGoes() {
+        val id = add()
+        val bridge = GeoPoint(33_300_000, 44_400_000)
+        screen(id, NoteMedia(maps = SampleMap(listOf(FoundPlace("The bridge", "Baghdad", bridge))))) {
+            attach(strings.addPlace)
+            search("bridge")
+            mainClock.autoAdvance = false
+            onNodeWithText("Baghdad").performClick()
+            mainClock.advanceTimeBy(96)
+            onNodeWithText(strings.usePlace).performClick()
+            mainClock.autoAdvance = true
+            settleUi()
+            leave()
+        }
+        val block = blocks(id).single { it.kind is BlockKind.Place }
+        assertEquals("The bridge", block.text)
+        assertNear(bridge, block.kind as BlockKind.Place)
     }
 
     @Test
@@ -315,7 +476,7 @@ class MediaUiTest {
         val kind = block.kind as BlockKind.Place
         assertEquals("Shabandar Café", block.text)
         assertEquals("Al-Mutanabbi Street, Baghdad", kind.address)
-        assertTrue(kotlin.math.abs(kind.latitude - river.latitude) < 40 && kotlin.math.abs(kind.longitude - river.longitude) < 40, "$kind")
+        assertNear(river, kind)
         assertNotNull(runBlocking { notes.attachmentPath(kind.map) }, "its map is kept with the note")
         assertTrue(opened.single().startsWith("https://www.openstreetmap.org/?mlat=33.33"), opened.single())
     }

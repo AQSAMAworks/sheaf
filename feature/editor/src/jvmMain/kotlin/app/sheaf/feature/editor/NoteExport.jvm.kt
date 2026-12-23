@@ -17,10 +17,13 @@ import java.io.File
 import java.util.zip.Deflater
 import kotlin.math.roundToInt
 import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Codec
+import org.jetbrains.skia.Data
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.makeFromFileName
 
 /**
  * Skia as the desktop ships it has no PDF writer, so each page is drawn at [PrintDpi] and kept as a compressed
@@ -115,8 +118,10 @@ internal actual fun ImageBitmap.encodePng(): ByteArray =
     Image.makeFromBitmap(asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes
 
 internal actual fun pictureSize(path: String): IntSize? = runCatching {
-    // Skia reads an encoded picture lazily: its size comes from the header, its pixels only when drawn.
-    Image.makeFromEncoded(File(path).readBytes()).use { IntSize(it.width, it.height) }.takeIf { it.width > 0 && it.height > 0 }
+    // Only the start of the file is read for it. A camera held upright writes the picture on its side and says so.
+    Data.makeFromFileName(path).use { data ->
+        Codec.makeFromData(data).use { codec -> if (codec.encodedOrigin.swapsWidthHeight()) IntSize(codec.height, codec.width) else IntSize(codec.width, codec.height) }
+    }.takeIf { it.width > 0 && it.height > 0 }
 }.getOrNull()
 
 internal actual fun decodePicture(bytes: ByteArray): ImageBitmap? = readPicture { Image.makeFromEncoded(bytes).toComposeImageBitmap() }

@@ -113,7 +113,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** The open store's ways in, and sync over them. */
-private class Opened(val notes: NoteRepository, val settings: SettingsRepository, val sync: SyncManager)
+private class Opened(val notes: NoteRepository, val settings: SettingsRepository, val sync: SyncManager, val backups: AutoBackups)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 fun main() {
@@ -137,16 +137,16 @@ fun main() {
                 val store = noteEngine().openStore(data.resolve("notes").path)
                 val settings = SettingsRepository(store = store, scope = scope, io = Dispatchers.IO)
                 val notes = NoteRepository(store = store, scope = scope, io = Dispatchers.IO, edits = Dispatchers.Main)
-                Opened(notes, settings, SyncManager(notes, settings, scope, syncPlatform(data, settings))).also { open ->
+                val backups = AutoBackups(notes, settings, DesktopShelf(data) { downloadsFolder().resolve("Sheaf/Backups") }) {
+                    appStrings(settings.settings.value.language, Locale.current.toLanguageTag()).untitled
+                }
+                Opened(notes, settings, SyncManager(notes, settings, scope, syncPlatform(data, settings)), backups).also { open ->
                     // Once per start: the trash past its retention (only when the settings could be read), empty
                     // notes left behind, then pictures no note uses. The desktop app never reopens a note as it
                     // starts, so nothing is open yet. Skipped when the file system can't say whether another copy
                     // of the app is running: housekeeping can wait for a start that knows.
                     if (alone == true) scope.launch { open.notes.startupMaintenance(settings.trashDaysAtStart) }
                     // Backups are made while the app runs; one that came due while it was closed is made as it opens.
-                    val backups = AutoBackups(notes, settings, DesktopShelf { downloadsFolder().resolve("Sheaf/Backups") }) {
-                        appStrings(settings.settings.value.language, Locale.current.toLanguageTag()).untitled
-                    }
                     scope.launch { backups.follow() }
                 }
             },
@@ -231,7 +231,7 @@ fun main() {
             }
             val media = remember(window) {
                 NoteMedia(
-                    choosePictures = { take -> choosePictures(window, take) },
+                    choosePictures = { _, take -> choosePictures(window, take) },
                     recorder = recorder,
                     player = DesktopSoundPlayer(),
                     maps = OpenStreetMap(data.resolve("map")),
@@ -249,7 +249,7 @@ fun main() {
                 // The menu bar below carries the shortcuts, so the app doesn't answer them a second time.
                 keyShortcuts = false,
                 sync = ready.sync,
-                slots = remember(window, strings) { SettingsSlots(pickSaveFolder = { pickSaveFolder(window, strings.chooseFolder) }, backups = DesktopBackups(window, strings), autoBackups = AutoBackupPlace.Downloads) },
+                slots = remember(window, strings) { SettingsSlots(pickSaveFolder = { pickSaveFolder(window, strings.chooseFolder) }, backups = DesktopBackups(window, strings), autoBackups = AutoBackupPlace.Downloads, backUpNow = { ready.backups.make(asked = true) }) },
                 playLaunchAnimation = true,
             )
             }

@@ -46,7 +46,7 @@ import java.nio.file.Files
 import kotlin.coroutines.EmptyCoroutineContext
 
 /** A platform with pictures to choose, and nothing chosen. */
-internal val TestMedia = NoteMedia(choosePictures = {}, photograph = {})
+internal val TestMedia = NoteMedia(choosePictures = { _, _ -> }, photograph = { _, _ -> })
 
 /** What every editor capture shares: a note with one of everything, and a way to draw a screen of it to a file. */
 @OptIn(ExperimentalTestApi::class)

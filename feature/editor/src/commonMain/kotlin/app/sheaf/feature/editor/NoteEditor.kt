@@ -33,7 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
@@ -109,6 +109,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.PinnableContainer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -350,6 +351,9 @@ fun NoteEditor(
     // The side margins are laid out by each row rather than by the list, so a block's drag handle can sit in them.
     val direction = LocalLayoutDirection.current
     val sides = PaddingValues(start = contentPadding.calculateStartPadding(direction), end = contentPadding.calculateEndPadding(direction))
+    // A phone keeps more room after a line than before it, for the grip. What fills its whole width would look pushed aside by
+    // that, so it stands in the middle and the grip, when there is one, over its edge.
+    val evenSides = PaddingValues(start = sides.calculateStartPadding(direction), end = minOf(sides.calculateStartPadding(direction), sides.calculateEndPadding(direction)))
     val textUnit = with(density) { 1.dp.toPx() } * density.fontScale * settings.textSize.scale
     BoxWithConstraints(modifier.onGloballyPositioned { touch.root = it }.then(if (inking) Modifier else Modifier.selectsAcrossLines(touch, haptics))) {
     val page = with(density) {
@@ -361,7 +365,8 @@ fun NoteEditor(
         )
     }
     val textWidth = maxWidth - contentPadding.calculateLeftPadding(direction) - contentPadding.calculateRightPadding(direction)
-    if (pageWidth.floatValue != textWidth.value) pageWidth.floatValue = textWidth.value
+    val rowWidth = (textWidth + sides.calculateEndPadding(direction) - evenSides.calculateEndPadding(direction)).value
+    if (pageWidth.floatValue != rowWidth) pageWidth.floatValue = rowWidth
     val rows = remember(shown, aspects, textWidth, inking) { rowsOf(shown) }
     touch.rows = rows
     val heads = remember(rows) { if (rows.size == shown.size) shown else rows.map { it.head } }
@@ -428,8 +433,13 @@ fun NoteEditor(
             }
         }
         if (header != null) item(key = "header", contentType = "header") { Box(Modifier.padding(sides)) { header() } }
-        items(rows, key = { it.head.id.value }, contentType = { if (it.isMosaic) PageRow::class else it.head.kind::class }) { row ->
+        itemsIndexed(rows, key = { _, row -> row.head.id.value }, contentType = { _, row -> if (row.isMosaic) PageRow::class else row.head.kind::class }) { at, row ->
             val block = row.head
+            val snug = if (row.blocks.all { it.kind.isNamed && it.ink.isEmpty() }) {
+                Modifier.snug(under = rows.getOrNull(at - 1)?.head?.kind?.hasText == true, over = rows.getOrNull(at + 1)?.head?.kind?.hasText == true)
+            } else {
+                Modifier
+            }
             val motion = MaterialTheme.motionScheme
             DraggableBlock(
                 block = block,
@@ -438,7 +448,8 @@ fun NoteEditor(
                 listState = listState,
                 controller = controller,
                 readOnly = readOnly,
-                sides = sides,
+                // Written over, a picture keeps the width the marks were made at.
+                sides = if (block.kind.isNamed && !inking && block.ink.isEmpty()) evenSides else sides,
                 selected = !block.kind.hasText && row.blocks.any { b -> across?.parts?.get(b.id)?.let { it.start < it.end } == true },
                 gripped = !row.isMosaic,
                 onCaption = { onCaption(block) },
@@ -451,7 +462,7 @@ fun NoteEditor(
                     .animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec()),
             ) {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides whole) {
-                if (row.isMosaic) MosaicRow(row, pictures, Modifier.padding(start = (block.depth * 36).dp)) else BlockRow(
+                if (row.isMosaic) MosaicRow(row, pictures, snug.padding(start = (block.depth * 36).dp)) else BlockRow(
                     block = block,
                     number = numbers[block.id] ?: 1,
                     controller = controller,
@@ -473,7 +484,7 @@ fun NoteEditor(
                     touch = touch,
                     part = across?.parts?.get(block.id),
                     ends = across?.let { (it.first.block == block.id) to (it.last.block == block.id) },
-                    modifier = Modifier,
+                    modifier = snug,
                 )
                 }
             }
@@ -641,6 +652,16 @@ private fun dropTarget(state: LazyListState, touch: RangeTouch, drag: BlockDrag)
     if (lastIndex < 0) return null
     val next = shown.getOrNull(lastIndex + 1)
     return if (next == null) DropTarget(null, lastBottom, 0) else DropTarget(next.id, lastBottom, next.depth)
+}
+
+/**
+ * What fills the note's width, close to the words around it. A line of text keeps room under it for its handle, so [under]
+ * one there is nothing more to leave, and [over] one a little is added: the words then stand as far from it on both sides.
+ */
+private fun Modifier.snug(under: Boolean, over: Boolean) = layout { measurable, constraints ->
+    val placed = measurable.measure(constraints)
+    val less = if (under) 8.dp.roundToPx() else 0
+    layout(placed.width, placed.height - less + if (over) 4.dp.roundToPx() else 0) { placed.place(0, -less) }
 }
 
 /**

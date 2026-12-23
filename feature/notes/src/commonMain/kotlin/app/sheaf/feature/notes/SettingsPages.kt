@@ -79,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.AutoBackupPlace
+import app.sheaf.core.data.nextAt
 import app.sheaf.core.designsystem.ExperimentWords
 import app.sheaf.core.designsystem.LocalDeviceLock
 import app.sheaf.core.designsystem.LocalReminders
@@ -93,8 +94,10 @@ import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.SaveTo
 import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 /** What the pages' rows act on. */
 internal class SettingsActions(
@@ -104,6 +107,8 @@ internal class SettingsActions(
     val onBackUp: (() -> Unit)?,
     val onRestore: (() -> Unit)?,
     val autoBackupPlace: AutoBackupPlace?,
+    /** Makes an automatic backup at once, for when the last one didn't work. */
+    val onBackUpNow: (suspend () -> Unit)?,
     val pickSaveFolder: (suspend () -> String?)?,
     val folderName: (String) -> String,
     val version: String,
@@ -165,7 +170,7 @@ internal fun SettingsPageContent(page: SettingsPage, settings: AppSettings, offe
     CompositionLocalProvider(LocalChoiceSets provides segmentedChoices(page, s)) {
         cards(page, s).forEach { (title, all) ->
             SettingsCard(title, all.filter(offer::has), marked, onMarkShown) { SettingControl(it, settings, offer, actions) }
-            if (Setting.BackupEvery in all && offer.autoBackups) AutoBackupNote(settings, library)
+            if (Setting.BackupEvery in all && offer.autoBackups) AutoBackupNote(settings, library, actions.onBackUpNow)
         }
     }
     ResetRow(page, settings, offer, actions.onChange)
@@ -258,11 +263,37 @@ private fun BackupTimeRow(title: String, at: Int, onPick: (Int) -> Unit) {
 
 /** Under the automatic backups: how they are going, and what anyone who turns them on should know. */
 @Composable
-private fun AutoBackupNote(settings: AppSettings, library: LibraryGlance?) {
+private fun AutoBackupNote(settings: AppSettings, library: LibraryGlance?, onBackUpNow: (suspend () -> Unit)?) {
     val s = SheafTheme.strings
     if (!settings.backups.on) return PageText(s.autoBackupAbout)
-    if (settings.backups.failed) PageText(s.autoBackupFailedHint, MaterialTheme.colorScheme.error)
-    PageText(listOfNotNull(s.autoBackupOpen, library?.locked?.takeIf { it > 0 }?.let(s::autoBackupLocked)).joinToString(" "))
+    if (settings.backups.failed) {
+        PageText(s.autoBackupFailedHint, MaterialTheme.colorScheme.error)
+        val scope = rememberCoroutineScope()
+        var trying by remember { mutableStateOf(false) }
+        if (onBackUpNow != null) {
+            TextButton(
+                enabled = !trying,
+                onClick = {
+                    trying = true
+                    scope.launch {
+                        try {
+                            onBackUpNow()
+                        } finally {
+                            trying = false
+                        }
+                    }
+                },
+            ) { Text(if (trying) s.makingBackup else s.backUpNow) }
+        }
+    }
+    // The day only: a rhythm and a time of day don't say which one it falls on.
+    val now = Clock.System.now().toEpochMilliseconds()
+    val zone = TimeZone.currentSystemDefault()
+    val next = library?.let { settings.backups.nextAt(settings.lastBackup, it.changed, now, zone) }?.takeIf { it > now && !settings.backups.failed }?.let { at ->
+        val then = Instant.fromEpochMilliseconds(at).toLocalDateTime(zone)
+        s.nextBackup(dayName(then.date, dayOf(now, zone), s), timeOfDay(then.hour * 60 + then.minute, s))
+    }
+    PageText(listOfNotNull(next, s.autoBackupOpen, library?.locked?.takeIf { it > 0 }?.let(s::autoBackupLocked)).joinToString(" "))
 }
 
 @Composable

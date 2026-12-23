@@ -46,7 +46,8 @@ pub(crate) const SUMMARY: &str = "SELECT n.id, n.title, n.body, n.created_at, n.
      (SELECT f.id FROM folders f WHERE f.id = n.folder), n.open_todos, n.done_todos,
      (SELECT group_concat(label, char(31)) FROM (SELECT label FROM note_tags t WHERE t.note = n.rowid
       ORDER BY label COLLATE NOCASE)),
-     n.thumbnail, n.word_count, n.color, n.font, n.paper, n.emoji, n.note_date, n.locked, n.remind_at
+     n.thumbnail, n.word_count, n.color, n.font, n.paper, n.emoji, n.note_date, n.locked, n.remind_at,
+     n.voice_ms, n.arrived_at
      FROM notes n";
 const SNIPPET_CHARS: usize = 120;
 
@@ -73,7 +74,11 @@ pub struct NoteSummary {
     pub thumbnail: Option<String>,
     /// Words in the title and text.
     pub word_count: u32,
-    /// Its look, date, lock and reminder. A locked note has no preview, picture or to-dos here.
+    /// How long the note's recordings are together, in milliseconds; 0 when it has none.
+    pub voice_ms: u32,
+    /// When another device's edit last reached this one, by this device's clock; 0 when none has.
+    pub arrived_at: i64,
+    /// Its look, date, lock and reminder. A locked note has no preview, picture, recording or to-dos here.
     pub details: NoteDetails,
 }
 
@@ -1030,6 +1035,19 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
     if version < 7 {
         sync::migrate_heard(db)?;
     }
+    if version < 8 {
+        // No earlier version could record, so there is nothing to add up.
+        let tx = db.transaction()?;
+        for column in ["voice_ms", "arrived_at"] {
+            if !has_column(&tx, "notes", column)? {
+                tx.execute_batch(&format!(
+                    "ALTER TABLE notes ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0;"
+                ))?;
+            }
+        }
+        tx.execute_batch("PRAGMA user_version = 8;")?;
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -1280,7 +1298,7 @@ pub(crate) fn save(
     }
     tx.execute(
         "UPDATE notes SET color = ?2, font = ?3, paper = ?4, emoji = ?5, note_date = ?6, locked = ?7,
-         remind_at = ?8 WHERE rowid = ?1",
+         remind_at = ?8, voice_ms = ?9 WHERE rowid = ?1",
         params![
             rowid,
             details.color,
@@ -1289,7 +1307,8 @@ pub(crate) fn save(
             details.emoji,
             details.date,
             details.locked,
-            details.remind_at
+            details.remind_at,
+            if details.locked { 0 } else { current.voice_ms() }
         ],
     )?;
     if pending + 1 >= COMPACT_AFTER {
@@ -1383,6 +1402,8 @@ pub(crate) fn summary(r: &rusqlite::Row) -> rusqlite::Result<NoteSummary> {
             .unwrap_or_default(),
         thumbnail: r.get(11)?,
         word_count: r.get::<_, i64>(12)? as u32,
+        voice_ms: r.get::<_, i64>(20)?.clamp(0, u32::MAX as i64) as u32,
+        arrived_at: r.get(21)?,
         details: NoteDetails {
             color: r.get(13)?,
             font: r.get(14)?,

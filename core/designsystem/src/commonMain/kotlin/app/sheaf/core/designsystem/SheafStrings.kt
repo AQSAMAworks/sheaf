@@ -1177,7 +1177,7 @@ object EnglishStrings :
     override val hapticsHint = "A small tick as you slide, hold and swipe"
     override fun pinnedCount(count: Int) = if (count == 1) "Note pinned" else "$count notes pinned"
     override val picturesView = "Media"
-    override val emptyPictures = "Notes with a picture or a drawing show up here."
+    override val emptyPictures = "Notes with a picture, a drawing, a recording or a place show up here."
     override val jumpBackIn = "Jump back in"
     override fun month(month: Int) = MONTHS[month - 1]
 
@@ -1189,7 +1189,7 @@ object EnglishStrings :
     override fun removeRecentSearch(query: String) = "Remove “$query”"
     override val suggestions = "Suggestions"
     override val hasTodos = "Has to-dos"
-    override val hasPictures = "Has pictures"
+    override val hasPictures = "Has media"
     override val inFolderFilter = "In folder"
     override val anyDateFilter = "Edited"
     override val last7Days = "Last 7 days"
@@ -1852,7 +1852,7 @@ object ArabicStrings :
         ArabicPlural.Other -> "ثُبّتت $count ملاحظة"
     }
     override val picturesView = "الوسائط"
-    override val emptyPictures = "تظهر هنا الملاحظات التي فيها صورة أو رسم."
+    override val emptyPictures = "تظهر هنا الملاحظات التي فيها صورة أو رسم أو تسجيل أو مكان."
     override val jumpBackIn = "تابع من حيث توقفت"
     override fun month(month: Int) = MONTHS[month - 1]
 
@@ -1864,7 +1864,7 @@ object ArabicStrings :
     override fun removeRecentSearch(query: String) = "إزالة «$query»"
     override val suggestions = "اقتراحات"
     override val hasTodos = "فيها مهام"
-    override val hasPictures = "فيها صور"
+    override val hasPictures = "فيها وسائط"
     override val inFolderFilter = "في مجلد"
     override val anyDateFilter = "وقت التعديل"
     override val last7Days = "آخر 7 أيام"

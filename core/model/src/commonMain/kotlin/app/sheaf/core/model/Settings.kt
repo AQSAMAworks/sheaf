@@ -65,6 +65,8 @@ data class AppSettings(
     val appIcon: AppIcon = AppIcon.Sheaf,
     /** Play the chosen icon's signature animation when the app opens. */
     val launchAnimation: Boolean = true,
+    /** Whose map it is, and what they see of it, was read here before the first one. */
+    val knowsMap: Boolean = false,
     /** When everything was last backed up into a file, in milliseconds since the Unix epoch. */
     val lastBackup: Long? = null,
     val backups: BackupPlan = BackupPlan(),

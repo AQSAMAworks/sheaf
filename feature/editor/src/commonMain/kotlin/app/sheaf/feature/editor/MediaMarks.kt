@@ -13,15 +13,6 @@ import kotlin.math.roundToInt
 /** How tall a note's map is for its width. */
 internal const val MapShape = .44f
 
-/** A length of time as a recorder shows it: "0:07", "12:40", "1:02:09". */
-internal fun clock(ms: Long): String {
-    val seconds = (ms.coerceAtLeast(0) + 500) / 1000
-    fun two(n: Long) = n.toString().padStart(2, '0')
-    val hours = seconds / 3600
-    val rest = "${if (hours > 0) two(seconds / 60 % 60) else seconds / 60 % 60}:${two(seconds % 60)}"
-    return if (hours > 0) "$hours:$rest" else rest
-}
-
 /** Millionths of a degree as people write them, four places after the point: "33.3152° N, 44.3661° E", within 11 metres. */
 internal fun coordinates(latitude: Int, longitude: Int): String {
     fun part(value: Int, plus: Char, minus: Char): String {

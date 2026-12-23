@@ -3,6 +3,7 @@ package app.sheaf.feature.editor
 
 import app.sheaf.core.data.MapSource
 import app.sheaf.core.data.WhereAmI
+import app.sheaf.core.model.NoteId
 
 /** Takes a picture that was chosen or taken: its bytes and MIME type. */
 typealias TakePicture = suspend (bytes: ByteArray, mimeType: String) -> Unit
@@ -12,10 +13,10 @@ typealias TakePicture = suspend (bytes: ByteArray, mimeType: String) -> Unit
  * a capture harness has nothing at all.
  */
 class NoteMedia(
-    /** Asks for any number of pictures and hands them over one by one, in the order they were chosen. */
-    val choosePictures: (suspend (TakePicture) -> Unit)? = null,
-    /** Opens the camera, and hands over what it took. */
-    val photograph: (suspend (TakePicture) -> Unit)? = null,
+    /** Asks for any number of pictures for a note and hands them over one by one, in the order they were chosen. */
+    val choosePictures: (suspend (NoteId, TakePicture) -> Unit)? = null,
+    /** Opens the camera for a note, and hands over what it took. */
+    val photograph: (suspend (NoteId, TakePicture) -> Unit)? = null,
     val recorder: VoiceRecorder? = null,
     val player: SoundPlayer? = null,
     val maps: MapSource? = null,

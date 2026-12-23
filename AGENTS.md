@@ -23,10 +23,13 @@ they report changes and redraw from the engine. The README has the full picture.
 - Backups: `BackupArchive.kt` (`:core:data`, `jvmShared`) writes and reads the ZIP, `backup.rs` restores. Restoring only
   adds; it never deletes or replaces what is here. What is in a ZIP is untrusted: ids and sizes are checked, and no name in
   it is ever used as a path. The platform only picks the file (`BackupFiles`).
-- Automatic backups: `AutoBackups.kt` decides when one is due and which old ones go (only files it made itself), the platform
-  gives it a shelf and wakes it (`BackupJob` on Android, a loop while the desktop app runs).
+- Automatic backups: `AutoBackups.kt` decides when one is due and which old ones go (only files this device made: their
+  names carry its mark, since two devices may share a folder), the platform gives it a shelf and wakes it (`BackupJob` on
+  Android, a loop while the desktop app runs).
 - Pictures, places and recordings are blocks whose text is their name (`BlockKind.isNamed`). A platform brings them in
-  through `NoteMedia`; each part may be null, and the editor offers only what is there. The map and its search are a
+  through `NoteMedia`; each part may be null, and the editor offers only what is there. Pictures are asked for by the
+  note's id, so a photo finds its note even when Android ended the app behind the camera, and a recorder keeps its file
+  until the note has it (`Recorded.letGo`). Until `AppSettings.knowsMap`, nothing is asked of the map. It and its search are a
   `MapSource`; `OpenStreetMap` (`:core:sync`) keeps to the rules of the volunteers who run them (says which app asks, keeps
   what it was given, searches only when asked, one name a second), so keep those when changing it. Tests and captures use
   `SampleMedia.kt`, never the real map.

@@ -6,18 +6,10 @@ import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.LibraryCounts
+import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.TextStyle
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,6 +19,15 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NoteRepositoryTest {
@@ -61,6 +62,20 @@ class NoteRepositoryTest {
         assertEquals("Draft", notes.notes.first().single().title)
         assertEquals(id, notes.search("first").first().single().id)
         session.close()
+    }
+
+    @Test
+    fun picturesThatComeLateGoToTheEndOfTheirNoteOrOneOfTheirOwn() = runTest {
+        val notes = repository()
+        val id = notes.importMarkdown("# Trip\n\n- one\n    - two")
+        val hashes = listOf(1, 2).map { notes.putAttachment(byteArrayOf(it.toByte()), "image/png") }
+        notes.addPictures(id, hashes)
+        fun pictures(note: NoteId) = store.openNote(note).let { made -> made.blocks().also { made.close() } }
+        assertEquals(hashes, pictures(id).takeLast(2).map { (it.kind as BlockKind.Image).attachment })
+        notes.deleteForever(id)
+        notes.addPictures(id, hashes.take(1))
+        val own = notes.notes.first().single()
+        assertEquals(hashes.take(1), pictures(own.id).mapNotNull { (it.kind as? BlockKind.Image)?.attachment })
     }
 
     @Test

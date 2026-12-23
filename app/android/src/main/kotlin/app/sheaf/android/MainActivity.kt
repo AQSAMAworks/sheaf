@@ -65,6 +65,7 @@ import app.sheaf.core.designsystem.LocalDeviceLock
 import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.engine.EngineException
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.NoteId
@@ -89,6 +90,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -110,9 +112,17 @@ class MainActivity : ComponentActivity() {
     /** Picker requests in flight; they outlive this activity when it is made again while a picker is open. */
     private val picks: PendingPicks by viewModels()
 
+    /** The note the picker or the camera was last opened for, and the camera's file. Saved, unlike [picks], for when Android ends the app behind them. */
+    private var picturesFor: NoteId? = null
+    private var photo: File? = null
+
     // Registered again by each new activity; the system hands a result to whichever is current.
-    private val pickPictures = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { picks.finishPictures(it) }
-    private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { picks.finishPhoto(it) }
+    private val pickPictures = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        if (!picks.finishPictures(uris)) bringLate { take -> readPictures(uris, take) }
+    }
+    private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { took ->
+        if (!picks.finishPhoto(took) && took) bringLate(::readPhoto)
+    }
     private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picks.finishDocuments(it) }
     private val createZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { picks.finishExport(it) }
     private val openZip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { picks.finishBackup(it) }
@@ -153,6 +163,10 @@ class MainActivity : ComponentActivity() {
         // ended while it still waited behind the app lock.
         if (savedInstanceState == null || (savedInstanceState.getBoolean(STATE_WAITING) && !arrivals.kept)) take(intent)
         arrivals.kept = true
+        savedInstanceState?.let {
+            picturesFor = it.getString(STATE_PICTURES_FOR)?.let(::NoteId)
+            photo = it.getString(STATE_PHOTO)?.let(::File)
+        }
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
         setContent {
             // The store opens (and migrates its schema, on the first start of a new version) off the main thread;
@@ -226,7 +240,7 @@ class MainActivity : ComponentActivity() {
                 commands = arrivals.taken,
                 version = version,
                 sync = ready.sync,
-                slots = SettingsSlots(::pickSaveFolder, ::saveFolderName, backups, autoBackupPlace),
+                slots = SettingsSlots(::pickSaveFolder, ::saveFolderName, backups, autoBackupPlace, ready::backUpNow),
                 lock = Lock,
                 playLaunchAnimation = true,
             )
@@ -272,6 +286,8 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_WAITING, arrivals.waiting)
+        outState.putString(STATE_PICTURES_FOR, picturesFor?.value)
+        outState.putString(STATE_PHOTO, photo?.path)
     }
 
     override fun onStop() {
@@ -351,12 +367,17 @@ class MainActivity : ComponentActivity() {
      * reads them, so what arrives after this activity was made again still loads (the editor waits in a scope that
      * outlives the activity).
      */
-    private suspend fun choosePictures(take: TakePicture) {
+    private suspend fun choosePictures(note: NoteId, take: TakePicture) {
+        picturesFor = note
         val request = picks.startPictures()
         pickPictures.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly, isOrderedSelection = true))
+        readPictures(request.await(), take)
+    }
+
+    private suspend fun readPictures(uris: List<Uri>, take: TakePicture) {
         val resolver = applicationContext.contentResolver
         // One at a time: many large pictures at once would fill the memory.
-        for (uri in request.await()) {
+        for (uri in uris) {
             val picture = withContext(Dispatchers.IO) {
                 runCatching { resolver.readAtMost(uri, MAX_IMAGE_BYTES)?.let { it to (resolver.getType(uri) ?: "image/*") } }.getOrNull()
             }
@@ -365,13 +386,12 @@ class MainActivity : ComponentActivity() {
     }
 
     /** A photo from the phone's own camera app, which needs no permission of ours: it writes into a file lent to it. */
-    private suspend fun photograph(take: TakePicture) {
+    private suspend fun photograph(note: NoteId, take: TakePicture) {
         val folder = File(cacheDir, "camera")
-        val file = File(folder, "photo.jpg")
-        withContext(Dispatchers.IO) {
-            folder.mkdirs()
-            file.delete()
-        }
+        val file = File(folder, "photo ${System.currentTimeMillis()}.jpg")
+        withContext(Dispatchers.IO) { folder.mkdirs() }
+        picturesFor = note
+        photo = file
         val request = picks.startPhoto()
         try {
             takePhoto.launch(FileProvider.getUriForFile(this, "$packageName.exports", file))
@@ -379,12 +399,36 @@ class MainActivity : ComponentActivity() {
             picks.finishPhoto(false)
             return
         }
-        if (!request.await()) return
+        if (request.await()) readPhoto(take)
+    }
+
+    private suspend fun readPhoto(take: TakePicture) {
+        val file = photo ?: return
         val bytes = withContext(Dispatchers.IO) {
             val fits = file.length() in 1..MAX_IMAGE_BYTES
             runCatching { if (fits) file.readBytes() else null }.getOrNull().also { file.delete() }
         }
         if (bytes == null) tooLarge() else take(bytes, "image/jpeg")
+    }
+
+    /**
+     * Pictures for a note whose editor isn't waiting any more: Android ends an app behind the camera when the camera needs
+     * the memory, and starts it again with the photo. They go to the end of that note.
+     */
+    private fun bringLate(ask: suspend (TakePicture) -> Unit) {
+        val note = picturesFor ?: return
+        lifecycleScope.launch {
+            val notes = Notes.open(applicationContext).notes
+            withContext(NonCancellable) {
+                val hashes = ArrayList<String>()
+                try {
+                    ask { bytes, mimeType -> hashes += notes.putAttachment(bytes, mimeType) }
+                } catch (_: EngineException) {
+                    toast { it.notStored }
+                }
+                if (hashes.isNotEmpty()) notes.addPictures(note, hashes)
+            }
+        }
     }
 
     /**
@@ -512,7 +556,8 @@ class MainActivity : ComponentActivity() {
     private suspend fun clearOldExports() = withContext(Dispatchers.IO) {
         val before = System.currentTimeMillis() - 60 * 60 * 1000
         // This runs each time the screen is made, so what is in use now stays.
-        val leftOver = listOf("camera", DeviceVoiceRecorder.FOLDER).flatMap { File(cacheDir, it).listFiles().orEmpty().toList() }
+        val recording = Notes.ready()?.recorder?.file
+        val leftOver = listOf("camera", DeviceVoiceRecorder.FOLDER).flatMap { File(cacheDir, it).listFiles().orEmpty().toList() } - setOfNotNull(recording)
         (exportsDir().listFiles().orEmpty().toList() + leftOver + DeviceBackups.copies(cacheDir)).filter { it.lastModified() < before }.forEach { it.delete() }
     }
 
@@ -530,6 +575,8 @@ class MainActivity : ComponentActivity() {
         const val ACTION_OPEN_NOTE = "app.sheaf.action.OPEN_NOTE"
 
         private const val STATE_WAITING = "waiting"
+        private const val STATE_PICTURES_FOR = "picturesFor"
+        private const val STATE_PHOTO = "photo"
 
         /** The most text a shared or imported file may hold: far more than any note, short of filling memory. */
         private const val MAX_TEXT_BYTES = 5 * 1024 * 1024
@@ -584,7 +631,7 @@ internal object Notes {
         bell: ReminderBell,
         app: Context,
         /** Sets when the next backup is made. */
-        planBackup: suspend (AutoBackups) -> Unit,
+        private val planBackup: suspend (AutoBackups) -> Unit,
     ) {
         /** Asks the person for what a recording or a place needs, while there is a screen to ask on. */
         var allow: (suspend (List<String>) -> Boolean)? = null
@@ -605,6 +652,12 @@ internal object Notes {
             // A plan that changed counts from now on, wherever it was changed. How the last one went is no part of it.
             scope.launch { settings.settings.map { it.backups.copy(failed = false) }.distinctUntilChanged().collect { planBackup(autoBackups) } }
         }
+
+        /** Makes an automatic backup now, and goes on from there. Not cut short by leaving the settings. */
+        suspend fun backUpNow() = scope.launch {
+            autoBackups.make(asked = true)
+            planBackup(autoBackups)
+        }.join()
 
         fun checkReminders() {
             scope.launch { reminding.check() }
@@ -640,7 +693,7 @@ internal object Notes {
                 val app = context.applicationContext
                 val strings = { appStrings(settings.settings.value.language, Locale.getDefault().toLanguageTag()) }
                 val notes = NoteRepository(store, scope, Dispatchers.IO, edits = Dispatchers.Main)
-                val backups = AutoBackups(notes, settings, DeviceShelf(app.contentResolver), untitled = { strings().untitled })
+                val backups = AutoBackups(notes, settings, DeviceShelf(app.contentResolver, app.noBackupFilesDir), untitled = { strings().untitled })
                 Open(notes, settings, scope, AndroidSyncPlatform(app), backups, ReminderAlarms(app, strings), app) { BackupJob.schedule(app, it) }
             }.also { instance = it }
         }
@@ -724,16 +777,11 @@ internal class PendingPicks : ViewModel() {
         export = it
     }
 
-    fun finishPictures(uris: List<Uri>) {
-        pictures?.complete(uris)
-        pictures = null
-    }
+    /** False when nobody waits for them any more. */
+    fun finishPictures(uris: List<Uri>): Boolean = (pictures?.complete(uris) == true).also { pictures = null }
 
-    /** Whether the camera [took] one. */
-    fun finishPhoto(took: Boolean) {
-        photo?.complete(took)
-        photo = null
-    }
+    /** Whether the camera [took] one. False when nobody waits for it any more. */
+    fun finishPhoto(took: Boolean): Boolean = (photo?.complete(took) == true).also { photo = null }
 
     fun finishDocuments(uris: List<Uri>) {
         documents?.complete(uris)

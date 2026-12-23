@@ -59,12 +59,23 @@ class AutoBackupsTest {
     @Test
     fun onlyTheOldestOfItsOwnMakeRoom() {
         val names = listOf(
-            "Sheaf auto 2026-12-20 0300.zip", "Sheaf auto 2026-12-22 0300.zip", "Sheaf auto 2026-12-22 0300 (1).zip", "Sheaf auto 2026-12-21 0300.zip",
-            "Sheaf 2026-01-01.zip", "Sheaf auto 2026-12-19 0300.zip.txt", "taxes.zip",
+            "Sheaf auto 2026-12-20 0300 a3f9.zip", "Sheaf auto 2026-12-22 0300 a3f9.zip", "Sheaf auto 2026-12-22 0300 a3f9 (1).zip", "Sheaf auto 2026-12-21 0300 a3f9.zip",
+            // Another device's, in a folder both keep them in, and what isn't one of these at all.
+            "Sheaf auto 2026-12-18 0300 07bc.zip", "Sheaf 2026-01-01.zip", "Sheaf auto 2026-12-19 0300 a3f9.zip.txt", "taxes.zip",
         )
-        assertEquals(setOf("Sheaf auto 2026-12-20 0300.zip", "Sheaf auto 2026-12-21 0300.zip"), outgrown(names, keep = 2).toSet())
-        assertEquals(emptyList(), outgrown(names, keep = 0))
-        assertEquals("Sheaf auto 2026-12-23 0905.zip", autoBackupName(at("2026-12-23T09:05"), zone))
+        assertEquals(setOf("Sheaf auto 2026-12-20 0300 a3f9.zip", "Sheaf auto 2026-12-21 0300 a3f9.zip"), outgrown(names, keep = 2, mark = "a3f9").toSet())
+        assertEquals(emptyList(), outgrown(names, keep = 0, mark = "a3f9"))
+        assertEquals("Sheaf auto 2026-12-23 0905 a3f9.zip", autoBackupName(at("2026-12-23T09:05"), zone, "a3f9"))
+    }
+
+    @Test
+    fun aDevicesMarkStaysTheSame() {
+        val here = Files.createTempDirectory("sheaf-mark").toFile()
+        val mark = backupMark(here)
+        assertTrue(Regex("[0-9a-f]{4}").matches(mark), mark)
+        assertEquals(mark, backupMark(here))
+        here.resolve("backup-mark").writeText("../..")
+        assertTrue(Regex("[0-9a-f]{4}").matches(backupMark(here)))
     }
 
     private class Shelf(val dir: File) : BackupShelf {
@@ -79,6 +90,8 @@ class AutoBackupsTest {
         override suspend fun remove(folder: String?, name: String) {
             File(dir, name).delete()
         }
+
+        override suspend fun mark() = "a3f9"
     }
 
     @Test
@@ -128,5 +141,11 @@ class AutoBackupsTest {
         auto.make()
         assertEquals(2, shelf.names(null).size)
         assertTrue(first !in shelf.names(null), "the oldest made room")
+
+        // Asked for by hand, it waits for nothing.
+        clock += 60_000L
+        assertTrue(auto.nextAt()!! > clock)
+        auto.make(asked = true)
+        assertEquals(clock, settings.settings.value.lastBackup)
     }
 }

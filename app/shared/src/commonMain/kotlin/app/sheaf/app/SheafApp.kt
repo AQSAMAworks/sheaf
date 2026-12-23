@@ -664,6 +664,7 @@ private fun Shell(
                             onNew = if (stacked) ({ newNote(NewNoteKind.Text) }) else null,
                             onDuplicated = ::open,
                             media = media,
+                            onMapKnown = { change { it.copy(knowsMap = true) } },
                             wide = layout != ShellLayout.Compact,
                             onTrashed = { id ->
                                 scope.launch {
@@ -698,7 +699,7 @@ private fun Shell(
                             LibraryGlance(
                                 notes = list.size,
                                 folders = folders.size,
-                                changed = settings.lastBackup.let { at -> list.count { at == null || it.updatedAt > at } },
+                                changed = settings.lastBackup.let { at -> list.count { at == null || it.changedSince(at) } },
                                 reminding = list.any { note -> note.details.remindAt?.let { it > now } == true },
                                 locked = list.count { it.details.locked },
                             )
@@ -733,6 +734,7 @@ private fun Shell(
                         syncSummary = sync?.let { syncSummary(it) },
                         library = library,
                         autoBackupPlace = slots.autoBackups,
+                        onBackUpNow = slots.backUpNow,
                     )
                 }
             }

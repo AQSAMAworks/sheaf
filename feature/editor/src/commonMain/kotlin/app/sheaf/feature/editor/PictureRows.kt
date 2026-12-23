@@ -163,8 +163,9 @@ internal fun PictureRow(block: Block, kind: BlockKind.Image, aspect: Float?, too
         BoxWithConstraints {
             val shape = aspect ?: (1 / .6f)
             val shown = if (whole) shape else shape.coerceIn(NarrowestShape, maxOf(NarrowestShape, maxWidth / 96.dp))
-            val height = if (whole) maxWidth / shown else minOf(maxWidth / shown, LoneHeight)
-            PictureCell(block, kind, tools, RoundedCornerShape(OuterCorner), among = false, Modifier.size(minOf(maxWidth, height * shown), height))
+            // One that would stop just short of the margins goes all the way: a hair's difference looks like a mistake.
+            val width = if (whole || LoneHeight * shown > maxWidth * .9f) maxWidth else LoneHeight * shown
+            PictureCell(block, kind, tools, RoundedCornerShape(OuterCorner), among = false, Modifier.size(width, width / shown))
         }
         if (block.text.isNotBlank()) {
             Text(

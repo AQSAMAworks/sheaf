@@ -14,4 +14,6 @@ class SettingsSlots(
     val backups: BackupFiles? = null,
     /** Where the backups Sheaf makes by itself go when nobody chose a folder; null where it makes none. */
     val autoBackups: AutoBackupPlace? = null,
+    /** Makes one of those now, for when the last didn't work. How it went is in the settings. */
+    val backUpNow: (suspend () -> Unit)? = null,
 )

@@ -160,7 +160,7 @@ abstract class SettingsShots(private val shard: Int) {
                                 saveExport = { true },
                                 version = "0.1.0",
                                 start = ShellStart(ShellRoute(detail = DetailKey.Settings, settingsPage = shot.page?.name)),
-                                slots = SettingsSlots(pickSaveFolder = { null }, backups = NoBackups, autoBackups = AutoBackupPlace.Downloads),
+                                slots = SettingsSlots(pickSaveFolder = { null }, backups = NoBackups, autoBackups = AutoBackupPlace.Downloads, backUpNow = {}),
                                 sync = ShotSync,
                                 lock = lock,
                             )

@@ -5948,7 +5948,17 @@ data class NoteSummary (
     var `wordCount`: kotlin.UInt
     , 
     /**
-     * Its look, date, lock and reminder. A locked note has no preview, picture or to-dos here.
+     * How long the note's recordings are together, in milliseconds; 0 when it has none.
+     */
+    var `voiceMs`: kotlin.UInt
+    , 
+    /**
+     * When another device's edit last reached this one, by this device's clock; 0 when none has.
+     */
+    var `arrivedAt`: kotlin.Long
+    , 
+    /**
+     * Its look, date, lock and reminder. A locked note has no preview, picture, recording or to-dos here.
      */
     var `details`: NoteDetails
     
@@ -5981,6 +5991,8 @@ public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
             FfiConverterUInt.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterLong.read(buf),
             FfiConverterTypeNoteDetails.read(buf),
         )
     }
@@ -6000,6 +6012,8 @@ public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
             FfiConverterUInt.allocationSize(value.`doneTodos`) +
             FfiConverterOptionalString.allocationSize(value.`thumbnail`) +
             FfiConverterUInt.allocationSize(value.`wordCount`) +
+            FfiConverterUInt.allocationSize(value.`voiceMs`) +
+            FfiConverterLong.allocationSize(value.`arrivedAt`) +
             FfiConverterTypeNoteDetails.allocationSize(value.`details`)
     )
 
@@ -6018,6 +6032,8 @@ public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
             FfiConverterUInt.write(value.`doneTodos`, buf)
             FfiConverterOptionalString.write(value.`thumbnail`, buf)
             FfiConverterUInt.write(value.`wordCount`, buf)
+            FfiConverterUInt.write(value.`voiceMs`, buf)
+            FfiConverterLong.write(value.`arrivedAt`, buf)
             FfiConverterTypeNoteDetails.write(value.`details`, buf)
     }
 }

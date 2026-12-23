@@ -577,6 +577,16 @@ impl NoteDoc {
         map
     }
 
+    /// How long the note's recordings are together, in milliseconds.
+    pub(crate) fn voice_ms(&self) -> u32 {
+        self.blocks()
+            .into_iter()
+            .fold(0, |sum: u32, block| match block.kind {
+                BlockKind::Audio { duration_ms, .. } => sum.saturating_add(duration_ms),
+                _ => sum,
+            })
+    }
+
     /// The strokes of each drawing, for the store to keep their pictures.
     pub(crate) fn drawings(&self) -> Vec<Vec<Stroke>> {
         self.blocks()

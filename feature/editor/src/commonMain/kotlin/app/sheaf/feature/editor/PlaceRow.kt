@@ -48,8 +48,6 @@ import app.sheaf.core.model.BlockKind
 import coil3.compose.AsyncImage
 
 /** The map is open: to add a place, or on the one of [block]. */
-internal class Placing(val block: Block?)
-
 /** What the screen does for the places in a note. */
 internal class PlaceTools(
     /** Opens the map on a place, to look around or to move it. Null without a map. */
@@ -90,7 +88,7 @@ internal fun PlaceRow(block: Block, kind: BlockKind.Place, controller: EditorCon
             .fillMaxWidth()
             .padding(vertical = 8.dp)
             .clip(shape)
-            .background(colors.surfaceContainerLowest)
+            .background(SheafTheme.extras.paperCard)
             .border(1.dp, colors.outlineVariant, shape),
     ) {
         BoxWithConstraints(

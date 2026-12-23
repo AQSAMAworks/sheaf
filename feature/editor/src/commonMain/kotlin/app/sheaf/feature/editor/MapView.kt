@@ -50,17 +50,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.GeoPoint
 import app.sheaf.core.data.MapSource
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
@@ -75,6 +64,18 @@ import kotlin.math.sin
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the web's maps end, near the poles. */
 private const val LastLatitude = 85.0511
@@ -102,10 +103,27 @@ internal class MapCamera(at: GeoPoint, zoom: Float) {
     var zoom by mutableFloatStateOf(zoom.coerceIn(Farthest, Nearest))
         private set
 
+    /** Whether a finger has it, or it still glides from one. */
+    var held by mutableStateOf(false)
+
+    private var goal by mutableStateOf<Pair<GeoPoint, Float>?>(null)
+    private var flight: Job? = null
+
     /** Whether it moves just now, by a finger or by itself. */
-    var moving by mutableStateOf(false)
+    val moving: Boolean get() = held || goal != null
 
     val at: GeoPoint get() = pointAt(x, y)
+
+    /** Where it will be once it gets there: what is chosen while it flies is where it flies to. */
+    val headed: GeoPoint get() = goal?.first ?: at
+    val headedZoom: Float get() = goal?.second ?: zoom
+
+    /** A hand has it now: a flight ends where it is. */
+    fun take() {
+        flight?.cancel()
+        flight = null
+        goal = null
+    }
 
     /** How wide the whole world is, with squares [side] wide. */
     fun world(side: Float): Double = side * 2.0.pow(zoom.toDouble())
@@ -126,8 +144,11 @@ internal class MapCamera(at: GeoPoint, zoom: Float) {
         y = (y + from.y / before - from.y / after).coerceIn(0.0, 1.0)
     }
 
-    /** Goes to [to]: up, over and down again when it is far, so one sees where that is. */
-    suspend fun flyTo(to: GeoPoint, near: Float, side: Float, window: IntSize) {
+    /** Goes to [to]: up, over and down again when it is far, so one sees where that is. A later flight takes over from it. */
+    suspend fun flyTo(to: GeoPoint, near: Float, side: Float, window: IntSize) = coroutineScope {
+        take()
+        val mine = coroutineContext.job
+        flight = mine
         val (x0, y0, z0) = Triple(x, y, zoom)
         // The short way round the world.
         val dx = (worldX(to.longitude) - x0).let { it - floor(it + .5) }
@@ -135,7 +156,7 @@ internal class MapCamera(at: GeoPoint, zoom: Float) {
         val end = near.coerceIn(Farthest, Nearest)
         val screens = hypot(dx, dy) * side * 2.0.pow(minOf(z0, end).toDouble()) / maxOf(window.width, 1)
         val rise = if (screens > 1.5) log2(screens).toFloat().coerceAtMost(minOf(z0, end) - Farthest) else 0f
-        moving = true
+        goal = to to end
         try {
             Animatable(0f).animateTo(1f, tween(if (screens < .2) 260 else 700, easing = FastOutSlowInEasing)) {
                 x = (x0 + dx * value).let { it - floor(it) }
@@ -143,7 +164,10 @@ internal class MapCamera(at: GeoPoint, zoom: Float) {
                 zoom = (z0 + (end - z0) * value - rise * sin(PI * value).toFloat()).coerceIn(Farthest, Nearest)
             }
         } finally {
-            moving = false
+            if (flight === mine) {
+                flight = null
+                goal = null
+            }
         }
     }
 
@@ -231,6 +255,7 @@ internal fun MapView(camera: MapCamera, tiles: MapTiles, darkened: Boolean, onMo
                         val event = awaitPointerEvent()
                         if (event.type != PointerEventType.Scroll) continue
                         val change = event.changes.firstOrNull() ?: continue
+                        camera.take()
                         onMoved()
                         camera.zoomBy(2f.pow((-change.scrollDelta.y * .35f).coerceIn(-1f, 1f)), change.position - Offset(size.width / 2f, size.height / 2f), side)
                         change.consume()
@@ -240,6 +265,7 @@ internal fun MapView(camera: MapCamera, tiles: MapTiles, darkened: Boolean, onMo
             .pointerInput(camera, side) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    camera.take()
                     scope.launch { glide.stop() }
                     val speed = VelocityTracker()
                     var going = false
@@ -255,7 +281,7 @@ internal fun MapView(camera: MapCamera, tiles: MapTiles, darkened: Boolean, onMo
                         pressed.first().let { speed.addPosition(it.uptimeMillis, it.position) }
                         if (!going && (way.getDistance() > viewConfiguration.touchSlop || pressed.size > 1)) {
                             going = true
-                            camera.moving = true
+                            camera.held = true
                             onMoved()
                         }
                         if (!going) continue
@@ -269,7 +295,7 @@ internal fun MapView(camera: MapCamera, tiles: MapTiles, darkened: Boolean, onMo
                     val thrown = speed.calculateVelocity()
                     // Two fingers leave one after the other, which is no throw.
                     if (fingers > 1 || hypot(thrown.x, thrown.y) < 200f) {
-                        camera.moving = false
+                        camera.held = false
                         return@awaitEachGesture
                     }
                     scope.launch {
@@ -281,7 +307,7 @@ internal fun MapView(camera: MapCamera, tiles: MapTiles, darkened: Boolean, onMo
                                 last = value
                             }
                         } finally {
-                            camera.moving = false
+                            camera.held = false
                         }
                     }
                 }

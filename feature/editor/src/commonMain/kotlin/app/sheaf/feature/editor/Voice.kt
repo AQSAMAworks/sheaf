@@ -30,8 +30,11 @@ enum class RecordingStart { Started, Denied, Failed }
 /** A recording as it is being made: how long it is, and how loud its last moments were, 0 to 1, newest last. */
 data class RecordingNow(val elapsedMs: Long, val paused: Boolean, val recent: List<Float>, val full: Boolean = false)
 
-/** A finished recording. [levels] draws its loudness, as a note keeps it. */
-class Recorded(val bytes: ByteArray, val mimeType: String, val durationMs: Long, val levels: String)
+/**
+ * A finished recording. [levels] draws its loudness, as a note keeps it. [letGo] is called once the note has it: until then
+ * the recorder keeps whatever file it is in.
+ */
+class Recorded(val bytes: ByteArray, val mimeType: String, val durationMs: Long, val levels: String, val letGo: () -> Unit = {})
 
 /** Plays recordings, one at a time: starting one stops the other. */
 interface SoundPlayer {

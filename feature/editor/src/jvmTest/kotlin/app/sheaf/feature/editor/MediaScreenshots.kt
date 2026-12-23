@@ -25,15 +25,16 @@ import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.NoteId
+import java.nio.file.Files
+import kotlin.test.Test
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
-import java.nio.file.Files
-import kotlin.test.Test
 
 /** Pictures, places and recordings in a note, and the screens that bring them in. */
 @OptIn(ExperimentalTestApi::class)
@@ -41,7 +42,7 @@ class MediaScreenshots : EditorHarness() {
     private val river = GeoPoint(33_337_900, 44_393_300)
 
     private fun media(strings: SheafStrings, recorder: VoiceRecorder = FakeRecorder(), player: SoundPlayer = FakePlayer()) = NoteMedia(
-        choosePictures = {}, photograph = {}, recorder = recorder, player = player,
+        choosePictures = { _, _ -> }, photograph = { _, _ -> }, recorder = recorder, player = player,
         maps = SampleMap(
             if (strings.rightToLeft) {
                 listOf(FoundPlace("شارع المتنبي", "الرصافة، بغداد، العراق", river), FoundPlace("مقهى الشابندر", "شارع المتنبي، بغداد، العراق", river), FoundPlace("المتنبي", "المنصور، بغداد، العراق", river))
@@ -88,8 +89,8 @@ class MediaScreenshots : EditorHarness() {
     }
 
     @Composable
-    private fun Screen(seeded: Seeded, media: NoteMedia, wide: Boolean = false) =
-        NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, media = media, wide = wide)
+    private fun Screen(seeded: Seeded, media: NoteMedia, wide: Boolean = false, knowsMap: Boolean = true) =
+        NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, media = media, wide = wide, settings = AppSettings(knowsMap = knowsMap))
 
     private fun ComposeUiTest.scrollTo(row: Int) {
         onNode(hasScrollToIndexAction()).performScrollToIndex(row)
@@ -176,6 +177,7 @@ class MediaScreenshots : EditorHarness() {
         for (strings in listOf<SheafStrings>(EnglishStrings, ArabicStrings)) {
             val lang = if (strings.rightToLeft) "ar" else "en"
             val seeded = note(strings)
+            shoot("media-$lang-map-words", dark = !strings.rightToLeft, strings = strings, still = true, act = { openMap(strings) }) { Screen(seeded, media(strings), knowsMap = false) }
             shoot("media-$lang-map", dark = strings.rightToLeft, strings = strings, still = true, act = { openMap(strings) }) { Screen(seeded, media(strings)) }
             shoot("media-$lang-map-search", dark = !strings.rightToLeft, strings = strings, still = true, act = {
                 openMap(strings)

@@ -108,6 +108,8 @@ class DesktopSoundPlayer internal constructor(private val open: (rate: Int, chan
             val tempo = Tempo(rate, channels)
             open(rate, channels).use { speaker ->
                 var read = position() * rate / 1000
+                // What a pause came in the middle of: the first thing heard when it goes on.
+                var rest = ShortArray(0)
                 while (!ended) {
                     synchronized(lock) {
                         if (paused) speaker.pause()
@@ -121,6 +123,7 @@ class DesktopSoundPlayer internal constructor(private val open: (rate: Int, chan
                         reader.seek(ms.toUInt())
                         read = ms * rate / 1000
                         at = ms
+                        rest = ShortArray(0)
                         // Unless it was dragged on while this was looking for the place.
                         synchronized(lock) { if (wanted == ms) wanted = null }
                     }
@@ -129,13 +132,16 @@ class DesktopSoundPlayer internal constructor(private val open: (rate: Int, chan
                         tempo.clear()
                         tempo.speed = speed
                     }
-                    val piece = reader.next()
-                    if (piece.isEmpty()) return speaker.drain()
-                    val samples = ShortArray(piece.size / 2)
-                    ByteBuffer.wrap(piece).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
-                    read += samples.size / channels
-                    speaker.play(tempo.take(samples)) { !ended && !paused && wanted == null }
-                    at = ((read - tempo.waitingFrames - speaker.unheard * speed) * 1000 / rate).toLong().coerceAtLeast(0)
+                    if (rest.isEmpty()) {
+                        val piece = reader.next()
+                        if (piece.isEmpty()) return speaker.drain()
+                        val samples = ShortArray(piece.size / 2)
+                        ByteBuffer.wrap(piece).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
+                        read += samples.size / channels
+                        rest = tempo.take(samples)
+                    }
+                    rest = rest.copyOfRange(speaker.play(rest) { !ended && !paused && wanted == null }, rest.size)
+                    at = ((read - tempo.waitingFrames - (rest.size / channels + speaker.unheard) * speed) * 1000 / rate).toLong().coerceAtLeast(0)
                 }
             }
         }
@@ -147,8 +153,8 @@ internal interface Speaker : AutoCloseable {
     /** Frames taken and not heard yet. */
     val unheard: Int
 
-    /** Takes [samples], stopping early when it should no longer [goOn]. */
-    fun play(samples: ShortArray, goOn: () -> Boolean)
+    /** Takes [samples], stopping early when it should no longer [goOn]. Returns how many it took. */
+    fun play(samples: ShortArray, goOn: () -> Boolean): Int
 
     fun pause()
 
@@ -170,7 +176,7 @@ private class SystemSpeaker(rate: Int, private val channels: Int) : Speaker {
 
     override val unheard: Int get() = (line.bufferSize - line.available()) / (channels * 2)
 
-    override fun play(samples: ShortArray, goOn: () -> Boolean) {
+    override fun play(samples: ShortArray, goOn: () -> Boolean): Int {
         val bytes = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN).apply { asShortBuffer().put(samples) }.array()
         val piece = line.format.frameRate.toInt() / 50 * channels * 2
         var at = 0
@@ -179,6 +185,7 @@ private class SystemSpeaker(rate: Int, private val channels: Int) : Speaker {
             if (written <= 0) break
             at += written
         }
+        return at / 2
     }
 
     override fun pause() = line.stop()

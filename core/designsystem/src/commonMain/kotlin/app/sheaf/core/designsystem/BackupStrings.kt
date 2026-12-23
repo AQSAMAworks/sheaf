@@ -44,6 +44,10 @@ interface BackupStrings {
     fun autoBackupLocked(count: Int): String
     val autoBackupFailedHint: String
 
+    /** When the next one is due, if there is anything new by then. */
+    fun nextBackup(day: String, time: String): String
+    val backUpNow: String
+
     // Making one
     val backUp: String
     val backUpAbout: String
@@ -119,6 +123,8 @@ internal object EnglishBackupStrings : BackupStrings {
     override fun autoBackupLocked(count: Int) =
         if (count == 1) "1 locked note stays out, since nobody is there to unlock it." else "$count locked notes stay out, since nobody is there to unlock them."
     override val autoBackupFailedHint = "The last automatic backup couldn’t be saved. Check that the folder is still there and has room; Sheaf tries again by itself."
+    override fun nextBackup(day: String, time: String) = "Next backup: $day, $time."
+    override val backUpNow = "Try again now"
 
     override val backUp = "Back up"
     override val backUpAbout = "One ZIP with the notes, their pictures and folders. Sheaf brings them back just as they were, and the Markdown copy inside opens in any app. The trash stays out."
@@ -203,7 +209,7 @@ internal object ArabicBackupStrings : BackupStrings {
     override val autoBackupFailed = "لم تُحفظ آخر نسخة تلقائية"
 
     override val groupAutoBackup = "النسخ التلقائي"
-    override val backupEvery = "بموعد"
+    override val backupEvery = "في موعد محدد"
     override val backupNever = "متوقف"
     override val backupDaily = "كل يوم"
     override val backupWeekly = "كل أسبوع"
@@ -227,6 +233,8 @@ internal object ArabicBackupStrings : BackupStrings {
     override fun autoBackupLocked(count: Int) =
         "لا تشمل ${if (arabicPlural(count.toLong()) == ArabicPlural.Two) "ملاحظتين مقفلتين" else locked(count)}، إذ لا أحد حاضر لفتح القفل."
     override val autoBackupFailedHint = "تعذّر حفظ آخر نسخة تلقائية. تأكد أن المجلد موجود وفيه متسع، وسيعيد Sheaf المحاولة وحده."
+    override fun nextBackup(day: String, time: String) = "النسخة القادمة: $day، $time."
+    override val backUpNow = "حاول الآن"
 
     override val backUp = "نسخة احتياطية"
     override val backUpAbout = "ملف ZIP واحد فيه الملاحظات وصورها ومجلداتها. يعيدها Sheaf كما كانت تمامًا، وفيه نسخة Markdown يفتحها أي تطبيق. لا يشمل سلة المهملات."

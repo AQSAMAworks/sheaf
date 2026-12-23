@@ -63,6 +63,10 @@ fn edits_made_apart_meet_and_then_nothing_is_left_to_send() {
     let id = a.store.import_markdown("# Trip\n\nTickets".into()).unwrap();
     assert_eq!(send(&a, &b), 1);
     assert_eq!(markdown(&b, &id), markdown(&a, &id));
+    // Only where it came in from elsewhere is it known to have arrived.
+    let arrived = |d: &Device| d.store.note(id.clone()).unwrap().unwrap().arrived_at;
+    assert_eq!(arrived(&a), 0);
+    assert!(arrived(&b) > 0);
     // The time travels with the note, so both lists sort alike.
     let times = |d: &Device| {
         let n = d.store.note(id.clone()).unwrap().unwrap();

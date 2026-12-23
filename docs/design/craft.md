@@ -94,12 +94,15 @@ The owner asked for these on 23 December 2026, with June as the thing to beat. B
 | --- | --- | --- |
 | Pictures that follow each other stand in justified rows, each whole and in its own shape. There is no gallery block to make: put pictures side by side and they are one | A photo's shape is part of it, and the note's order already says which belong together | June's strip to swipe through, which hides all but one; square crops |
 | Hold a picture to lift it: let go where it is for its menu, or carry it anywhere | One hold, as on the grip of a line | A handle on each picture |
+| Pictures, places and recordings keep the same margin on both sides, and the grip lies over their edge | A line gives its end margin to the grip; what fills the width would look pushed aside by that | One margin for everything |
 | A caption is the picture's own text, under one alone and over the foot of one among others | It is searched, synced and exported like any words | A field that is always there, empty |
 | One paper clip holds pictures, camera, voice and place | The toolbar has room for what is used every minute; these are used once a note | Four more buttons |
 | Recording is a bar over the toolbar, and the note stays open to write in | People write while someone speaks | A screen or a sheet of its own |
 | Leaving a note, a full recording and quitting the app all keep what was said; only Discard throws it away, and asks after five seconds | It can't be said again | A question on the way out |
 | Sound runs from the left in Arabic too, with its play button on the side reading starts | Every recorder does, and Material says so | A mirrored waveform |
 | A place keeps a picture of its map in the note | It shows on a plane, on every device, and in the PDF, and asks no server again | A live map in the page |
+| The first map is preceded by a few words: whose it is, and what they see. Nothing is asked of them before, nor for a place that came from another device | "Local-first" is a promise, and where someone is looking is about them | A line under the search, read after the fact, or a switch in the settings |
+| What is chosen on the map is what is added, though the map is still on its way or the phone's own place comes late | The person has decided; the machine is only catching up | The middle of the map at that instant |
 | The pin stands still and the map moves under it | The finger never covers what it points at | Dragging a pin |
 | OpenStreetMap, drawn here, darkened for a dark theme | No key, no account, no company watching; and it works on phones without Google | A maps SDK |
 | Backup says how it is doing on its own row of the settings, with a dot only when there has never been one or the last one failed | A warning that is always there is not read. The owner called the card at the top ugly | A card above everything |

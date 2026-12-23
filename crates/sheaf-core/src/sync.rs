@@ -178,8 +178,8 @@ impl NoteStore {
         let saved = store::save(&tx, self.attachments_dir(), &id, &note)?;
         if saved {
             tx.execute(
-                "UPDATE notes SET updated_at = ?2, created_at = min(created_at, ?3) WHERE id = ?1",
-                params![id, before.max(updated_at), created_at],
+                "UPDATE notes SET updated_at = ?2, created_at = min(created_at, ?3), arrived_at = ?4 WHERE id = ?1",
+                params![id, before.max(updated_at), created_at, store::now_ms()],
             )?;
         }
         mark(&tx, &remote, &id, holds)?;

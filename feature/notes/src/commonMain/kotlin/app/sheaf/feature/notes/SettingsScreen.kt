@@ -138,6 +138,7 @@ fun SettingsScreen(
     onRestore: (() -> Unit)? = null,
     library: LibraryGlance? = null,
     autoBackupPlace: AutoBackupPlace? = null,
+    onBackUpNow: (suspend () -> Unit)? = null,
 ) {
     val reminders = LocalReminders.current
     // What the system says about notifications can change while the app is away, or from the row that asks.
@@ -162,7 +163,7 @@ fun SettingsScreen(
         glassOn = Experiment.LiquidGlass in settings.experiments,
     )
     var launching by remember { mutableStateOf<AppIcon?>(null) }
-    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, autoBackupPlace, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onPreviewLaunch = { launching = it })
+    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, autoBackupPlace, onBackUpNow, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onPreviewLaunch = { launching = it })
     var query by rememberSaveable { mutableStateOf("") }
     var marked by remember { mutableStateOf<Setting?>(null) }
     // A page saved by a version, or on a device, that had it.
@@ -376,9 +377,10 @@ private fun Hub(
                     onExpandedChange = {},
                     placeholder = { Text(strings.searchSettings, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, contentDescription = strings.clear) }
-                    },
+                    // Large text on a small phone needs the room for the hint while there is nothing to clear.
+                    trailingIcon = if (query.isEmpty()) null else ({
+                        IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, contentDescription = strings.clear) }
+                    }),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

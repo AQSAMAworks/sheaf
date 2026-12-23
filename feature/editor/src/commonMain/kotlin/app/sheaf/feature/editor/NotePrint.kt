@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
+import app.sheaf.core.designsystem.clock
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.DrawingCanvas

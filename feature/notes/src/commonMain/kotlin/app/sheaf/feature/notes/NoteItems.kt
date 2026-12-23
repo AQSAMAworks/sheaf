@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
-import kotlin.time.Instant
-import kotlinx.datetime.toLocalDateTime
-import kotlinx.datetime.number
-import app.sheaf.core.designsystem.Stamp
-import androidx.compose.ui.text.buildAnnotatedString
-import app.sheaf.core.designsystem.noteColor
-import app.sheaf.core.designsystem.noteWash
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -28,10 +19,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Card
@@ -56,34 +50,42 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.Stamp
+import app.sheaf.core.designsystem.clock
+import app.sheaf.core.designsystem.noteColor
+import app.sheaf.core.designsystem.noteWash
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteSummary
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
+import kotlinx.datetime.toLocalDateTime
 import okio.Path.Companion.toPath
-import kotlin.time.Clock
 
 /** The time now in milliseconds, refreshed every minute so "5 min" and the trash countdown move on by themselves. */
 @Composable
@@ -137,7 +139,7 @@ internal fun washColor(note: NoteSummary): String? = noteColor(note.details.colo
 
 /** What a note goes by in a list: its emoji, then its title or first line. */
 internal fun noteName(note: NoteSummary, strings: SheafStrings): String =
-    listOfNotNull(note.details.emoji?.takeIf(String::isNotBlank), note.headline.ifBlank { strings.untitled }).joinToString(" ")
+    listOfNotNull(note.details.emoji?.takeIf(String::isNotBlank), note.headline.ifBlank { if (note.voiceMs > 0) strings.recording else strings.untitled }).joinToString(" ")
 
 /** [name] after the note's emoji, for a title with its matches marked. */
 internal fun withEmoji(note: NoteSummary, name: AnnotatedString): AnnotatedString {
@@ -259,7 +261,9 @@ internal fun NoteRow(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val body = previewText ?: supporting?.let(::AnnotatedString)
                         ?: if (showPreview) {
-                            AnnotatedString(if (note.underHeadline.isBlank()) strings.noAdditionalText else rowPreview(note.underHeadline, note.tags))
+                            // A note that is all recording isn't one with nothing in it.
+                            val none = if (note.voiceMs > 0) "" else strings.noAdditionalText
+                            AnnotatedString(if (note.underHeadline.isBlank()) none else rowPreview(note.underHeadline, note.tags))
                         } else {
                             null
                         }
@@ -319,14 +323,14 @@ internal fun rowTitleStyle(): TextStyle = MaterialTheme.typography.titleMedium.c
 internal const val MAX_ROW_TAGS = 4
 
 /**
- * The [day] a note was given, checklist progress, folder and tags under a note, when it has any. Tags are never cut: as many whole tags as
+ * The [day] a note was given, how long it speaks, checklist progress, folder and tags under a note, when it has any. Tags are never cut: as many whole tags as
  * fit follow the folder, then "+N" counts the rest. When not one tag fits after the folder, the tags take a line
  * of their own, so a count never stands for tags without one of them showing.
  */
 @Composable
 internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStrings, time: String? = null, folder: Folder? = null, day: String? = null) {
     val total = note.openTodos + note.doneTodos
-    if (total == 0 && folderName == null && note.tags.isEmpty() && time == null && day == null) return
+    if (total == 0 && note.voiceMs == 0L && folderName == null && note.tags.isEmpty() && time == null && day == null) return
     val colors = MaterialTheme.colorScheme
     val tagStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
     val tagColor = SheafTheme.extras.tagText
@@ -337,6 +341,7 @@ internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStri
             {
                 if (time != null) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
                 if (day != null) MetaLabel(Icons.Outlined.CalendarToday, day, colors.onSurfaceVariant)
+                if (note.voiceMs > 0) MetaLabel(Icons.Rounded.Mic, clock(note.voiceMs), colors.onSurfaceVariant, strings.recording)
                 if (total > 0) {
                     if (note.openTodos == 0) {
                         MetaLabel(Icons.Rounded.CheckBox, strings.todoProgress(total, total), colors.primary, strings.todosDone(total, total))
@@ -441,7 +446,7 @@ internal fun fittingTags(used: Int, widths: List<Int>, gap: Int, max: Int, count
 }
 
 @Composable
-private fun MetaLabel(icon: ImageVector, text: String, tint: Color, description: String? = null, modifier: Modifier = Modifier) {
+internal fun MetaLabel(icon: ImageVector, text: String, tint: Color, description: String? = null, modifier: Modifier = Modifier, ink: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Row(
         modifier.semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
@@ -451,7 +456,7 @@ private fun MetaLabel(icon: ImageVector, text: String, tint: Color, description:
         Text(
             text,
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

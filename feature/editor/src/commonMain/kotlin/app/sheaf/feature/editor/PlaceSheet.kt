@@ -31,21 +31,25 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,54 +98,104 @@ import app.sheaf.core.designsystem.rememberGlassScene
 import app.sheaf.core.designsystem.tick
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
+import kotlin.math.roundToInt
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
- * The map, to add a place or, given [placed], to look around one and move it. The pin stands still in the middle and the
- * map goes under it, so a finger never covers what it points at. [onUse] keeps the place under the pin; it may take a
- * moment, while the button says so.
+ * A look around the map: for a new place or, given [block], for where that one is. The note's editor keeps it, so turning the
+ * phone doesn't start it over.
+ */
+@Stable
+internal class Placing(val block: Block?) {
+    private val kind = block?.kind as? BlockKind.Place
+    val camera = MapCamera(kind?.at ?: LastLook.at ?: GeoPoint(25_000_000, 20_000_000), kind?.zoom?.toFloat() ?: if (LastLook.at != null) LastLook.zoom else MapCamera.Farthest)
+    val search = PlaceQuery()
+
+    /** The last place whose name is known. */
+    var named by mutableStateOf(kind?.let { FoundPlace(block?.text.orEmpty(), it.address, it.at, it.zoom) })
+
+    /** What is under the pin, or will be once the map is there. */
+    val under: FoundPlace? get() = named?.takeIf { it.at.near(camera.headed) }
+
+    /** There is something to keep that isn't kept yet. */
+    var moved by mutableStateOf(block == null)
+
+    /** Nobody has said where yet, so the map may still go to where the person is: a new place is most often there. */
+    var undecided by mutableStateOf(block == null)
+
+    /** The place is being put into the note. */
+    var saving by mutableStateOf<Job?>(null)
+}
+
+/** What is looked for by name, and what came of it. */
+@Stable
+internal class PlaceQuery {
+    var words by mutableStateOf("")
+    var found by mutableStateOf<List<FoundPlace>?>(null)
+    var failed by mutableStateOf(false)
+
+    /** Its answer is up, even if that is that there is none. */
+    val open: Boolean get() = found != null || failed
+
+    fun clear() {
+        found = null
+        failed = false
+    }
+}
+
+/**
+ * The map, to add a place or to look around one and move it. The pin stands still in the middle and the map goes under it,
+ * so a finger never covers what it points at. [onUse] keeps the place under the pin; the button says so while
+ * [Placing.saving]. Until the person [knows] what the map's people get to see, and says to go on, they are asked nothing.
  */
 @OptIn(FlowPreview::class)
 @Composable
-internal fun PlaceSheet(maps: MapSource, whereAmI: WhereAmI?, placed: Block?, onUse: suspend (ChosenPlace) -> Unit, onDismiss: () -> Unit) {
+internal fun PlaceSheet(placing: Placing, maps: MapSource, whereAmI: WhereAmI?, knows: Boolean, onKnown: () -> Unit, onUse: (ChosenPlace) -> Unit, onDismiss: () -> Unit) {
+    if (!knows) return MapWords(onKnown, onDismiss)
     val strings = SheafTheme.strings
     val haptics = LocalHapticFeedback.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val kind = placed?.kind as? BlockKind.Place
-    val camera = remember { MapCamera(kind?.at ?: LastLook.at ?: GeoPoint(25_000_000, 20_000_000), kind?.zoom?.toFloat() ?: if (LastLook.at != null) LastLook.zoom else MapCamera.Farthest) }
+    val camera = placing.camera
     val tiles = remember { MapTiles(maps, scope) }
     val side = tileSide(LocalDensity.current)
     var window by remember { mutableStateOf(IntSize.Zero) }
-
-    // What stands under the pin, once the map knows; [chosen] says the person picked it by name, so it isn't asked again.
-    var under by remember { mutableStateOf(kind?.let { FoundPlace(placed.text, it.address, it.at, it.zoom) }) }
-    var moved by remember { mutableStateOf(placed == null) }
-    var untouched by remember { mutableStateOf(true) }
     var asking by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var finding by remember { mutableStateOf<Job?>(null) }
-    var saving by remember { mutableStateOf(false) }
+    val lost = finding?.isActive == true && placing.undecided
 
-    fun go(to: FoundPlace) {
-        under = to
-        moved = true
+    /** The person has said where: what is still looking for them stops, or it would take the map from there. */
+    fun decided() {
+        finding?.cancel()
+        finding = null
+        placing.undecided = false
+        placing.moved = true
         notice = null
+    }
+    fun go(to: FoundPlace) {
+        decided()
+        placing.named = to
         scope.launch { camera.flyTo(to.at, to.zoom.toFloat(), side, window) }
+    }
+    fun nearer(by: Int) {
+        decided()
+        scope.launch { camera.flyTo(camera.headed, camera.headedZoom + by, side, window) }
     }
     fun find(byHand: Boolean) {
         if (whereAmI == null || finding?.isActive == true) return
         notice = null
         finding = scope.launch {
-            when (val found = whereAmI.find()) {
-                is Whereabouts.Here -> if (byHand || untouched) {
-                    under = null
-                    moved = true
+            val found = whereAmI.find()
+            // Whatever the answer: turning the phone isn't asking again.
+            placing.undecided = false
+            when (found) {
+                is Whereabouts.Here -> {
+                    placing.moved = true
                     camera.flyTo(found.at, maxOf(camera.zoom, 16f), side, window)
                 }
                 Whereabouts.Denied -> notice = strings.locationDenied
@@ -149,19 +203,15 @@ internal fun PlaceSheet(maps: MapSource, whereAmI: WhereAmI?, placed: Block?, on
             }
         }
     }
-    // A new place is most often the one the person is at.
-    LaunchedEffect(Unit) { if (placed == null) find(byHand = false) }
+    LaunchedEffect(Unit) { if (placing.undecided) find(byHand = false) }
     LaunchedEffect(Unit) {
         snapshotFlow { Triple(camera.moving, camera.at, camera.zoom) }.collectLatest { (moving, at, zoom) ->
-            if (moving) return@collectLatest
-            if (under?.at?.near(at) == true) return@collectLatest
-            under = null
-            if (zoom < 9f) return@collectLatest
+            if (moving || placing.under != null || zoom < 9f) return@collectLatest
             // Once it has rested: the names are given by people who ask not to be asked at every step.
             delay(650)
             asking = true
             try {
-                under = maps.nameOf(at, zoom.roundToInt(), strings.language) ?: return@collectLatest
+                placing.named = maps.nameOf(at, zoom.roundToInt(), strings.language) ?: return@collectLatest
             } finally {
                 asking = false
             }
@@ -178,8 +228,7 @@ internal fun PlaceSheet(maps: MapSource, whereAmI: WhereAmI?, placed: Block?, on
                 MapView(
                     camera, tiles, darkAround,
                     onMoved = {
-                        untouched = false
-                        moved = true
+                        decided()
                         focus.clearFocus()
                     },
                     modifier = Modifier
@@ -190,22 +239,24 @@ internal fun PlaceSheet(maps: MapSource, whereAmI: WhereAmI?, placed: Block?, on
                         .semantics {
                             contentDescription = strings.place
                             customActions = listOf(
-                                CustomAccessibilityAction(strings.zoomIn) { camera.zoomBy(2f, Offset.Zero, side); true },
-                                CustomAccessibilityAction(strings.zoomOut) { camera.zoomBy(.5f, Offset.Zero, side); true },
+                                CustomAccessibilityAction(strings.zoomIn) { nearer(1); true },
+                                CustomAccessibilityAction(strings.zoomOut) { nearer(-1); true },
                             )
                         },
                 )
                 Pin(lifted = camera.moving, Modifier.fillMaxSize())
                 CompositionLocalProvider(LocalGlassScene provides scene.takeIf { glass }) {
                     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)) {
-                        PlaceSearch(maps, around = { camera.at.takeIf { camera.zoom > 5f } }, onFound = ::go, onDismiss = onDismiss, modifier = Modifier.align(Alignment.CenterHorizontally).weight(1f, fill = true))
+                        PlaceSearch(placing.search, maps, around = { camera.at.takeIf { camera.zoom > 5f } }, onFound = ::go, onDismiss = onDismiss, modifier = Modifier.align(Alignment.CenterHorizontally).weight(1f, fill = true))
+                        // While one is picked by name, the place under the pin is not what is being decided.
+                        if (!placing.search.found.isNullOrEmpty()) return@Column MapCredit(Modifier.padding(bottom = 8.dp))
                         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                             MapCredit()
                             Box(Modifier.weight(1f))
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (wide) {
-                                    RoundButton(Icons.Rounded.Add, strings.zoomIn) { scope.launch { camera.flyTo(camera.at, camera.zoom + 1, side, window) } }
-                                    RoundButton(Icons.Rounded.Remove, strings.zoomOut) { scope.launch { camera.flyTo(camera.at, camera.zoom - 1, side, window) } }
+                                    RoundButton(Icons.Rounded.Add, strings.zoomIn) { nearer(1) }
+                                    RoundButton(Icons.Rounded.Remove, strings.zoomOut) { nearer(-1) }
                                 }
                                 if (whereAmI != null) {
                                     RoundButton(Icons.Rounded.MyLocation, strings.whereIAm, busy = finding?.isActive == true) {
@@ -216,24 +267,19 @@ internal fun PlaceSheet(maps: MapSource, whereAmI: WhereAmI?, placed: Block?, on
                             }
                         }
                         UnderThePin(
-                            under = under,
+                            under = placing.under,
                             at = camera.at,
-                            asking = asking || finding?.isActive == true && untouched,
-                            asked = if (finding?.isActive == true && untouched) strings.findingYou else null,
+                            asking = asking || lost,
+                            asked = if (lost) strings.findingYou else null,
                             notice = notice ?: if (tiles.offline) strings.placesOffline + ". " + strings.placeKeptAnyway else null,
-                            placed = placed,
-                            moved = moved,
-                            saving = saving,
+                            placed = placing.block,
+                            moved = placing.moved,
+                            saving = placing.saving?.isActive == true,
                             onUse = {
-                                if (saving) return@UnderThePin
-                                saving = true
                                 haptics.confirm()
-                                LastLook.at = camera.at
-                                LastLook.zoom = camera.zoom
-                                scope.launch {
-                                    onUse(ChosenPlace(camera.at, camera.zoom.roundToInt(), under))
-                                    onDismiss()
-                                }
+                                LastLook.at = camera.headed
+                                LastLook.zoom = camera.headedZoom
+                                onUse(ChosenPlace(camera.headed, camera.headedZoom.roundToInt(), placing.under))
                             },
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         )
@@ -242,6 +288,23 @@ internal fun PlaceSheet(maps: MapSource, whereAmI: WhereAmI?, placed: Block?, on
             }
         }
     }
+}
+
+/**
+ * Before the first map: whose it is and what they get to see. Nothing has been asked of them yet, and this doesn't come
+ * again once it was read.
+ */
+@Composable
+private fun MapWords(onKnown: () -> Unit, onDismiss: () -> Unit) {
+    val strings = SheafTheme.strings
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.Map, contentDescription = null) },
+        title = { Text(strings.mapTitle) },
+        text = { Text(strings.placePrivacy) },
+        confirmButton = { TextButton(onClick = onKnown) { Text(strings.showMap) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancel) } },
+    )
 }
 
 /** Within a few steps: a flight ends a rounding away from where it was sent. */
@@ -322,55 +385,53 @@ private fun UnderThePin(
 
 /** Looks a place up by name: on the keyboard's search key, never at each letter, as the people who run the search ask. */
 @Composable
-private fun PlaceSearch(maps: MapSource, around: () -> GeoPoint?, onFound: (FoundPlace) -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
+private fun PlaceSearch(query: PlaceQuery, maps: MapSource, around: () -> GeoPoint?, onFound: (FoundPlace) -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    var words by remember { mutableStateOf("") }
     var focused by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf<Job?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var found by remember { mutableStateOf<List<FoundPlace>?>(null) }
-    var failed by remember { mutableStateOf(false) }
     fun clear() {
         searching?.cancel()
         busy = false
-        found = null
-        failed = false
+        query.clear()
     }
     fun search() {
-        if (words.isBlank()) return
+        if (query.words.isBlank()) return
         clear()
+        // The answers need the room the keyboard has.
+        focus.clearFocus()
         busy = true
         searching = scope.launch {
-            val places = maps.search(words, around(), strings.language)
+            val places = maps.search(query.words, around(), strings.language)
             busy = false
-            found = places
-            failed = places == null
+            query.found = places
+            query.failed = places == null
         }
     }
-    val open = found != null || failed
+    val open = query.open
     EditorBackHandler(enabled = open) { clear() }
     Column(modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         GlassSurface(shape = MaterialTheme.shapes.extraLarge as CornerBasedShape, solid = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ToolButton(Icons.AutoMirrored.Rounded.ArrowBack, strings.close, onClick = onDismiss)
                 BasicTextField(
-                    value = words,
+                    value = query.words,
                     onValueChange = {
-                        words = it
+                        query.words = it
                         if (open) clear()
                     },
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.let { it.copy(color = colors.onSurface, textDirection = directionOf(words) ?: it.textDirection) },
+                    textStyle = MaterialTheme.typography.bodyLarge.let { it.copy(color = colors.onSurface, textDirection = directionOf(query.words) ?: it.textDirection) },
                     cursorBrush = SolidColor(colors.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { search() }),
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = strings.searchPlaces },
                     decorationBox = { field ->
                         Box(contentAlignment = Alignment.CenterStart) {
-                            if (words.isEmpty()) Text(strings.searchPlaces, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, maxLines = 1)
+                            if (query.words.isEmpty()) Text(strings.searchPlaces, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, maxLines = 1)
                             field()
                         }
                     },
@@ -378,20 +439,20 @@ private fun PlaceSearch(maps: MapSource, around: () -> GeoPoint?, onFound: (Foun
                 when {
                     busy -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp) }
                     open -> ToolButton(Icons.Rounded.Close, strings.clear) {
-                        words = ""
+                        query.words = ""
                         clear()
                     }
-                    else -> ToolButton(Icons.Rounded.Search, strings.searchPlaces, enabled = words.isNotBlank()) { search() }
+                    else -> ToolButton(Icons.Rounded.Search, strings.searchPlaces, enabled = query.words.isNotBlank()) { search() }
                 }
             }
         }
-        AnimatedVisibility(open || (focused && words.isEmpty()), enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(open || (focused && query.words.isEmpty()), enter = fadeIn(), exit = fadeOut()) {
             GlassSurface(shape = MaterialTheme.shapes.large as CornerBasedShape, solid = colors.surfaceContainerHigh, depth = GlassDepth.Card, modifier = Modifier.fillMaxWidth()) {
-                val places = found
+                val places = query.found
                 if (places.isNullOrEmpty()) {
                     // Before anything is looked for, it says who is asked; that is the moment one wonders.
                     Text(
-                        if (failed) strings.placesOffline else if (places != null) strings.noPlaceFound else strings.placePrivacy,
+                        if (query.failed) strings.placesOffline else if (places != null) strings.noPlaceFound else strings.placePrivacy,
                         style = if (open) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),

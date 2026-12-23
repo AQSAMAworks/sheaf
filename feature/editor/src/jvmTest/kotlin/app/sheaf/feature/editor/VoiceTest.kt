@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.designsystem.clock
 import app.sheaf.core.engine.ffi.SoundReader
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -20,6 +17,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class VoiceTest {
     private val folder = kotlin.io.path.createTempDirectory("voice").toFile()
@@ -136,9 +137,15 @@ class VoiceTest {
     private class FakeSpeaker(private val heard: AtomicInteger, private val channels: Int) : Speaker {
         override val unheard = 0
 
-        override fun play(samples: ShortArray, goOn: () -> Boolean) {
-            heard.addAndGet(samples.size / channels)
-            Thread.sleep(2)
+        override fun play(samples: ShortArray, goOn: () -> Boolean): Int {
+            var at = 0
+            while (at < samples.size && goOn()) {
+                val some = minOf(160 * channels, samples.size - at)
+                at += some
+                heard.addAndGet(some / channels)
+                Thread.sleep(1)
+            }
+            return at
         }
 
         override fun pause() = Unit
@@ -172,6 +179,22 @@ class VoiceTest {
         assertEquals(true, withTimeout(5_000) { player.now.first { it?.playing == false } }?.failed)
         player.stop()
         assertNull(player.now.value)
+    }
+
+    @Test
+    fun aPauseSwallowsNothing() = runBlocking {
+        val file = folder.resolve("c.wav").apply { writeBytes(muLawWav(ByteArray(16_000 * 2) { muLaw(9_000) }, 16_000)) }
+        val heard = AtomicInteger()
+        val player = DesktopSoundPlayer { _, channels -> FakeSpeaker(heard, channels) }
+        player.play("x", file.path)
+        for (stop in 1..12) {
+            withTimeout(5_000) { while (player.positionMs() < stop * 120) delay(1) }
+            player.pause()
+            delay(5)
+            player.resume()
+        }
+        withTimeout(5_000) { player.now.first { it == null } }
+        assertEquals(16_000 * 2, heard.get())
     }
 
     @Test

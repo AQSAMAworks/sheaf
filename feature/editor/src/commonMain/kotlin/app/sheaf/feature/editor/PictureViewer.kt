@@ -73,6 +73,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -108,9 +109,13 @@ import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -374,6 +379,13 @@ private fun ViewedPicture(
                 translationX = closer.offset.x
                 translationY = closer.offset.y + pulled.value
             }
+            // It is read at the window's size, which is all there is to see until it comes closer. Then a finer one, as large
+            // as every phone can draw, takes its place where it stands.
+            var near by remember(file) { mutableStateOf(false) }
+            LaunchedEffect(file, shown) {
+                near = false
+                if (shown) snapshotFlow { closer.scale > 1.3f }.first { it }.let { near = true }
+            }
             AsyncImage(
                 model = file,
                 contentDescription = block.text.ifBlank { strings.picture },
@@ -381,9 +393,22 @@ private fun ViewedPicture(
                 onSuccess = { state -> closer.picture = state.painter.intrinsicSize.takeIf { it.isSpecified } ?: Size.Zero },
                 modifier = place,
             )
+            if (near) {
+                val context = LocalPlatformContext.current
+                AsyncImage(
+                    model = remember(file) { ImageRequest.Builder(context).data(file).size(FinestSide).memoryCachePolicy(CachePolicy.DISABLED).build() },
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    filterQuality = FilterQuality.Medium,
+                    modifier = place,
+                )
+            }
         }
     }
 }
+
+/** The longest side a picture is read at to be looked at closely: the largest texture that phones of any age draw. */
+private const val FinestSide = 4096
 
 /** How close one picture is looked at: its [scale] over the fitted size, and how far it is moved from the middle. */
 private class Closer(private val scope: CoroutineScope) {
@@ -453,8 +478,12 @@ private class Closer(private val scope: CoroutineScope) {
         val room = room(scale)
         place.updateBounds(Offset(-room.x, -room.y), room)
         scope.launch {
-            place.animateDecay(speed, exponentialDecay(frictionMultiplier = 2f))
-            place.updateBounds(null, null)
+            try {
+                place.animateDecay(speed, exponentialDecay(frictionMultiplier = 2f))
+            } finally {
+                // Also when it is caught: closer by then, it has further to go.
+                place.updateBounds(null, null)
+            }
         }
     }
 

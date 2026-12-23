@@ -74,6 +74,11 @@ internal class EditorHolder(private val notes: NoteRepository, id: NoteId, newNo
     /** A locked note has been opened with the device's unlock, until the app is left for a while (see [away]). */
     var unlocked by mutableStateOf(false)
 
+    // What is open over the note stays open while the screen is made again, as when the phone is turned to see a wide
+    // picture whole.
+    var viewing by mutableStateOf<Viewing?>(null)
+    var placing by mutableStateOf<Placing?>(null)
+
     private var left: TimeMark? = null
 
     /** The app went out of sight. */
@@ -143,7 +148,9 @@ internal class EditorHolder(private val notes: NoteRepository, id: NoteId, newNo
             // Over when it was discarded; when it can't get longer, it is kept.
             val last = microphone.now.first { it == null || it.full }
             if (recorder !== microphone) return@launch
-            if (last != null) keepRecording() else recorder = null
+            if (last != null) return@launch run { keepRecording() }
+            recorder = null
+            Recording -= this@EditorHolder
         }
     }
 
@@ -152,11 +159,33 @@ internal class EditorHolder(private val notes: NoteRepository, id: NoteId, newNo
         val microphone = recorder ?: return kept?.takeIf { it.isActive }
         recorder = null
         return keeping.launch {
-            Recording -= this@EditorHolder
-            val made = microphone.finish() ?: return@launch
-            val attachment = notes.putAttachment(made.bytes, made.mimeType)
-            _controller.value?.takeIf { it.isOpen }?.insertRecording(BlockKind.Audio(attachment, made.durationMs, made.levels))
+            try {
+                microphone.finish()?.let { store(it) }
+            } finally {
+                Recording -= this@EditorHolder
+            }
         }.also { kept = it }
+    }
+
+    /** A recording there was no room for. It waits here to be tried again, and its file stays where it is. */
+    var unstored by mutableStateOf<Recorded?>(null)
+        private set
+
+    fun storeAgain() {
+        val made = unstored ?: return
+        unstored = null
+        kept = keeping.launch { store(made) }
+    }
+
+    private suspend fun store(made: Recorded) {
+        val attachment = try {
+            notes.putAttachment(made.bytes, made.mimeType)
+        } catch (_: EngineException) {
+            unstored = made
+            return
+        }
+        _controller.value?.takeIf { it.isOpen }?.insertRecording(BlockKind.Audio(attachment, made.durationMs, made.levels))
+        made.letGo()
     }
 
     /** [then], once a recording still going has been put into the note. */

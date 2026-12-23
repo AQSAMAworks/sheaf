@@ -123,6 +123,25 @@ class SettingsHubTest {
         }
     }
 
+    @Test
+    fun aBackupThatFailedIsTriedAgainByHand() {
+        var tried = 0
+        lateinit var app: AppHarness
+        app = AppHarness(Files, autoBackups = AutoBackupPlace.Downloads, backUpNow = {
+            tried++
+            app.settings.update { it.copy(lastBackup = System.currentTimeMillis(), backups = it.backups.copy(failed = false)) }
+        }) { copy(backups = BackupPlan(BackupRhythm.Weekly, failed = true)) }
+        app.note("# One")
+        app.run(height = 1600, start = page("Saving")) {
+            onNodeWithText(s.autoBackupFailedHint).assertExists()
+            onNodeWithText(s.backUpNow).performClick()
+            settleUi()
+            assertEquals(1, tried)
+            onNodeWithText(s.autoBackupFailedHint).assertDoesNotExist()
+            onNodeWithText(s.nextBackup("", "").substringBefore(' '), substring = true).assertExists()
+        }
+    }
+
     /** Where a device lets an app write only to a folder it was shown, that comes first, and backing out changes nothing. */
     @Test
     fun aDeviceWithoutAPlaceForThemAsksForOneFirst() {

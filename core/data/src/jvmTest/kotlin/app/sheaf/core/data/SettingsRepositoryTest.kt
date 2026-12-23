@@ -82,6 +82,7 @@ class SettingsRepositoryTest {
         ),
         appIcon = AppIcon.Pulse,
         launchAnimation = false,
+        knowsMap = true,
         lastBackup = 34,
         backups = BackupPlan(BackupRhythm.Weekly, at = 7 * 60 + 30, afterChanges = 25, keep = 0, folder = "/home/me/Kept", failed = true),
     )

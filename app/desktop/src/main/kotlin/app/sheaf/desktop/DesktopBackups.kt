@@ -7,6 +7,7 @@ import app.sheaf.core.data.BackupRequest
 import app.sheaf.core.data.BackupShelf
 import app.sheaf.core.data.BackupWritten
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.data.backupMark
 import app.sheaf.core.data.openBackup
 import app.sheaf.core.data.writeBackup
 import app.sheaf.core.designsystem.SheafStrings
@@ -35,8 +36,10 @@ internal class DesktopBackups(private val owner: Frame, private val strings: She
         chooseFiles(owner, strings.restoreBackupEllipsis, multiple = false) { it.extension.lowercase() == "zip" }.firstOrNull()?.let { notes.openBackup(it) }
 }
 
-/** Automatic backups in a folder: the one that was picked, or [own]. */
-internal class DesktopShelf(private val own: () -> File) : BackupShelf {
+/** Automatic backups in a folder: the one that was picked, or [own]. [data] keeps this computer's mark on them. */
+internal class DesktopShelf(private val data: File, private val own: () -> File) : BackupShelf {
+    override suspend fun mark(): String = withContext(Dispatchers.IO) { backupMark(data) }
+
     override suspend fun put(folder: String?, name: String, write: suspend (OutputStream) -> Unit): Unit = withContext(Dispatchers.IO) {
         // A folder someone picked is on a disk that may be out, and is not made up in its absence.
         val place = if (folder != null) File(folder) else own().also { it.mkdirs() }

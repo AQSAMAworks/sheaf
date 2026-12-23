@@ -20,6 +20,8 @@ import androidx.core.net.toUri
 import app.sheaf.core.data.AutoBackupPlace
 import app.sheaf.core.data.AutoBackups
 import app.sheaf.core.data.BackupShelf
+import app.sheaf.core.data.backupMark
+import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import kotlinx.coroutines.CoroutineScope
@@ -87,7 +89,9 @@ internal val autoBackupPlace: AutoBackupPlace =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) AutoBackupPlace.Downloads else AutoBackupPlace.ChosenOnly
 
 /** The phone's place for automatic backups: Sheaf's own folder in Downloads, or a folder the person picked. */
-internal class DeviceShelf(private val resolver: ContentResolver) : BackupShelf {
+internal class DeviceShelf(private val resolver: ContentResolver, private val directory: File) : BackupShelf {
+    override suspend fun mark(): String = withContext(Dispatchers.IO) { backupMark(directory) }
+
     override suspend fun put(folder: String?, name: String, write: suspend (OutputStream) -> Unit): Unit = withContext(Dispatchers.IO) {
         if (folder != null) {
             val parent = parentOf(folder)

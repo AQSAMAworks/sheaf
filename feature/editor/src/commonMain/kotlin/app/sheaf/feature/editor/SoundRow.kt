@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.clock
 import app.sheaf.core.designsystem.tick
 import app.sheaf.core.designsystem.toggle
 import app.sheaf.core.model.Block
@@ -112,6 +114,9 @@ internal fun SoundRow(block: Block, kind: BlockKind.Audio, controller: EditorCon
             player?.play(key, file, from)
         }
     }
+    // Moves it there, or starts it from there when it isn't loaded. What is loaded changes while the finger's own work, begun
+    // once, goes on, so it asks for this each time.
+    val goTo by rememberUpdatedState { ms: Long -> if (playing == null) start(ms) else player.seek(ms) }
     val missing = path?.isEmpty() == true
     val shape = MaterialTheme.shapes.large
     Column(
@@ -119,7 +124,7 @@ internal fun SoundRow(block: Block, kind: BlockKind.Audio, controller: EditorCon
             .fillMaxWidth()
             .padding(vertical = 8.dp)
             .clip(shape)
-            .background(colors.surfaceContainerLowest)
+            .background(SheafTheme.extras.paperCard)
             .border(1.dp, colors.outlineVariant, shape)
             .padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 4.dp),
     ) {
@@ -150,8 +155,7 @@ internal fun SoundRow(block: Block, kind: BlockKind.Audio, controller: EditorCon
                             stateDescription = strings.playedOf(clock((part() * kind.durationMs).toLong()), clock(kind.durationMs))
                             progressBarRangeInfo = ProgressBarRangeInfo(part(), 0f..1f)
                             setProgress { to ->
-                                val ms = (to.coerceIn(0f, 1f) * kind.durationMs).toLong()
-                                if (playing == null) start(ms) else player.seek(ms)
+                                goTo((to.coerceIn(0f, 1f) * kind.durationMs).toLong())
                                 true
                             }
                         }
@@ -162,7 +166,7 @@ internal fun SoundRow(block: Block, kind: BlockKind.Audio, controller: EditorCon
                                 onLetGo = { to ->
                                     held = null
                                     at = (to * kind.durationMs).toLong()
-                                    if (playing == null) start(at) else player.seek(at)
+                                    goTo(at)
                                 },
                             ),
                         ),
@@ -266,15 +270,22 @@ internal fun RecordingBar(recorder: VoiceRecorder, onFinish: () -> Unit, modifie
         GlassSurface(
             shape = MaterialTheme.shapes.extraLarge as CornerBasedShape,
             solid = colors.surfaceContainerHigh,
-            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
         ) {
             Row(
                 Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RecordDot(paused = last.paused)
-                Text(clock(last.elapsedMs), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), modifier = Modifier.semantics { contentDescription = if (last.paused) strings.recordingPaused else strings.recording })
+                // Said as it begins, pauses and goes on; how long it is so far, only when asked.
+                RecordDot(
+                    last.paused,
+                    Modifier.semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = if (last.paused) strings.recordingPaused else strings.recording
+                    },
+                )
+                Text(clock(last.elapsedMs), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
                 val ink = if (last.paused) colors.outline else colors.error
                 Canvas(Modifier.weight(1f).height(32.dp)) {
                     val thick = 3.dp.toPx()
@@ -316,12 +327,12 @@ internal fun RecordingBar(recorder: VoiceRecorder, onFinish: () -> Unit, modifie
 
 /** The red light of a recorder: it breathes while it listens. The system stills it where animations are off. */
 @Composable
-private fun RecordDot(paused: Boolean) {
+private fun RecordDot(paused: Boolean, modifier: Modifier) {
     val breath = if (paused) {
         1f
     } else {
         rememberInfiniteTransition().animateFloat(1f, .35f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse)).value
     }
     val color = if (paused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error
-    Canvas(Modifier.size(10.dp).graphicsLayer { alpha = breath }) { drawCircle(color) }
+    Canvas(modifier.size(10.dp).graphicsLayer { alpha = breath }) { drawCircle(color) }
 }

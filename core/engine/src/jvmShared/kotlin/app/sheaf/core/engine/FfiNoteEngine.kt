@@ -157,16 +157,17 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
     override fun listNotes(trashed: Boolean): List<NoteSummary> = ffi { store.listNotes(trashed).map { it.toModel() } }
 
     override fun listView(view: NoteView, sort: NoteSort): List<NoteSummary> = ffi {
-        // Notes with a picture are the ones whose list shows a thumbnail; the core keeps that column already.
+        // Notes with a picture are the ones whose list shows a thumbnail; the core keeps that column already, and beside
+        // it how long a note's recordings are.
         if (view == NoteView.Pictures) {
-            store.listView(FfiView.All, sort.toFfi()).filter { it.thumbnail != null }.map { it.toModel() }
+            store.listView(FfiView.All, sort.toFfi()).filter { it.hasMedia }.map { it.toModel() }
         } else {
             store.listView(view.toFfi(), sort.toFfi()).map { it.toModel() }
         }
     }
 
     override fun libraryCounts(): LibraryCounts = ffi {
-        val pictures = store.listView(FfiView.All, FfiSort.EDITED).count { it.thumbnail != null }
+        val pictures = store.listView(FfiView.All, FfiSort.EDITED).count { it.hasMedia }
         store.libraryCounts().toModel().copy(pictures = pictures)
     }
 
@@ -384,6 +385,8 @@ private fun NoteDetails.toFfi() = FfiDetails(color, font, paper, emoji, date, lo
 
 private fun FfiCaret.toModel() = Caret(BlockId(block), offset.toInt())
 
+private val FfiSummary.hasMedia: Boolean get() = thumbnail != null || voiceMs > 0u
+
 private fun FfiSummary.toModel() = NoteSummary(
     id = NoteId(id),
     title = title,
@@ -399,6 +402,8 @@ private fun FfiSummary.toModel() = NoteSummary(
     trashedAt = trashedAt,
     thumbnail = thumbnail,
     wordCount = wordCount.toInt(),
+    voiceMs = voiceMs.toLong(),
+    arrivedAt = arrivedAt,
     details = details.toModel(),
 )
 

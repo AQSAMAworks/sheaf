@@ -132,6 +132,7 @@ internal object SettingsCodec {
             "lastSync" to (sync.lastSync?.toString() ?: ""),
             "appIcon" to appIcon.name,
             "launchAnimation" to launchAnimation.toString(),
+            "knowsMap" to knowsMap.toString(),
             "lastBackup" to (lastBackup?.toString() ?: ""),
             "backupEvery" to backups.every.name,
             "backupAt" to backups.at.toString(),
@@ -197,6 +198,7 @@ internal object SettingsCodec {
             ),
             appIcon = stored.enum("appIcon", AppIcon.entries) ?: defaults.appIcon,
             launchAnimation = flag("launchAnimation", defaults.launchAnimation),
+            knowsMap = flag("knowsMap", defaults.knowsMap),
             lastBackup = stored["lastBackup"]?.toLongOrNull(),
             backups = BackupPlan(
                 every = stored.enum("backupEvery", BackupRhythm.entries) ?: defaults.backups.every,

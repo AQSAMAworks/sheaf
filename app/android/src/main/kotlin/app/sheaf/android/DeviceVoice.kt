@@ -82,7 +82,8 @@ internal class DeviceVoiceRecorder(private val context: Context, private val all
         if (tape != null) return RecordingStart.Failed
         val folder = File(context.cacheDir, FOLDER)
         // From here to the end without a pause: a recording that has begun is always handed over or let go.
-        val file = File(folder, "recording.m4a")
+        // A name of its own: the last one may still be on its way into its note.
+        val file = File(folder, "recording ${System.currentTimeMillis()}.m4a")
         val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
         val started = runCatching {
             folder.mkdirs()
@@ -124,6 +125,9 @@ internal class DeviceVoiceRecorder(private val context: Context, private val all
         return RecordingStart.Started
     }
 
+    /** The file being recorded into: a pause can be longer than what is left over is kept. */
+    val file: File? get() = tape?.file
+
     private val audio get() = context.getSystemService(AudioManager::class.java)
 
     private fun show(tape: Tape) {
@@ -163,8 +167,12 @@ internal class DeviceVoiceRecorder(private val context: Context, private val all
             withContext(Dispatchers.Main) { now.value = null }
             val bytes = if (stopped || done.full) runCatching { done.file.readBytes() }.getOrNull() else null
             val length = length(done.file) ?: done.elapsedMs.takeIf { stopped }
-            done.file.delete()
-            if (bytes == null || bytes.isEmpty() || length == null) null else Recorded(bytes, "audio/mp4", length, done.meter.levels())
+            if (bytes == null || bytes.isEmpty() || length == null) {
+                done.file.delete()
+                null
+            } else {
+                Recorded(bytes, "audio/mp4", length, done.meter.levels()) { done.file.delete() }
+            }
         }
     }
 
