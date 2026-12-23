@@ -464,8 +464,8 @@ class MainActivity : ComponentActivity() {
      */
     private suspend fun clearOldExports() = withContext(Dispatchers.IO) {
         val before = System.currentTimeMillis() - 60 * 60 * 1000
-        exportsDir().listFiles()?.filter { it.lastModified() < before }?.forEach { it.delete() }
-        DeviceBackups.clear(cacheDir)
+        // This runs each time the screen is made, so what is in use now stays.
+        (exportsDir().listFiles().orEmpty().toList() + DeviceBackups.copies(cacheDir)).filter { it.lastModified() < before }.forEach { it.delete() }
     }
 
     /** A short message in the app's language, for work that finished after its screen went away. */

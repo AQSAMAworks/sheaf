@@ -49,7 +49,6 @@ internal class DeviceBackups(
         val picked = askForFile() ?: return null
         // A zip is read from its end, which a picked file's stream can't do: a copy only this app sees is read instead.
         val copy = withContext(Dispatchers.IO) {
-            clear(cache)
             val dir = folder(cache).apply { mkdirs() }
             File.createTempFile("backup", ".zip", dir).also { file ->
                 try {
@@ -66,9 +65,7 @@ internal class DeviceBackups(
     companion object {
         private fun folder(cache: File) = File(cache, "restore")
 
-        /** Removes a copy that was left when the app ended in the middle of a restore. */
-        fun clear(cache: File) {
-            folder(cache).deleteRecursively()
-        }
+        /** The copies there are: one while a restore is open, and any left when the app ended in the middle of one. */
+        fun copies(cache: File): List<File> = folder(cache).listFiles().orEmpty().toList()
     }
 }
