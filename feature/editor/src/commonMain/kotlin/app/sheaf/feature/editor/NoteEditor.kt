@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -58,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -100,6 +102,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.PinnableContainer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -285,6 +289,14 @@ fun NoteEditor(
     val gridStep = with(LocalDensity.current) { type.body.lineHeight.toDp() }
     val drag = remember(controller) { BlockDrag() }
     val haptics = LocalHapticFeedback.current
+    // What is selected across lines, and the hand that selects it.
+    val touch = remember(controller, listState) { RangeTouch(controller, listState) }
+    touch.shown = shown
+    val range by controller.range.range.collectAsState()
+    val across = remember(content.blocks, range) { range?.over(content.blocks) }
+    LaunchedEffect(across == null) { if (across == null) controller.range.clear() }
+    EditorBackHandler(enabled = across != null) { controller.range.clear() }
+    RangeScrolling(touch, listState, headerItems)
     // While a block is dragged near the top or the bottom, the note scrolls to bring more of it into reach.
     // While a block is dragged: follow the pointer to the nearest gap, and near the top or bottom edge scroll the
     // note frame by frame until the pointer moves away. A still pointer mid-note costs no frames.
@@ -301,17 +313,10 @@ fun NoteEditor(
         snapshotFlow { drag.pointerY }.collectLatest { y ->
             retarget()
             while (true) {
-                val viewport = listState.layoutInfo.viewportSize.height.toFloat()
-                val edge = viewport * DragScrollEdge
-                // Never so slow at the zone's rim that the note only seems stuck.
-                val speed = when {
-                    y < edge -> -((edge - y) / edge).coerceAtLeast(DragScrollSlowest)
-                    y > viewport - edge -> ((y - (viewport - edge)) / edge).coerceAtLeast(DragScrollSlowest)
-                    else -> 0f
-                }
+                val speed = edgeSpeed(y, listState.layoutInfo.viewportSize.height.toFloat())
                 if (speed == 0f) break
                 withFrameNanos { }
-                val moved = listState.scrollBy(speed.coerceIn(-1f, 1f) * DragScrollStep)
+                val moved = listState.scrollBy(speed)
                 if (moved == 0f) break
                 drag.scrolled += moved
                 retarget()
@@ -324,7 +329,7 @@ fun NoteEditor(
     val direction = LocalLayoutDirection.current
     val sides = PaddingValues(start = contentPadding.calculateStartPadding(direction), end = contentPadding.calculateEndPadding(direction))
     val textUnit = with(density) { 1.dp.toPx() } * density.fontScale * settings.textSize.scale
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints(modifier.onGloballyPositioned { touch.root = it }.then(if (inking) Modifier else Modifier.selectsAcrossLines(touch, haptics))) {
     val page = with(density) {
         InkPage(
             left = contentPadding.calculateLeftPadding(direction).toPx(),
@@ -392,10 +397,13 @@ fun NoteEditor(
                 controller = controller,
                 readOnly = readOnly,
                 sides = sides,
+                selected = !block.kind.hasText && across?.parts?.get(block.id)?.let { it.start < it.end } == true,
+                among = (across?.blocks?.size ?: 0) > 1,
+                onSelectAll = { touch.selectAll(RangeInput.Touch) },
                 // New blocks fade in and moved ones glide to their place, on the theme's expressive springs.
                 modifier = Modifier
                     // The handles of the table with the caret reach over the blocks around it.
-                    .zIndex(if (caretCell?.table == block.id) 1f else 0f)
+                    .zIndex(if (caretCell?.table == block.id || across?.first?.block == block.id || across?.last?.block == block.id) 1f else 0f)
                     .animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec()),
             ) {
                 BlockRow(
@@ -417,6 +425,9 @@ fun NoteEditor(
                     onOpenImage = onOpenImage,
                     readOnly = readOnly,
                     wholePicture = inking || block.ink.isNotEmpty(),
+                    touch = touch,
+                    part = across?.parts?.get(block.id),
+                    ends = across?.let { (it.first.block == block.id) to (it.last.block == block.id) },
                     modifier = Modifier,
                 )
             }
@@ -438,6 +449,7 @@ fun NoteEditor(
         if (noteLinks != null) linkedFrom(linkedFrom, strings, sides, onOpen = noteLinks.open)
     }
     NoteInk(controller, shown, listState, headerItems, page, drawing = inking && !readOnly, Modifier.matchParentSize())
+    RangeBar(controller, touch, listState, readOnly)
     // What is being dragged, lifted beside the pointer: the block's first words, or what it is.
     val dragged = drag.id?.let { id -> content.blocks.firstOrNull { it.id == id } }
     if (dragged != null) {
@@ -481,6 +493,18 @@ private const val DragScrollStep = 28f
 
 /** The least share of [DragScrollStep] a frame scrolls by. */
 private const val DragScrollSlowest = 0.2f
+
+/** How far the note scrolls in a frame while something is dragged at [y] in a page [height] tall: nothing until it nears an edge. */
+internal fun edgeSpeed(y: Float, height: Float): Float {
+    val edge = height * DragScrollEdge
+    // Never so slow at the zone's rim that the note only seems stuck.
+    val speed = when {
+        y < edge -> -((edge - y) / edge).coerceAtLeast(DragScrollSlowest)
+        y > height - edge -> ((y - (height - edge)) / edge).coerceAtLeast(DragScrollSlowest)
+        else -> 0f
+    }
+    return speed.coerceIn(-1f, 1f) * DragScrollStep
+}
 
 /**
  * A block being dragged by its handle: which one, where the pointer is (in the note's viewport, from its top) and
@@ -540,6 +564,10 @@ private fun DraggableBlock(
     controller: EditorController,
     readOnly: Boolean,
     sides: PaddingValues,
+    selected: Boolean,
+    /** Whether several lines are selected together. */
+    among: Boolean,
+    onSelectAll: () -> Unit,
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -554,7 +582,8 @@ private fun DraggableBlock(
     val dragging = drag.id == block.id
     // A block inside the one being dragged goes with it.
     val carried = drag.id != null && !dragging && isNestedIn(blocks, block.id, drag.id!!)
-    val visible = !readOnly && (hovered || caretHere || dragging)
+    // With several lines selected the handle would move only one of them.
+    val visible = !readOnly && !among && (hovered || caretHere || dragging)
     val handleAlpha by animateFloatAsState(if (visible) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
     val pinnable = LocalPinnableContainer.current
     Box(
@@ -563,15 +592,22 @@ private fun DraggableBlock(
             .hoverable(hover)
             .graphicsLayer { alpha = if (dragging || carried) .4f else 1f }
             .semantics {
-                if (!readOnly) {
-                    customActions = listOf(
+                val all = CustomAccessibilityAction(strings.selectAll) {
+                    onSelectAll()
+                    true
+                }
+                customActions = if (readOnly) {
+                    listOf(all)
+                } else {
+                    listOf(
                         CustomAccessibilityAction(strings.moveUp) { controller.moveUp(block.id) },
                         CustomAccessibilityAction(strings.moveDown) { controller.moveDown(block.id) },
+                        all,
                     )
                 }
             },
     ) {
-        Box(Modifier.padding(sides)) { content() }
+        Box(Modifier.padding(sides).selectedWhole(selected, LocalTextSelectionColors.current.backgroundColor)) { content() }
         if (!readOnly) {
             // A wide margin (a large screen) takes the grip before the block, at its depth, where a pointer looks for
             // it. A phone's narrow margin holds it after the block instead, clear of checkboxes and bullets.
@@ -819,6 +855,9 @@ private fun BlockRow(
     onOpenImage: (Block) -> Unit,
     readOnly: Boolean,
     wholePicture: Boolean,
+    touch: RangeTouch,
+    part: RangePart?,
+    ends: Pair<Boolean, Boolean>?,
     modifier: Modifier,
 ) {
     // A nested block starts where its parent's text does after a checkbox or a chevron.
@@ -838,7 +877,7 @@ private fun BlockRow(
             else -> {
                 val style = type.styleFor(kind)
                 val field = @Composable { m: Modifier ->
-                    BlockField(block, kind, controller, caret, requester, placeholder, style, marks, current, lines, readOnly, m)
+                    BlockField(block, kind, controller, caret, requester, placeholder, style, marks, current, lines, readOnly, touch, part, ends, m)
                 }
                 val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
                 when (kind) {
@@ -1134,6 +1173,10 @@ private fun BlockField(
     current: FindMatch?,
     lines: Color?,
     readOnly: Boolean,
+    touch: RangeTouch,
+    part: RangePart?,
+    /** With a selection across lines: whether it begins and whether it ends in this one. */
+    ends: Pair<Boolean, Boolean>?,
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1172,9 +1215,16 @@ private fun BlockField(
     val links = remember(block.spans) { if (kind is BlockKind.Code) emptyList() else findLinks(block.text, block.spans) }
     val annotated = remember(block.spans, inline, marks, current, links) { block.spans.annotated(inline, marks, current).withLinks(links, inline.link) }
     val length = annotated.length
+    // While the note has a selection of its own the field keeps only a caret, where what is typed reaches it.
+    val across = ends != null || controller.range.range.collectAsState().value != null
+    LaunchedEffect(across) {
+        if (!across || selection.collapsed) return@LaunchedEffect
+        selection = TextRange(selection.end)
+        if (focused) controller.onSelection(block.id, selection.end, selection.end)
+    }
     val value = TextFieldValue(
         annotatedString = annotated,
-        selection = TextRange(selection.start.coerceIn(0, length), selection.end.coerceIn(0, length)),
+        selection = TextRange((if (across) selection.end else selection.start).coerceIn(0, length), selection.end.coerceIn(0, length)),
         composition = composition?.takeIf { it.max <= length },
     )
 
@@ -1189,6 +1239,13 @@ private fun BlockField(
     }
 
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val place = remember(block.id, touch) { FieldPlace() }
+    place.layout = layout
+    DisposableEffect(place) {
+        touch.place(block.id, place)
+        onDispose { touch.forget(block.id, place) }
+    }
+    val clipboard = rememberTextClipboard()
 
     // The "/" menu, the notes to link to or a sum's result, when one is open in this block.
     val menu = rememberCaretMenu(controller, block.id, readOnly)
@@ -1208,6 +1265,7 @@ private fun BlockField(
     BasicTextField(
         value = value,
         onValueChange = { new ->
+            if (new.text == shown.text && touch.fieldSelected(block.id, new.selection, before = selection)) return@BasicTextField
             val stale = controller.block(block.id)?.text != shown.text
             val accepted = controller.onTextChange(block.id, new.text, new.selection.end, slashMatches = menu != null && menu.count > 0, shown = shown.text)
             // The field goes on from what it holds, whatever became of it in the note.
@@ -1229,8 +1287,10 @@ private fun BlockField(
                     controller.onBlur(block.id)
                 }
             }
+            .selectsWholeNote(SheafTheme.strings.selectAll, quiet = { touch.quiet }, onSelectAll = { touch.selectAll(RangeInput.Touch) })
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (touch.onKey(event, controller, block.id, selection, clipboard)) return@onPreviewKeyEvent true
                 // A menu at the caret takes the arrows, Enter and Escape while it is open.
                 if (menu != null && menu.onKey(event)) return@onPreviewKeyEvent true
                 val shortcut = event.isCtrlPressed || event.isMetaPressed
@@ -1266,14 +1326,24 @@ private fun BlockField(
             },
         readOnly = readOnly,
         textStyle = textStyle,
-        cursorBrush = SolidColor(colors.primary),
+        cursorBrush = SolidColor(if (across) Color.Transparent else colors.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         onTextLayout = { layout = it },
         decorationBox = { inner ->
+            val selected = LocalTextSelectionColors.current
             // Full width, so each line aligns to its own side whatever the note's direction.
             Box(
                 Modifier
                     .fillMaxWidth()
+                    .onPlaced { place.at = it }
+                    .then(
+                        if (part == null || ends == null) {
+                            Modifier
+                        } else {
+                            val byTouch = touch.input == RangeInput.Touch
+                            Modifier.selectedPart(part, byTouch && ends.first, byTouch && ends.second, selected.backgroundColor, selected.handleColor) { layout }
+                        },
+                    )
                     .then(if (lines != null) Modifier.drawBehind { layout?.let { drawRules(it, lines) } } else Modifier),
                 propagateMinConstraints = true,
             ) {

@@ -449,6 +449,8 @@ private fun EditorScreen(
         BlockExport(settings.quickSaveFormat, delivery.canShare, save = { b, f -> deliver(b, f, share = false) }, share = { b, f -> deliver(b, f, share = true) })
     }
 
+    val shareText: ((String) -> Unit)? = onShare?.let { share -> { text -> share(content?.title.orEmpty(), text) } }
+
     // Back closes what is open over the note before it leaves the note.
     if (inking) EditorBackHandler(enabled = true) { inkOn = false }
     if (panelOpen || findOpen) {
@@ -673,7 +675,7 @@ private fun EditorScreen(
             // being read, so there it is docked, full width, above the keyboard while that is up.
             val floating = !readOnly && wide
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalNoteLinks provides noteLinks, LocalBlockExport provides blockExport) {
+                CompositionLocalProvider(LocalNoteLinks provides noteLinks, LocalBlockExport provides blockExport, LocalShareText provides shareText) {
                     when {
                         trashedHere || missing || gone -> Text(
                             if (trashedHere) strings.movedToTrash else strings.noteGone,

@@ -103,6 +103,9 @@ interface SheafStrings :
     val picture: String
     val copyAsMarkdown: String
     val copied: String
+    val copy: String
+    val cut: String
+    val paste: String
     val share: String
 
     // Markdown import
@@ -721,6 +724,9 @@ object EnglishStrings :
     override val picture = "Picture"
     override val copyAsMarkdown = "Copy as Markdown"
     override val copied = "Copied"
+    override val copy = "Copy"
+    override val cut = "Cut"
+    override val paste = "Paste"
     override val share = "Share"
 
     override val importMarkdown = "Import Markdown"
@@ -1324,6 +1330,9 @@ object ArabicStrings :
     override val picture = "صورة"
     override val copyAsMarkdown = "نسخ بصيغة Markdown"
     override val copied = "تم النسخ"
+    override val copy = "نسخ"
+    override val cut = "قص"
+    override val paste = "لصق"
     override val share = "مشاركة"
 
     override val importMarkdown = "استيراد Markdown"

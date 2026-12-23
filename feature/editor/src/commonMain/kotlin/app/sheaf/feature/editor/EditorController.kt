@@ -128,6 +128,9 @@ class EditorController(
     /** Typing and moving about in tables, and changes to their rows and columns. */
     val tables = TableController(this)
 
+    /** What is selected across the note's lines, when that is more than one line's own field can hold. */
+    val range = RangeController(this)
+
     init {
         ensureFirstLine()
         // A new checklist comes with its first to-do, and asked for to-dos: the caret starts in it, whatever the setting.
@@ -258,7 +261,11 @@ class EditorController(
 
     /** The field of [id] lost focus. Another block may already have taken it. */
     fun onBlur(id: BlockId) {
-        if (_selection.value?.block == id) _selection.value = null
+        if (_selection.value?.block == id) {
+            _selection.value = null
+            // Without a field to type into there is nothing for the selection to belong to.
+            range.clear()
+        }
         if (_slash.value?.block == id) _slash.value = null
         if (_sum.value?.block == id) _sum.value = null
         if (_pending.value?.at?.block == id) _pending.value = null
@@ -267,6 +274,7 @@ class EditorController(
     /** The format bar's kind buttons: [kind] for the focused block, or back to a paragraph when it already is one. */
     fun toggleKind(kind: BlockKind) {
         if (readOnly) return
+        if (range.isActive) return range.setKind(kind, toggle = true)
         val id = _selection.value?.block ?: lastFocused ?: return
         val block = block(id)?.takeIf { it.kind.hasText } ?: return
         val same = when (kind) {
@@ -284,6 +292,7 @@ class EditorController(
      */
     fun applyKind(kind: BlockKind) {
         if (readOnly) return
+        if (range.isActive) return range.setKind(kind, toggle = false)
         val id = _selection.value?.block ?: lastFocused ?: return
         val block = block(id) ?: return
         if (!block.kind.hasText || block.kind == kind) return
@@ -297,6 +306,7 @@ class EditorController(
      */
     fun toggleStyle(style: TextStyle) {
         if (readOnly) return
+        if (range.isActive) return range.toggleStyle(style)
         val selected = _selection.value ?: return
         if (!selected.collapsed) {
             toggleStyle(selected.block, selected.start, selected.end, style)
@@ -346,6 +356,23 @@ class EditorController(
         if (readOnly) return false
         val change = diff(old, text, caret)
         if (change.inserted.hasLoneSurrogate()) return false
+
+        // With more than this line selected, what is typed takes its place, and a deletion (the soft keyboard's
+        // Backspace, which can only say that a letter went) takes it away.
+        if (range.isActive) {
+            if (change.inserted.length > PASTE_LENGTH) range.paste(change.inserted) else range.replace(change.inserted)
+            return false
+        }
+        // What was copied out of a note goes back in as the lines it was.
+        val clip = if (change.inserted.length > PASTE_LENGTH || '\n' in change.inserted) NoteClipboard.match(change.inserted) else null
+        if (clip != null && block.kind !is BlockKind.Code) {
+            val end = step {
+                if (change.removed > 0) deleteText(id, change.start, change.removed)
+                paste(Caret(id, change.start), clip)
+            }
+            _focus.value = end
+            return false
+        }
 
         // Enter while a menu is open (a soft keyboard sends it as a new line) chooses in the menu instead, and while a
         // sum's result is offered it takes the result.

@@ -17,6 +17,14 @@
          Android 11 and earlier: allowBackup="false" turns off backup and device-to-device moves alike. Those
          versions can't let a move in while keeping cloud backup out on every device (the flag that tells them apart
          arrived in Android 9), so there the notes stay put; export them to Markdown to bring them along. -->
+    <!-- What other apps do with selected text (translate it, look it up), offered beside Cut and Copy. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
