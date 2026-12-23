@@ -80,7 +80,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -92,6 +91,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -607,8 +607,7 @@ private fun EditorScreen(
                             Modifier.padding(end = 8.dp),
                             depth = GlassDepth.Button,
                             elevation = 0.dp,
-                            // Without glass, the quieter ink a top bar gives its actions.
-                            ink = if (glass) MaterialTheme.colorScheme.onSurface else LocalContentColor.current,
+                            ink = if (glass) MaterialTheme.colorScheme.onSurface else contentColorFor(SheafTheme.extras.paperFloat),
                         ) {
                             Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (inking && editor != null && content != null) {
