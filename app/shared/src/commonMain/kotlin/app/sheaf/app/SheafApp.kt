@@ -731,6 +731,9 @@ private fun Shell(
                 },
                 onFold = { id, fold -> change { it.copy(foldedFolders = if (fold) it.foldedFolders + id else it.foldedFolders - id) } },
                 sync = sync,
+                sidebar = settings.sidebar,
+                onSidebar = { layout -> change { it.copy(sidebar = layout) } },
+                open = permanent || drawer.targetValue == DrawerValue.Open,
             )
         }
 

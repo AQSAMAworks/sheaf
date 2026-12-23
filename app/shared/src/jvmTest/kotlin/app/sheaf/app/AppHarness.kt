@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.app
+
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.unit.Density
+import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.ThemeMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import java.io.File
+import java.nio.file.Files
+
+/** The whole app over a library of its own, for tests that walk through it with a finger. */
+internal class AppHarness(change: AppSettings.() -> AppSettings = { this }) {
+    private val store = noteEngine().openStore(Files.createTempDirectory("sheaf-app").toString())
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val notes = NoteRepository(store, scope, Dispatchers.IO)
+    val settings = SettingsRepository(store, scope, Dispatchers.IO)
+
+    init {
+        runBlocking { settings.update { it.copy(language = AppLanguage.English).change() } }
+    }
+
+    fun note(markdown: String): NoteId = runBlocking { notes.importMarkdown(markdown) }
+
+    fun all() = runBlocking { notes.notes.first() }
+
+    /** Runs [block] on a phone (or a window [width] dp wide) showing the app from [start]. */
+    @OptIn(ExperimentalTestApi::class)
+    fun run(width: Int = 390, height: Int = 844, density: Float = 1f, start: ShellStart = ShellStart(), block: suspend ComposeUiTest.() -> Unit) {
+        SkikoComposeUiTest(width = (width * density).toInt(), height = (height * density).toInt(), density = Density(density)).runTest {
+            setContent { SheafRoot(notes = notes, settings = settings, start = start, saveExport = { true }, onShare = { _, _ -> }, version = "0.1.0") }
+            settleUi()
+            block()
+        }
+    }
+}
+
+/** Keeps a picture of what is on screen as `build/hillclimb/<name>.png`, when captures are asked for by [name]. */
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.keepShot(name: String) {
+    val filter = System.getProperty("sheaf.shots").orEmpty().trim()
+    if (filter.isEmpty() || filter !in name) return
+    settleUi()
+    val bitmap = (this as SkikoComposeUiTest).captureToImage().asSkiaBitmap()
+    File("build/hillclimb").apply { mkdirs() }.resolve("$name.png").writeBytes(Image.makeFromBitmap(bitmap).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+}
+
+/** Arabic and dark on every other look, so a walk's captures cover both. */
+internal fun AppSettings.arabic(dark: Boolean = false) = copy(language = AppLanguage.Arabic, theme = if (dark) ThemeMode.Dark else ThemeMode.Light)

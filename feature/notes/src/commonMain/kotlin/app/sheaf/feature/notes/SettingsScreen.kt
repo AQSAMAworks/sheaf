@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.DashboardCustomize
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
@@ -269,7 +270,7 @@ private fun summaryOf(
 
 /** The hub's cards: how the app looks and writes, where the notes go, and the rest. */
 private val HubCards = listOf(
-    listOf(SettingsPage.Appearance, SettingsPage.Icon, SettingsPage.Notes, SettingsPage.Time),
+    listOf(SettingsPage.Appearance, SettingsPage.Icon, SettingsPage.Sidebar, SettingsPage.Notes, SettingsPage.Time),
     listOf(SettingsPage.Sync, SettingsPage.Saving, SettingsPage.Privacy),
     listOf(SettingsPage.Experiments, SettingsPage.About),
 )
@@ -278,6 +279,7 @@ private val SettingsPage.icon: ImageVector
     get() = when (this) {
         SettingsPage.Appearance -> Icons.Outlined.Palette
         SettingsPage.Icon -> Icons.Outlined.Apps
+        SettingsPage.Sidebar -> Icons.Outlined.DashboardCustomize
         SettingsPage.Notes -> Icons.Outlined.EditNote
         SettingsPage.Time -> Icons.Outlined.Public
         SettingsPage.Sync -> Icons.Outlined.Sync

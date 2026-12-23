@@ -1,20 +1,41 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import app.sheaf.core.model.SidebarItem
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.testTag
 import kotlinx.datetime.plus
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.Icons
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -42,7 +63,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +110,7 @@ private class Tile(
 /**
  * The smart views as tiles, two to a line, each saying what it holds rather than only its name: how far the to-dos
  * have come, what today holds in the calendar, what is pinned, the newest picture, what still needs a folder. Notes dragged onto Pinned or Not in a
- * folder land there. An odd one out takes the whole line.
+ * folder land there. An odd one out takes the whole line. [items] are the ones to show, in order.
  */
 @Composable
 internal fun LibraryTiles(
@@ -101,12 +121,13 @@ internal fun LibraryTiles(
     hasFolders: Boolean,
     onSelect: (NoteView) -> Unit,
     modifier: Modifier = Modifier,
+    items: List<SidebarItem> = SidebarItem.entries.filter { it.isTile },
 ) {
     val strings = SheafTheme.strings
     val now by rememberNow()
     val zone = remember { TimeZone.currentSystemDefault() }
     val today = dayOf(now, zone)
-    val tiles = remember(library, counts, current, hasFolders, strings, today) {
+    val all = remember(library, counts, current, hasFolders, strings, today) {
         val open = library.sumOf { it.openTodos }
         val done = library.sumOf { it.doneTodos }
         val pinned = library.filter { it.pinned }
@@ -131,6 +152,8 @@ internal fun LibraryTiles(
             }
         }
     }
+    val tiles = items.mapNotNull { item -> all.find { it.view == item.view } }
+    if (tiles.isEmpty()) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TileGap)) {
         tiles.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
@@ -214,12 +237,17 @@ internal fun weekDays(library: List<NoteSummary>, now: Long, zone: TimeZone, wee
 /**
  * This week as bars, as tall as the day was busy; the days are the calendar's, so both count the same notes. A finger
  * slid along them moves from day to day, and the notes of the day under it show below, so "what did I write on Tuesday"
- * is one slide and one tap. A tap picks a day too, and the same day again puts it away. The line over the bars opens the
- * calendar, on the picked day if there is one ([onCalendar], in days since 1970).
+ * is one slide and one tap. A tap picks a day too. The day folds away as easily as it opened: its foot is pulled up or
+ * tapped, the same day is tapped again, or (the drawer's part) anything outside the strip is. The line over the bars
+ * opens the calendar, on the picked day if there is one ([onCalendar], in days since 1970).
+ *
+ * [picked] is the open day, 0 to 6 from the week's first, or null.
  */
 @Composable
 internal fun WeekStrip(
     library: List<NoteSummary>,
+    picked: Int?,
+    onPick: (Int?) -> Unit,
     onOpen: (NoteId) -> Unit,
     onCalendar: (Long?) -> Unit,
     weekStart: Int,
@@ -234,15 +262,14 @@ internal fun WeekStrip(
     val today = dayOf(now, zone)
     val days = remember(library, today, weekStart) { weekDays(library, now, zone, weekStart) }
     val most = days.maxOf { it.notes.size }.coerceAtLeast(1)
-    var picked by rememberSaveable { mutableStateOf<Int?>(null) }
-    val pick by rememberUpdatedState { day: Int ->
+    val slideTo by rememberUpdatedState { day: Int ->
         if (picked != day) {
-            picked = day
+            onPick(day)
             haptics.tick()
         }
     }
     val name = { day: WeekDay -> dayName(day.date, today, strings) }
-    Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(SheafTheme.extras.listContainer).padding(bottom = 12.dp)) {
+    Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(SheafTheme.extras.listContainer)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -268,14 +295,14 @@ internal fun WeekStrip(
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp).pointerInput(rtl) {
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 12.dp).pointerInput(rtl) {
                 val at = { x: Float ->
                     val slot = (x / (size.width / 7f)).toInt().coerceIn(0, 6)
                     if (rtl) 6 - slot else slot
                 }
-                detectHorizontalDragGestures(onDragStart = { pick(at(it.x)) }) { change, _ ->
+                detectHorizontalDragGestures(onDragStart = { slideTo(at(it.x)) }) { change, _ ->
                     change.consume()
-                    pick(at(change.position.x))
+                    slideTo(at(change.position.x))
                 }
             },
         ) {
@@ -287,9 +314,7 @@ internal fun WeekStrip(
                 Column(
                     Modifier
                         .weight(1f)
-                        .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
-                            if (on) picked = null else pick(index)
-                        }
+                        .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onPick(index.takeIf { !on }) }
                         .semantics(mergeDescendants = true) {
                             contentDescription = strings.calendarHolds(name(day), strings.noteCount(day.notes.size), isToday)
                             selected = on
@@ -309,35 +334,103 @@ internal fun WeekStrip(
                 }
             }
         }
-        AnimatedVisibility(picked != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            // Kept while it folds away, when no day is picked any more.
-            val last = remember { mutableStateOf(picked ?: 0) }.also { state -> picked?.let { state.value = it } }.value
-            val day = days[last]
-            Column(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp)) {
-                if (day.notes.isEmpty()) {
-                    Text(strings.nothingThatDay, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
+        OpenDay(picked, onFold = { onPick(null) }) { index -> DayNotes(days[index], onOpen, onCalendar) }
+    }
+}
+
+/**
+ * The part under the bars that opens for a [picked] day. It follows a finger that pulls its foot up, and lets go of the
+ * day once it is pulled far enough or quickly enough; one day gives way to another without closing in between.
+ */
+@Composable
+private fun OpenDay(picked: Int?, onFold: () -> Unit, day: @Composable (Int) -> Unit) {
+    val strings = SheafTheme.strings
+    val scope = rememberCoroutineScope()
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    // How much of it shows, 0 to 1.
+    val open = remember { Animatable(if (picked == null) 0f else 1f) }
+    var height by remember { mutableIntStateOf(0) }
+    LaunchedEffect(picked == null) { open.animateTo(if (picked == null) 0f else 1f, spatial) }
+    // Kept while it folds away, when no day is picked any more.
+    val last = remember { mutableStateOf(picked) }.also { state -> if (picked != null) state.value = picked }.value ?: return
+    if (picked == null && open.value <= 0.001f && !open.isRunning) return
+    Column(
+        Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+            val placed = measurable.measure(constraints)
+            height = placed.height
+            layout(placed.width, (placed.height * open.value.coerceAtLeast(0f)).roundToInt()) { placed.place(0, 0) }
+        }.graphicsLayer { alpha = (open.value * 1.4f - 0.4f).coerceIn(0f, 1f) },
+    ) {
+        AnimatedContent(last, transitionSpec = { fadeIn(tween(160, 40)) togetherWith fadeOut(tween(90)) using SizeTransform(clip = true) }, label = "day") { day(it) }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .draggable(
+                    rememberDraggableState { by -> scope.launch { if (height > 0) open.snapTo((open.value + by / height).coerceIn(0f, 1f)) } },
+                    Orientation.Vertical,
+                    onDragStopped = { speed -> if (open.value < FOLD_FROM || speed < -FOLD_SPEED) onFold() else open.animateTo(1f, spatial) },
+                )
+                .clickable(role = Role.Button, onClickLabel = strings.foldDay, onClick = onFold)
+                .semantics { contentDescription = strings.foldDay },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
+    }
+}
+
+/** What a day of the week holds: its first notes, and the way to the rest in the calendar. */
+@Composable
+private fun DayNotes(day: WeekDay, onOpen: (NoteId) -> Unit, onCalendar: (Long?) -> Unit) {
+    val strings = SheafTheme.strings
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+        if (day.notes.isEmpty()) {
+            Text(strings.nothingThatDay, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
+        }
+        day.notes.take(DAY_NOTES).forEach { note ->
+            Row(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(role = Role.Button) { onOpen(note.id) }.heightIn(min = 44.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (note.details.locked) {
+                    Icon(Icons.Rounded.Lock, contentDescription = strings.lockedPreview, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                } else {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(colors.primary))
                 }
-                day.notes.take(DAY_NOTES).forEach { note ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(role = Role.Button) { onOpen(note.id) }.heightIn(min = 44.dp).padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (note.details.locked) {
-                            Icon(Icons.Rounded.Lock, contentDescription = strings.lockedPreview, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                        } else {
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(colors.primary))
-                        }
-                        Text(noteName(note, strings), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    }
-                }
-                if (day.notes.size > DAY_NOTES) {
-                    Text(strings.moreNotes(day.notes.size - DAY_NOTES), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClickLabel = strings.openCalendar) { onCalendar(day.date.toEpochDays()) }.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 8.dp, vertical = 10.dp))
-                }
+                Text(noteName(note, strings), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
+        }
+        if (day.notes.size > DAY_NOTES) {
+            Text(strings.moreNotes(day.notes.size - DAY_NOTES), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClickLabel = strings.openCalendar) { onCalendar(day.date.toEpochDays()) }.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 8.dp, vertical = 10.dp))
         }
     }
 }
+
+/**
+ * Runs [onTap] for a tap anywhere in this but on [except]. Nothing is taken from what was tapped: it still gets its
+ * tap. A scroll or a hold is not a tap.
+ */
+internal fun Modifier.onTapOutside(except: () -> LayoutCoordinates?, onTap: () -> Unit): Modifier = composed {
+    val inside by rememberUpdatedState(except)
+    val tapped by rememberUpdatedState(onTap)
+    var here by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    onPlaced { here = it }.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+            val from = here?.takeIf { it.isAttached } ?: return@awaitEachGesture
+            val kept = inside()?.takeIf { it.isAttached }?.let { from.localBoundingBoxOf(it) }
+            if (kept?.contains(up.position) != true) tapped()
+        }
+    }
+}
+
+/** Pulled up to less than this much of itself, an open day folds away when let go. */
+private const val FOLD_FROM = 0.7f
+
+/** Or at this speed, in pixels a second, however far. */
+private const val FOLD_SPEED = 600f
 
 /** The tallest bar of the week. */
 private val WeekBar = 40.dp

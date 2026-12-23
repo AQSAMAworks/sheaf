@@ -92,6 +92,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
         s.groupTouch to listOf(Setting.Haptics),
     )
     SettingsPage.Icon -> listOf(null to listOf(Setting.AppIcon, Setting.LaunchAnimation))
+    SettingsPage.Sidebar -> listOf(null to listOf(Setting.SidebarParts))
     SettingsPage.Notes -> listOf(
         s.groupWriting to listOf(Setting.NewNote, Setting.NoteDate, Setting.CheckedToBottom, Setting.Sums, Setting.RemindersOff),
         s.groupLists to listOf(Setting.DefaultView, Setting.Sort, Setting.GroupByDate, Setting.Previews),
@@ -199,6 +200,8 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
 
         Setting.AppIcon -> AppIconRow(settings, change, actions.onPreviewLaunch)
         Setting.LaunchAnimation -> SwitchRow(Icons.Rounded.AutoAwesome, title, hint, settings.launchAnimation) { v -> change { it.copy(launchAnimation = v) } }
+
+        Setting.SidebarParts -> SidebarEditor(settings.sidebar, onChange = { layout -> change { it.copy(sidebar = layout) } })
 
         Setting.DefaultView -> ChoiceRow(Icons.Outlined.GridView, title, layoutOptions(s), settings.defaultView) { v -> change { it.copy(defaultView = v) } }
         Setting.Sort -> MenuRow(

@@ -12,6 +12,7 @@ import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.SaveFormat
 import app.sheaf.core.model.SaveTo
+import app.sheaf.core.model.SidebarItem
 import app.sheaf.core.model.ThemeMode
 import app.sheaf.core.model.TimeFormat
 import app.sheaf.core.model.WeekStart
@@ -20,6 +21,7 @@ import app.sheaf.core.model.WeekStart
 enum class SettingsPage(internal val synonyms: String) {
     Appearance("look style display customise personalize شكل مظهر عرض تخصيص"),
     Icon("launcher home screen logo customise personalize شعار الشاشة الرئيسية تخصيص"),
+    Sidebar("drawer menu navigation customise personalize hide reorder order قائمة جانبية درج تخصيص إخفاء ترتيب"),
     Notes("write library كتابة محرر مكتبة"),
     Time("region locale general منطقة بلد عام"),
     Sync("cloud backup devices webdav nextcloud google drive syncthing account سحابة نسخ احتياطي أجهزة حساب درايف"),
@@ -32,6 +34,7 @@ enum class SettingsPage(internal val synonyms: String) {
     internal fun title(s: SheafStrings): String = when (this) {
         Appearance -> s.appearance
         Icon -> s.appIcon
+        Sidebar -> s.sidebar
         Notes -> s.pageNotes
         Time -> s.pageTime
         Sync -> s.pageSync
@@ -59,6 +62,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
 
     AppIcon(SettingsPage.Icon, "launcher logo shape themed squircle circle شعار شكل"),
     LaunchAnimation(SettingsPage.Icon, "splash motion open start animation حركة بداية فتح"),
+
+    SidebarParts(SettingsPage.Sidebar, "week calendar folders tags pinned hide show move أسبوع تقويم مجلدات وسوم مثبتة إظهار نقل"),
 
     DefaultView(SettingsPage.Notes, "layout grid cards list gallery شبكة بطاقات قائمة تخطيط"),
     Sort(SettingsPage.Notes, "order arrange newest oldest title فرز رتب الأحدث الأقدم عنوان"),
@@ -103,6 +108,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         Haptics -> s.haptics
         AppIcon -> s.appIcon
         LaunchAnimation -> s.appIconLaunchAnimation
+        SidebarParts -> s.editSidebar
         DefaultView -> s.defaultView
         Sort -> s.sortBy
         GroupByDate -> s.groupByDate
@@ -163,6 +169,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         TextSize -> s.textSizeNames
         Paper -> listOf(s.paperPlain, s.paperLines, s.paperGrid)
         AppIcon -> s.appIconNames
+        SidebarParts -> SidebarItem.entries.map { it.title(s) }
         DefaultView -> listOf(s.layoutList, s.layoutGallery)
         Sort -> listOf(s.sortEdited, s.sortCreated, s.sortTitle)
         SaveTo -> listOf(s.saveToDownloads, s.saveToFolder, s.saveToAsk)
@@ -287,6 +294,7 @@ internal fun pageSummary(
         ),
     )
     SettingsPage.Icon -> s.appIconNames[settings.appIcon.ordinal]
+    SettingsPage.Sidebar -> settings.sidebar.entries.count { !it.shown }.let { if (it == 0) s.nothingHidden else s.hiddenParts(it) }
     SettingsPage.Notes -> s.listed(
         listOf(
             if (settings.defaultView == LibraryLayout.List) s.layoutList else s.layoutGallery,

@@ -12,6 +12,7 @@ interface SheafStrings :
     SyncStrings,
     SettingsStrings,
     CalendarStrings,
+    ArrangeStrings,
     LookStrings {
     /** The BCP 47 language this catalog speaks. */
     val language: String
@@ -635,6 +636,7 @@ object EnglishStrings :
     SyncStrings by EnglishSyncStrings,
     SettingsStrings by EnglishSettingsStrings,
     CalendarStrings by EnglishCalendarStrings,
+    ArrangeStrings by EnglishArrangeStrings,
     LookStrings by EnglishLookStrings {
     override val language = "en"
     override val rightToLeft = false
@@ -1235,6 +1237,7 @@ object ArabicStrings :
     SyncStrings by ArabicSyncStrings,
     SettingsStrings by ArabicSettingsStrings,
     CalendarStrings by ArabicCalendarStrings,
+    ArrangeStrings by ArabicArrangeStrings,
     LookStrings by ArabicLookStrings {
     override val language = "ar"
     override val rightToLeft = true
