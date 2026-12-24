@@ -2,4 +2,6 @@
 <!-- Exported PDFs and pictures wait here, in the cache, for the app they are shared with to read them. -->
 <paths>
     <cache-path name="exports" path="exports/" />
+    <!-- Where the camera app puts the photo that was asked of it. -->
+    <cache-path name="camera" path="camera/" />
 </paths>

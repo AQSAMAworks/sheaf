@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import app.sheaf.core.data.AutoBackupPlace
 import app.sheaf.core.data.Backup
 import app.sheaf.core.data.BackupFiles
 import app.sheaf.core.data.BackupRequest
@@ -25,15 +26,17 @@ import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.Reminders
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.BackupPlan
+import app.sheaf.core.model.BackupRhythm
 import app.sheaf.core.model.NoteDetails
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.TextSize
 import app.sheaf.core.model.ThemeMode
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 
 /** The settings' first screen: what it says about the notes, what its search can do, and putting a page back. */
 @OptIn(ExperimentalTestApi::class)
@@ -73,21 +76,89 @@ class SettingsHubTest {
     }
 
     @Test
-    fun theFirstCardSaysWhereTheNotesAreAndBacksThemUp() {
+    fun theRowOfTheBackupsSaysHowTheyAreGoing() {
         val app = AppHarness(Files)
+        // With nothing to lose there is nothing to say.
         app.run(start = hub) { onNodeWithText(s.noBackupYet).assertDoesNotExist() }
-        runBlocking { app.notes.moveNote(app.note("# One"), app.notes.createFolder("Work")) }
+        app.note("# One")
         app.run(start = hub) {
-            onNodeWithText(s.backupHolds(1, 1, 0)).assertIsDisplayed()
-            onNodeWithText(s.noBackupYet).assertIsDisplayed()
-            onNodeWithText(s.backUpNow).performClick()
+            onNodeWithText(s.noBackupYet).assertIsDisplayed().performClick()
+            settleUi()
+            onNodeWithText(s.backUpEllipsis).performClick()
             settleUi()
             onNodeWithText(s.saveBackup).performClick()
-            settleUi()
-            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(s.allBackedUp("").substringAfter(". "), substring = true).fetchSemanticsNodes().isNotEmpty() }
-            onNodeWithText(s.backUpNow).assertDoesNotExist()
+            waitUntil(timeoutMillis = 5_000) { app.settings.settings.value.lastBackup != null }
+        }
+        app.run(start = hub) {
+            onNodeWithText(s.lastBackup("").trim(), substring = true).assertIsDisplayed()
             app.note("# Two")
-            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(s.changedSince(1), substring = true).fetchSemanticsNodes().isNotEmpty() }
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(s.changedSince(1)).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    @Test
+    fun backupsAreMadeOnASchedule() {
+        val app = AppHarness(Files, autoBackups = AutoBackupPlace.Downloads)
+        app.note("# One")
+        app.run(height = 1600, start = page("Saving")) {
+            // What only means something once they are made is not asked before.
+            onNodeWithText(s.autoBackupAbout).assertExists()
+            onNodeWithText(s.backupKeep).assertDoesNotExist()
+            onNodeWithText(s.backupEvery).performClick()
+            settleUi()
+            onNodeWithText(s.backupWeekly).performClick()
+            settleUi()
+            assertEquals(BackupRhythm.Weekly, app.settings.settings.value.backups.every)
+            onNodeWithText(s.backupKeep).assertExists()
+            onNodeWithText(s.backupOwnFolder).assertExists()
+            onNodeWithText(s.backupAt).performClick()
+            settleUi()
+            onNodeWithText(s.done).performClick()
+            settleUi()
+            onNodeWithText(s.backupAfter).performClick()
+            settleUi()
+            onNodeWithText(s.backupAfterCount(25)).performClick()
+            settleUi()
+            assertEquals(BackupPlan(BackupRhythm.Weekly, afterChanges = 25), app.settings.settings.value.backups)
+        }
+    }
+
+    @Test
+    fun aBackupThatFailedIsTriedAgainByHand() {
+        var tried = 0
+        lateinit var app: AppHarness
+        app = AppHarness(Files, autoBackups = AutoBackupPlace.Downloads, backUpNow = {
+            tried++
+            app.settings.update { it.copy(lastBackup = System.currentTimeMillis(), backups = it.backups.copy(failed = false)) }
+        }) { copy(backups = BackupPlan(BackupRhythm.Weekly, failed = true)) }
+        app.note("# One")
+        app.run(height = 1600, start = page("Saving")) {
+            onNodeWithText(s.autoBackupFailedHint).assertExists()
+            onNodeWithText(s.backUpNow).performClick()
+            settleUi()
+            assertEquals(1, tried)
+            onNodeWithText(s.autoBackupFailedHint).assertDoesNotExist()
+            onNodeWithText(s.nextBackup("", "").substringBefore(' '), substring = true).assertExists()
+        }
+    }
+
+    /** Where a device lets an app write only to a folder it was shown, that comes first, and backing out changes nothing. */
+    @Test
+    fun aDeviceWithoutAPlaceForThemAsksForOneFirst() {
+        var picked: String? = null
+        val app = AppHarness(Files, autoBackups = AutoBackupPlace.ChosenOnly, pickFolder = { picked })
+        fun ComposeUiTest.daily() {
+            onNodeWithText(s.backupEvery).performClick()
+            settleUi()
+            onNodeWithText(s.backupDaily).performClick()
+            settleUi()
+        }
+        app.run(height = 1600, start = page("Saving")) {
+            daily()
+            assertFalse(app.settings.settings.value.backups.on)
+            picked = "/home/sara/Copies"
+            daily()
+            assertEquals(BackupPlan(BackupRhythm.Daily, folder = "/home/sara/Copies"), app.settings.settings.value.backups)
         }
     }
 

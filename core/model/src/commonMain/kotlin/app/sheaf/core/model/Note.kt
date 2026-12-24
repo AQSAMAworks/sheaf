@@ -28,15 +28,22 @@ data class NoteSummary(
     val doneTodos: Int = 0,
     /** When the note went to the trash; null outside it. */
     val trashedAt: Long? = null,
-    /** The attachment hash of the note's first picture, for a thumbnail in the list. */
+    /** The attachment hash of the note's first picture, or else its first map, for a thumbnail in the list. */
     val thumbnail: String? = null,
     /** Words in the title and text. */
     val wordCount: Int = 0,
-    /** Its look, date, lock and reminder. A locked note has no preview, picture, tags or to-dos here. */
+    /** How long its recordings are together, in milliseconds; 0 when it has none. */
+    val voiceMs: Long = 0,
+    /** When another device's edit last reached this one, by this device's clock; 0 when none has. */
+    val arrivedAt: Long = 0,
+    /** Its look, date, lock and reminder. A locked note has no preview, picture, recording, tags or to-dos here. */
     val details: NoteDetails = NoteDetails(),
 ) {
     /** The moment the calendar shows the note at: the date it was given, or when it was made. */
     val date: Long get() = details.date ?: createdAt
+
+    /** Whether the note is something else on this device than it was at [at], by an edit here or one that came in since. */
+    fun changedSince(at: Long): Boolean = maxOf(updatedAt, arrivedAt) > at
 
     /**
      * What to call the note in a list: its title, or for a note without one the first line of its text, so a page of

@@ -738,12 +738,55 @@ class EditorController(
     }
 
     /**
-     * A picture, stored already as [attachment], goes after the block that has (or last had) the caret, or in
-     * place of it when that line is empty, so the empty line stays below for writing on. Without a caret it goes
-     * at the end. The caret moves to the text line after the picture, which is made when there is none.
+     * Pictures, stored already as [attachments], go after the block that has (or last had) the caret, or in place of it
+     * when that line is empty, so the empty line stays below for writing on. Without a caret they go at the end. The
+     * caret moves to the text line after them, which is made when there is none. One undo step takes them all back.
      */
-    fun insertImage(attachment: String) {
-        insertAfterCaret(BlockKind.Image(attachment))
+    fun insertImages(attachments: List<String>) {
+        insertAfterCaret(attachments.map { BlockKind.Image(it) })
+    }
+
+    fun insertImage(attachment: String) = insertImages(listOf(attachment))
+
+    /** A finished recording, stored already, where the caret is. */
+    fun insertRecording(kind: BlockKind.Audio) {
+        insertAfterCaret(listOf(kind))
+    }
+
+    /** A place called [name], where the caret is. */
+    fun insertPlace(kind: BlockKind.Place, name: String) {
+        insertAfterCaret(listOf(kind), name.replace('\n', ' '))
+    }
+
+    /** Moves the place [id] to where [kind] says; it takes [name] with it unless that is blank. One undo step. */
+    fun changePlace(id: BlockId, kind: BlockKind.Place, name: String) {
+        val block = block(id)?.takeIf { it.kind is BlockKind.Place } ?: return
+        if (readOnly) return
+        step {
+            setKind(id, kind)
+            if (name.isNotBlank() && name != block.text) {
+                deleteText(id, 0, block.text.length)
+                insertText(id, 0, name.replace('\n', ' '))
+            }
+        }
+    }
+
+    /** Gives the place [id] the [map] it was added without, unless it has moved from [at] meanwhile. */
+    fun keepMap(id: BlockId, at: BlockKind.Place, map: String) {
+        val now = block(id)?.kind
+        if (readOnly || now != at || at.map.isNotEmpty()) return
+        edit { setKind(id, at.copy(map = map)) }
+    }
+
+    /** Makes [text] the caption of a picture, or the name of a place or a recording. Typing it undoes like any text. */
+    fun rename(id: BlockId, text: String) {
+        val block = block(id)?.takeIf { it.kind.isNamed } ?: return
+        if (readOnly || block.text == text) return
+        val change = diff(block.text, text, text.length)
+        editText(id) {
+            if (change.removed > 0) deleteText(id, change.start, change.removed)
+            if (change.inserted.isNotEmpty()) insertText(id, change.start, change.inserted)
+        }
     }
 
     /** A divider where [insertImage] would put a picture. */
@@ -933,7 +976,9 @@ class EditorController(
         if (end != null && end.kind.hasText) _focus.value = Caret(end.id, end.text.length)
     }
 
-    private fun insertAfterCaret(kind: BlockKind): BlockId? {
+    private fun insertAfterCaret(kind: BlockKind): BlockId? = insertAfterCaret(listOf(kind))
+
+    private fun insertAfterCaret(kinds: List<BlockKind>, name: String = ""): BlockId? {
         if (readOnly) return null
         val blocks = content.value.blocks
         val anchor = (_selection.value?.block ?: lastFocused)?.let { block(it) } ?: blocks.lastOrNull()
@@ -944,13 +989,13 @@ class EditorController(
             blocks.none { it.parent == anchor.id }
         var inserted: BlockId? = null
         val caret = step {
+            val from = if (emptyLine) at else at + 1
+            kinds.forEachIndexed { i, kind -> insertBlock(parent, from + i, kind, name).let { if (i == 0) inserted = it } }
             if (emptyLine) {
-                inserted = insertBlock(parent, at, kind)
                 anchor.id
             } else {
-                inserted = insertBlock(parent, at + 1, kind)
                 val next = siblings.getOrNull(at + 1)
-                if (next != null && next.kind.hasText && next.text.isEmpty()) next.id else insertBlock(parent, at + 2, BlockKind.Paragraph)
+                if (next != null && next.kind.hasText && next.text.isEmpty()) next.id else insertBlock(parent, from + kinds.size, BlockKind.Paragraph)
             }
         }
         _focus.value = Caret(caret, 0)

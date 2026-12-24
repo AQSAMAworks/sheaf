@@ -38,7 +38,7 @@ class RangeScreenshots {
         val notes = NoteRepository(store, scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
         val note = runBlocking { notes.importMarkdown(markdown) }
         harness.shoot(name, dark, strings, 390, 844, 3f, 1f, glass = glass, act = act) {
-            NoteEditorScreen(notes, note, onBack = {}, onShare = { _, _ -> }, pickImage = { null })
+            NoteEditorScreen(notes, note, onBack = {}, onShare = { _, _ -> }, media = TestMedia)
         }
     }
 

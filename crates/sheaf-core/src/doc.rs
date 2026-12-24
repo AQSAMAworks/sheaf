@@ -480,9 +480,9 @@ impl NoteDoc {
     }
 
     /// What Backspace at the start of a block does: joins it onto the block above in reading order and
-    /// returns where the caret goes. Its children move up to take its place. An image, drawing, divider or blank
-    /// table above is deleted instead; a table with words in it stays, and so does the block. Returns `None` for the
-    /// first block.
+    /// returns where the caret goes. Its children move up to take its place. An image, drawing, place, recording,
+    /// divider or blank table above is deleted instead; a table with words in it stays, and so does the block.
+    /// Returns `None` for the first block.
     pub fn merge_into_previous(&self, id: String) -> Result<Option<Caret>, SheafError> {
         let _turn = self.turn();
         let node = self.node(&id)?;
@@ -499,9 +499,22 @@ impl NoteDoc {
         if table::is_table(&tree.get_meta(node)?) {
             return Err(SheafError::invalid("a table can't join the block above"));
         }
+        // Their words are a caption or a name, which would be left behind without what it names.
+        if matches!(
+            BlockKind::read(&tree.get_meta(node)?),
+            BlockKind::Image { .. } | BlockKind::Place { .. } | BlockKind::Audio { .. }
+        ) {
+            return Err(SheafError::invalid(
+                "a picture, place or recording can't join the block above",
+            ));
+        }
         let above = BlockKind::read(&prev_meta);
         let goes = match &above {
-            BlockKind::Divider | BlockKind::Image { .. } | BlockKind::Drawing { .. } => true,
+            BlockKind::Divider
+            | BlockKind::Image { .. }
+            | BlockKind::Drawing { .. }
+            | BlockKind::Place { .. }
+            | BlockKind::Audio { .. } => true,
             BlockKind::Table { rows, .. } => table::is_blank(rows),
             _ => false,
         };
@@ -644,7 +657,13 @@ impl NoteDoc {
                 if table::is_table(&meta) {
                     return Some(table::line(&table::read(&meta).1));
                 }
-                text_of(&meta).ok().map(|text| text.to_string())
+                let text = text_of(&meta).ok()?.to_string();
+                match BlockKind::read_address(&meta) {
+                    // Many a place is called by the first words of its address.
+                    Some(address) if address.starts_with(&text) => Some(address),
+                    Some(address) => Some(format!("{text}, {address}")),
+                    None => Some(text),
+                }
             })
             .collect()
     }

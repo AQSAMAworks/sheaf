@@ -16,6 +16,7 @@ import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.BlockKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -79,5 +80,21 @@ class TypingRedrawTest {
         assertEquals(listOf("one", "", "two"), editor.content.value.blocks.take(3).map { it.text })
         // The new line, as it comes and once it has the caret; the four that only moved are left as they were drawn.
         assertEquals(2, runs["BlockRow"], "$runs")
+    }
+
+    @Test
+    fun picturesAndRecordingsAreLeftAsTheyAreWhileSomeoneWrites() = withNote { editor ->
+        val media = listOf("MosaicRow", "SoundRow")
+        val drawn = runs {
+            editor.insertImages(listOf("a", "b"))
+            editor.insertRecording(BlockKind.Audio("c", 4_000, ""))
+        }
+        assertEquals(emptyList(), media.filter { it !in drawn }, "$drawn")
+        onNode(hasText("one") and hasSetTextAction()).requestFocus()
+        waitForIdle()
+        for (typed in listOf("!", "\n")) {
+            val runs = runs { onNode(isFocused()).performTextInput(typed) }
+            assertEquals(emptyList(), media.filter { it in runs }, "$runs")
+        }
     }
 }

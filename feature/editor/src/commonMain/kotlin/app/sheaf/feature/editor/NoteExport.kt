@@ -27,8 +27,10 @@ enum class ExportFormat(val extension: String, val mimeType: String) {
     Image("png", "image/png"),
 }
 
-/** An exported note: [bytes] in [format], named after [title] by whoever delivers it. */
-class ExportedFile(val title: String, val format: ExportFormat, val bytes: ByteArray)
+/** An exported note, or a file it holds: [bytes], named after [title] by whoever delivers it. */
+class ExportedFile(val title: String, val extension: String, val mimeType: String, val bytes: ByteArray) {
+    constructor(title: String, format: ExportFormat, bytes: ByteArray) : this(title, format.extension, format.mimeType, bytes)
+}
 
 /**
  * How an exported file leaves the app, given by the platform around the editor: the share sheet, a save dialog, or
@@ -80,6 +82,9 @@ internal expect fun ImageBitmap.encodePng(): ByteArray
 
 /** The width and height in pixels of the picture in the file at [path], read without decoding it; null when it can't be read. */
 internal expect fun pictureSize(path: String): IntSize?
+
+/** The picture [bytes] are, or null when they are none. */
+internal expect fun decodePicture(bytes: ByteArray): ImageBitmap?
 
 /**
  * The picture in the file at [path], scaled to fit within [maxWidth] by [maxHeight] pixels (never enlarged), in
@@ -141,13 +146,17 @@ internal suspend fun exportNote(
     // Only each picture's size is read now; it is decoded when its page is drawn, at the size it prints.
     val pictures = HashMap<String, PrintPicture>()
     for (block in blocks) {
-        val kind = block.kind as? BlockKind.Image ?: continue
-        if (kind.attachment in pictures) continue
-        val path = attachmentPath(kind.attachment) ?: continue
+        val hash = when (val kind = block.kind) {
+            is BlockKind.Image -> kind.attachment
+            is BlockKind.Place -> kind.map.ifEmpty { continue }
+            else -> continue
+        }
+        if (hash in pictures) continue
+        val path = attachmentPath(hash) ?: continue
         val size = pictureSize(path) ?: continue
-        pictures[kind.attachment] = PrintPicture(size.width, size.height) { w, h -> loadPicture(path, w, h) }
+        pictures[hash] = PrintPicture(size.width, size.height) { w, h -> loadPicture(path, w, h) }
     }
-    val note = PrintNote(if (alone) "" else title, blocks, meta.takeUnless { alone }, strings.rightToLeft, pictures, family)
+    val note = PrintNote(if (alone) "" else title, blocks, meta.takeUnless { alone }, strings.rightToLeft, pictures, family) { if (it is BlockKind.Place) strings.place else strings.recording }
     val measurer = TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr, cacheSize = 0)
     val bytes = when (format) {
         ExportFormat.Pdf -> {

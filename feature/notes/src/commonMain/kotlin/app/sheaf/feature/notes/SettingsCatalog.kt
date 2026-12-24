@@ -10,7 +10,6 @@ import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
-import app.sheaf.core.model.SaveFormat
 import app.sheaf.core.model.SaveTo
 import app.sheaf.core.model.SidebarItem
 import app.sheaf.core.model.ThemeMode
@@ -58,6 +57,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     Font(SettingsPage.Appearance, "font letters handwriting monospace naskh خطوط حرف كتابة نسخ"),
     TextSize(SettingsPage.Appearance, "font big bigger small zoom scale accessibility reading خط كبير صغير تكبير تصغير قراءة"),
     Paper(SettingsPage.Appearance, "background ruled lined squares dots خلفية سطور خطوط مسطر"),
+    LiquidGlass(SettingsPage.Appearance, "glass transparent translucent blur material shine light experiment زجاج شفاف شفافية ضبابي لمعان تجربة"),
+    GlassKind(SettingsPage.Appearance, "glass transparent blur opacity زجاج شفافية ضبابي"),
     Haptics(SettingsPage.Appearance, "haptic feedback vibration buzz touch اهتزاز رجاج لمس"),
 
     AppIcon(SettingsPage.Icon, "launcher logo shape themed squircle circle شعار شكل"),
@@ -83,16 +84,18 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
 
     SaveTo(SettingsPage.Saving, "location download path storage where pdf image folder مسار تنزيل تخزين أين مجلد"),
     SaveFolder(SettingsPage.Saving, "directory location path مسار دليل"),
-    QuickSaveFormat(SettingsPage.Saving, "png picture file type table drawing نوع ملف جدول رسم"),
     BackUp(SettingsPage.Saving, "backup zip archive export copy save everything all folder نسخة احتياطية نسخ تصدير ملف مضغوط أرشيف حفظ مجلد"),
     Restore(SettingsPage.Saving, "backup zip archive import bring back recover استرجاع استرداد استيراد نسخة احتياطية ملف مضغوط"),
+    BackupEvery(SettingsPage.Saving, "auto automatic backup schedule daily weekly monthly timer تلقائي نسخ احتياطي جدولة يومي أسبوعي شهري موعد توقيت"),
+    BackupAt(SettingsPage.Saving, "backup schedule hour clock when موعد وقت ساعة نسخ احتياطي"),
+    BackupAfter(SettingsPage.Saving, "auto automatic backup count limit changes number edited تلقائي عدد حد تغييرات نسخ احتياطي"),
+    BackupFolder(SettingsPage.Saving, "backup location path directory مكان مسار مجلد نسخ احتياطي"),
+    BackupKeep(SettingsPage.Saving, "backup retention old delete how many عدد القديمة حذف نسخ احتياطي"),
     Import(SettingsPage.Saving, "md files bring move ملفات جلب نقل"),
     Export(SettingsPage.Saving, "zip md download all ملف مضغوط تنزيل"),
 
     AppLock(SettingsPage.Privacy, "fingerprint face biometric pin password security hide protect بصمة وجه رمز كلمة مرور سر حماية إخفاء أمان"),
 
-    LiquidGlass(SettingsPage.Experiments, "glass transparent translucent blur material shine light زجاج شفاف شفافية ضبابي لمعان"),
-    GlassKind(SettingsPage.Experiments, "glass transparent blur opacity زجاج شفافية ضبابي"),
     CalendarInDock(SettingsPage.Experiments, "bar bottom navigation month شريط تنقل شهر"),
     ColorFromPicture(SettingsPage.Experiments, "image photo cover palette صورة غلاف ألوان"),
     PaintTicks(SettingsPage.Experiments, "swipe checklist todo several gesture قائمة مهام عدة إيماءة تحديد"),
@@ -129,13 +132,17 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         TimeFormat -> s.timeFormat
         SaveTo -> s.saveTo
         SaveFolder -> s.saveFolder
-        QuickSaveFormat -> s.quickSaveFormat
         BackUp -> s.backUpEllipsis
         Restore -> s.restoreBackupEllipsis
+        BackupEvery -> s.backupEvery
+        BackupAt -> s.backupAt
+        BackupAfter -> s.backupAfter
+        BackupFolder -> s.backupFolder
+        BackupKeep -> s.backupKeep
         Import -> s.importMarkdownEllipsis
         Export -> s.exportAllEllipsis
         AppLock -> s.appLock
-        LiquidGlass -> s.experimentGlass.name
+        LiquidGlass -> s.liquidGlass
         GlassKind -> s.glassLook
         CalendarInDock -> s.experimentCalendar.name
         ColorFromPicture -> s.experimentColor.name
@@ -158,12 +165,11 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         Sums -> s.workOutSumsHint
         ConfirmDelete -> s.confirmDeleteHint
         RemindersOff -> s.remindersOffHint
-        QuickSaveFormat -> s.quickSaveFormatHint
         Restore -> s.restoreBackupHint
         Import -> s.importHint
         Export -> s.exportHint
         AppLock -> s.appLockHint
-        LiquidGlass -> s.experimentGlass.change
+        LiquidGlass -> s.liquidGlassHint
         GlassKind -> s.glassLookHint
         CalendarInDock -> s.experimentCalendar.change
         ColorFromPicture -> s.experimentColor.change
@@ -184,7 +190,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         DefaultView -> listOf(s.layoutList, s.layoutGallery)
         Sort -> listOf(s.sortEdited, s.sortCreated, s.sortTitle)
         SaveTo -> listOf(s.saveToDownloads, s.saveToFolder, s.saveToAsk)
-        QuickSaveFormat -> listOf(s.formatImage, s.formatPdf)
+        BackupEvery -> listOf(s.backupDaily, s.backupWeekly, s.backupMonthly)
         TimeFormat -> listOf(s.time12, s.time24)
         GlassKind -> listOf(s.glassClear, s.glassFrosted)
         else -> emptyList()
@@ -199,6 +205,12 @@ internal data class SettingsOffer(
     val sync: Boolean = false,
     val export: Boolean = true,
     val backups: Boolean = true,
+    /** Sheaf can make backups by itself here. */
+    val autoBackups: Boolean = false,
+    /** It does, so where they go and how many stay are worth asking. */
+    val autoBackupsOn: Boolean = false,
+    /** It does by the clock, which has a time of day. */
+    val backupClock: Boolean = false,
     /** Files go to a folder of the person's own, which can be changed. */
     val saveFolder: Boolean = false,
     /** Reminders exist here and the system is hiding them. */
@@ -213,6 +225,9 @@ internal data class SettingsOffer(
         Setting.AppLock -> lock
         Setting.Export -> export
         Setting.BackUp, Setting.Restore -> backups
+        Setting.BackupEvery, Setting.BackupAfter -> autoBackups
+        Setting.BackupFolder, Setting.BackupKeep -> autoBackups && autoBackupsOn
+        Setting.BackupAt -> autoBackups && backupClock
         Setting.SaveFolder -> saveFolder
         Setting.RemindersOff -> remindersOff
         Setting.LiquidGlass -> glass
@@ -300,6 +315,8 @@ internal fun pageSummary(
     version: String,
     folderName: (String) -> String,
     syncSummary: String?,
+    /** Whether the notes are kept anywhere but here; where files go is said only when there is nothing to say of that. */
+    kept: String? = null,
 ): String? = when (page) {
     SettingsPage.Appearance -> s.listed(
         listOfNotNull(
@@ -342,18 +359,14 @@ internal fun pageSummary(
         ),
     )
     SettingsPage.Sync -> syncSummary
-    SettingsPage.Saving -> s.listed(
-        listOf(
-            when (settings.saveTo) {
-                SaveTo.Downloads -> s.saveToDownloads
-                SaveTo.Folder -> settings.saveFolder?.let(folderName) ?: s.saveToFolder
-                SaveTo.Ask -> s.saveToAsk
-            },
-            if (settings.quickSaveFormat == SaveFormat.Image) s.formatImage else s.formatPdf,
-        ),
-    )
+    SettingsPage.Saving -> kept ?: when (settings.saveTo) {
+        SaveTo.Downloads -> s.saveToDownloads
+        SaveTo.Folder -> settings.saveFolder?.let(folderName) ?: s.saveToFolder
+        SaveTo.Ask -> s.saveToAsk
+    }
     SettingsPage.Privacy -> if (settings.appLock) s.lockOn else s.lockOff
-    SettingsPage.Experiments -> s.experimentsOn(settings.experiments.size)
+    // The glass is on its own page, among the looks.
+    SettingsPage.Experiments -> s.experimentsOn((settings.experiments - Experiment.LiquidGlass).size)
     SettingsPage.About -> if (version.isBlank()) null else s.version(version)
 }
 

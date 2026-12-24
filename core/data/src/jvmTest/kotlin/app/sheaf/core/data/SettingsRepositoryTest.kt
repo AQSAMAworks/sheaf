@@ -3,36 +3,37 @@ package app.sheaf.core.data
 
 import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.AccentSeed
+import app.sheaf.core.model.AppIcon
+import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.BackupPlan
+import app.sheaf.core.model.BackupRhythm
 import app.sheaf.core.model.Experiment
+import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.GlassLook
+import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteFont
-import app.sheaf.core.model.SaveFormat
+import app.sheaf.core.model.NoteSort
+import app.sheaf.core.model.PaperStyle
 import app.sheaf.core.model.SaveTo
 import app.sheaf.core.model.SidebarItem
 import app.sheaf.core.model.SidebarLayout
 import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.SyncSettings
-import app.sheaf.core.model.TimeFormat
-import app.sheaf.core.model.WeekStart
-import app.sheaf.core.model.AccentSeed
-import app.sheaf.core.model.AppIcon
-import app.sheaf.core.model.AppLanguage
-import app.sheaf.core.model.AppSettings
-import app.sheaf.core.model.FolderId
-import app.sheaf.core.model.GlassLook
-import app.sheaf.core.model.LibraryLayout
-import app.sheaf.core.model.NewNoteStyle
-import app.sheaf.core.model.NoteSort
-import app.sheaf.core.model.PaperStyle
 import app.sheaf.core.model.TextSize
 import app.sheaf.core.model.ThemeMode
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
+import app.sheaf.core.model.TimeFormat
+import app.sheaf.core.model.WeekStart
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 class SettingsRepositoryTest {
     private val dir = Files.createTempDirectory("sheaf-settings").toString()
@@ -67,7 +68,6 @@ class SettingsRepositoryTest {
         showNoteDate = false,
         saveTo = SaveTo.Folder,
         saveFolder = "/home/me/Papers",
-        quickSaveFormat = SaveFormat.Pdf,
         appLock = true,
         experiments = setOf(Experiment.CalendarInDock, Experiment.PaintTicks),
         sync = SyncSettings(
@@ -82,6 +82,9 @@ class SettingsRepositoryTest {
         ),
         appIcon = AppIcon.Pulse,
         launchAnimation = false,
+        knowsMap = true,
+        lastBackup = 34,
+        backups = BackupPlan(BackupRhythm.Weekly, at = 7 * 60 + 30, afterChanges = 25, keep = 0, folder = "/home/me/Kept", failed = true),
     )
 
     @Test

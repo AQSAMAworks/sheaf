@@ -56,8 +56,6 @@ data class AppSettings(
     val saveTo: SaveTo = SaveTo.Downloads,
     /** The folder for [SaveTo.Folder]: a path, or a document tree's address on Android. */
     val saveFolder: String? = null,
-    /** What a table or a drawing is saved as from inside a note. */
-    val quickSaveFormat: SaveFormat = SaveFormat.Image,
     /** Ask for the device's unlock when the app opens. */
     val appLock: Boolean = false,
     /** Changes on trial, chosen in Settings; see `docs/design/craft.md`. */
@@ -67,8 +65,11 @@ data class AppSettings(
     val appIcon: AppIcon = AppIcon.Sheaf,
     /** Play the chosen icon's signature animation when the app opens. */
     val launchAnimation: Boolean = true,
+    /** Whose map it is, and what they see of it, was read here before the first one. */
+    val knowsMap: Boolean = false,
     /** When everything was last backed up into a file, in milliseconds since the Unix epoch. */
     val lastBackup: Long? = null,
+    val backups: BackupPlan = BackupPlan(),
 ) {
     /** These settings with [query] remembered as the newest search: trimmed, once, the oldest dropped past the limit. */
     fun withRecentSearch(query: String): AppSettings {
@@ -100,7 +101,28 @@ enum class SaveTo {
     Ask,
 }
 
-enum class SaveFormat { Image, Pdf }
+/** How often a backup is made by the clock. */
+enum class BackupRhythm { Off, Daily, Weekly, Monthly }
+
+/**
+ * Backups made without being asked for: by the clock, once enough notes have changed, or whichever comes first. With
+ * neither there are none.
+ */
+data class BackupPlan(
+    val every: BackupRhythm = BackupRhythm.Off,
+    /** The time of day, in minutes after midnight. */
+    val at: Int = 3 * 60,
+    /** Also once this many notes have changed since the last backup; 0 leaves it to the clock. */
+    val afterChanges: Int = 0,
+    /** How many of these backups stay; the oldest make room. 0 keeps them all. */
+    val keep: Int = 5,
+    /** Where they go: a path, or a document tree's address on Android. Null is the device's own place for them. */
+    val folder: String? = null,
+    /** The last one couldn't be written, and none has been since. */
+    val failed: Boolean = false,
+) {
+    val on: Boolean get() = every != BackupRhythm.Off || afterChanges > 0
+}
 
 /** A change being tried beside the present design. Each is one whole idea, off until someone turns it on. */
 enum class Experiment {

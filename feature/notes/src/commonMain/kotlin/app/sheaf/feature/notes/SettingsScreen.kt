@@ -14,6 +14,7 @@ import app.sheaf.core.designsystem.motion.slideInHorizontally
 import app.sheaf.core.designsystem.motion.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,23 +22,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.DashboardCustomize
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Info
@@ -53,18 +48,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,7 +73,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -94,22 +82,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import app.sheaf.core.designsystem.FittedLabel
+import app.sheaf.core.data.AutoBackupPlace
+import app.sheaf.core.designsystem.AppIconLaunchSplash
+import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.LocalDeviceLock
 import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.NoDeviceLock
 import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.glassAvailable
-import app.sheaf.core.designsystem.onWindowGround
+import app.sheaf.core.designsystem.glassChosen
 import app.sheaf.core.designsystem.systemWeekStart
-import androidx.compose.material.icons.outlined.Apps
-import app.sheaf.core.designsystem.AppIconLaunchSplash
 import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.BackupRhythm
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.SaveTo
 import kotlinx.coroutines.launch
@@ -149,6 +137,8 @@ fun SettingsScreen(
     onBackUp: (() -> Unit)? = null,
     onRestore: (() -> Unit)? = null,
     library: LibraryGlance? = null,
+    autoBackupPlace: AutoBackupPlace? = null,
+    onBackUpNow: (suspend () -> Unit)? = null,
 ) {
     val reminders = LocalReminders.current
     // What the system says about notifications can change while the app is away, or from the row that asks.
@@ -164,13 +154,16 @@ fun SettingsScreen(
         sync = syncPage != null,
         export = onExport != null,
         backups = onBackUp != null,
+        autoBackups = autoBackupPlace != null,
+        autoBackupsOn = settings.backups.on,
+        backupClock = settings.backups.every != BackupRhythm.Off,
         saveFolder = settings.saveTo == SaveTo.Folder && pickSaveFolder != null,
         remindersOff = remindersOff,
         glass = glassAvailable,
         glassOn = Experiment.LiquidGlass in settings.experiments,
     )
     var launching by remember { mutableStateOf<AppIcon?>(null) }
-    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onPreviewLaunch = { launching = it })
+    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, autoBackupPlace, onBackUpNow, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onPreviewLaunch = { launching = it })
     var query by rememberSaveable { mutableStateOf("") }
     var marked by remember { mutableStateOf<Setting?>(null) }
     // A page saved by a version, or on a device, that had it.
@@ -188,7 +181,8 @@ fun SettingsScreen(
 
     // Kept here, so the hub is where it was after a visit to a page.
     val hubScroll = rememberScrollState()
-    val summary: (SettingsPage) -> String? = summaryOf(settings, dynamicColorAvailable, version, folderName, syncSummary)
+    val kept = library?.let { safekeeping(it, settings, offer, SheafTheme.strings, settings.lastBackupIn(SheafTheme.strings)) }
+    val summary: (SettingsPage) -> String? = summaryOf(settings, dynamicColorAvailable, version, folderName, syncSummary, kept?.words)
     val hub: @Composable (SettingsPage?, (() -> Unit)?) -> Unit = { current, back ->
         Hub(
             query = query,
@@ -198,13 +192,14 @@ fun SettingsScreen(
             actions = actions,
             summary = summary,
             current = current,
+            wanting = if (kept?.wants == true) setOf(SettingsPage.Saving) else emptySet(),
             scroll = hubScroll,
             onBack = back,
-            glance = { library?.let { GlanceCard(it, settings, offer, actions) { hit -> show(hit.page, hit.setting) } } },
+            attention = { library?.let { AttentionCard(it, settings, offer, actions) { hit -> show(hit.page, hit.setting) } } },
         ) { hit -> show(hit.page, hit.setting) }
     }
     val pageOf: @Composable (SettingsPage, (() -> Unit)?) -> Unit = { shown, back ->
-        if (shown == SettingsPage.Sync) syncPage?.invoke(back) else Page(shown, settings, offer, actions, marked, { marked = null }, back)
+        if (shown == SettingsPage.Sync) syncPage?.invoke(back) else Page(shown, settings, offer, actions, library, marked, { marked = null }, back)
     }
 
     var sideBySide by remember { mutableStateOf(false) }
@@ -286,10 +281,11 @@ private fun summaryOf(
     version: String,
     folderName: (String) -> String,
     syncSummary: String?,
+    kept: String?,
 ): (SettingsPage) -> String? {
     val strings = SheafTheme.strings
     val week = systemWeekStart()
-    return { page -> pageSummary(page, settings, strings, dynamicColorAvailable, week, version, folderName, syncSummary) }
+    return { page -> pageSummary(page, settings, strings, dynamicColorAvailable, week, version, folderName, syncSummary, kept) }
 }
 
 /**
@@ -358,9 +354,11 @@ private fun Hub(
     actions: SettingsActions,
     summary: (SettingsPage) -> String?,
     current: SettingsPage?,
+    /** Pages with something in them that could do with the person's attention. */
+    wanting: Set<SettingsPage>,
     scroll: ScrollState,
     onBack: (() -> Unit)?,
-    glance: @Composable () -> Unit,
+    attention: @Composable () -> Unit,
     onHit: (SettingHit) -> Unit,
 ) {
     val strings = SheafTheme.strings
@@ -370,7 +368,7 @@ private fun Hub(
         onBack,
         position = scroll,
         above = {
-            Surface(shape = CircleShape, color = SheafTheme.extras.searchBar, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
+            GlassSurface(CircleShape, SheafTheme.extras.searchBar, Modifier.fillMaxWidth().padding(vertical = if (glassChosen) 0.dp else 4.dp), elevation = 0.dp) {
                 SearchBarDefaults.InputField(
                     query = query,
                     onQueryChange = onQuery,
@@ -379,9 +377,10 @@ private fun Hub(
                     onExpandedChange = {},
                     placeholder = { Text(strings.searchSettings, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, contentDescription = strings.clear) }
-                    },
+                    // Large text on a small phone needs the room for the hint while there is nothing to clear.
+                    trailingIcon = if (query.isEmpty()) null else ({
+                        IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, contentDescription = strings.clear) }
+                    }),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -389,11 +388,19 @@ private fun Hub(
     ) {
         when {
             query.isBlank() -> {
-                glance()
+                attention()
                 HubCards.map { it.filter(offer::has) }.filter { it.isNotEmpty() }.forEach { card ->
                     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
                         card.forEachIndexed { i, page ->
-                            HubRow(i, card.size, page.icon, page.title(strings), summary(page), selected = page == current) { onHit(SettingHit(page, null)) }
+                            HubRow(
+                                i,
+                                card.size,
+                                page.icon,
+                                page.title(strings),
+                                summary(page),
+                                selected = page == current,
+                                trailing = if (page in wanting) ({ WantsDot() }) else null,
+                            ) { onHit(SettingHit(page, null)) }
                         }
                     }
                 }
@@ -433,8 +440,9 @@ internal fun HubRow(
         SegmentedListItem(
             selected = selected,
             onClick = onClick,
-            shapes = segmentShapes(index, count),
-            colors = rowColors(),
+            shapes = paneShapes(index, count),
+            colors = paneColors(),
+            modifier = Modifier.paneRim(index, count),
             leadingContent = {
                 val colors = MaterialTheme.colorScheme
                 Surface(
@@ -454,9 +462,13 @@ internal fun HubRow(
     }
 }
 
+/** A small mark at the end of a row whose words say what it is about. */
 @Composable
-private fun Page(page: SettingsPage, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, marked: Setting?, onMarkShown: () -> Unit, onBack: (() -> Unit)?) {
-    val content: @Composable ColumnScope.() -> Unit = { SettingsPageContent(page, settings, offer, actions, marked, onMarkShown) }
+private fun WantsDot() = Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
+
+@Composable
+private fun Page(page: SettingsPage, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, library: LibraryGlance?, marked: Setting?, onMarkShown: () -> Unit, onBack: (() -> Unit)?) {
+    val content: @Composable ColumnScope.() -> Unit = { SettingsPageContent(page, settings, offer, actions, library, marked, onMarkShown) }
     if (page != SettingsPage.Appearance) return BarredPage(page.title(SheafTheme.strings), onBack, content = content)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The sample stays in sight while the settings under it are changed; a short window can't spare the height.
@@ -468,44 +480,6 @@ private fun Page(page: SettingsPage, settings: AppSettings, offer: SettingsOffer
         ) {
             if (!stays) LookSample(settings, Modifier.padding(top = 4.dp))
             content()
-        }
-    }
-}
-
-/** A page under a small bar, the title beside the back arrow: [above] stays put and [content] scrolls under it. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun BarredPage(title: String, onBack: (() -> Unit)?, position: ScrollState = rememberScrollState(), above: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
-    Scaffold(
-        modifier = Modifier.windowGround().nestedScroll(scroll.nestedScrollConnection),
-        containerColor = onWindowGround,
-        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
-        topBar = {
-            TopAppBar(
-                // At the largest text a page's name gets smaller before it loses letters.
-                title = { FittedLabel(title, LocalTextStyle.current, LocalContentColor.current, smallest = 16.sp) },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = SheafTheme.strings.back) }
-                    }
-                },
-                scrollBehavior = scroll,
-                // It tints as the page scrolls under it, unless something that stays lies between them.
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = onWindowGround,
-                    scrolledContainerColor = if (above == null) MaterialTheme.colorScheme.surfaceContainerHigh else onWindowGround,
-                ),
-            )
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            val column = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp)
-            if (above != null) Box(column) { above() }
-            // The scroll takes the whole width, so the wheel works beside the column too.
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(position), horizontalAlignment = Alignment.CenterHorizontally) {
-                Column(column.padding(bottom = 32.dp), content = content)
-            }
         }
     }
 }

@@ -522,6 +522,25 @@ class NoteRepository(
     suspend fun putAttachment(bytes: ByteArray, mimeType: String): String =
         withContext(io) { store.putAttachment(bytes, mimeType) }
 
+    /**
+     * Puts pictures, stored already, at the end of a note whose editor is no longer waiting for them: the system can end the
+     * app behind the camera. When the note is gone too, they get one of their own.
+     */
+    suspend fun addPictures(id: NoteId, attachments: List<String>) {
+        val session = try {
+            open(id)
+        } catch (_: EngineException) {
+            open(createNote())
+        }
+        try {
+            session.newUndoStep()
+            session.edit { attachments.forEach { insertBlock(null, blocks().count { block -> block.parent == null }, BlockKind.Image(it), "") } }
+        } finally {
+            session.close()
+        }
+        changed()
+    }
+
     suspend fun attachmentPath(hash: String): String? = withContext(io) { store.attachmentPath(hash) }
 
     /** Tells every open note that is no longer in the store that it is gone, so its editor stops taking edits. */

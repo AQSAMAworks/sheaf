@@ -54,7 +54,7 @@ abstract class EditorScreenshots(private val strings: SheafStrings) : EditorHarn
             for (dark in listOf(false, true)) {
                 val theme = if (dark) "dark" else "light"
                 shoot("editor-$lang-$theme", dark, strings) {
-                    NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, onNew = {}, pickImage = { null }, onOpenNote = {})
+                    NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, onNew = {}, media = TestMedia, onOpenNote = {})
                 }
             }
             shoot(
@@ -63,7 +63,7 @@ abstract class EditorScreenshots(private val strings: SheafStrings) : EditorHarn
                 strings = strings,
                 act = { onNode(hasScrollToIndexAction()).performScrollToIndex(12) },
             ) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, onNew = {}, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, onNew = {}, media = TestMedia, onOpenNote = {})
             }
             shoot(
                 "editor-$lang-selection",
@@ -76,7 +76,7 @@ abstract class EditorScreenshots(private val strings: SheafStrings) : EditorHarn
                     item.performTextInputSelection(TextRange(0, 5))
                 },
             ) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
             }
             shoot(
                 "editor-$lang-format",
@@ -90,7 +90,7 @@ abstract class EditorScreenshots(private val strings: SheafStrings) : EditorHarn
                     onAllNodes(isRoot()).onFirst().performMouseInput { moveTo(Offset(1f, 1f)) }
                 },
             ) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
             }
             shoot(
                 "editor-$lang-find",
@@ -104,7 +104,7 @@ abstract class EditorScreenshots(private val strings: SheafStrings) : EditorHarn
                     onAllNodesWithText(strings.findInNote).onFirst().performTextInput(if (strings.rightToLeft) "ال" else "e")
                 },
             ) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
             }
             // The format panel on a small phone with large text: every style label whole, nothing under the close button.
             shoot(
@@ -122,7 +122,7 @@ abstract class EditorScreenshots(private val strings: SheafStrings) : EditorHarn
                     onAllNodes(isRoot()).onFirst().performMouseInput { moveTo(Offset(1f, 1f)) }
                 },
             ) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
             }
             // The same, with the caret in body text: the strip scrolls so Body shows whole, clear of the fades.
             shoot(
@@ -139,7 +139,7 @@ abstract class EditorScreenshots(private val strings: SheafStrings) : EditorHarn
                     onAllNodes(isRoot()).onFirst().performMouseInput { moveTo(Offset(1f, 1f)) }
                 },
             ) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
             }
             shoot(
                 "editor-$lang-wide",
@@ -152,7 +152,7 @@ abstract class EditorScreenshots(private val strings: SheafStrings) : EditorHarn
                     focusLine(if (strings.rightToLeft) "الجمعة" else "Friday")
                 },
             ) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = null, wide = true, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {}, folderPicker = { _, _, _ -> })
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = null, wide = true, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {}, folderPicker = { _, _, _ -> })
             }
         }
         // A note just made: no history yet, so no undo or redo in the bar, and the docked toolbar at the foot.
@@ -161,11 +161,11 @@ abstract class EditorScreenshots(private val strings: SheafStrings) : EditorHarn
             val fresh = seed(strings)
             val id = runBlocking { fresh.notes.createNote() }
             shoot("editor-$lang-new", dark = false, strings = strings) {
-                NoteEditorScreen(fresh.notes, id, onBack = {}, onShare = { _, _ -> }, isNew = true, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(fresh.notes, id, onBack = {}, onShare = { _, _ -> }, isNew = true, media = TestMedia, onOpenNote = {})
             }
             // A small phone with large text: the meta row wraps, the picture stays short, nothing is clipped.
             shoot("editor-$lang-small-font130", dark = false, strings = strings, widthDp = 320, heightDp = 690, fontScale = 1.3f) {
-                NoteEditorScreen(fresh.notes, fresh.note, onBack = {}, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(fresh.notes, fresh.note, onBack = {}, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, media = TestMedia, onOpenNote = {})
             }
         }
         // A note in the trash opens only to be read: the banner with Restore, no toolbar, no pin.
@@ -174,10 +174,10 @@ abstract class EditorScreenshots(private val strings: SheafStrings) : EditorHarn
             val trashed = seed(strings)
             runBlocking { trashed.notes.trash(trashed.note) }
             shoot("editor-$lang-trashed", dark = false, strings = strings) {
-                NoteEditorScreen(trashed.notes, trashed.note, onBack = {}, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(trashed.notes, trashed.note, onBack = {}, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, media = TestMedia, onOpenNote = {})
             }
             shoot("editor-$lang-trashed-wide", dark = false, strings = strings, widthDp = 1280, heightDp = 800, density = 2f) {
-                NoteEditorScreen(trashed.notes, trashed.note, onBack = null, wide = true, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(trashed.notes, trashed.note, onBack = null, wide = true, onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, media = TestMedia, onOpenNote = {})
             }
         }
     }
@@ -198,7 +198,7 @@ class EditorScreenshotsEnglish : EditorScreenshots(EnglishStrings) {
             density = 2f,
             act = { onNode(hasScrollToIndexAction()).performTouchInput { swipeUp(startY = bottom - 300f, endY = top + 300f) } },
         ) {
-            NoteEditorScreen(wide.notes, wide.note, onBack = null, wide = true, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {}, onNew = {})
+            NoteEditorScreen(wide.notes, wide.note, onBack = null, wide = true, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {}, onNew = {})
         }
         val seeded = seed(EnglishStrings)
         shoot(
@@ -212,11 +212,11 @@ class EditorScreenshotsEnglish : EditorScreenshots(EnglishStrings) {
                 onBack = {},
                 settings = AppSettings(paper = PaperStyle.Lines, textSize = TextSize.Large),
                 onShare = { _, _ -> },
-                pickImage = { null },
+                media = TestMedia,
             )
         }
         shoot("editor-en-grid-dark", dark = true, strings = EnglishStrings) {
-            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, settings = AppSettings(paper = PaperStyle.Grid), onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+            NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, settings = AppSettings(paper = PaperStyle.Grid), onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
         }
     }
 }
@@ -248,7 +248,7 @@ class EditorScreenshotsStates : EditorHarness() {
                     strings,
                     act = { onNode(hasScrollToIndexAction()).performScrollToIndex(at) },
                 ) {
-                    NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                    NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
                 }
             }
             for (dark in listOf(false, true)) {
@@ -262,7 +262,7 @@ class EditorScreenshotsStates : EditorHarness() {
                         onNodeWithContentDescription(strings.drawingDescription(strokes)).performClick()
                     },
                 ) {
-                    NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                    NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
                 }
             }
             shoot("canvas-$lang-wide", dark = false, strings = strings, widthDp = 1280, heightDp = 800, density = 2f, act = {
@@ -270,7 +270,7 @@ class EditorScreenshotsStates : EditorHarness() {
                 settle()
                 onNodeWithContentDescription(strings.drawingDescription(strokes)).performClick()
             }) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = null, wide = true, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = null, wide = true, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
             }
         }
         // A new, empty drawing straight from the toolbar.
@@ -279,7 +279,7 @@ class EditorScreenshotsStates : EditorHarness() {
         shoot("canvas-en-empty", dark = false, strings = EnglishStrings, act = {
             onNodeWithContentDescription(EnglishStrings.insertDrawing).performClick()
         }) {
-            NoteEditorScreen(fresh.notes, id, onBack = {}, onShare = { _, _ -> }, isNew = true, pickImage = { null }, onOpenNote = {})
+            NoteEditorScreen(fresh.notes, id, onBack = {}, onShare = { _, _ -> }, isNew = true, media = TestMedia, onOpenNote = {})
         }
     }
 
@@ -305,7 +305,7 @@ class EditorScreenshotsStates : EditorHarness() {
                     }
                 },
             ) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
             }
         }
     }
@@ -329,7 +329,7 @@ class EditorScreenshotsMenus : EditorHarness() {
                 onNodeWithContentDescription(strings.moreActions).performClick()
             }) {
                 CompositionLocalProvider(LocalExportDelivery provides FakeDelivery(canShare = true)) {
-                    NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                    NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
                 }
             }
             for (dark in listOf(false, true)) {
@@ -339,7 +339,7 @@ class EditorScreenshotsMenus : EditorHarness() {
                     onNodeWithText(strings.share).performClick()
                 }) {
                     CompositionLocalProvider(LocalExportDelivery provides FakeDelivery(canShare = true)) {
-                        NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                        NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
                     }
                 }
             }
@@ -354,7 +354,7 @@ class EditorScreenshotsMenus : EditorHarness() {
             onNodeWithText(EnglishStrings.exportImage).performClick()
         }) {
             CompositionLocalProvider(LocalExportDelivery provides FakeDelivery(canShare = false)) {
-                NoteEditorScreen(wide.notes, wide.note, onBack = null, wide = true, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(wide.notes, wide.note, onBack = null, wide = true, media = TestMedia, onOpenNote = {})
             }
         }
     }
@@ -372,7 +372,7 @@ class EditorScreenshotsMenus : EditorHarness() {
                 item.performTextInputSelection(TextRange(line.length))
                 item.performTextInput(" /")
             }) {
-                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
             }
             val again = seed(strings)
             shoot("slash-$lang-filtered", dark = true, strings = strings, act = {
@@ -382,7 +382,7 @@ class EditorScreenshotsMenus : EditorHarness() {
                 item.performTextInputSelection(TextRange(line.length))
                 item.performTextInput(if (strings.rightToLeft) " /عنو" else " /he")
             }) {
-                NoteEditorScreen(again.notes, again.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(again.notes, again.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
             }
             val linked = seed(strings)
             val text = if (strings.rightToLeft) "الحجز على www.example.org/booking أو hotel@example.com" else "Book at www.example.org/booking or write to hotel@example.com"
@@ -393,7 +393,7 @@ class EditorScreenshotsMenus : EditorHarness() {
                 settle()
                 item.performTextInputSelection(TextRange(text.indexOf("example.org") + 4))
             }) {
-                NoteEditorScreen(linked.notes, id, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+                NoteEditorScreen(linked.notes, id, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
             }
         }
     }
@@ -452,7 +452,7 @@ abstract class EditorScreenshotsLinks(private val strings: SheafStrings) : Edito
                 },
             ) {
                 NoteEditorScreen(
-                    seeded.notes, from, onBack = if (wide) null else ({}), onShare = { _, _ -> }, pickImage = { null },
+                    seeded.notes, from, onBack = if (wide) null else ({}), onShare = { _, _ -> }, media = TestMedia,
                     folderPicker = { _, _, _ -> }, onOpenNote = {}, wide = wide,
                 )
             }
@@ -472,12 +472,12 @@ abstract class EditorScreenshotsLinks(private val strings: SheafStrings) : Edito
             settle()
             item.performTextInputSelection(TextRange(if (arabic) 14 else 25))
         }) {
-            NoteEditorScreen(seeded.notes, from, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, onOpenNote = {})
+            NoteEditorScreen(seeded.notes, from, onBack = {}, onShare = { _, _ -> }, media = TestMedia, onOpenNote = {})
         }
         for (dark in listOf(false, true)) {
             shoot("backlinks-$lang-${if (dark) "dark" else "light"}", dark = dark, strings = strings) {
                 NoteEditorScreen(
-                    seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, pickImage = { null }, folderPicker = { _, _, _ -> },
+                    seeded.notes, seeded.note, onBack = {}, onShare = { _, _ -> }, media = TestMedia, folderPicker = { _, _, _ -> },
                     onOpenNote = {}, settings = AppSettings(paper = if (dark) PaperStyle.Lines else PaperStyle.Plain),
                 )
             }

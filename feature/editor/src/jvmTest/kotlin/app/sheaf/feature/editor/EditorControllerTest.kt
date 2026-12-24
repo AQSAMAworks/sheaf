@@ -654,7 +654,7 @@ class EditorControllerTest {
     fun enterWithNothingInTheSlashMenuBreaksTheLine() = runTest {
         val editor = editor()
         editor.type(0, "/zzz")
-        assertTrue(slashChoices("zzz", EnglishStrings, pictures = true).isEmpty())
+        assertTrue(slashChoices("zzz", EnglishStrings, attached = Attachable.entries).isEmpty())
         val block = editor.blocks.single()
         assertTrue(editor.onTextChange(block.id, "/zzz\n", 5, slashMatches = false))
         assertNull(editor.slash.value)
@@ -663,11 +663,11 @@ class EditorControllerTest {
 
     @Test
     fun theSlashMenuPutsTheNameMeantFirst() {
-        assertEquals(SlashChoice.Heading, slashChoices("he", EnglishStrings, pictures = true).first(), "not Title, which answers to heading 1")
-        assertEquals(SlashChoice.Title, slashChoices("h1", EnglishStrings, pictures = true).first())
+        assertEquals(SlashChoice.Heading, slashChoices("he", EnglishStrings, attached = Attachable.entries).first(), "not Title, which answers to heading 1")
+        assertEquals(SlashChoice.Title, slashChoices("h1", EnglishStrings, attached = Attachable.entries).first())
         // What can be inserted stays in one run, so its heading shows once.
         for (query in listOf("", "d", "i", "p", "l")) {
-            val inserts = slashChoices(query, EnglishStrings, pictures = true).map { it.inserts }
+            val inserts = slashChoices(query, EnglishStrings, attached = Attachable.entries).map { it.inserts }
             assertTrue(inserts.zipWithNext().count { (a, b) -> a != b } <= 1, "/$query")
         }
     }
@@ -744,7 +744,7 @@ class EditorControllerTest {
         editor.onTextChange(id, "Buy", 3)
         editor.type(0, " /to")
         assertEquals(SlashQuery(id, 4, "to"), editor.slash.value, "after a space it opens and follows the query")
-        assertEquals(listOf(SlashChoice.Checklist, SlashChoice.Toggle), slashChoices("to", EnglishStrings, pictures = true).take(2))
+        assertEquals(listOf(SlashChoice.Checklist, SlashChoice.Toggle), slashChoices("to", EnglishStrings, attached = Attachable.entries).take(2))
         editor.applySlash(BlockKind.Todo(false))
         assertNull(editor.slash.value)
         assertEquals("Buy ", editor.blocks.single().text, "the slash and the query are gone")
@@ -778,9 +778,9 @@ class EditorControllerTest {
         // A drawing chosen this way opens on the canvas.
         editor.applySlash(BlockKind.Drawing())
         assertTrue(editor.drawing.value != null)
-        assertTrue(slashChoices("", ArabicStrings, pictures = false).none { it == SlashChoice.Picture })
-        assertEquals(SlashChoice.Drawing, slashChoices("رسم", ArabicStrings, pictures = true).first(), "Arabic names find their block")
-        assertEquals(SlashChoice.Subheading, slashChoices("h3", ArabicStrings, pictures = true).first())
+        assertTrue(slashChoices("", ArabicStrings, attached = emptyList()).none { it == SlashChoice.Picture })
+        assertEquals(SlashChoice.Drawing, slashChoices("رسم", ArabicStrings, attached = Attachable.entries).first(), "Arabic names find their block")
+        assertEquals(SlashChoice.Subheading, slashChoices("h3", ArabicStrings, attached = Attachable.entries).first())
     }
 
     @Test
@@ -864,6 +864,38 @@ class EditorControllerTest {
         assertEquals(listOf(0, -1, 0, -3), listOf(-20f, -15f, -20f, -70f).map(travel::by))
         assertEquals(0, travel.by(10f))
         assertEquals(1, travel.by(45f))
+    }
+
+    @Test
+    fun aPlaceIsNamedMovedAndCopiedAndEachIsOneStepBack() = runTest {
+        val editor = editor()
+        editor.type(0, "We sat here")
+        editor.insertPlace(BlockKind.Place(33_337_900, 44_393_300, 16, "Baghdad", "map1"), "Shabandar\nCafé")
+        assertEquals(listOf("We sat here", "Shabandar Café", ""), editor.blocks.map { it.text })
+        val place = editor.blocks[1]
+        // Moved without a name of its own, it keeps the one it has.
+        val moved = BlockKind.Place(33_340_000, 44_400_000, 17, "Elsewhere", "")
+        editor.changePlace(place.id, moved, "")
+        assertEquals(moved to "Shabandar Café", editor.blocks[1].let { it.kind to it.text })
+        editor.undo()
+        assertEquals(place.kind to place.text, editor.blocks[1].let { it.kind to it.text })
+        assertTrue(editor.duplicate(place.id))
+        assertEquals(listOf(place.kind to place.text, place.kind to place.text), editor.blocks.subList(1, 3).map { it.kind to it.text })
+        editor.undo()
+        editor.undo()
+        assertEquals(listOf("We sat here"), editor.blocks.map { it.text })
+    }
+
+    @Test
+    fun aMapThatCameLateIsKeptForThePlaceItWasDrawnFor() = runTest {
+        val editor = editor()
+        val kind = BlockKind.Place(33_337_900, 44_393_300, 16, "Baghdad", "")
+        editor.insertPlace(kind, "Café")
+        val id = editor.blocks.first { it.kind is BlockKind.Place }.id
+        editor.keepMap(id, kind.copy(latitude = 0), "wrong")
+        assertEquals("", (editor.blocks.first { it.id == id }.kind as BlockKind.Place).map)
+        editor.keepMap(id, kind, "right")
+        assertEquals("right", (editor.blocks.first { it.id == id }.kind as BlockKind.Place).map)
     }
 }
 

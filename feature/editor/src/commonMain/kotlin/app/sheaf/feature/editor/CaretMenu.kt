@@ -130,17 +130,18 @@ private fun <T : Any> StateFlow<T?>.collectAsHere(
 @Composable
 private fun rememberSlashMenu(controller: EditorController, open: SlashQuery): CaretMenu {
     val strings = SheafTheme.strings
-    val pickPicture = LocalPickPicture.current
+    val attaching = LocalAttaching.current
     val links = LocalNoteLinks.current != null
-    return remember(controller, open.block, open.start, open.query, strings, pickPicture, links) {
-        val choices = slashChoices(open.query, strings, pictures = pickPicture != null, links = links)
+    return remember(controller, open.block, open.start, open.query, strings, attaching, links) {
+        val choices = slashChoices(open.query, strings, attached = attaching.offered, links = links)
         val choose: (SlashChoice) -> Unit = { choice ->
-            when (choice) {
-                SlashChoice.Picture -> {
+            val attached = choice.attaches
+            when {
+                attached != null -> {
                     controller.clearSlash()
-                    pickPicture?.invoke()
+                    attaching.start(attached)
                 }
-                SlashChoice.NoteLink -> controller.startNoteLink()
+                choice == SlashChoice.NoteLink -> controller.startNoteLink()
                 else -> choice.kind?.let(controller::applySlash)
             }
         }

@@ -35,9 +35,12 @@ kotlin {
             implementation(libs.coil.compose)
             implementation(libs.kotlinx.datetime)
         }
-        androidMain.dependencies {
-            implementation(libs.androidx.activity.compose)
+        // What both JVM targets do alike: reading files.
+        androidMain {
+            kotlin.srcDir("src/jvmShared/kotlin")
+            dependencies { implementation(libs.androidx.activity.compose) }
         }
+        jvmMain { kotlin.srcDir("src/jvmShared/kotlin") }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)

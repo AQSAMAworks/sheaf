@@ -31,4 +31,16 @@ class BlockTest {
         assertFalse(BlockKind.Image("abc").hasText)
         assertTrue(BlockKind.Todo(checked = false).hasText)
     }
+
+    @Test
+    fun whatIsAttachedIsNamedButNotTypedIn() {
+        val place = BlockKind.Place(33_337_900, 44_393_300, 16, "", "")
+        val sound = BlockKind.Audio("abc", 1_000, "")
+        for (kind in listOf(BlockKind.Image("abc"), place, sound)) {
+            assertTrue(kind.isNamed, "$kind")
+            assertFalse(kind.hasText, "$kind")
+        }
+        assertFalse(BlockKind.Paragraph.isNamed)
+        assertFalse(BlockKind.Divider.isNamed)
+    }
 }

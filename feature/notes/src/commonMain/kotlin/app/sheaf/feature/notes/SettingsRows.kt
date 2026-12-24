@@ -77,12 +77,13 @@ import androidx.compose.ui.unit.sp
 import app.sheaf.core.designsystem.FittedLabel
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.glassChosen
 import app.sheaf.core.designsystem.sheafColorScheme
 import app.sheaf.core.designsystem.tick
 import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.TextSize
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** Where a row sits in its card, and how strongly it is marked as the one a search led to (0 to 1). */
 internal class RowSpot(val index: Int, val count: Int, val mark: Float = 0f)
@@ -140,7 +141,7 @@ internal fun GroupTitle(text: String) {
 @Composable
 private fun spotColors(): ListItemColors {
     val mark = LocalRowSpot.current.mark
-    val colors = rowColors()
+    val colors = paneColors()
     return if (mark == 0f) colors else colors.copy(containerColor = lerp(colors.containerColor, MaterialTheme.colorScheme.primaryContainer, mark))
 }
 
@@ -163,9 +164,9 @@ internal fun SettingRow(
     if (onClick != null) {
         SegmentedListItem(
             onClick = onClick,
-            shapes = segmentShapes(spot.index, spot.count),
+            shapes = paneShapes(spot.index, spot.count),
             colors = spotColors(),
-            modifier = modifier,
+            modifier = modifier.paneRim(spot.index, spot.count),
             leadingContent = leading,
             supportingContent = supporting,
             trailingContent = trailing,
@@ -173,9 +174,9 @@ internal fun SettingRow(
         )
     } else {
         SegmentedListItem(
-            shapes = segmentShapes(spot.index, spot.count),
+            shapes = paneShapes(spot.index, spot.count),
             colors = spotColors(),
-            modifier = modifier,
+            modifier = modifier.paneRim(spot.index, spot.count),
             leadingContent = leading,
             supportingContent = supporting,
             trailingContent = trailing,
@@ -217,7 +218,7 @@ internal fun ActionRow(icon: ImageVector, title: String, hint: String?, onClick:
 @Composable
 internal fun WideRow(icon: ImageVector, title: String, hint: String? = null, value: String? = null, content: @Composable () -> Unit) {
     val spot = LocalRowSpot.current
-    SegmentedListItem(shapes = segmentShapes(spot.index, spot.count), colors = spotColors()) {
+    SegmentedListItem(shapes = paneShapes(spot.index, spot.count), colors = spotColors(), modifier = Modifier.paneRim(spot.index, spot.count)) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 RowIcon(icon)
@@ -271,7 +272,10 @@ internal fun <T> ChoiceRow(icon: ImageVector, title: String, options: List<Pair<
                             options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                             else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                         },
-                        colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                        // On a pane it is a shade of the ink, which lets the pane through.
+                        colors = ToggleButtonDefaults.colors(
+                            containerColor = if (glassChosen) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f) else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
                         elevation = null,
                         contentPadding = PaddingValues(horizontal = 10.dp),
                         // One of several, not an on and off switch, to a screen reader.
@@ -348,15 +352,15 @@ internal fun segmentFit(rowWidth: Dp, labelWidths: List<Dp>): SegmentFit {
     }
 }
 
-/** A setting with more or longer choices: its value under its name, and a menu to change it. */
+/** A setting with more or longer choices: its value under its name (in the words of [value], if it has its own), and a menu to change it. */
 @Composable
-internal fun <T> MenuRow(icon: ImageVector, title: String, options: List<Pair<T, String>>, current: T, onPick: (T) -> Unit) {
+internal fun <T> MenuRow(icon: ImageVector, title: String, options: List<Pair<T, String>>, current: T?, value: String? = null, onPick: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         SettingRow(
             icon,
             title,
-            supporting = { Text(options.firstOrNull { it.first == current }?.second.orEmpty()) },
+            supporting = { Text(value ?: options.firstOrNull { it.first == current }?.second.orEmpty()) },
             trailing = { RowIcon(Icons.Rounded.UnfoldMore) },
             onClick = { open = true },
         )

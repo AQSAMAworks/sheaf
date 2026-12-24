@@ -18,6 +18,7 @@ mod ink;
 mod links;
 mod markdown;
 mod search;
+mod sound;
 mod store;
 mod style;
 mod sync;
@@ -35,6 +36,7 @@ pub use error::SheafError;
 pub use ink::InkOnBlock;
 pub use links::Backlink;
 pub use search::Highlight;
+pub use sound::SoundReader;
 pub use store::{
     COMPACT_AFTER, Folder, LibraryCounts, NoteSort, NoteStore, NoteSummary, NoteView, SearchHit,
     Tag,

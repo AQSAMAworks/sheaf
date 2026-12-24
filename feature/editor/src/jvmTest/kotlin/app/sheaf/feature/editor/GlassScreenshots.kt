@@ -34,7 +34,7 @@ abstract class GlassScreenshots(private val strings: SheafStrings) : EditorHarne
 
     @Composable
     private fun Screen(seeded: Seeded, wide: Boolean = false) =
-        NoteEditorScreen(seeded.notes, seeded.note, onBack = if (wide) null else ({}), onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, onNew = {}, pickImage = { null }, onOpenNote = {}, wide = wide)
+        NoteEditorScreen(seeded.notes, seeded.note, onBack = if (wide) null else ({}), onShare = { _, _ -> }, folderPicker = { _, _, _ -> }, onNew = {}, media = TestMedia, onOpenNote = {}, wide = wide)
 
     private fun ComposeUiTest.openPanel() {
         focusLine(jacket)

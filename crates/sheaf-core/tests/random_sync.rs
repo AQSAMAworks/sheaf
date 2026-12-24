@@ -31,7 +31,7 @@ fn utf16_len(doc: &NoteDoc, id: &str) -> u32 {
 fn random_edit(doc: &NoteDoc, rng: &mut Rng) {
     let blocks = doc.blocks();
     let pick = |rng: &mut Rng| blocks[rng.below(blocks.len())].id.clone();
-    match rng.below(18) {
+    match rng.below(20) {
         _ if blocks.is_empty() => {
             doc.insert_block(None, 0, BlockKind::Paragraph, "start".into())
                 .unwrap();
@@ -132,6 +132,29 @@ fn random_edit(doc: &NoteDoc, rng: &mut Rng) {
             }
         }
         13..=17 => edit_table(doc, rng),
+        18 | 19 => {
+            // A place that moves, or a recording.
+            let kind = if rng.below(3) > 0 {
+                BlockKind::Place {
+                    latitude: rng.below(1000) as i32,
+                    longitude: -(rng.below(1000) as i32),
+                    zoom: 12,
+                    address: "Old Town".into(),
+                    attachment: String::new(),
+                }
+            } else {
+                BlockKind::Audio {
+                    attachment: "ab".into(),
+                    duration_ms: 900,
+                    levels: "0z".into(),
+                }
+            };
+            if rng.below(2) == 0 {
+                let _ = doc.insert_block(None, 0, kind, "Named".into());
+            } else {
+                doc.set_kind(pick(rng), kind).unwrap();
+            }
+        }
         _ => {
             let _ = doc.set_kind(
                 pick(rng),

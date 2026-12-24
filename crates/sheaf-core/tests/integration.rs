@@ -18,6 +18,8 @@ mod library;
 mod links;
 #[path = "markdown.rs"]
 mod markdown;
+#[path = "media.rs"]
+mod media;
 #[path = "note_doc.rs"]
 mod note_doc;
 #[path = "random_sync.rs"]
@@ -26,6 +28,8 @@ mod random_sync;
 mod save_while_editing;
 #[path = "slim_rows.rs"]
 mod slim_rows;
+#[path = "sound.rs"]
+mod sound;
 #[path = "store.rs"]
 mod store;
 #[path = "sync.rs"]

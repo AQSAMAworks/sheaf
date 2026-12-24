@@ -29,5 +29,9 @@ unicode-normalization.workspace = true
 getrandom.workspace = true
 tiny-skia.workspace = true
 
+# Android plays recordings by itself.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+symphonia.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true

@@ -2,7 +2,6 @@
 package app.sheaf.feature.editor
 
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +44,9 @@ import org.jetbrains.skia.Surface
 import java.io.File
 import java.nio.file.Files
 import kotlin.coroutines.EmptyCoroutineContext
+
+/** A platform with pictures to choose, and nothing chosen. */
+internal val TestMedia = NoteMedia(choosePictures = { _, _ -> }, photograph = { _, _ -> })
 
 /** What every editor capture shares: a note with one of everything, and a way to draw a screen of it to a file. */
 @OptIn(ExperimentalTestApi::class)
@@ -115,13 +117,15 @@ abstract class EditorHarness {
         fontScale: Float = 1f,
         settleAfter: Boolean = true,
         glass: GlassLook? = null,
+        still: Boolean = glass != null,
         act: ComposeUiTest.() -> Unit = {},
         content: @Composable () -> Unit,
     ) {
         if (filter.isNotEmpty() && filter !in name) return
         // Menus and sheets have windows of their own, which [drawn] doesn't reach. A frame of glass takes a second to draw
         // in software, so nothing moves under glass: it is where it is going at once, as on a phone with animations off.
-        val motion = if (glass == null) EmptyCoroutineContext else NoMotion
+        // So it is with [still], for what is as slow to draw, as a map flying across the world.
+        val motion = if (still) NoMotion else EmptyCoroutineContext
         runDesktopComposeUiTest(width = (widthDp * density).toInt(), height = (heightDp * density).toInt(), effectContext = motion) {
             drawn = false
             setContent {

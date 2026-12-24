@@ -141,7 +141,7 @@ class NoteExportTest {
             val sample = sample(strings, longer = 14)
 
             val image = export(sample, strings, ExportFormat.Image)
-            assertEquals("png", image.format.extension)
+            assertEquals("png", image.extension)
             File(out, "export-$lang.png").writeBytes(image.bytes)
             val picture = Image.makeFromEncoded(image.bytes)
             assertEquals(1120, picture.width, "a picture is 560 points wide at 2x")

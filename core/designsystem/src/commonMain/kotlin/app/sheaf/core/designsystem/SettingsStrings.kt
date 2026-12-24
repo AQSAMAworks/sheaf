@@ -37,6 +37,7 @@ interface SettingsStrings {
     val groupColors: String
     val groupPage: String
     val groupTouch: String
+    val groupGlass: String
     val groupLists: String
     val groupWriting: String
     val groupCalendar: String
@@ -89,10 +90,6 @@ interface SettingsStrings {
     val saveToAskHint: String
     val saveFolder: String
     val chooseFolder: String
-    val quickSaveFormat: String
-    val quickSaveFormatHint: String
-    val formatImage: String
-    val formatPdf: String
     val importHint: String
     val exportHint: String
 
@@ -132,7 +129,8 @@ interface SettingsStrings {
     val experimentCalendar: ExperimentWords
     val experimentColor: ExperimentWords
     val experimentPaint: ExperimentWords
-    val experimentGlass: ExperimentWords
+    val liquidGlass: String
+    val liquidGlassHint: String
     val glassLook: String
     val glassLookHint: String
     val glassClear: String
@@ -163,6 +161,7 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val groupColors = "Colours"
     override val groupPage = "The page"
     override val groupTouch = "Touch"
+    override val groupGlass = "Material"
     override val groupLists = "Lists"
     override val groupWriting = "Writing"
     override val groupCalendar = "Calendar and clock"
@@ -202,10 +201,6 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val saveToAskHint = "Pick the place and the name for each file"
     override val saveFolder = "Folder"
     override val chooseFolder = "Choose a folder"
-    override val quickSaveFormat = "Save tables and drawings as"
-    override val quickSaveFormatHint = "What the save button on them makes"
-    override val formatImage = "Image"
-    override val formatPdf = "PDF"
     override val importHint = "Each file becomes a note"
     override val exportHint = "One Markdown file for each note"
 
@@ -248,11 +243,8 @@ internal object EnglishSettingsStrings : SettingsStrings {
         "Slide a finger down the boxes of a checklist to tick several. One undo takes them all back.",
         "In any note with a checklist, start on a box and slide.",
     )
-    override val experimentGlass = ExperimentWords(
-        "Liquid glass",
-        "What floats over your notes turns to glass that bends the page under it and catches the light as you tilt the phone. The notes stay paper.",
-        "Everywhere. Hold the bar at the bottom and slide, or scroll a note under its buttons.",
-    )
+    override val liquidGlass = "Liquid glass"
+    override val liquidGlassHint = "Buttons, bars, menus and these settings turn to glass that bends the page under it and catches the light. Your notes stay paper."
     override val glassLook = "Kind of glass"
     override val glassLookHint = "Clear shows the page through it. Frosted keeps only its colours."
     override val glassClear = "Clear"
@@ -288,6 +280,7 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val groupColors = "الألوان"
     override val groupPage = "الصفحة"
     override val groupTouch = "اللمس"
+    override val groupGlass = "الخامة"
     override val groupLists = "القوائم"
     override val groupWriting = "الكتابة"
     override val groupCalendar = "التقويم والساعة"
@@ -327,10 +320,6 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val saveToAskHint = "تختار المكان والاسم لكل ملف"
     override val saveFolder = "المجلد"
     override val chooseFolder = "اختيار مجلد"
-    override val quickSaveFormat = "حفظ الجداول والرسومات بصيغة"
-    override val quickSaveFormatHint = "ما ينتج عن زر الحفظ عليها"
-    override val formatImage = "صورة"
-    override val formatPdf = "PDF"
     override val importHint = "يصبح كل ملف ملاحظة"
     override val exportHint = "ملف Markdown لكل ملاحظة"
 
@@ -373,11 +362,8 @@ internal object ArabicSettingsStrings : SettingsStrings {
         "مرّر إصبعك على مربعات القائمة لتنجز عدة عناصر. تراجع واحد يعيدها كلها.",
         "في أي ملاحظة فيها قائمة مهام، ابدأ من مربع ثم اسحب.",
     )
-    override val experimentGlass = ExperimentWords(
-        "الزجاج السائل",
-        "كل ما يطفو فوق ملاحظاتك يصير زجاجًا يثني الصفحة تحته ويلمع مع إمالة الهاتف. أما الملاحظات فتبقى ورقًا.",
-        "في كل مكان. اضغط على الشريط السفلي وحرّك إصبعك، أو مرّر ملاحظة تحت أزرارها.",
-    )
+    override val liquidGlass = "الزجاج السائل"
+    override val liquidGlassHint = "تصير الأزرار والأشرطة والقوائم وهذه الإعدادات زجاجًا يثني الصفحة تحته ويلمع مع الضوء. أما ملاحظاتك فتبقى ورقًا."
     override val glassLook = "نوع الزجاج"
     override val glassLookHint = "الشفاف يُظهر الصفحة من خلاله، والمصنفر يُبقي ألوانها فقط."
     override val glassClear = "شفاف"

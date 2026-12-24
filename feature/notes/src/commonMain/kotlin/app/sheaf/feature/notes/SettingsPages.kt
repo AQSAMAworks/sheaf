@@ -7,19 +7,18 @@ import app.sheaf.core.designsystem.motion.fadeIn
 import app.sheaf.core.designsystem.motion.fadeOut
 import app.sheaf.core.designsystem.motion.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
-import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Colorize
@@ -27,6 +26,8 @@ import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Fingerprint
@@ -34,11 +35,13 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.ShortText
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Texture
@@ -46,12 +49,16 @@ import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.SettingsBackupRestore
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDialog
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -60,16 +67,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import app.sheaf.core.data.AutoBackupPlace
+import app.sheaf.core.data.nextAt
 import app.sheaf.core.designsystem.ExperimentWords
 import app.sheaf.core.designsystem.LocalDeviceLock
 import app.sheaf.core.designsystem.LocalReminders
@@ -77,15 +87,17 @@ import app.sheaf.core.designsystem.Reminders
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.systemWeekStart
-import androidx.compose.material.icons.rounded.AutoAwesome
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.BackupPlan
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.SaveTo
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
-import kotlin.time.Clock
+import kotlinx.datetime.toLocalDateTime
 
 /** What the pages' rows act on. */
 internal class SettingsActions(
@@ -94,6 +106,9 @@ internal class SettingsActions(
     val onExport: (() -> Unit)?,
     val onBackUp: (() -> Unit)?,
     val onRestore: (() -> Unit)?,
+    val autoBackupPlace: AutoBackupPlace?,
+    /** Makes an automatic backup at once, for when the last one didn't work. */
+    val onBackUpNow: (suspend () -> Unit)?,
     val pickSaveFolder: (suspend () -> String?)?,
     val folderName: (String) -> String,
     val version: String,
@@ -118,6 +133,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     SettingsPage.Appearance -> listOf(
         s.groupColors to listOf(Setting.Theme, Setting.DynamicColor, Setting.Accent, Setting.PureBlack),
         s.groupPage to listOf(Setting.Font, Setting.TextSize, Setting.Paper),
+        s.groupGlass to listOf(Setting.LiquidGlass, Setting.GlassKind),
         s.groupTouch to listOf(Setting.Haptics),
     )
     SettingsPage.Icon -> listOf(null to listOf(Setting.AppIcon, Setting.LaunchAnimation))
@@ -133,11 +149,12 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     )
     SettingsPage.Saving -> listOf(
         s.groupBackup to listOf(Setting.BackUp, Setting.Restore),
-        s.groupSaveFiles to listOf(Setting.SaveTo, Setting.SaveFolder, Setting.QuickSaveFormat),
+        s.groupAutoBackup to listOf(Setting.BackupEvery, Setting.BackupAt, Setting.BackupAfter, Setting.BackupFolder, Setting.BackupKeep),
+        s.groupSaveFiles to listOf(Setting.SaveTo, Setting.SaveFolder),
         s.groupAllNotes to listOf(Setting.Import, Setting.Export),
     )
     SettingsPage.Privacy -> listOf(null to listOf(Setting.AppLock))
-    SettingsPage.Experiments -> listOf(null to listOf(Setting.LiquidGlass, Setting.GlassKind), null to listOf(Setting.CalendarInDock, Setting.ColorFromPicture, Setting.PaintTicks))
+    SettingsPage.Experiments -> listOf(null to listOf(Setting.CalendarInDock, Setting.ColorFromPicture, Setting.PaintTicks))
     SettingsPage.About -> listOf(null to listOf(Setting.Version, Setting.Licence))
     SettingsPage.Sync -> emptyList()
 }
@@ -147,12 +164,13 @@ internal fun settingsOn(page: SettingsPage, s: SheafStrings, offer: SettingsOffe
 
 /** Everything on [page] under its bar; the caller scrolls it. */
 @Composable
-internal fun SettingsPageContent(page: SettingsPage, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, marked: Setting?, onMarkShown: () -> Unit) {
+internal fun SettingsPageContent(page: SettingsPage, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, library: LibraryGlance?, marked: Setting?, onMarkShown: () -> Unit) {
     val s = SheafTheme.strings
     if (page == SettingsPage.Experiments) PageText(s.experimentsIntro)
     CompositionLocalProvider(LocalChoiceSets provides segmentedChoices(page, s)) {
         cards(page, s).forEach { (title, all) ->
             SettingsCard(title, all.filter(offer::has), marked, onMarkShown) { SettingControl(it, settings, offer, actions) }
+            if (Setting.BackupEvery in all && offer.autoBackups) AutoBackupNote(settings, library, actions.onBackUpNow)
         }
     }
     ResetRow(page, settings, offer, actions.onChange)
@@ -197,26 +215,86 @@ private fun ResetRow(page: SettingsPage, settings: AppSettings, offer: SettingsO
 }
 
 @Composable
-private fun PageText(text: String) {
+private fun PageText(text: String, ink: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = ink,
         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
     )
 }
 
 /** The labels of the segmented rows [page] has, which decide together whether to stack. */
 private fun segmentedChoices(page: SettingsPage, s: SheafStrings): List<List<String>> = when (page) {
-    SettingsPage.Appearance -> listOf(themeOptions(s))
+    SettingsPage.Appearance -> listOf(themeOptions(s), glassOptions(s))
     SettingsPage.Notes -> listOf(newNoteOptions(s), layoutOptions(s))
     SettingsPage.Time -> listOf(languageOptions(s), clockOptions(s))
-    SettingsPage.Saving -> listOf(formatOptions(s))
-    SettingsPage.Experiments -> listOf(glassOptions(s))
     else -> emptyList()
 }.map { options -> options.map { it.second } }
 
 private val TrashChoices = listOf(7, 30, 60, 0)
+private val ChangeChoices = listOf(0, 5, 10, 25, 50, 100)
+private val KeepChoices = listOf(3, 5, 10, 30, 0)
+
+private enum class BackupPlaceChoice { Own, Chosen, Pick }
+
+/** The time of day backups are made at, picked on a clock. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BackupTimeRow(title: String, at: Int, onPick: (Int) -> Unit) {
+    val s = SheafTheme.strings
+    var picking by remember { mutableStateOf(false) }
+    ActionRow(Icons.Outlined.Schedule, title, timeOfDay(at, s)) { picking = true }
+    if (!picking) return
+    // Half past two in the afternoon reads "14:30" only on a 24-hour clock.
+    val state = rememberTimePickerState(at / 60, at % 60, is24Hour = "14" in timeOfDay(14 * 60 + 30, s))
+    TimePickerDialog(
+        onDismissRequest = { picking = false },
+        title = { Text(title) },
+        confirmButton = {
+            TextButton(onClick = {
+                picking = false
+                onPick(state.hour * 60 + state.minute)
+            }) { Text(s.done) }
+        },
+        dismissButton = { TextButton(onClick = { picking = false }) { Text(s.cancel) } },
+    ) { TimePicker(state) }
+}
+
+/** Under the automatic backups: how they are going, and what anyone who turns them on should know. */
+@Composable
+private fun AutoBackupNote(settings: AppSettings, library: LibraryGlance?, onBackUpNow: (suspend () -> Unit)?) {
+    val s = SheafTheme.strings
+    if (!settings.backups.on) return PageText(s.autoBackupAbout)
+    if (settings.backups.failed) {
+        PageText(s.autoBackupFailedHint, MaterialTheme.colorScheme.error)
+        val scope = rememberCoroutineScope()
+        var trying by remember { mutableStateOf(false) }
+        if (onBackUpNow != null) {
+            TextButton(
+                enabled = !trying,
+                onClick = {
+                    trying = true
+                    scope.launch {
+                        try {
+                            onBackUpNow()
+                        } finally {
+                            trying = false
+                        }
+                    }
+                },
+            ) { Text(if (trying) s.makingBackup else s.backUpNow) }
+        }
+    }
+    // The day only: a rhythm and a time of day don't say which one it falls on.
+    val now = Clock.System.now().toEpochMilliseconds()
+    val zone = TimeZone.currentSystemDefault()
+    val next = library?.let { settings.backups.nextAt(settings.lastBackup, it.changed, now, zone) }?.takeIf { it > now && !settings.backups.failed }?.let { at ->
+        val then = Instant.fromEpochMilliseconds(at).toLocalDateTime(zone)
+        s.nextBackup(dayName(then.date, dayOf(now, zone), s), timeOfDay(then.hour * 60 + then.minute, s))
+    }
+    PageText(listOfNotNull(next, s.autoBackupOpen, library?.locked?.takeIf { it > 0 }?.let(s::autoBackupLocked)).joinToString(" "))
+}
 
 @Composable
 private fun SettingControl(setting: Setting, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions) {
@@ -229,6 +307,17 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
     @Composable
     fun OnOffRow(icon: ImageVector, words: String? = hint) = setting.onOff?.let { onOff ->
         SwitchRow(icon, title, words, onOff.isOn(settings)) { on -> change { onOff.turn(it, on) } }
+    }
+
+    /** Changes the plan of the automatic backups. Where the device has no place of its own for them, turning them on asks for one first. */
+    fun plan(edit: (BackupPlan) -> BackupPlan) {
+        val pick = actions.pickSaveFolder
+        val homeless = actions.autoBackupPlace == AutoBackupPlace.ChosenOnly && settings.backups.folder == null
+        if (!homeless || pick == null || !edit(settings.backups).on) return change { it.copy(backups = edit(it.backups)) }
+        scope.launch {
+            val folder = pick() ?: return@launch
+            change { it.copy(backups = edit(it.backups).copy(folder = folder)) }
+        }
     }
 
     fun chooseFolder() {
@@ -300,9 +389,33 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
             }
         }
         Setting.SaveFolder -> ActionRow(Icons.Outlined.FolderOpen, title, settings.saveFolder?.let(actions.folderName) ?: s.chooseFolder, ::chooseFolder)
-        Setting.QuickSaveFormat -> ChoiceRow(Icons.Outlined.InsertDriveFile, title, formatOptions(s), settings.quickSaveFormat, hint) { v -> change { it.copy(quickSaveFormat = v) } }
         Setting.BackUp -> ActionRow(Icons.Outlined.Inventory2, title, s.lastBackup(settings.lastBackupIn(s)), actions.onBackUp)
         Setting.Restore -> ActionRow(Icons.Outlined.SettingsBackupRestore, title, hint, actions.onRestore)
+        Setting.BackupEvery -> MenuRow(Icons.Outlined.EventRepeat, title, rhythmOptions(s), settings.backups.every) { v -> plan { it.copy(every = v) } }
+        Setting.BackupAt -> BackupTimeRow(title, settings.backups.at) { v -> plan { it.copy(at = v) } }
+        Setting.BackupAfter -> {
+            val choices = (ChangeChoices + settings.backups.afterChanges).distinct().sorted().map { it to backupAfterName(it, s) }
+            MenuRow(Icons.Outlined.EditNote, title, choices, settings.backups.afterChanges) { v -> plan { it.copy(afterChanges = v) } }
+        }
+        Setting.BackupFolder -> {
+            val folder = settings.backups.folder
+            val places = buildList {
+                if (actions.autoBackupPlace == AutoBackupPlace.Downloads) add(BackupPlaceChoice.Own to s.backupOwnFolder)
+                if (folder != null) add(BackupPlaceChoice.Chosen to actions.folderName(folder))
+                if (actions.pickSaveFolder != null) add(BackupPlaceChoice.Pick to s.chooseFolder)
+            }
+            MenuRow(Icons.Outlined.FolderOpen, title, places, if (folder == null) BackupPlaceChoice.Own else BackupPlaceChoice.Chosen) { v ->
+                when (v) {
+                    BackupPlaceChoice.Own -> plan { it.copy(folder = null) }
+                    BackupPlaceChoice.Chosen -> Unit
+                    BackupPlaceChoice.Pick -> scope.launch { actions.pickSaveFolder?.invoke()?.let { picked -> change { it.copy(backups = it.backups.copy(folder = picked, failed = false)) } } }
+                }
+            }
+        }
+        Setting.BackupKeep -> {
+            val choices = (KeepChoices + settings.backups.keep).distinct().map { it to backupKeepName(it, s) }
+            MenuRow(Icons.Outlined.Layers, title, choices, settings.backups.keep) { v -> plan { it.copy(keep = v) } }
+        }
         Setting.Import -> ActionRow(Icons.Outlined.FileDownload, title, hint, actions.onImport)
         Setting.Export -> ActionRow(Icons.Outlined.FileUpload, title, hint, actions.onExport)
 
@@ -316,7 +429,7 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
             }
         }
 
-        Setting.LiquidGlass -> ExperimentRow(setting, s.experimentGlass, settings, change)
+        Setting.LiquidGlass -> OnOffRow(Icons.Outlined.WaterDrop)
         Setting.GlassKind -> ChoiceRow(Icons.Outlined.BlurOn, title, glassOptions(s), settings.glass, hint) { v -> change { it.copy(glass = v) } }
         Setting.CalendarInDock -> ExperimentRow(setting, s.experimentCalendar, settings, change)
         Setting.ColorFromPicture -> ExperimentRow(setting, s.experimentColor, settings, change)
@@ -332,7 +445,6 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
 private fun ExperimentRow(setting: Setting, words: ExperimentWords, settings: AppSettings, change: ((AppSettings) -> AppSettings) -> Unit) {
     val experiment = setting.experiment ?: return
     val icon = when (setting) {
-        Setting.LiquidGlass -> Icons.Outlined.WaterDrop
         Setting.CalendarInDock -> Icons.Outlined.CalendarMonth
         Setting.ColorFromPicture -> Icons.Outlined.Colorize
         else -> Icons.Outlined.DoneAll

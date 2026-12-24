@@ -40,7 +40,7 @@ use crate::{BlockKind, NoteDetails, NoteDoc, SheafError, Stroke};
 pub const COMPACT_AFTER: i64 = 32;
 
 /// The database version this code writes, and brings older ones up to.
-const SCHEMA: i64 = 8;
+const SCHEMA: i64 = 9;
 
 /// Unused attachments younger than this are kept: a picture is stored before the block that shows it.
 const ATTACHMENT_GRACE_MS: i64 = 24 * 60 * 60 * 1000;
@@ -51,12 +51,16 @@ const MAX_FOLDER_NAME_CHARS: usize = 100;
 /// The longest name a folder's colour or icon can have; they name entries of the app's own palette and icon set.
 const MAX_FOLDER_LOOK_CHARS: usize = 32;
 
+/// Which notes have something to look at or listen to.
+const HAS_MEDIA: &str = "(n.thumbnail IS NOT NULL OR n.voice_ms > 0)";
+
 /// What every list query selects, in the order [`summary`] reads it.
 pub(crate) const SUMMARY: &str = "SELECT n.id, n.title, n.preview, n.created_at, n.updated_at, n.trashed_at, n.pinned,
      (SELECT f.id FROM folders f WHERE f.id = n.folder), n.open_todos, n.done_todos,
      (SELECT group_concat(label, char(31)) FROM (SELECT label FROM note_tags t WHERE t.note = n.rowid
       ORDER BY label COLLATE NOCASE)),
-     n.thumbnail, n.word_count, n.color, n.font, n.paper, n.emoji, n.note_date, n.locked, n.remind_at
+     n.thumbnail, n.word_count, n.color, n.font, n.paper, n.emoji, n.note_date, n.locked, n.remind_at,
+     n.voice_ms, n.arrived_at
      FROM notes n";
 const SNIPPET_CHARS: usize = 120;
 
@@ -79,11 +83,15 @@ pub struct NoteSummary {
     pub tags: Vec<String>,
     pub open_todos: u32,
     pub done_todos: u32,
-    /// The attachment hash of the note's first picture, for a thumbnail in the list.
+    /// The attachment hash of the note's first picture, or else its first map, for a thumbnail in the list.
     pub thumbnail: Option<String>,
     /// Words in the title and text.
     pub word_count: u32,
-    /// Its look, date, lock and reminder. A locked note has no preview, picture or to-dos here.
+    /// How long the note's recordings are together, in milliseconds; 0 when it has none.
+    pub voice_ms: u32,
+    /// When another device's edit last reached this one, by this device's clock; 0 when none has.
+    pub arrived_at: i64,
+    /// Its look, date, lock and reminder. A locked note has no preview, picture, recording or to-dos here.
     pub details: NoteDetails,
 }
 
@@ -109,7 +117,7 @@ pub struct LibraryCounts {
     pub todos: u32,
     /// Notes in no folder this device knows.
     pub unfiled: u32,
-    /// Notes whose list shows a picture.
+    /// Notes with a picture, a place or a recording.
     pub pictures: u32,
     pub trash: u32,
 }
@@ -131,7 +139,7 @@ pub enum NoteView {
     },
     /// Notes with to-dos left to tick.
     Todos,
-    /// Notes whose list shows a picture.
+    /// Notes with a picture, a place or a recording.
     Pictures,
     Trash,
 }
@@ -316,7 +324,7 @@ impl NoteStore {
                 Some(search::fold(tag.trim_start_matches('#'))),
             ),
             NoteView::Todos => (format!("{live} AND n.open_todos > 0"), None),
-            NoteView::Pictures => (format!("{live} AND n.thumbnail IS NOT NULL"), None),
+            NoteView::Pictures => (format!("{live} AND {HAS_MEDIA}"), None),
             NoteView::Trash => ("n.trashed_at IS NOT NULL".into(), None),
         };
         let trash = filter.starts_with("n.trashed_at IS NOT NULL");
@@ -355,17 +363,17 @@ impl NoteStore {
     /// How many notes each smart view holds, in one query.
     pub fn library_counts(&self) -> Result<LibraryCounts, SheafError> {
         let db = self.db()?;
-        let mut stmt = db.prepare_cached(
+        let mut stmt = db.prepare_cached(&format!(
             "SELECT
                  coalesce(sum(n.trashed_at IS NULL), 0),
                  coalesce(sum(n.trashed_at IS NULL AND n.pinned = 1), 0),
                  coalesce(sum(n.trashed_at IS NULL AND n.open_todos > 0), 0),
                  coalesce(sum(n.trashed_at IS NULL
                      AND NOT EXISTS (SELECT 1 FROM folders f WHERE f.id = n.folder)), 0),
-                 coalesce(sum(n.trashed_at IS NULL AND n.thumbnail IS NOT NULL), 0),
+                 coalesce(sum(n.trashed_at IS NULL AND {HAS_MEDIA}), 0),
                  coalesce(sum(n.trashed_at IS NOT NULL), 0)
              FROM notes n",
-        )?;
+        ))?;
         Ok(stmt.query_row([], |r| {
             Ok(LibraryCounts {
                 all: r.get::<_, i64>(0)? as u32,
@@ -805,7 +813,10 @@ impl NoteStore {
                 && note.blocks().iter().all(|b| {
                     b.ink.is_empty()
                         && match &b.kind {
-                            BlockKind::Divider | BlockKind::Image { .. } => false,
+                            BlockKind::Divider
+                            | BlockKind::Image { .. }
+                            | BlockKind::Place { .. }
+                            | BlockKind::Audio { .. } => false,
                             // A drawing with nothing on it is as empty as a line with no words.
                             BlockKind::Drawing { strokes } => strokes.is_empty(),
                             BlockKind::Table { rows, .. } => table::is_blank(rows),
@@ -1067,9 +1078,61 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
     if version < 7 {
         sync::migrate_heard(db)?;
     }
+    if version < 9 {
+        migrate_media(db)?;
+    }
     db.pragma_update(None, "user_version", SCHEMA)?;
     // What the migrations wrote is folded into the database now, rather than left in a log that size for good.
     db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+    Ok(())
+}
+
+/// Version 9: how long a note speaks, and when another device's edit last came in. No earlier version could record or
+/// add a place, but one that syncs may have been sent such a note by a device that could. What that version made of it
+/// is put right here: otherwise its files would be asked for only once someone edits it.
+fn migrate_media(db: &mut Connection) -> Result<(), SheafError> {
+    let tx = db.transaction()?;
+    for column in ["voice_ms", "arrived_at"] {
+        if !has_column(&tx, "notes", column)? {
+            tx.execute_batch(&format!(
+                "ALTER TABLE notes ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0;"
+            ))?;
+        }
+    }
+    let synced: Vec<i64> = tx
+        .prepare("SELECT rowid FROM notes WHERE id IN (SELECT note FROM sync_sent)")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for rowid in synced {
+        let Some(note) = load_for_migration(&tx, rowid)? else {
+            continue;
+        };
+        let digest = Digest::of(&note);
+        tx.prepare_cached(
+            "UPDATE notes SET voice_ms = ?2, thumbnail = ?3, word_count = ?4, preview = ?5 WHERE rowid = ?1",
+        )?
+        .execute(params![
+            rowid,
+            digest.voice_ms,
+            digest.thumbnail(),
+            digest.words,
+            digest::preview(&digest.body)
+        ])?;
+        for hash in &digest.attachments {
+            tx.prepare_cached(
+                "INSERT OR IGNORE INTO note_attachments (note, hash) VALUES (?1, ?2)",
+            )?
+            .execute(params![rowid, hash])?;
+        }
+        let changed = tx
+            .prepare_cached("UPDATE note_bodies SET body = ?2 WHERE note = ?1 AND body != ?2")?
+            .execute(params![rowid, digest.body])?;
+        if changed > 0 {
+            tx.prepare_cached("INSERT OR IGNORE INTO search_pending (note) VALUES (?1)")?
+                .execute([rowid])?;
+        }
+    }
+    tx.commit()?;
     Ok(())
 }
 
@@ -1391,7 +1454,8 @@ fn save_changes(
     tx.prepare_cached(
         "UPDATE notes SET title = ?2, preview = ?3, updated_at = ?4, version = ?5, pending_updates = ?6,
          pinned = ?7, folder = ?8, open_todos = ?9, done_todos = ?10, word_count = ?11, thumbnail = ?12,
-         color = ?13, font = ?14, paper = ?15, emoji = ?16, note_date = ?17, locked = ?18, remind_at = ?19
+         color = ?13, font = ?14, paper = ?15, emoji = ?16, note_date = ?17, locked = ?18, remind_at = ?19,
+         voice_ms = ?20
          WHERE rowid = ?1",
     )?
     .execute(params![
@@ -1413,7 +1477,8 @@ fn save_changes(
         details.emoji,
         details.date,
         details.locked,
-        details.remind_at
+        details.remind_at,
+        digest.voice_ms
     ])?;
     tx.prepare_cached(
         "INSERT INTO note_bodies (note, body) VALUES (?1, ?2)
@@ -1512,6 +1577,8 @@ pub(crate) fn summary(r: &rusqlite::Row) -> rusqlite::Result<NoteSummary> {
             .unwrap_or_default(),
         thumbnail: r.get(11)?,
         word_count: r.get::<_, i64>(12)? as u32,
+        voice_ms: r.get::<_, i64>(20)?.clamp(0, u32::MAX as i64) as u32,
+        arrived_at: r.get(21)?,
         details: NoteDetails {
             color: r.get(13)?,
             font: r.get(14)?,

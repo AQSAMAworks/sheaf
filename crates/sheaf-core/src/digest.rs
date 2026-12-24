@@ -23,8 +23,14 @@ pub(crate) struct Digest {
     /// Hashtags as (folded key, label) pairs, unique by key, in reading order.
     pub tags: Vec<(String, String)>,
     pub links: Vec<NoteLink>,
-    /// The attachments it shows, in reading order: its pictures and those of its drawings.
+    /// The files it uses, by their hashes, in reading order: its pictures, those of its drawings and maps, and its
+    /// recordings.
     pub attachments: Vec<String>,
+    /// The picture a list shows it by: its first, or the map of its first place.
+    picture: Option<String>,
+    map: Option<String>,
+    /// How long its recordings are together, in milliseconds.
+    pub voice_ms: u32,
     pub drawings: Vec<Vec<Stroke>>,
 }
 
@@ -42,6 +48,9 @@ impl Digest {
             tags: Vec::new(),
             links: Vec::new(),
             attachments: Vec::new(),
+            picture: None,
+            map: None,
+            voice_ms: 0,
             drawings: Vec::new(),
             title,
         };
@@ -55,21 +64,49 @@ impl Digest {
                 BlockKind::Table { rows, .. } => out.body.push_str(&table::line(rows)),
                 _ => block.spans.iter().for_each(|s| out.body.push_str(&s.text)),
             }
-            let line = &out.body[start..];
-            out.words += doc::count_words(line);
             if !matches!(block.kind, BlockKind::Code { .. }) {
-                tags::collect(line, &mut out.tags);
+                tags::collect(&out.body[start..], &mut out.tags);
                 links::collect(&block, &mut out.links);
             }
+            // After the tags: the number of a house (`#B4`) is none.
+            if let BlockKind::Place { address, .. } = &block.kind {
+                // Many a place is called by the first words of its address.
+                match address.strip_prefix(&out.body[start..]) {
+                    Some(rest) => out.body.push_str(rest),
+                    None if address.is_empty() => {}
+                    None => {
+                        out.body.push_str(", ");
+                        out.body.push_str(address);
+                    }
+                }
+            }
+            out.words += doc::count_words(&out.body[start..]);
             match block.kind {
                 BlockKind::Todo { checked: true } => out.done_todos += 1,
                 BlockKind::Todo { checked: false } => out.open_todos += 1,
                 BlockKind::Image { attachment } if !attachment.is_empty() => {
+                    out.picture.get_or_insert_with(|| attachment.clone());
                     out.attachments.push(attachment);
+                }
+                BlockKind::Place { attachment, .. } if !attachment.is_empty() => {
+                    out.map.get_or_insert_with(|| attachment.clone());
+                    out.attachments.push(attachment);
+                }
+                BlockKind::Audio {
+                    attachment,
+                    duration_ms,
+                    ..
+                } => {
+                    out.voice_ms = out.voice_ms.saturating_add(duration_ms);
+                    if !attachment.is_empty() {
+                        out.attachments.push(attachment);
+                    }
                 }
                 // A drawing with nothing on it has no picture to show.
                 BlockKind::Drawing { strokes } if !strokes.is_empty() => {
-                    out.attachments.push(drawing::preview_hash(&strokes));
+                    let hash = drawing::preview_hash(&strokes);
+                    out.picture.get_or_insert_with(|| hash.clone());
+                    out.attachments.push(hash);
                     out.drawings.push(strokes);
                 }
                 _ => {}
@@ -81,22 +118,22 @@ impl Digest {
         out
     }
 
-    /// A locked note keeps its words to itself: no preview, picture or to-dos in a list, no search result, no tag
-    /// and no sentence around a link. Its pictures stay in use.
+    /// A locked note keeps its words to itself: no preview, picture, recording or to-dos in a list, no search
+    /// result, no tag and no sentence around a link. Its files stay in use.
     fn keep_private(&mut self) {
         self.body.clear();
+        self.picture = None;
+        self.map = None;
+        self.voice_ms = 0;
         self.open_todos = 0;
         self.done_todos = 0;
         self.tags.clear();
         self.links.clear();
     }
 
-    /// The attachment hash of the first picture, for a thumbnail in the list.
+    /// The attachment hash of the picture a list shows.
     pub(crate) fn thumbnail(&self) -> Option<&str> {
-        self.attachments
-            .first()
-            .filter(|_| !self.details.locked)
-            .map(String::as_str)
+        self.picture.as_deref().or(self.map.as_deref())
     }
 
     pub(crate) fn folded(&self) -> (String, String) {

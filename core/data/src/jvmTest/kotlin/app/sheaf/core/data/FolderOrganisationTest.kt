@@ -2,17 +2,18 @@
 package app.sheaf.core.data
 
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteView
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 /** Folders the way the drawer arranges them: dragged into order, nested, coloured; notes dropped on them. */
 class FolderOrganisationTest {
@@ -80,5 +81,13 @@ class FolderOrganisationTest {
         val pictures = notes.view(NoteView.Pictures).first()
         assertEquals(listOf(pictured), pictures.map { it.id })
         assertEquals(1, notes.counts.first().pictures)
+        // A note that only speaks is media too, and says for how long until it is locked.
+        val spoken = notes.importMarkdown("# Call\n")
+        val session = notes.open(spoken)
+        for (ms in listOf(61_000L, 5_000L)) session.edit { insertBlock(null, 0, BlockKind.Audio(hash, ms, "09az")) }
+        session.close()
+        assertEquals(setOf(pictured, spoken), notes.view(NoteView.Pictures).first().map { it.id }.toSet())
+        assertEquals(66_000, notes.view(NoteView.All).first().single { it.id == spoken }.voiceMs)
+        assertEquals(2, notes.counts.first().pictures)
     }
 }

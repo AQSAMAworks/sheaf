@@ -377,6 +377,7 @@ private fun NoteDetails.toFfi() = FfiDetails(color, font, paper, emoji, date, lo
 
 private fun FfiCaret.toModel() = Caret(BlockId(block), offset.toInt())
 
+
 private fun FfiSummary.toModel() = NoteSummary(
     id = NoteId(id),
     title = title,
@@ -392,6 +393,8 @@ private fun FfiSummary.toModel() = NoteSummary(
     trashedAt = trashedAt,
     thumbnail = thumbnail,
     wordCount = wordCount.toInt(),
+    voiceMs = voiceMs.toLong(),
+    arrivedAt = arrivedAt,
     details = details.toModel(),
 )
 
@@ -451,6 +454,8 @@ private fun FfiKind.toModel(): BlockKind = when (this) {
     is FfiKind.Image -> BlockKind.Image(attachment)
     is FfiKind.Drawing -> BlockKind.Drawing(strokes.map { it.toModel() })
     is FfiKind.Table -> BlockKind.Table(columns, rows.map { TableRow(it.id, it.cells) })
+    is FfiKind.Place -> BlockKind.Place(latitude, longitude, zoom.toInt(), address, attachment)
+    is FfiKind.Audio -> BlockKind.Audio(attachment, durationMs.toLong(), levels)
 }
 
 private fun BlockKind.toFfi(): FfiKind = when (this) {
@@ -467,6 +472,8 @@ private fun BlockKind.toFfi(): FfiKind = when (this) {
     is BlockKind.Image -> FfiKind.Image(attachment)
     is BlockKind.Drawing -> FfiKind.Drawing(strokes.map { it.toFfi() })
     is BlockKind.Table -> FfiKind.Table(columns, rows.map { FfiTableRow(it.id, it.cells) })
+    is BlockKind.Place -> FfiKind.Place(latitude, longitude, zoom.toUByte(), address, map)
+    is BlockKind.Audio -> FfiKind.Audio(attachment, durationMs.coerceIn(0, UInt.MAX_VALUE.toLong()).toUInt(), levels)
 }
 
 private fun FfiStroke.toModel() = Stroke(

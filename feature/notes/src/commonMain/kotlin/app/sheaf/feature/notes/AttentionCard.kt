@@ -5,11 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.NoEncryption
 import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -21,29 +18,16 @@ import app.sheaf.core.model.AppSettings
 import kotlinx.coroutines.launch
 
 /**
- * The hub's first card: how much there is, whether it is backed up, and only when there is something, what in the settings
- * isn't doing what it was asked to. Each row leads to where that is changed, or changes it.
+ * At the top of the hub, only while there is something: what someone asked the settings for that isn't working, which
+ * the system or another setting is in the way of. Each row leads to where that is changed, or changes it. How the backups
+ * are going is no such thing, and is said on the row of the page they are on.
  */
 @Composable
-internal fun GlanceCard(glance: LibraryGlance, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, onHit: (SettingHit) -> Unit) {
+internal fun AttentionCard(glance: LibraryGlance, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, onHit: (SettingHit) -> Unit) {
     val s = SheafTheme.strings
     val scope = rememberCoroutineScope()
     val reminders = LocalReminders.current
-    val kept = safekeeping(glance, settings, offer, s, settings.lastBackupIn(s))
     val rows = buildList<@Composable (index: Int, count: Int) -> Unit> {
-        if (kept != null) {
-            add { i, n ->
-                HubRow(
-                    i,
-                    n,
-                    Icons.Outlined.Inventory2,
-                    s.backupHolds(glance.notes, glance.folders, 0),
-                    kept.words,
-                    wants = settings.lastBackup == null,
-                    trailing = actions.onBackUp?.takeIf { kept.due }?.let { backUp -> { FilledTonalButton(onClick = backUp) { Text(s.backUpNow) } } },
-                ) { onHit(SettingHit(SettingsPage.Saving, null)) }
-            }
-        }
         if (offer.remindersOff && glance.reminding) {
             add { i, n -> HubRow(i, n, Icons.Outlined.NotificationsOff, s.reminderChannel, s.remindersOffHint, wants = true) { scope.launch { actions.askForReminders(reminders) } } }
         }

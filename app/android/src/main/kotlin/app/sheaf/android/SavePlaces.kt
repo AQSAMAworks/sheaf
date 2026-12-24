@@ -33,7 +33,7 @@ private fun ContentResolver.keepInDownloads(file: ExportedFile, name: String): K
     val folder = "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER"
     val details = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-        put(MediaStore.MediaColumns.MIME_TYPE, file.format.mimeType)
+        put(MediaStore.MediaColumns.MIME_TYPE, file.mimeType)
         put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
         // Hidden from other apps until it is whole.
         put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -54,7 +54,7 @@ private fun ContentResolver.keepInFolder(file: ExportedFile, name: String, folde
     // A folder that was deleted, sits on a card that is out, or whose permission was taken back.
     val uri = runCatching {
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        DocumentsContract.createDocument(this, parent, file.format.mimeType, name)
+        DocumentsContract.createDocument(this, parent, file.mimeType, name)
     }.getOrNull() ?: return Kept.FolderGone
     try {
         fill(uri, file.bytes)

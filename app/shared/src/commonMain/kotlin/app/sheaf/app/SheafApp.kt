@@ -4,57 +4,32 @@ package app.sheaf.app
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
-import androidx.compose.material3.DrawerDefaults
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.draganddrop.DragAndDropEvent
-import androidx.compose.ui.draganddrop.DragAndDropTarget
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalHapticFeedback
-import app.sheaf.core.designsystem.GlassWindow
-import app.sheaf.core.designsystem.onWindowGround
-import app.sheaf.core.designsystem.windowGround
-import app.sheaf.feature.notes.DragPreviewLayer
-import app.sheaf.feature.notes.DropKey
-import app.sheaf.feature.notes.LibraryDragState
-import app.sheaf.feature.notes.LocalLibraryDrag
-import app.sheaf.feature.notes.LocalNoteTransition
-import app.sheaf.feature.notes.ManageFoldersScreen
-import app.sheaf.feature.notes.NewNoteKind
-import app.sheaf.feature.notes.NoteDragPayload
-import app.sheaf.feature.notes.NoteTransition
-import app.sheaf.feature.notes.noteContainer
-import app.sheaf.feature.notes.noteDropTarget
-import app.sheaf.core.designsystem.motion.tween
-import app.sheaf.core.designsystem.motion.fadeIn
-import app.sheaf.core.designsystem.motion.fadeOut
-import app.sheaf.core.designsystem.motion.slideInHorizontally
-import app.sheaf.core.designsystem.motion.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
-import app.sheaf.core.designsystem.SheafSnackbarHost
-import app.sheaf.core.data.createFromTemplate
-import app.sheaf.feature.notes.NoteTemplateKind
-import app.sheaf.feature.notes.QuickStart
-import app.sheaf.feature.notes.TemplateSheet
-import app.sheaf.feature.notes.noteTemplate
+import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -62,11 +37,14 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.PermanentDrawerSheet
 import androidx.compose.material3.PermanentNavigationDrawer
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -78,12 +56,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -96,21 +78,32 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
+import app.sheaf.core.data.createFromTemplate
 import app.sheaf.core.designsystem.AppIconLaunchSplash
-import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.ArabicStrings
-import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.designsystem.EnglishStrings
+import app.sheaf.core.designsystem.GlassWindow
 import app.sheaf.core.designsystem.LocalDeviceLock
+import app.sheaf.core.designsystem.SheafSnackbarHost
+import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.dynamicColorAvailable
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.slideInHorizontally
+import app.sheaf.core.designsystem.motion.slideOutHorizontally
+import app.sheaf.core.designsystem.motion.tween
+import app.sheaf.core.designsystem.onWindowGround
 import app.sheaf.core.designsystem.sheafStrings
 import app.sheaf.core.designsystem.systemHours24
+import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
@@ -120,43 +113,51 @@ import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.ThemeMode
 import app.sheaf.core.model.TimeFormat
+import app.sheaf.core.sync.SyncControls
 import app.sheaf.feature.editor.NoteEditorScreen
+import app.sheaf.feature.editor.NoteMedia
+import app.sheaf.feature.notes.DragPreviewLayer
+import app.sheaf.feature.notes.DropKey
 import app.sheaf.feature.notes.EmptyState
 import app.sheaf.feature.notes.FolderPickerSheet
 import app.sheaf.feature.notes.ImportMarkdownDialog
+import app.sheaf.feature.notes.LibraryDragState
 import app.sheaf.feature.notes.LibraryDrawerContent
+import app.sheaf.feature.notes.LibraryGlance
+import app.sheaf.feature.notes.LibraryRail
+import app.sheaf.feature.notes.LocalFolderBackup
+import app.sheaf.feature.notes.LocalLibraryDrag
+import app.sheaf.feature.notes.LocalNoteTransition
+import app.sheaf.feature.notes.ManageFoldersScreen
+import app.sheaf.feature.notes.NewNoteKind
+import app.sheaf.feature.notes.NoteDragPayload
+import app.sheaf.feature.notes.NoteTemplateKind
+import app.sheaf.feature.notes.NoteTransition
 import app.sheaf.feature.notes.NotesPane
 import app.sheaf.feature.notes.NotesPaneState
+import app.sheaf.feature.notes.QuickStart
 import app.sheaf.feature.notes.SettingsPage
 import app.sheaf.feature.notes.SettingsScreen
 import app.sheaf.feature.notes.SyncPage
+import app.sheaf.feature.notes.TemplateSheet
+import app.sheaf.feature.notes.noteContainer
+import app.sheaf.feature.notes.noteDropTarget
+import app.sheaf.feature.notes.noteTemplate
 import app.sheaf.feature.notes.rememberNotesPaneState
 import app.sheaf.feature.notes.syncSummary
-import app.sheaf.core.sync.SyncControls
+import kotlin.time.Clock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
-import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.DisposableEffect
-import app.sheaf.feature.notes.LibraryGlance
-import app.sheaf.feature.notes.LibraryRail
-import kotlin.time.Clock
-import app.sheaf.feature.notes.LocalFolderBackup
 
 /**
  * Root of the app on every platform: the theme and language from [settings], then the library and the editor
  * laid out for the window's width.
  *
  * [sharedText] is Markdown or plain text another app sent in: it becomes a new note, which opens, and then
- * [onSharedTextHandled] runs. [onShare] hands a note's Markdown to the platform's share sheet. [pickImage] lets the
+ * [onSharedTextHandled] runs. [onShare] hands a note's Markdown to the platform's share sheet. [media] lets the
  * platform's picker choose a picture (bytes and MIME type) for a note. [pickMarkdownFiles] returns the text of
  * Markdown files the person picked; without it, import offers a box to paste into. [saveExport] writes every note
  * as (title, Markdown) wherever the person chooses and says whether it worked; without it there is no export.
@@ -173,7 +174,7 @@ fun SheafApp(
     sharedText: String? = null,
     onSharedTextHandled: () -> Unit = {},
     onShare: ((title: String, text: String) -> Unit)? = null,
-    pickImage: (suspend () -> Pair<ByteArray, String>?)? = null,
+    media: NoteMedia = NoteMedia.None,
     pickMarkdownFiles: (suspend () -> List<String>?)? = null,
     saveExport: (suspend (List<Pair<String, String>>) -> Boolean)? = null,
     commands: Flow<AppCommand> = emptyFlow(),
@@ -191,7 +192,7 @@ fun SheafApp(
         sharedText = sharedText,
         onSharedTextHandled = onSharedTextHandled,
         onShare = onShare,
-        pickImage = pickImage,
+        media = media,
         pickMarkdownFiles = pickMarkdownFiles,
         saveExport = saveExport,
         commands = commands,
@@ -254,7 +255,7 @@ internal fun SheafRoot(
     sharedText: String? = null,
     onSharedTextHandled: () -> Unit = {},
     onShare: ((title: String, text: String) -> Unit)? = null,
-    pickImage: (suspend () -> Pair<ByteArray, String>?)? = null,
+    media: NoteMedia = NoteMedia.None,
     pickMarkdownFiles: (suspend () -> List<String>?)? = null,
     saveExport: (suspend (List<Pair<String, String>>) -> Boolean)? = null,
     commands: Flow<AppCommand> = emptyFlow(),
@@ -287,7 +288,7 @@ internal fun SheafRoot(
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
             GlassWindow(Modifier.fillMaxSize()) {
                 AppLockGate(lock, on = current.appLock) {
-                    Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, pickImage, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
+                    Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, media, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
                 }
                 if (showLaunchSplash && current.launchAnimation) {
                     AppIconLaunchSplash(
@@ -310,7 +311,7 @@ private fun Shell(
     sharedText: String?,
     onSharedTextHandled: () -> Unit,
     onShare: ((title: String, text: String) -> Unit)?,
-    pickImage: (suspend () -> Pair<ByteArray, String>?)?,
+    media: NoteMedia,
     pickMarkdownFiles: (suspend () -> List<String>?)?,
     saveExport: (suspend (List<Pair<String, String>>) -> Boolean)?,
     commands: Flow<AppCommand>,
@@ -662,7 +663,8 @@ private fun Shell(
                             onShare = onShare,
                             onNew = if (stacked) ({ newNote(NewNoteKind.Text) }) else null,
                             onDuplicated = ::open,
-                            pickImage = pickImage,
+                            media = media,
+                            onMapKnown = { change { it.copy(knowsMap = true) } },
                             wide = layout != ShellLayout.Compact,
                             onTrashed = { id ->
                                 scope.launch {
@@ -697,8 +699,9 @@ private fun Shell(
                             LibraryGlance(
                                 notes = list.size,
                                 folders = folders.size,
-                                changed = settings.lastBackup.let { at -> list.count { at == null || it.updatedAt > at } },
+                                changed = settings.lastBackup.let { at -> list.count { at == null || it.changedSince(at) } },
                                 reminding = list.any { note -> note.details.remindAt?.let { it > now } == true },
+                                locked = list.count { it.details.locked },
                             )
                         }
                     }
@@ -730,6 +733,8 @@ private fun Shell(
                         },
                         syncSummary = sync?.let { syncSummary(it) },
                         library = library,
+                        autoBackupPlace = slots.autoBackups,
+                        onBackUpNow = slots.backUpNow,
                     )
                 }
             }

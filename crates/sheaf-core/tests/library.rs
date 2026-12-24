@@ -1,5 +1,7 @@
 use super::slim_rows::with_wide_rows;
-use sheaf_core::{BlockKind, LibraryCounts, NoteDoc, NoteSort, NoteStore, NoteView, Style};
+use sheaf_core::{
+    BlockKind, LibraryCounts, NoteDetails, NoteDoc, NoteSort, NoteStore, NoteView, Style,
+};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -401,6 +403,57 @@ fn settings_are_kept_on_the_device() {
             ("trashDays".to_string(), "7".to_string()),
         ])
     );
+}
+
+#[test]
+fn a_note_says_how_long_it_speaks_unless_it_is_locked() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = NoteStore::open(path(&dir)).unwrap();
+    let hash = store
+        .put_attachment(b"voice".to_vec(), "audio/mp4".into())
+        .unwrap();
+    let id = note(&store, "Call", &["Notes"]);
+    drop(store);
+
+    // A database from before notes could speak.
+    let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
+    db.execute_batch(
+        "ALTER TABLE notes DROP COLUMN voice_ms;
+         ALTER TABLE notes DROP COLUMN arrived_at;
+         PRAGMA user_version = 7;",
+    )
+    .unwrap();
+    drop(db);
+
+    let store = NoteStore::open(path(&dir)).unwrap();
+    let voice = || store.note(id.clone()).unwrap().unwrap().voice_ms;
+    assert_eq!(voice(), 0);
+    let doc = store.load_note(id.clone(), 2).unwrap();
+    for duration_ms in [61_000, 5_000] {
+        let kind = BlockKind::Audio {
+            attachment: hash.clone(),
+            duration_ms,
+            levels: "09az".into(),
+        };
+        doc.insert_block(None, 0, kind, String::new()).unwrap();
+    }
+    store.save_note(id.clone(), doc.clone()).unwrap();
+    assert_eq!(voice(), 66_000);
+    let media = || store.library_counts().unwrap().pictures;
+    assert_eq!(media(), 1);
+    let shown = store.list_view(NoteView::Pictures, NoteSort::Edited);
+    assert_eq!(shown.unwrap().len(), 1);
+    store
+        .set_details(
+            id.clone(),
+            NoteDetails {
+                locked: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(voice(), 0);
+    assert_eq!(media(), 0);
 }
 
 #[test]

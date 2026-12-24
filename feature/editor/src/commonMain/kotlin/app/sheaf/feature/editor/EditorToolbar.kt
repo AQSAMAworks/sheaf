@@ -43,7 +43,6 @@ import androidx.compose.material.icons.automirrored.rounded.FormatIndentIncrease
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
@@ -211,7 +210,6 @@ internal fun DockedEditorToolbar(
     typing: Boolean,
     panelOpen: Boolean,
     onPanel: (Boolean) -> Unit,
-    onInsertImage: (() -> Unit)?,
     onHideKeyboard: () -> Unit,
     onNew: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -233,7 +231,7 @@ internal fun DockedEditorToolbar(
             label = "format panel",
         ) { open ->
             if (open) {
-                FormatPanel(editor, onClose = { onPanel(false) }, onInsertImage = onInsertImage, compact = compactPanel, maxHeight = panelMaxHeight)
+                FormatPanel(editor, onClose = { onPanel(false) }, compact = compactPanel, maxHeight = panelMaxHeight)
             } else {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = DockedBarHeight).padding(horizontal = 4.dp),
@@ -244,11 +242,11 @@ internal fun DockedEditorToolbar(
                         Spacer(Modifier.weight(1f))
                         ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
                     } else if (typing) {
-                        QuickActions(editor, onFormat = { onPanel(true) }, onInsertImage = onInsertImage)
+                        QuickActions(editor, onFormat = { onPanel(true) })
                         Spacer(Modifier.weight(1f))
                         ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
                     } else {
-                        ContinueActions(editor, onPanel, onInsertImage)
+                        ContinueActions(editor, onPanel)
                         Spacer(Modifier.weight(1f))
                         if (onNew != null) {
                             FilledTonalIconButton(onClick = onNew, modifier = Modifier.padding(end = 4.dp).size(ControlHeight)) {
@@ -268,23 +266,23 @@ private val FloatingToolbarHeight = 64.dp
 /** The docked bar's height: one row of 48 dp buttons with a little air. */
 internal val DockedBarHeight = 56.dp
 
-/** With no caret in the text: Aa (at the end of the note), a checklist item at the end, a picture, a drawing, a table. */
+/** With no caret in the text: Aa (at the end of the note), a checklist item at the end, what can be attached, a drawing, a table. */
 @Composable
-private fun ContinueActions(editor: EditorController, onPanel: (Boolean) -> Unit, onInsertImage: (() -> Unit)?) {
+private fun ContinueActions(editor: EditorController, onPanel: (Boolean) -> Unit) {
     val strings = SheafTheme.strings
     ToolButton(Icons.Rounded.TextFields, strings.format) {
         editor.focusEnd()
         onPanel(true)
     }
     ToolButton(Icons.Rounded.Checklist, strings.checklist) { editor.addChecklistAtEnd() }
-    if (onInsertImage != null) ToolButton(Icons.Rounded.AddPhotoAlternate, strings.insertImage, onClick = onInsertImage)
+    AttachButton { icon, label, onClick -> ToolButton(icon, label, onClick = onClick) }
     ToolButton(Icons.Rounded.Draw, strings.insertDrawing) { editor.insertDrawing() }
     ToolButton(Icons.Rounded.TableChart, strings.insertTable) { editor.insertTable() }
 }
 
 /** Aa, then the lists and a picture, or the inline styles while text is selected. */
 @Composable
-private fun RowScope.QuickActions(editor: EditorController, onFormat: () -> Unit, onInsertImage: (() -> Unit)?) {
+private fun RowScope.QuickActions(editor: EditorController, onFormat: () -> Unit) {
     val strings = SheafTheme.strings
     val caret = caretState(editor)
     ToolButton(Icons.Rounded.TextFields, strings.format, onClick = onFormat)
@@ -302,7 +300,7 @@ private fun RowScope.QuickActions(editor: EditorController, onFormat: () -> Unit
         ToolToggle(numberedListIcon(), strings.numberedList, checked = caret.kind == BlockKind.Numbered) {
             editor.toggleKind(BlockKind.Numbered)
         }
-        if (onInsertImage != null) ToolButton(Icons.Rounded.AddPhotoAlternate, strings.insertImage, onClick = onInsertImage)
+        AttachButton { icon, label, onClick -> ToolButton(icon, label, onClick = onClick) }
         MoveLineGrip(editor)
     }
 }
@@ -431,7 +429,6 @@ private fun InlineStyleButtons(editor: EditorController, caret: CaretState, few:
 internal fun FormatPanel(
     editor: EditorController,
     onClose: () -> Unit,
-    onInsertImage: (() -> Unit)?,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     maxHeight: Dp = Dp.Infinity,
@@ -535,7 +532,7 @@ internal fun FormatPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Each group as wide as its buttons need, so all of them are the same size.
-            val count = if (onInsertImage != null) 4 else 3
+            val count = if (LocalAttaching.current.offered.isNotEmpty()) 4 else 3
             Row(Modifier.weight(2f), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                 GroupIcon(Icons.Rounded.Lightbulb, strings.callout, kind == BlockKind.Callout, kind != null, 0, 2) {
                     editor.toggleKind(BlockKind.Callout)
@@ -548,9 +545,7 @@ internal fun FormatPanel(
             Row(Modifier.weight(count.toFloat()), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                 GroupIcon(Icons.Rounded.HorizontalRule, strings.divider, null, true, 0, count) { editor.insertDivider() }
                 GroupIcon(Icons.Rounded.TableChart, strings.insertTable, null, true, 1, count) { editor.insertTable() }
-                if (onInsertImage != null) {
-                    GroupIcon(Icons.Rounded.AddPhotoAlternate, strings.insertImage, null, true, 2, count, onClick = onInsertImage)
-                }
+                if (count == 4) Box(Modifier.weight(1f)) { AttachButton { icon, label, onClick -> Row { GroupIcon(icon, label, null, true, 2, count, onClick = onClick) } } }
                 GroupIcon(Icons.Rounded.Draw, strings.insertDrawing, null, true, count - 1, count) { editor.insertDrawing() }
             }
         }
@@ -813,7 +808,6 @@ internal fun FloatingEditorToolbar(
     typing: Boolean,
     panelOpen: Boolean,
     onPanel: (Boolean) -> Unit,
-    onInsertImage: (() -> Unit)?,
     onNew: (() -> Unit)?,
     modifier: Modifier = Modifier,
     compactPanel: Boolean = false,
@@ -843,7 +837,6 @@ internal fun FloatingEditorToolbar(
                 FormatPanel(
                     editor,
                     onClose = { onPanel(false) },
-                    onInsertImage = onInsertImage,
                     modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                     compact = compactPanel,
                     maxHeight = panelMaxHeight,
@@ -854,9 +847,9 @@ internal fun FloatingEditorToolbar(
             if (inTable) {
                 TableActions(editor)
             } else if (typing) {
-                QuickActions(editor, onFormat = { onPanel(!panelOpen) }, onInsertImage = onInsertImage)
+                QuickActions(editor, onFormat = { onPanel(!panelOpen) })
             } else {
-                ContinueActions(editor, onPanel, onInsertImage)
+                ContinueActions(editor, onPanel)
             }
         }
         // The slide is done here rather than by the toolbar itself, so it goes all the way past the pane's foot,

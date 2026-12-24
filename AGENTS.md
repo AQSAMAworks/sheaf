@@ -25,6 +25,16 @@ they report changes and redraw from the engine. The README has the full picture.
 - Backups: `BackupArchive.kt` (`:core:data`, `jvmShared`) writes and reads the ZIP, `backup.rs` restores. Restoring only
   adds; it never deletes or replaces what is here. What is in a ZIP is untrusted: ids and sizes are checked, and no name in
   it is ever used as a path. The platform only picks the file (`BackupFiles`).
+- Automatic backups: `AutoBackups.kt` decides when one is due and which old ones go (only files this device made: their
+  names carry its mark, since two devices may share a folder), the platform gives it a shelf and wakes it (`BackupJob` on
+  Android, a loop while the desktop app runs).
+- Pictures, places and recordings are blocks whose text is their name (`BlockKind.isNamed`). A platform brings them in
+  through `NoteMedia`; each part may be null, and the editor offers only what is there. Pictures are asked for by the
+  note's id, so a photo finds its note even when Android ended the app behind the camera, and a recorder keeps its file
+  until the note has it (`Recorded.letGo`). Until `AppSettings.knowsMap`, nothing is asked of the map. It and its search are a
+  `MapSource`; `OpenStreetMap` (`:core:sync`) keeps to the rules of the volunteers who run them (says which app asks, keeps
+  what it was given, searches only when asked, one name a second), so keep those when changing it. Tests and captures use
+  `SampleMedia.kt`, never the real map.
 - What belongs to this device alone and is no `AppSettings` field (the order of notes someone arranged, `NoteOrder`) is a
   setting of the store, never part of a note.
 - A setting is one entry of `Setting` (`SettingsCatalog.kt`); its switch or value (`SettingsValues.kt`) serves its page, the
@@ -65,6 +75,8 @@ they report changes and redraw from the engine. The README has the full picture.
   `tests/markdown.rs` that keeps the round trip (blocks in, same blocks and same Markdown out).
 - Words: every string a person sees comes from `SheafTheme.strings` (`SheafStrings.kt`), in both `EnglishStrings` and
   `ArabicStrings`. Never write UI text inline. Counts go through a function so Arabic can use `arabicPlural`.
+- `reference/june`: parts of June, another notes app, to read from; nothing there is compiled. Its `SOURCE.md` says what
+  is where, and that code copied out of it would stay GPL-3.0-only: write the idea anew instead.
 - Licence: GPL-3.0-or-later. Only add code and dependencies whose licences are compatible with it.
 
 ## Agent skills
