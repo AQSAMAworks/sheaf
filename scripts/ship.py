@@ -116,12 +116,12 @@ def passed_run(repo, marker):
 def command_plan(args):
     """Decides which checks these exact files still need. A pull request's pass counts for the merge that follows."""
     repo = os.environ["GITHUB_REPOSITORY"]
-    files = fingerprint(ROOT, config()["ci"]["ignore"])
+    files = fingerprint(Path.cwd(), config()["ci"]["ignore"])
     emit(fingerprint=files)
     skipped = []
     for check in args.checks:
         source = None if args.force else passed_run(repo, f"passed-{check}-{files}")
-        emit(**{check: source is None})
+        emit(**{check: source is None, f"{check}-run": source or ""})
         if source:
             skipped.append(f"- **{check}** already passed on exactly these files in "
                            f"[run {source}](https://github.com/{repo}/actions/runs/{source})")
@@ -174,7 +174,10 @@ def command_resolve(args):
     source = (args.source or "main").strip().removeprefix("#")
     pull = source if re.fullmatch(r"[1-9][0-9]{0,6}", source) else ""
     if pull:
-        commit = api(f"repos/{repo}/pulls/{pull}")["head"]["sha"]
+        head = api(f"repos/{repo}/pulls/{pull}")["head"]
+        if (head["repo"] or {}).get("full_name") != repo:
+            fail(f"#{pull} comes from a fork. Read it, then push it to a branch here to build it.")
+        commit = head["sha"]
     else:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", source) or ".." in source:
             fail(f"{source!r} is not a branch, a tag, a commit or a pull request number")
@@ -182,12 +185,11 @@ def command_resolve(args):
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         fail("GitHub returned no commit")
     code = (int(time.time()) - CODE_EPOCH) // 60
+    # Only merged commits are signed with the release key. Everything else is a preview, whoever asked for it.
+    preview = bool(pull) or api(f"repos/{repo}/compare/main...{commit}")["status"] not in {"identical", "behind"}
     if args.publish:
-        if pull:
-            fail("A pull request can be built, not released. Merge it, then release main.")
-        if api(f"repos/{repo}/compare/{settings['release'].get('branch', 'main')}...{commit}")["status"] not in {
-            "identical", "behind"}:
-            fail(f"{source} is not on main. Only merged commits are released.")
+        if preview:
+            fail(f"{source} is not on main. It can be built, not released: merge it, then release main.")
         tags = [ref["ref"].removeprefix("refs/tags/") for ref in api(f"repos/{repo}/git/matching-refs/tags/v")]
         try:
             version = next_version(args.version or "patch", tags, settings["release"]["first_version"])
@@ -201,7 +203,7 @@ def command_resolve(args):
     else:
         base = args.version if args.version and VERSION.fullmatch(args.version) else settings["release"]["first_version"]
         version = f"{base.split('-')[0]}-{f'pr{pull}' if pull else 'dev'}.{commit[:7]}"
-    emit(commit=commit, version=version, code=code, tag=f"v{version}", pull=pull,
+    emit(commit=commit, version=version, code=code, tag=f"v{version}", pull=pull, preview=preview,
          prerelease="-" in version, name=f"{settings['name']}-{version}")
     summary(f"### {settings['name']} {version}\n\nFrom `{source}` at `{commit[:12]}`, version code `{code}`"
             f"{', to be published' if args.publish else ', build only'}.")
@@ -216,7 +218,16 @@ def command_sign(args):
     """Signs every APK and AAB in a folder with the key in the environment, then checks what came out."""
     tools, folder = build_tools(), Path(args.folder)
     names = ("ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD")
-    if missing := [name for name in names if not os.getenv(name)]:
+    missing = [name for name in names if not os.getenv(name)]
+    throwaway = config()["release"].get("preview_key", {})
+    if args.preview or (len(missing) == len(names) and throwaway.get("released")):
+        if not throwaway:
+            fail("ship.toml names no preview key")
+        password = throwaway["password"]
+        content = base64.b64encode(Path(throwaway["file"]).expanduser().read_bytes()).decode()
+        os.environ.update(zip(names, (content, password, throwaway["alias"], password)))
+        summary("Signed with the preview key.\n")
+    elif missing:
         fail(f"Missing signing secrets: {', '.join(missing)}. See docs/RELEASING.md")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -235,10 +246,11 @@ def command_sign(args):
                 run("jarsigner", "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256", "-keystore", key,
                     "-storepass:env", "ANDROID_KEYSTORE_PASSWORD", "-keypass:env", "ANDROID_KEY_PASSWORD",
                     target, os.environ["ANDROID_KEY_ALIAS"], stdout=subprocess.DEVNULL)
-    verify(out, args.package, args.version, args.code)
+    certificate = None if args.preview else config()["release"].get("certificate")
+    verify(out, args.package, args.version, args.code, certificate)
 
 
-def verify(folder, package, version, code):
+def verify(folder, package, version, code, certificate=None):
     """Refuses an APK that is unsigned, debuggable, or not the app and version it says it is."""
     tools, files = build_tools(), sorted([*folder.glob("*.apk"), *folder.glob("*.aab")])
     if not any(file.suffix == ".apk" for file in files):
@@ -246,7 +258,9 @@ def verify(folder, package, version, code):
     rows, sums = [], []
     for file in files:
         if file.suffix == ".apk":
-            run(tools / "apksigner", "verify", file)
+            signers = output(tools / "apksigner", "verify", "--print-certs", file)
+            if certificate and f"certificate SHA-256 digest: {certificate}" not in signers:
+                fail(f"{file.name} is not signed with the key that installed copies trust")
             badging = output(tools / "aapt2", "dump", "badging", file)
             wanted = f"package: name='{package}' versionCode='{code}' versionName='{version}'"
             if wanted not in badging:
@@ -265,7 +279,7 @@ def verify(folder, package, version, code):
 
 
 def command_verify(args):
-    verify(Path(args.folder), args.package, args.version, args.code)
+    verify(Path(args.folder), args.package, args.version, args.code, config()["release"].get("certificate"))
 
 
 def command_publish(args):
@@ -275,6 +289,9 @@ def command_publish(args):
         fail(f"{args.tag} already exists; releases are never replaced")
     # Compare with the last release of the same kind, so a stable release lists everything since the last stable one.
     past = api(f"repos/{repo}/releases?per_page=100") or []
+    codes = [int(m[1]) for r in past if (m := re.search(r"<!-- version-code: (\d+) -->", r["body"] or ""))]
+    if codes and max(codes) >= int(args.code):
+        fail(f"Android would refuse this update: version code {args.code} is not above {max(codes)}")
     prerelease = "-" in args.tag
     before = next((r["tag_name"] for r in past if not r["draft"] and VERSION.fullmatch(r["tag_name"].removeprefix("v"))
                    and (prerelease or not r["prerelease"])), None)
@@ -375,6 +392,8 @@ def command_build(args):
     fields = {"source": args.pr or args.ref or "main", "publish": "false"}
     if args.abis:
         fields["abis"] = args.abis
+    if args.bundle:
+        fields["bundle"] = "true"
     finish(args, {repo: dispatch(repo, "release.yml", "main", fields)["id"] for repo in targets(args)}, download=True)
 
 
@@ -385,6 +404,10 @@ def command_release(args):
         raise SystemExit("Nothing was released.")
     fields = {"source": args.ref, "version": args.version, "publish": "true",
               "draft": str(args.draft).lower(), "notes": args.notes}
+    if args.abis:
+        fields["abis"] = args.abis
+    if args.bundle:
+        fields["bundle"] = "true"
     finish(args, {repo: dispatch(repo, "release.yml", "main", fields)["id"] for repo in repos})
 
 
@@ -447,6 +470,7 @@ def main():
     build.add_argument("--pr", help="a pull request number")
     build.add_argument("--ref", help="a branch, tag or commit; main if left out")
     build.add_argument("--abis", help="for example arm64-v8a or arm64-v8a,x86_64")
+    build.add_argument("--bundle", action="store_true", help="also make an Android App Bundle")
     build.add_argument("--out", default="dist", help="where to put the APKs")
 
     release = command("release", "sign and publish a version", waits=True)
@@ -454,6 +478,8 @@ def main():
     release.add_argument("--ref", default="main", help="a merged commit; the tip of main if left out")
     release.add_argument("--draft", action="store_true", help="leave it as a draft to look over")
     release.add_argument("--notes", default="", help="a few words above the generated notes")
+    release.add_argument("--abis", help="for example arm64-v8a,armeabi-v7a; the repository's usual set if left out")
+    release.add_argument("--bundle", action="store_true", help="also make an Android App Bundle")
     release.add_argument("-y", "--yes", action="store_true", help="do not ask first")
 
     command("status", "what is running and what was released")
@@ -474,6 +500,7 @@ def main():
             added.add_argument(option, required=True)
         if name == "sign":
             added.add_argument("--out", required=True)
+            added.add_argument("--preview", action="store_true", help="use the preview key of ship.toml")
     publish = command("publish", "(in CI) publish a signed folder", fleet=False)
     publish.add_argument("folder")
     for option in ("--tag", "--commit", "--code"):

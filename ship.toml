@@ -7,4 +7,11 @@ ignore = ["*.md", "LICENSE", "renovate.json", "docs/*", "design/*", "reference/*
 
 [release]
 first_version = "0.1.0"
-package = "io.github.aqsama.sheaf"
+
+# A public key, kept in the repository so that anyone's build installs over any other. Releases use it too until the
+# ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets are set.
+[release.preview_key]
+file = "app/android/preview.keystore"
+password = "sheaf-preview"
+alias = "preview"
+released = true

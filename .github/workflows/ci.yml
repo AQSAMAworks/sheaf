@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Mount the warm workspace
-        if: ${{ !inputs.force }}
+        if: ${{ !inputs.force && startsWith(vars.CI_RUNNER || 'blacksmith', 'blacksmith') }}
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
           key: ${{ github.repository }}-workspace-v1
@@ -52,6 +52,12 @@ jobs:
 
       - uses: ./.github/actions/setup
         if: steps.plan.outputs.check == 'true'
+        with:
+          java: 21
+          rust: .
+          cargo-ndk: 4.1.2
+          sdk: platforms;android-37.2
+          fonts: true
 
       - name: Build, lint and test
         if: steps.plan.outputs.check == 'true'
