@@ -164,3 +164,6 @@ private fun verdictInk(verdict: FrameVerdict): Color = when (verdict) {
 private fun Float.whole(): Int = (this + 0.5f).toInt()
 
 private fun FrameStats.latePercent(): Int = (lateShare * 100).whole()
+
+/** Only here to time CI on a change of code; the next commit takes it out. */
+internal val timingProbe = "a"
