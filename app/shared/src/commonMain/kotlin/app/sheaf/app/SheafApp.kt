@@ -176,6 +176,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.Job
+import app.sheaf.core.designsystem.bundledFamily
 
 /**
  * Root of the app on every platform: the theme and language from [settings], then the library and the editor
@@ -295,6 +296,7 @@ internal fun SheafRoot(
     val current by settings.settings.collectAsState()
     var showLaunchSplash by rememberSaveable { mutableStateOf(playLaunchAnimation) }
     val strings = appStrings(current.language, Locale.current.toLanguageTag())
+    val family = remember(current.arabicFont, current.latinFont) { bundledFamily(current.arabicFont, current.latinFont) }
     val frames = LocalFrameSource.current.let { source -> remember(source) { source?.let(::FrameWatch) } }
     SheafTheme(
         darkTheme = current.isDark(isSystemInDarkTheme()),
@@ -309,6 +311,8 @@ internal fun SheafRoot(
             TimeFormat.Hours24 -> true
         },
         glass = current.glass.takeIf { Experiment.LiquidGlass in current.experiments },
+        noteFont = family,
+        appFont = family.takeIf { current.fontEverywhere },
     ) {
         // The root surface gives every screen the theme's ground and its content colour, so nothing falls back to black.
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {

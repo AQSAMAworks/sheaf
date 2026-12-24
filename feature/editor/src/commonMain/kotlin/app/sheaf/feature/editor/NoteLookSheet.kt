@@ -42,7 +42,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -60,7 +59,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -85,15 +83,8 @@ import app.sheaf.core.model.PaperStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.sheaf.core.designsystem.motion.squish
+import app.sheaf.core.designsystem.family
 
-/** The system's typeface for this choice; null leaves the app's own. */
-internal val NoteFont.family: FontFamily?
-    get() = when (this) {
-        NoteFont.Default -> null
-        NoteFont.Serif -> FontFamily.Serif
-        NoteFont.Mono -> FontFamily.Monospace
-        NoteFont.Hand -> FontFamily.Cursive
-    }
 
 /** [settings] with what the note chose for itself in place of the app's typeface and paper. */
 internal fun NoteDetails.over(settings: AppSettings): AppSettings = settings.copy(

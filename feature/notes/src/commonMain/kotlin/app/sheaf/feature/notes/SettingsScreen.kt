@@ -167,6 +167,7 @@ fun SettingsScreen(
         remindersOff = remindersOff,
         glass = glassAvailable,
         glassOn = Experiment.LiquidGlass in settings.experiments,
+        fontChosen = settings.fontChosen,
         frames = frames != null && onTestSmoothness != null,
         fullRate = frames?.canAskForFastest == true,
     )

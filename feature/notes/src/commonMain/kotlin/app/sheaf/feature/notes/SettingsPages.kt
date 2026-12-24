@@ -102,6 +102,10 @@ import app.sheaf.core.designsystem.frames.LocalFrameWatch
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.ShutterSpeed
 import androidx.compose.material.icons.outlined.MonitorHeart
+import app.sheaf.core.designsystem.family
+import androidx.compose.material.icons.outlined.FontDownload
+import androidx.compose.material.icons.outlined.TextFormat
+import androidx.compose.material.icons.outlined.FormatPaint
 
 /** What the pages' rows act on. */
 internal class SettingsActions(
@@ -140,7 +144,7 @@ internal fun AppSettings.lastBackupIn(s: SheafStrings): String? =
 private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<Setting>>> = when (page) {
     SettingsPage.Appearance -> listOf(
         s.groupColors to listOf(Setting.Theme, Setting.DynamicColor, Setting.Accent, Setting.PureBlack),
-        s.groupPage to listOf(Setting.Font, Setting.TextSize, Setting.Paper),
+        s.groupPage to listOf(Setting.Font, Setting.ArabicFont, Setting.LatinFont, Setting.FontEverywhere, Setting.TextSize, Setting.Paper),
         s.groupGlass to listOf(Setting.LiquidGlass, Setting.GlassKind),
         s.groupTouch to listOf(Setting.Haptics),
     )
@@ -349,6 +353,14 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         Setting.Font -> TileRow(Icons.Outlined.TextFields, title, hint, NoteFont.entries.map { it to s.fontSettingNames[it.ordinal] }, settings.font, { v -> change { it.copy(font = v) } }) { font ->
             Text(s.textSizeGlyph + if (s.rightToLeft) "ب" else "a", style = MaterialTheme.typography.headlineSmall, fontFamily = font.family)
         }
+        // Choosing one is asking to see it, so notes go back to being written in it.
+        Setting.ArabicFont -> FontRow(Icons.Outlined.FontDownload, title, hint, remember(s) { arabicFontChoices(s.systemFont) }, settings.arabicFont, ARABIC_SAMPLE, rightToLeft = true) { v ->
+            change { it.copy(arabicFont = v, font = NoteFont.Default) }
+        }
+        Setting.LatinFont -> FontRow(Icons.Outlined.TextFormat, title, hint, remember(s) { latinFontChoices(s.systemFont) }, settings.latinFont, LATIN_SAMPLE, rightToLeft = false) { v ->
+            change { it.copy(latinFont = v, font = NoteFont.Default) }
+        }
+        Setting.FontEverywhere -> OnOffRow(Icons.Outlined.FormatPaint)
         Setting.TextSize -> TextSizeRow(settings.textSize) { v -> change { it.copy(textSize = v) } }
         Setting.Paper -> TileRow(Icons.Outlined.Texture, title, hint, paperOptions(s), settings.paper, { v -> change { it.copy(paper = v) } }) { paper ->
             Box(Modifier.fillMaxSize().paper(paper, 13.dp))

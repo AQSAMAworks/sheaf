@@ -194,6 +194,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDateTime
+import app.sheaf.core.designsystem.family
 
 /**
  * A note open for editing. Opens the note on entry and saves and closes it when its entry goes (the note stays
@@ -478,6 +479,7 @@ private fun EditorScreen(
     val fonts = LocalFontFamilyResolver.current
     val region = androidx.compose.ui.text.intl.Locale.current.region
     val printFolder = folderOf(notes, now?.folder)?.name
+    val printFamily = settings.font.family
     val made: suspend (Block?, ExportFormat) -> ExportedFile = { alone, format ->
         val content = holder.controller.value!!.content.value
         exportNote(
@@ -489,7 +491,7 @@ private fun EditorScreen(
             fonts = fonts,
             paper = Paper.forRegion(region),
             attachmentPath = notes::attachmentPath,
-            family = settings.font.family,
+            family = printFamily,
             alone = alone != null,
         )
     }

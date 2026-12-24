@@ -17,6 +17,7 @@ import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.LayoutDirection
 import app.sheaf.core.model.GlassLook
 import app.sheaf.core.designsystem.motion.PacedMotionScheme
+import androidx.compose.ui.text.font.FontFamily
 
 val LocalSheafExtras = staticCompositionLocalOf { sheafColorScheme(dark = false).sheafExtras() }
 val LocalSheafColors = staticCompositionLocalOf { sheafColorScheme(dark = false).toSheafColors(dark = false) }
@@ -50,6 +51,10 @@ fun SheafTheme(
     haptics: Boolean = true,
     hours24: Boolean = false,
     glass: GlassLook? = null,
+    /** What notes are written in, unless one chooses another; null for the system's font. */
+    noteFont: FontFamily? = null,
+    /** What the app itself is written in. */
+    appFont: FontFamily? = null,
     content: @Composable () -> Unit,
 ) {
     val wallpaper = if (dynamicColor) platformDynamicColorScheme(darkTheme) else null
@@ -57,7 +62,7 @@ fun SheafTheme(
         val base = wallpaper ?: sheafColorScheme(seed, darkTheme)
         if (darkTheme && pureBlack) base.pureBlack() else base
     }
-    val typography = remember(strings.rightToLeft) { sheafMaterialTypography(arabic = strings.rightToLeft) }
+    val typography = remember(strings.rightToLeft, appFont) { sheafMaterialTypography(arabic = strings.rightToLeft, family = appFont) }
     val extras = remember(scheme) { scheme.sheafExtras() }
     val legacyColors = remember(scheme, darkTheme) { scheme.toSheafColors(darkTheme) }
     val legacyType = remember(typography) { typography.toSheafTypography() }
@@ -67,6 +72,7 @@ fun SheafTheme(
         LocalGlassLook provides look,
         LocalGlassLight provides rememberGlassLight(active = look != null),
         LocalHapticFeedback provides remember(device, haptics) { GatedHaptics(device, haptics) },
+        LocalNoteFamily provides noteFont,
         LocalSheafExtras provides extras,
         LocalSheafColors provides legacyColors,
         LocalSheafTypography provides legacyType,

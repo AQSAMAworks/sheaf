@@ -28,9 +28,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import app.sheaf.core.model.ArabicFont
+import app.sheaf.core.model.LatinFont
 
 class SettingsValuesTest {
-    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, autoBackups = true, autoBackupsOn = true, backupClock = true, frames = true, fullRate = true)
+    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, autoBackups = true, autoBackupsOn = true, backupClock = true, frames = true, fullRate = true, fontChosen = true)
 
     /** Every setting away from where it starts. */
     private val changed = AppSettings().let { start ->
@@ -41,6 +43,7 @@ class SettingsValuesTest {
             defaultView = LibraryLayout.Gallery, sort = NoteSort.Title, groupByDate = !start.groupByDate, showPreviews = !start.showPreviews,
             newNoteStartsWith = NewNoteStyle.entries.first { it != start.newNoteStartsWith }, showNoteDate = !start.showNoteDate,
             checkedToBottom = !start.checkedToBottom, workOutSums = !start.workOutSums, trashDays = 7, confirmDelete = !start.confirmDelete,
+            arabicFont = ArabicFont.Amiri, latinFont = LatinFont.Lora, fontEverywhere = true, fullRate = !start.fullRate, frameMeter = !start.frameMeter,
             language = AppLanguage.Arabic, weekStart = WeekStart.Monday, timeFormat = TimeFormat.Hours24,
             saveTo = SaveTo.Ask, backups = BackupPlan(BackupRhythm.Weekly, at = 22 * 60, afterChanges = 25, keep = 0, folder = "/home/sara/Copies/"), appLock = true, experiments = Experiment.entries.toSet(), glass = GlassLook.Frosted,
         )
@@ -50,7 +53,7 @@ class SettingsValuesTest {
     fun aPagePutBackIsAsItStartedAndTouchesNoOtherPage() {
         val back = SettingsPage.entries.associateWith { pageTaken(it, AppSettings(), changed, everything) }
         val start = AppSettings()
-        assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, font = start.font, textSize = start.textSize, paper = start.paper, haptics = start.haptics, experiments = start.experiments + (changed.experiments - Experiment.LiquidGlass), glass = start.glass), back[SettingsPage.Appearance])
+        assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, font = start.font, arabicFont = null, latinFont = null, fontEverywhere = false, textSize = start.textSize, paper = start.paper, haptics = start.haptics, experiments = start.experiments + (changed.experiments - Experiment.LiquidGlass), glass = start.glass), back[SettingsPage.Appearance])
         assertEquals(changed.copy(experiments = setOf(Experiment.LiquidGlass)), back[SettingsPage.Experiments])
         // The language someone reads, and a lock or backups someone set, are not swept along.
         assertEquals(changed.copy(saveTo = start.saveTo), back[SettingsPage.Saving])

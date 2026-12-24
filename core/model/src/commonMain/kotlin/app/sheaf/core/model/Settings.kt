@@ -54,6 +54,11 @@ data class AppSettings(
     val timeFormat: TimeFormat = TimeFormat.System,
     /** The typeface of notes that don't choose their own. */
     val font: NoteFont = NoteFont.Default,
+    /** The fonts of [NoteFont.Default], for Arabic and for Latin letters; null for the system's. */
+    val arabicFont: ArabicFont? = null,
+    val latinFont: LatinFont? = null,
+    /** The app itself is written in them too, not only the notes. */
+    val fontEverywhere: Boolean = false,
     /** Show the day, folder and tags of a note under its title. */
     val showNoteDate: Boolean = true,
     /** Where a saved PDF or picture goes. */

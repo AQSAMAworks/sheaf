@@ -52,6 +52,17 @@ interface SettingsStrings {
     val sampleTodo: String
     val fontSetting: String
     val fontSettingHint: String
+    val arabicFont: String
+    val latinFont: String
+    val latinFontHint: String
+
+    /** Neither of the fonts that come with the app. */
+    val systemFont: String
+
+    /** Where one text can't mix two fonts. */
+    val oneFontHint: String
+    val fontEverywhere: String
+    val fontEverywhereHint: String
 
     /** In the order of `NoteFont`: the default, serif, monospaced, handwriting. */
     val fontSettingNames: List<String>
@@ -173,8 +184,15 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val sampleDate = "Friday, 9 October"
     override val sampleTodo = "Return the poems"
     override val fontSetting = "Typeface"
-    override val fontSettingHint = "For notes that don’t choose their own"
-    override val fontSettingNames = listOf("Plain", "Serif", "Mono", "Hand")
+    override val arabicFont = "Arabic font"
+    override val latinFont = "English font"
+    override val latinFontHint = "For English and every other Latin alphabet"
+    override val systemFont = "The system’s own"
+    override val oneFontHint = "Here a note has one font: an Arabic font you choose writes English too"
+    override val fontEverywhere = "Use them in the whole app"
+    override val fontEverywhereHint = "Lists, menus and settings too, not only your notes"
+    override val fontSettingHint = "For notes that don’t choose their own. Default is written in the two fonts below."
+    override val fontSettingNames = listOf("Default", "Serif", "Mono", "Hand")
 
     override val showPreviewsHint = "The first lines of each note under its title"
     override val groupByDateHint = "Today, yesterday, last week and so on"
@@ -292,8 +310,15 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val sampleDate = "الجمعة، 9 تشرين الأول"
     override val sampleTodo = "إعادة ديوان الشعر المستعار"
     override val fontSetting = "الخط"
-    override val fontSettingHint = "للملاحظات التي لم تختر لها خطًا"
-    override val fontSettingNames = listOf("عادي", "نسخي", "متساوٍ", "يدوي")
+    override val arabicFont = "الخط العربي"
+    override val latinFont = "الخط الإنجليزي"
+    override val latinFontHint = "للإنجليزية وكل لغة بحروف لاتينية"
+    override val systemFont = "خط النظام"
+    override val oneFontHint = "للملاحظة هنا خط واحد: الخط العربي الذي تختاره يكتب الإنجليزية أيضًا"
+    override val fontEverywhere = "استخدامهما في التطبيق كله"
+    override val fontEverywhereHint = "في القوائم والإعدادات أيضًا، لا في ملاحظاتك فقط"
+    override val fontSettingHint = "للملاحظات التي لم تختر لها خطًا. يُكتب «الافتراضي» بالخطين أدناه."
+    override val fontSettingNames = listOf("الافتراضي", "نسخي", "متساوٍ", "يدوي")
 
     override val showPreviewsHint = "السطور الأولى من كل ملاحظة تحت عنوانها"
     override val groupByDateHint = "اليوم وأمس والأسبوع الماضي وهكذا"
