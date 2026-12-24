@@ -31,7 +31,7 @@ permissions:
 jobs:
   shots:
     name: Render the screens
-    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: 30
     steps:
       - name: Work out what to render
@@ -52,35 +52,38 @@ jobs:
             echo "label=${REF:-main}" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v7
+      # CI's disk, still warm from its last build. Nothing is written back.
+      - name: Mount the warm workspace
+        id: disk
+        if: ${{ startsWith(vars.CI_RUNNER || 'blacksmith', 'blacksmith') }}
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: ${{ github.repository }}-workspace-v1
+          path: /mnt/workspace
+          commit: 'false'
+      # Bound here instead of mounted here: the runner stands in this folder, so a disk in it could never be let go.
+      - name: Put it where the runner works
+        if: steps.disk.outcome == 'success'
+        run: sudo mount --bind /mnt/workspace "$GITHUB_WORKSPACE"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ steps.target.outputs.checkout }}
+          clean: false
 
-      - uses: actions/setup-java@v6
+      - uses: ./.github/actions/setup
         with:
-          distribution: temurin
-          java-version: 21
-
-      - name: Install the pinned Rust toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      # Reuses CI's desktop Rust cache so design-shots never cold-builds Rust from scratch.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: desktop
-          save-if: false
-
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-read-only: true
-
-      - uses: ./.github/actions/install-fonts
+          java: 21
+          rust: .
+          sdk: platforms;android-37.2
+          fonts: true
 
       - name: Render
         env:
           SHOTS: ${{ inputs.shots }}
         run: |
-          args=(:feature:editor:jvmTest --tests '*Screenshots*' :app:shared:jvmTest --tests '*Screenshots*' --stacktrace)
+          rm -rf app/shared/build/hillclimb # What CI drew last.
+          args=(:feature:editor:jvmTest --rerun --tests '*Screenshots*' :app:shared:jvmTest --rerun --tests '*Screenshots*' --stacktrace)
           if [ -n "$SHOTS" ]; then
             args+=("-Dsheaf.shots=$SHOTS")
           fi
@@ -107,3 +110,11 @@ jobs:
             echo
             echo "Rendered **$count** PNGs from \`$LABEL\` (\`$sha\`) to the [\`design-shots\`](https://github.com/${{ github.repository }}/tree/design-shots) branch."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Let go of the disk
+        if: ${{ always() && steps.disk.outcome == 'success' }}
+        run: |
+          pkill java || true # The daemons of Gradle and Kotlin.
+          timeout 20 sh -c 'while pgrep java; do sleep 0.2; done' >/dev/null || true
+          cd /
+          sudo umount -l "$GITHUB_WORKSPACE"

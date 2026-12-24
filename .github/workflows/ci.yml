@@ -1,251 +1,138 @@
 name: CI
 
-# Five parallel jobs that don't wait for each other. Together they compile, lint, check bindings and test
-# everything `./gradlew build` and `cargo test --workspace` cover. Each job keeps its own dedicated Rust and
-# Gradle caches so debug and release builds never clobber one another, and `Android release (R8)` publishes
-# its signed arm64-v8a APK directly so every green PR or main push is immediately installable on a phone.
+# One warm machine instead of five cold ones. The whole workspace lives on a Blacksmith sticky disk: Gradle's
+# caches, every module's build folder, Cargo's target and the toolchains. A push compiles, tests and shrinks only
+# what it changed. Files that already passed, such as a merge of a pull request that was up to date, are not
+# built again. `scripts/ship.py test` starts this by hand; docs/RELEASING.md has the rest.
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run everything from clean, even if these files already passed
+        type: boolean
+        default: false
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
-  rust:
-    name: Rust core
-    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install the pinned toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Format
-        run: cargo fmt --all --check
-
-      - name: Lint
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
-
-      - name: Test
-        run: cargo test --locked --workspace
-
-      - name: Kotlin bindings are up to date
-        run: |
-          ./scripts/generate-bindings.sh
-          git diff --exit-code -- core/engine/src/jvmShared/kotlin
-
-  android-debug:
-    name: Android debug and lint
-    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
+  check:
+    name: Check
+    # A push to main has usually passed as a pull request already, so it asks on the smallest machine.
+    runs-on: ${{ vars.CI_RUNNER || (github.event_name == 'push' && 'blacksmith-4vcpu-ubuntu-2404' || 'blacksmith-8vcpu-ubuntu-2404') }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
+      - name: Mount the warm workspace
+        id: disk
+        if: ${{ !inputs.force && startsWith(vars.CI_RUNNER || 'blacksmith', 'blacksmith') }}
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          distribution: temurin
-          java-version: 21
+          key: ${{ github.repository }}-workspace-v1
+          path: /mnt/workspace
+          commit: on-change
+      # Bound here instead of mounted here: the runner stands in this folder, so a disk in it could never be let go.
+      - name: Put it where the runner works
+        if: steps.disk.outcome == 'success'
+        run: sudo mount --bind /mnt/workspace "$GITHUB_WORKSPACE"
 
-      - name: Install the pinned Rust toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          shared-key: android-debug
+          clean: false # The build folders are the point.
+          persist-credentials: false
 
-      - uses: ./.github/actions/install-cargo-ndk
+      - name: Have these files passed before?
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/ship.py plan check ${{ inputs.force && '--force' || '' }}
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: ./.github/actions/setup
+        if: steps.plan.outputs.check == 'true'
         with:
-          cache-read-only: false
+          java: 21
+          rust: .
+          cargo-ndk: 4.1.2
+          sdk: platforms;android-37.2
+          fonts: true
 
       - name: Build, lint and test
-        run: ./gradlew :app:android:assembleDebug :app:android:lint :app:android:test --continue --stacktrace -Psheaf.androidAbis=arm64-v8a
+        if: steps.plan.outputs.check == 'true'
+        run: scripts/ci.sh
 
-      - name: Upload test reports
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-reports-android-debug
-          path: '**/build/reports/tests/'
-          if-no-files-found: ignore
-          retention-days: 3
+      - name: Report
+        if: ${{ !cancelled() && steps.plan.outputs.check == 'true' }}
+        run: python3 -B scripts/ci_report.py
 
-  android-release:
-    name: Android release (R8)
-    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - name: Install the pinned Rust toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: android-release
-
-      - uses: ./.github/actions/install-cargo-ndk
-
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-read-only: false
-
-      - name: Build release APK and common metadata
-        # Android debug already runs full `:app:android:lint`, which covers every vital check.
-        run: ./gradlew :app:android:assembleRelease compileCommonMainKotlinMetadata -x lintVitalRelease --continue --stacktrace -Psheaf.androidAbis=arm64-v8a
-
-      - name: Prepare preview APK
+      - name: Name the APK
+        if: steps.plan.outputs.check == 'true'
         id: apk
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REF_NAME: ${{ github.ref_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REF: ${{ github.ref_name }}
         run: |
-          sha=$(git rev-parse --short HEAD)
-          if [ -n "$PR_NUMBER" ]; then
-            label="pr-$PR_NUMBER"
-          else
-            label=$(printf '%s' "$REF_NAME" | tr -c 'A-Za-z0-9._-' '-')
-          fi
-          name="sheaf-release-$label-$sha"
-          mkdir -p out
-          cp app/android/build/outputs/apk/release/*.apk "out/$name.apk"
-          size=$(awk -v b="$(stat -c%s "out/$name.apk")" 'BEGIN { printf "%.1f MiB", b / 1048576 }')
-          digest=$(sha256sum "out/$name.apk" | awk '{print $1}')
-          {
-            echo "name=$name"
-            echo "size=$size"
-            echo "sha256=$digest"
-          } >> "$GITHUB_OUTPUT"
+          label="${PR:+pr-$PR}"
+          label=$(printf '%s' "${label:-$REF}" | tr -c 'A-Za-z0-9._-' '-')
+          name="sheaf-release-$label-$(git rev-parse --short HEAD).apk"
+          rm -rf out && mkdir out
+          cp app/android/build/outputs/apk/release/*.apk "out/$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "size=$(du -h "out/$name" | cut -f1)" >> "$GITHUB_OUTPUT"
 
-      # Uploaded as a bare APK (no zip wrapper) so any green CI run installs directly on a phone.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.plan.outputs.check == 'true'
         id: upload
         with:
-          path: out/${{ steps.apk.outputs.name }}.apk
-          archive: false
+          path: out/${{ steps.apk.outputs.name }}
+          archive: false # Downloads as an APK, ready to install.
           retention-days: 3
           if-no-files-found: error
 
-      - name: Preview APK summary
+      - name: Link the APK
+        if: steps.plan.outputs.check == 'true'
         env:
-          NAME: ${{ steps.apk.outputs.name }}
           URL: ${{ steps.upload.outputs.artifact-url }}
-          SIZE: ${{ steps.apk.outputs.size }}
-          SHA256: ${{ steps.apk.outputs.sha256 }}
         run: |
           {
-            echo "### Preview APK ready"
+            echo "### [${{ steps.apk.outputs.name }}]($URL) (${{ steps.apk.outputs.size }}, arm64-v8a)"
             echo
-            echo "[**$NAME.apk**]($URL) ($SIZE · \`arm64-v8a\` · release, kept for 3 days)"
-            echo
-            echo "- SHA-256: \`$SHA256\`"
-            echo "- Signed with the repository's public preview key, so newer builds install over older ones and keep your notes."
+            echo "Installs over earlier previews and keeps your notes. Kept for 3 days."
           } >> "$GITHUB_STEP_SUMMARY"
 
-  core-editor:
-    name: Tests (core, editor, desktop)
-    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
+      - name: Upload the reports of what failed
+        if: failure() && steps.plan.outputs.check == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          distribution: temurin
-          java-version: 21
-
-      - name: Install the pinned Rust toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: desktop
-
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-read-only: false
-
-      - uses: ./.github/actions/install-fonts
-
-      - name: Build and test
-        run: ./gradlew jvmTest allTests :app:desktop:build -x :app:shared:jvmTest -x :app:shared:allTests --continue --stacktrace
-
-      - name: Upload test reports
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-reports-core-editor
-          path: '**/build/reports/tests/'
+          name: reports
+          path: |
+            **/build/reports/tests/
+            **/build/reports/lint-results-*.html
+            .ci/rust.log
           if-no-files-found: ignore
           retention-days: 3
 
-      - name: Upload design screenshots
-        if: always()
-        uses: actions/upload-artifact@v7
+      - name: Remember that these files passed
+        if: steps.plan.outputs.check == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: hillclimb-screenshots-core-editor
-          path: feature/editor/build/hillclimb/
-          if-no-files-found: ignore
-          retention-days: 7
+          name: passed-check-${{ steps.plan.outputs.fingerprint }}
+          path: ship.toml
+          overwrite: true
+          retention-days: 30
 
-  app-screens:
-    name: Tests (app screens)
-    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - name: Install the pinned Rust toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: desktop
-
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-read-only: false
-
-      - uses: ./.github/actions/install-fonts
-
-      - name: Build and test
-        run: ./gradlew :app:shared:jvmTest :app:shared:allTests --continue --stacktrace
-
-      - name: Upload test reports
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-reports-app-screens
-          path: '**/build/reports/tests/'
-          if-no-files-found: ignore
-          retention-days: 3
-
-      - name: Upload design screenshots
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: hillclimb-screenshots-app-screens
-          path: app/shared/build/hillclimb/
-          if-no-files-found: ignore
-          retention-days: 7
+      # The last step before the action that mounted the disk saves it.
+      - name: Let go of the disk
+        if: ${{ always() && steps.disk.outcome == 'success' }}
+        run: |
+          pkill java || true # The daemons of Gradle and Kotlin.
+          timeout 20 sh -c 'while pgrep java; do sleep 0.2; done' >/dev/null || true
+          cd /
+          sudo umount -l "$GITHUB_WORKSPACE"

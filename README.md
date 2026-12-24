@@ -63,25 +63,20 @@ cargo run --release --example perf -p sheaf-core -- 2000                        
 
 After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh` to refresh the Kotlin bindings.
 
-### Preview APK
+### Installable builds and releases
 
-Every green CI run on `main` or a pull request attaches a ready-to-install `arm64-v8a` release APK directly in its
-**Android release (R8)** job summary (kept for three days).
-
-To build a different ABI (`x86_64`, or both) or a debug APK — or to fetch one on demand — run the **Preview APK**
-workflow from the Actions tab, or:
+Every CI run that builds links a ready-to-install `arm64-v8a` release APK in its summary, kept for three days.
+`scripts/ship.py` makes any other build, and the releases; it needs Python 3.11 and a signed-in `gh`:
 
 ```sh
-gh workflow run preview-apk.yml -f pr=12          # a pull request
-gh workflow run preview-apk.yml -f ref=main       # a branch, tag or commit
-gh workflow run preview-apk.yml -f pr=12 -f abi=x86_64   # for an emulator
-gh workflow run preview-apk.yml -f build=debug    # a debug build instead of release
+scripts/ship.py build --pr 12                  # a pull request, downloaded to dist/
+scripts/ship.py build --ref main --abis x86_64 # a branch, tag or commit, here for an emulator
+scripts/ship.py release minor                  # the next minor version of main, published
 ```
 
-The run's summary links the APK, which downloads as a plain `.apk` and is kept for two days. For the default
-`arm64-v8a` release build, it reuses CI's signed APK in seconds whenever CI already built that commit. Every preview
-is signed with the public key in `app/android/preview.keystore`, so a newer one installs over an older one and the
-notes stay. That key proves nothing about who built an APK.
+[docs/RELEASING.md](docs/RELEASING.md) has the rest. Builds are signed with the public key in
+`app/android/preview.keystore`, so a newer one installs over an older one and the notes stay. That key proves nothing
+about who built an APK.
 
 ## Agent skills
 

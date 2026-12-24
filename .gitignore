@@ -26,3 +26,8 @@ captures/
 !app/android/preview.keystore
 !debug.keystore
 .claude/worktrees/
+
+# What CI keeps between runs, and what scripts/ship.py downloads
+/.ci/
+/out/
+/dist/
