@@ -19,13 +19,7 @@ android {
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
-        // Builds of one version differ by the commit they were made from, which Settings, About shows: the same letters
-        // as in the name of the APK that CI makes. Nothing where there is no git.
-        val commit = providers.exec {
-            commandLine("git", "rev-parse", "--short", "HEAD")
-            isIgnoreExitValue = true
-        }.standardOutput.asText.map { it.trim() }.getOrElse("")
-        versionName = if (commit.isEmpty()) "0.1.0" else "0.1.0 ($commit)"
+        versionName = "0.1.0"
     }
 
     // A shared, public key for builds anyone can make, so a newer preview installs over an older one and keeps
@@ -122,8 +116,23 @@ val androidAbis = providers.gradleProperty("sheaf.androidAbis")
     .map { it.split(",").map(String::trim).filter(String::isNotEmpty) }
     .orElse(listOf("arm64-v8a", "x86_64"))
 
+// Releases say which version they are (scripts/ship.py works it out). Other builds of one version differ by the commit
+// they were made from, which Settings, About shows: the same letters as in the name of the APK that CI makes. Nothing
+// where there is no git. Both are read when the manifest is written, so a new commit does not configure the build anew.
+val commit = providers.exec {
+    commandLine("git", "rev-parse", "--short", "HEAD")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim() }
+val appVersion = providers.gradleProperty("sheaf.versionName")
+    .orElse(commit.map { if (it.isEmpty()) "0.1.0" else "0.1.0 ($it)" })
+val appVersionCode = providers.gradleProperty("sheaf.versionCode").map { it.toInt() }.orElse(1)
+
 androidComponents {
     onVariants { variant ->
+        variant.outputs.forEach {
+            it.versionName.set(appVersion)
+            it.versionCode.set(appVersionCode)
+        }
         val name = variant.name.replaceFirstChar(Char::uppercase)
         val task = tasks.register<CargoNdkTask>("cargoNdk$name") {
             group = "rust"

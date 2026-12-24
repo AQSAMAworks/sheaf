@@ -4,10 +4,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 cargo build --locked -p sheaf-core
+target="${CARGO_TARGET_DIR:-target}"
 case "$(uname -s)" in
-  Darwin) lib=target/debug/libsheaf_core.dylib ;;
-  MINGW*|MSYS*|CYGWIN*) lib=target/debug/sheaf_core.dll ;;
-  *) lib=target/debug/libsheaf_core.so ;;
+  Darwin) lib=$target/debug/libsheaf_core.dylib ;;
+  MINGW*|MSYS*|CYGWIN*) lib=$target/debug/sheaf_core.dll ;;
+  *) lib=$target/debug/libsheaf_core.so ;;
 esac
 cargo run --locked -q -p uniffi-bindgen -- generate --library "$lib" --language kotlin --no-format \
   --out-dir core/engine/src/jvmShared/kotlin

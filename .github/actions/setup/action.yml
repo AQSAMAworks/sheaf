@@ -1,0 +1,56 @@
+name: Set up the build
+description: >-
+  Java, Rust, the Android SDK packages and Gradle, all kept in `.ci` on the sticky disk that holds the workspace.
+  A later run finds them in place and downloads nothing.
+
+runs:
+  using: composite
+  steps:
+    - name: Tools from the disk
+      shell: bash
+      run: |
+        echo "::group::Tools"
+        ci="$GITHUB_WORKSPACE/.ci"
+        mkdir -p "$ci"/{gradle,cargo/bin,rustup,sdk,fonts}
+        {
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" # On the runner's image already.
+          echo "GRADLE_USER_HOME=$ci/gradle"
+          echo "CARGO_HOME=$ci/cargo"
+          echo "RUSTUP_HOME=$ci/rustup"
+        } >> "$GITHUB_ENV"
+        export CARGO_HOME="$ci/cargo" RUSTUP_HOME="$ci/rustup"
+        echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
+        rustup show active-toolchain || rustup toolchain install
+
+        version=4.1.2
+        if [ ! -x "$CARGO_HOME/bin/cargo-ndk" ] || [ "$(cat "$ci/cargo-ndk-version" 2>/dev/null)" != "$version" ]; then
+          curl -fsSL --retry 3 "https://github.com/bbqsrc/cargo-ndk/releases/download/v$version/cargo-ndk-x86_64-unknown-linux-gnu-v$version.tgz" \
+            | tar -xz --strip-components=1 -C "$CARGO_HOME/bin"
+          chmod +x "$CARGO_HOME/bin/cargo-ndk"
+          echo "$version" > "$ci/cargo-ndk-version"
+        fi
+
+        # The runner's image has most SDK packages. Those it lacks live on the disk and are linked into the SDK.
+        for package in 'platforms;android-37.2'; do
+          path="${package//;//}"
+          [ -e "$ANDROID_HOME/$path" ] && continue
+          if [ ! -e "$ci/sdk/$path/package.xml" ]; then
+            yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "$package" >/dev/null || true
+            mkdir -p "$(dirname "$ci/sdk/$path")"
+            cp -a "$ANDROID_HOME/$path" "$ci/sdk/$path"
+          else
+            ln -s "$ci/sdk/$path" "$ANDROID_HOME/$path"
+          fi
+        done
+
+        # The screens are drawn with Roboto and Noto, which the image lacks.
+        if [ -z "$(ls -A "$ci/fonts")" ]; then
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-roboto fonts-noto-core >/dev/null
+          cp -a /usr/share/fonts/truetype/roboto/. "$ci/fonts/"
+          cp -a /usr/share/fonts/truetype/noto/Noto{Sans-,SansArabic,NaskhArabic,KufiArabic,Mono}*.ttf "$ci/fonts/"
+        fi
+        mkdir -p ~/.local/share/fonts
+        ln -sfn "$ci/fonts" ~/.local/share/fonts/sheaf-ci
+        fc-cache -f ~/.local/share/fonts
+        echo "::endgroup::"
