@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -36,6 +35,7 @@ import app.sheaf.core.designsystem.motion.sizeSpec
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.PaperStyle
+import app.sheaf.core.designsystem.family
 
 /** A small note in the look being chosen: every setting of the page shows on it the moment it changes. */
 @Composable
@@ -66,20 +66,13 @@ internal fun LookSample(settings: AppSettings, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
 private fun TextStyle.sampled(scale: Float, font: NoteFont): TextStyle = copy(
     fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
     lineHeight = if (lineHeight.isSpecified) lineHeight * scale else lineHeight,
-    fontFamily = font.family,
+    fontFamily = font.family ?: fontFamily,
 )
 
-/** The system's typeface for this choice. */
-internal val NoteFont.family: FontFamily
-    get() = when (this) {
-        NoteFont.Default -> FontFamily.Default
-        NoteFont.Serif -> FontFamily.Serif
-        NoteFont.Mono -> FontFamily.Monospace
-        NoteFont.Hand -> FontFamily.Cursive
-    }
 
 /** The ruled lines or the grid of [style], [step] apart. */
 @Composable

@@ -33,6 +33,19 @@ class NoteOrderTest {
     }
 
     @Test
+    fun aListTakesTheOrderItWasLeftInAndTheRestKeepTheirPlaces() {
+        val library = notes("a", "b", "c", "d", "e")
+        // A folder with b, d and e, sorted by title until its last was put first.
+        val order = NoteOrder().follow(listOf(NoteId("e"), NoteId("b"), NoteId("d")), library)
+        assertEquals("aecbd", order.names(library))
+        // Whatever order there was before gives way to what was on screen.
+        assertEquals("abcde", order.follow(library.map { it.id }, library).names(library))
+        // One in the trash, or listed twice, or gone since, upsets nothing.
+        val resting = NoteOrder().put("a", after = "c", notes = library).follow(listOf(NoteId("d"), NoteId("x"), NoteId("b"), NoteId("d")), notes("a", "b", "d", "e"), resting = setOf(NoteId("c")))
+        assertEquals("dcabe", resting.names(library))
+    }
+
+    @Test
     fun newNotesLead() {
         val order = NoteOrder().put("a", after = "b", notes = notes("a", "b"))
         assertEquals("yxba", order.names(listOf(note("x", created = 1), note("a"), note("y", created = 2), note("b"))))

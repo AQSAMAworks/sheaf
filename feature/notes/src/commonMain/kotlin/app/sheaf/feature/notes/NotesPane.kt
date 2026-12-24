@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.motion.squish
+import app.sheaf.core.designsystem.motion.elastic
+import app.sheaf.core.designsystem.motion.arriving
 import app.sheaf.core.designsystem.onWindowGround
 import app.sheaf.core.designsystem.windowGround
 import kotlinx.datetime.yearMonth
@@ -97,6 +100,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -205,6 +209,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
+import kotlinx.coroutines.flow.first
 
 /**
  * The list of notes in one [view], with everything done to notes from a list.
@@ -251,8 +256,11 @@ fun NotesPane(
     val paneScope = rememberCoroutineScope()
     val scope = actionScope ?: paneScope
     // What was last read of this list shows in the first frame: the app's first, and the one that comes back from a note.
-    val loaded by remember(view, settings.sort) { notes.view(view, settings.sort) }
-        .collectAsState(initial = remember { notes.lastSeen(view, settings.sort) })
+    // Another view starts anew: its first frame is never the notes of the one before it. In another order it is the same
+    // notes, which stay until they are sorted.
+    val loaded by key(view) {
+        remember(settings.sort) { notes.view(view, settings.sort) }.collectAsState(initial = remember { notes.lastSeen(view, settings.sort) })
+    }
     val folders by notes.folders.collectAsState(initial = remember { notes.lastFolders })
     val folderMap = remember(folders) { folders.associateBy { it.id } }
     val now by rememberNow()
@@ -289,7 +297,7 @@ fun NotesPane(
         }
     }
     // Folded pinned notes are out of sight, so the arrow keys and Select all pass them by.
-    LaunchedEffect(sections, state.arrangement.carried) { state.arrangement.heard(sections.map { section -> section.notes.map { it.id } }) }
+    LaunchedEffect(sections, state.arrangement.carried) { state.arrangement.heard(noteGroups(sections)) }
     LaunchedEffect(arranging) { if (!arranging) state.arrangement.end() }
     val latestSections by rememberUpdatedState(sections)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -302,7 +310,11 @@ fun NotesPane(
     val checkedToBottom by rememberUpdatedState(settings.checkedToBottom)
     val ticks = remember(notes, view) { TodoTicks(notes, scope) { checkedToBottom } }
     if (todos) remember(ticks, current) { ticks.take(current) }
-    val noteDrag = if (trash || arranging) null else rememberNoteDrag(notes, state, current)
+    // A hold on a note lifts it, to be carried to another place in its list. One of several picked notes goes with the
+    // others instead, and a list with an order of its own keeps it.
+    val movable = !trash && !todos && !calendar && !state.searching && !arranging && current.size > 1
+    val liftsNote: (NoteId) -> Boolean = { note -> movable && state.selection.all { it == note } }
+    val noteDrag = if (trash || arranging) null else rememberNoteDrag(notes, state, current, staysInList = liftsNote)
     val dragging = LocalLibraryDrag.current?.payload != null
     // With the last to-do ticked here, its note's card stays, struck through, rather than the empty message.
     val empty = list != null && current.isEmpty() && !(todos && ticks.shown.isNotEmpty())
@@ -423,7 +435,8 @@ fun NotesPane(
     }
     // A locked note's words aren't copied from a list, so neither is a selection holding one.
     val copyable = current.none { it.details.locked && it.id in state.selection }
-    val allPinned = state.selection.all { id -> current.firstOrNull { it.id == id }?.pinned == true }
+    // Of none picked, as while the bar leaves, nothing is said to be pinned.
+    val allPinned = state.selecting && state.selection.all { id -> current.firstOrNull { it.id == id }?.pinned == true }
     val byId by remember(library, current) { lazy(LazyThreadSafetyMode.NONE) { (library + current).associateBy { it.id } } }
     val mark = SheafTheme.extras.mark
     val onMark = SheafTheme.extras.onMark
@@ -564,11 +577,28 @@ fun NotesPane(
                     state = state,
                     gallery = gallery,
                     rtl = rtl,
-                    sections = { latestSections.map { section -> state.arrangement.arranged(section.notes).map { it.id } } },
+                    sections = { noteGroups(state.arrangement.arranged(latestSections)) },
                     onPlace = { note, after, before -> scope.launch { notes.arrange(note, after, before) } },
                 )
             }
-            BoxWithConstraints(Modifier.fillMaxSize().padding(padding).then(keys).then(importTarget).arrangesNotes(room, arranging)) {
+            val dragOut = remember { NoteDragOut() }
+            val library = LocalLibraryDrag.current
+            val hold = HoldToCarry(
+                lifts = liftsNote,
+                onLifted = { library?.lifted = it && phone },
+                // The hold picked the note, as it does when it is let go where it is.
+                onCarried = state::clearSelection,
+                onPlaced = {
+                    val listed = noteGroups(state.arrangement.arranged(latestSections)).flatten()
+                    actions.arrange(listed, settings.sort, onSettingsChange)
+                },
+                onTakenOut = { id, at ->
+                    current.firstOrNull { it.id == id }?.let { note -> noteDrag?.let { dragOut.start(it(note), at) } }
+                },
+            ).takeIf { movable }
+            BoxWithConstraints(
+                Modifier.fillMaxSize().padding(padding).then(keys).then(importTarget).noteDragOut(dragOut).arrangesNotes(room, arranging, hold),
+            ) {
                 // A narrow pane at a large font size: rows keep their title to a line and put a picture under the text.
                 val tight = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f) < 300.dp
                 val lead: @Composable () -> Unit = {
@@ -623,6 +653,7 @@ fun NotesPane(
                     // The calendar lists a note under its day already.
                     val day = if (calendar) null else ownDay(note, now, zone, strings)
                     val click = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) }
+                    val lifted by remember(note.id) { derivedStateOf { state.arrangement.carried == note.id } }
                     if (arranging) {
                         ArrangeItem(note.id, noteName(note, strings), room, mod, still) {
                             if (gallery) {
@@ -630,7 +661,7 @@ fun NotesPane(
                                 GalleryCard(note, notes, time, folder, selecting = false, selected = false, active = false, onClick = {}, onLongClick = {}, wide = singleColumnGallery, folder = note.folder?.let(folderMap::get), day = day, handle = true)
                             } else {
                                 val line = listOfNotNull(time, folderLabel(note, folderMap, (view as? NoteView.InFolder)?.id)).joinToString(PREVIEW_SEPARATOR)
-                                ArrangeRow(note, index, count, line, lifted = state.arrangement.carried == note.id)
+                                ArrangeRow(note, index, count, line, lifted = lifted)
                             }
                         }
                     } else if (gallery) {
@@ -657,7 +688,7 @@ fun NotesPane(
                             onPin = { actions.pin(note.id, !note.pinned) },
                             onTrash = { trashNotes(setOf(note.id)) },
                             preview = state.swipePreview?.takeIf { it.first == note.id }?.second,
-                            modifier = still.then(mod).semantics {
+                            modifier = Modifier.carriedAbout(note.id, room, still).then(mod).semantics {
                                 customActions = listOf(
                                     CustomAccessibilityAction(if (note.pinned) strings.unpin else strings.pin) { actions.pin(note.id, !note.pinned); true },
                                     CustomAccessibilityAction(strings.moveToTrash) { trashNotes(setOf(note.id)); true },
@@ -685,8 +716,9 @@ fun NotesPane(
                         SwipeableNoteRow(
                             note = note,
                             notes = notes,
-                            index = index,
-                            count = count,
+                            // Off the page, it has corners of its own.
+                            index = if (lifted) 0 else index,
+                            count = if (lifted) 1 else count,
                             time = time,
                             folderName = folderLabel(note, folderMap, (view as? NoteView.InFolder)?.id),
                             folder = note.folder?.let(folderMap::get),
@@ -699,7 +731,8 @@ fun NotesPane(
                             onLongClick = { state.toggle(note.id) },
                             onPin = { actions.pin(note.id, !note.pinned) },
                             onTrash = { trashNotes(setOf(note.id)) },
-                            modifier = still.then(mod),
+                            modifier = Modifier.carriedAbout(note.id, room, still).then(mod),
+                            lifted = lifted,
                             rowModifier = carry(note),
                             tight = tight,
                             swipeable = phone && !dragging,
@@ -718,22 +751,22 @@ fun NotesPane(
                     null
                 } else {
                     {
-                        Column {
-                                PinnedHeader(collapsed = state.pinnedCollapsed, count = pinnedNotes.size, inset = Gutter) {
-                                    state.pinnedCollapsed = !state.pinnedCollapsed
-                                }
-                                AnimatedVisibility(!state.pinnedCollapsed, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                                    PinnedCarousel(
-                                        pinned = pinnedNotes,
-                                        notes = notes,
-                                        ticks = ticks,
-                                        folders = folderMap,
-                                        selecting = state.selecting,
-                                        selection = state.selection,
-                                        onOpen = onOpen,
-                                        onToggle = state::toggle,
-                                    )
-                                }
+                        Column(Modifier.arriving(state.arrival, 0)) {
+                            PinnedHeader(collapsed = state.pinnedCollapsed, count = pinnedNotes.size, inset = Gutter) {
+                                state.pinnedCollapsed = !state.pinnedCollapsed
+                            }
+                            AnimatedVisibility(!state.pinnedCollapsed, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                                PinnedCarousel(
+                                    pinned = pinnedNotes,
+                                    notes = notes,
+                                    ticks = ticks,
+                                    folders = folderMap,
+                                    selecting = state.selecting,
+                                    selection = state.selection,
+                                    onOpen = onOpen,
+                                    onToggle = state::toggle,
+                                )
+                            }
                         }
                     }
                 }
@@ -749,6 +782,10 @@ fun NotesPane(
                 }
                 // Cards stay at least 156dp wide at the default font size, wider as the font grows: two columns on
                 // a phone from 360dp up, one on the smallest or with large text.
+                // What each note's turn is as a list arrives: the pinned carousel over them goes first.
+                val orderOf = remember(shownSections, carousel) {
+                    shownSections.asSequence().flatMap { it.notes }.take(ARRIVING).withIndex().associate { (i, note) -> note.id to i + if (carousel) 2 else 0 }
+                }
                 val cardWidth = 156.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                 if (gallery) {
                     LazyVerticalStaggeredGrid(
@@ -757,16 +794,16 @@ fun NotesPane(
                         contentPadding = PaddingValues(start = Gutter, end = Gutter, top = top, bottom = bottom),
                         verticalItemSpacing = 12.dp,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.elastic().fillMaxSize(),
                     ) {
                         fullLine("header") { Box(Modifier.bleed(Gutter)) { header(Gutter) } }
                         if (chips != null) fullLine("chips") { Box(Modifier.bleed(Gutter)) { chips() } }
                         if (leadIn != null) fullLine("lead-in") { Box(Modifier.bleed(Gutter)) { leadIn() } }
                         if (empty) fullLine("empty") { emptyContent() }
-                        shownSections.forEach { section ->
+                        state.arrangement.arranged(shownSections).forEach { section ->
                             section.title?.let { title -> fullLine("title:${section.key}") { sectionHeading(section, title, 0.dp) } }
                             if (arranging || !section.folded(state)) {
-                                items(state.arrangement.arranged(section.notes), key = { it.id.value }) { note -> rowFor(note, 0, 1, movingItem(), Modifier) }
+                                items(section.notes, key = { it.id.value }) { note -> rowFor(note, 0, 1, movingItem(), Modifier.arriving(state.arrival, orderOf[note.id] ?: 0)) }
                             }
                         }
                     }
@@ -774,7 +811,7 @@ fun NotesPane(
                     LazyColumn(
                         state = state.listState,
                         contentPadding = PaddingValues(top = top, bottom = bottom),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.elastic().fillMaxSize(),
                     ) {
                         item(key = "header", contentType = "header") { header(Gutter) }
                         if (chips != null) item(key = "chips", contentType = "chips") { chips() }
@@ -799,19 +836,20 @@ fun NotesPane(
                                 onOpen = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) },
                                 onLongClick = { state.toggle(note.id) },
                                 onPaint = if (Experiment.PaintTicks in settings.experiments) ({ items, done -> actions.paint(note.id, items, done, ticks) }) else null,
-                                modifier = movingItem().padding(horizontal = Gutter).padding(top = 12.dp).then(carry(note)),
+                                modifier = movingItem().arriving(state.arrival, ticks.shown.indexOfFirst { it.id == note.id }).padding(horizontal = Gutter).padding(top = 12.dp).then(carry(note)),
                             )
-                        } else shownSections.forEach { section ->
+                        } else state.arrangement.arranged(shownSections).forEach { section ->
                             section.title?.let { title ->
                                 item(key = "title:${section.key}", contentType = "section") { sectionHeading(section, title, Gutter) }
                             }
-                            if (arranging || !section.folded(state)) noteItems(state.arrangement.arranged(section.notes)) { note, index, count ->
+                            if (arranging || !section.folded(state)) noteItems(section.notes) { note, index, count ->
                                 rowFor(
                                     note,
                                     index,
                                     count,
                                     movingItem(),
                                     Modifier
+                                        .arriving(state.arrival, orderOf[note.id] ?: 0)
                                         .padding(horizontal = Gutter)
                                         .padding(bottom = if (index < count - 1) SegmentGap else 0.dp),
                                 )
@@ -883,18 +921,16 @@ fun NotesPane(
     FolderDialogs(notes, folderWrites, folderDialog, onDone = { folderDialog = null }, onDeleted = { onViewChange(NoteView.All) })
 
     moving?.let { ids ->
-        val shared = ids.map { id -> current.firstOrNull { it.id == id }?.folder }.distinct().singleOrNull()
+        val from = ids.mapNotNull { id -> current.firstOrNull { it.id == id } }.associate { it.id to it.folder }
+        val places = from.values.distinct()
         FolderPickerSheet(
             notes = notes,
-            current = shared,
+            current = places.singleOrNull(),
+            mixed = places.size > 1,
             onPick = { folder ->
                 moving = null
                 state.clearSelection()
-                scope.launch {
-                    ids.forEach { notes.moveNote(it, folder) }
-                    val name = if (folder == null) strings.noFolder else folderMap[folder]?.name ?: strings.folder
-                    snackbar.showSnackbar(strings.movedToFolder(name), duration = SnackbarDuration.Short)
-                }
+                actions.move(from, folder)
             },
             onDismiss = { moving = null },
         )
@@ -930,6 +966,9 @@ fun NotesPane(
 private fun clearFocusOnSelect(state: NotesPaneState, focusManager: FocusManager) {
     LaunchedEffect(state.selecting) { if (state.selecting) focusManager.clearFocus() }
 }
+
+/** The first notes of a list, which is all that is on screen as it arrives. */
+private const val ARRIVING = 16
 
 private fun LazyStaggeredGridScope.fullLine(key: String, content: @Composable () -> Unit) {
     item(key = key, span = StaggeredGridItemSpan.FullLine) { content() }
@@ -988,6 +1027,30 @@ private class NoteActions(
     }
 
     fun emptyTrash() = scope.launch { notes.emptyTrash() }
+
+    /** Moves the notes to [folder], each from the folder it is in ([from]), where Undo puts it back. */
+    fun move(from: Map<NoteId, FolderId?>, folder: FolderId?) = scope.launch {
+        notes.moveNotes(from.keys, folder)
+        // Read now, as the folder may have been made for this.
+        val name = if (folder == null) strings.noFolder else notes.folders.first().firstOrNull { it.id == folder }?.name ?: strings.folder
+        val result = snackbar.showSnackbar(strings.movedToFolder(name), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
+        if (result == SnackbarResult.ActionPerformed) from.forEach { (id, was) -> notes.moveNote(id, was) }
+    }
+
+    /**
+     * Keeps a list as it was put by hand: [listed] is all of it, top to bottom, and it was sorted by [sort] until now.
+     * From here on it stays in that order. Undo gives back both.
+     */
+    fun arrange(listed: List<NoteId>, sort: NoteSort, onSettingsChange: ((AppSettings) -> AppSettings) -> Unit) = scope.launch {
+        // The order comes first, so the list never shows an older one in between.
+        val was = notes.arrangeAs(listed)
+        if (sort != NoteSort.Manual) onSettingsChange { it.copy(sort = NoteSort.Manual) }
+        val said = if (sort == NoteSort.Manual) strings.noteMoved else strings.nowInYourOrder
+        val result = snackbar.showSnackbar(said, actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
+        if (result != SnackbarResult.ActionPerformed) return@launch
+        if (sort != NoteSort.Manual) onSettingsChange { if (it.sort == NoteSort.Manual) it.copy(sort = sort) else it }
+        notes.putOrderBack(was)
+    }
 }
 
 /** A section heading of the list. */
@@ -1313,6 +1376,7 @@ private fun SwipeableNoteRow(
     tight: Boolean,
     swipeable: Boolean,
     preview: Float?,
+    lifted: Boolean = false,
 ) {
     val strings = SheafTheme.strings
     val haptics = LocalHapticFeedback.current
@@ -1349,6 +1413,7 @@ private fun SwipeableNoteRow(
                 onLongClick()
             },
             tight = tight,
+            lifted = lifted,
             modifier = rowModifier,
         )
     }
@@ -1379,59 +1444,57 @@ private fun TrashRow(
 ) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
-    SegmentedListItem(
-        selected = selected || (active && !selecting),
-        onClick = onClick,
-        onLongClick = onToggle,
-        onLongClickLabel = if (onToggle != null) strings.noteActions else null,
-        shapes = segmentShapes(index, count),
-        colors = rowColors(),
-        modifier = modifier
-            .then(if (selecting && selected) Modifier.border(2.dp, colors.primary, RoundedCornerShape(16.dp)) else Modifier)
-            .semantics {
-                if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
+    Box(modifier.squish()) {
+        SegmentedListItem(
+            selected = selected || (active && !selecting),
+            onClick = onClick,
+            onLongClick = onToggle,
+            onLongClickLabel = if (onToggle != null) strings.noteActions else null,
+            shapes = segmentShapes(index, count),
+            colors = rowColors(),
+            modifier = Modifier
+                .then(if (selecting && selected) Modifier.border(2.dp, colors.primary, RoundedCornerShape(16.dp)) else Modifier)
+                .semantics {
+                    if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
+                },
+            supportingContent = {
+                Text(countdown, style = MaterialTheme.typography.bodyMedium, color = if (soon) colors.error else colors.onSurfaceVariant)
             },
-        leadingContent = if (selecting) {
-            { SelectionMark(selected) }
-        } else {
-            null
-        },
-        supportingContent = {
-            Text(countdown, style = MaterialTheme.typography.bodyMedium, color = if (soon) colors.error else colors.onSurfaceVariant)
-        },
-        trailingContent = if (!selecting) {
-            {
-                // Each button names its note, so a screen reader moving through the list knows which one it acts on.
-                // Delete forever asks first (unless confirmations are off in settings); Restore offers Undo.
-                val title = noteName(note, strings)
-                var more by remember { mutableStateOf(false) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalIconButton(onClick = onRestore) {
-                        Icon(Icons.Rounded.RestoreFromTrash, contentDescription = strings.restoreNamed(title))
-                    }
-                    Box {
-                        IconButton(onClick = { more = true }) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions, tint = colors.onSurfaceVariant)
+            trailingContent = if (!selecting) {
+                {
+                    // Each button names its note, so a screen reader moving through the list knows which one it acts on.
+                    // Delete forever asks first (unless confirmations are off in settings); Restore offers Undo.
+                    val title = noteName(note, strings)
+                    var more by remember { mutableStateOf(false) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalIconButton(onClick = onRestore) {
+                            Icon(Icons.Rounded.RestoreFromTrash, contentDescription = strings.restoreNamed(title))
                         }
-                        SheafMenu(expanded = more, onDismissRequest = { more = false }) {
-                            DropdownMenuItem(
-                                text = { Text(strings.deleteForever, color = colors.error) },
-                                leadingIcon = { Icon(Icons.Outlined.DeleteForever, contentDescription = null, tint = colors.error) },
-                                onClick = {
-                                    more = false
-                                    onDeleteForever()
-                                },
-                                modifier = Modifier.semantics { contentDescription = strings.deleteForeverNamed(title) },
-                            )
+                        Box {
+                            IconButton(onClick = { more = true }) {
+                                Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions, tint = colors.onSurfaceVariant)
+                            }
+                            SheafMenu(expanded = more, onDismissRequest = { more = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.deleteForever, color = colors.error) },
+                                    leadingIcon = { Icon(Icons.Outlined.DeleteForever, contentDescription = null, tint = colors.error) },
+                                    onClick = {
+                                        more = false
+                                        onDeleteForever()
+                                    },
+                                    modifier = Modifier.semantics { contentDescription = strings.deleteForeverNamed(title) },
+                                )
+                            }
                         }
                     }
                 }
-            }
-        } else {
-            null
-        },
-    ) {
-        Text(titleText?.let { withEmoji(note, it) } ?: AnnotatedString(noteName(note, strings)), style = rowTitleStyle(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else {
+                null
+            },
+        ) {
+            Text(titleText?.let { withEmoji(note, it) } ?: AnnotatedString(noteName(note, strings)), style = rowTitleStyle(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        PickedBadge(selecting && selected)
     }
 }
 
@@ -1797,7 +1860,7 @@ private fun SearchResults(
                 modifier = Modifier.padding(horizontal = Gutter + 8.dp, vertical = 16.dp),
             )
             scoped.isEmpty() -> EmptyState(Icons.Outlined.SearchOff, strings.results(0, settled.trim()), strings.noResultsHint)
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize().elastic(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item(key = "count") {
                     val query = settled.trim()
                     SectionHeader(if (capped) strings.resultsAtLeast(scoped.size, query) else strings.results(scoped.size, query))

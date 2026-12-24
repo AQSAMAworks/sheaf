@@ -21,7 +21,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SettingsCatalogTest {
-    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, glassOn = true, autoBackups = true, autoBackupsOn = true, backupClock = true)
+    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, glassOn = true, autoBackups = true, autoBackupsOn = true, backupClock = true, frames = true, fullRate = true, fontChosen = true)
 
     private fun first(query: String, s: SheafStrings, offer: SettingsOffer = everything) = searchSettings(query, s, offer).firstOrNull()
 

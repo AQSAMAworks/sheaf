@@ -84,6 +84,7 @@ import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.TextSize
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import app.sheaf.core.designsystem.motion.squish
 
 /** Where a row sits in its card, and how strongly it is marked as the one a search led to (0 to 1). */
 internal class RowSpot(val index: Int, val count: Int, val mark: Float = 0f)
@@ -166,7 +167,7 @@ internal fun SettingRow(
             onClick = onClick,
             shapes = paneShapes(spot.index, spot.count),
             colors = spotColors(),
-            modifier = modifier.paneRim(spot.index, spot.count),
+            modifier = Modifier.squish().then(modifier).paneRim(spot.index, spot.count),
             leadingContent = leading,
             supportingContent = supporting,
             trailingContent = trailing,
@@ -201,6 +202,7 @@ internal fun SwitchRow(
         title,
         // Clipped first, so the ripple keeps the row's own corners.
         modifier = Modifier
+            .squish(enabled = enabled)
             .clip(segmentCorners(spot.index, spot.count))
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChecked),
         supporting = supporting,
@@ -404,6 +406,7 @@ internal fun <T> TileRow(
                             Column(
                                 Modifier
                                     .weight(1f)
+                                    .squish()
                                     .clip(MaterialTheme.shapes.medium)
                                     .selectable(selected = chosen, role = Role.RadioButton) { onPick(value) }
                                     .padding(bottom = 6.dp),
@@ -467,6 +470,7 @@ internal fun AccentRow(current: AccentSeed, enabled: Boolean, onPick: (AccentSee
                     Box(
                         Modifier
                             .size(48.dp)
+                            .squish(enabled = enabled)
                             .clip(CircleShape)
                             .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) { onPick(seed) }
                             .semantics {

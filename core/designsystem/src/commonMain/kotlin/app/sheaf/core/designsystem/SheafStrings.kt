@@ -15,6 +15,7 @@ interface SheafStrings :
     ArrangeStrings,
     BackupStrings,
     MediaStrings,
+    FrameStrings,
     LookStrings {
     /** The BCP 47 language this catalog speaks. */
     val language: String
@@ -39,6 +40,9 @@ interface SheafStrings :
     val filterAll: String
     val todos: String
     val noTodosLeft: String
+
+    /** Open to-dos with no words in them, on a card that has nothing else to show. */
+    fun blankTodos(count: Int): String
     val noNotesWithTag: String
     val pinnedSection: String
     val notesSection: String
@@ -644,6 +648,7 @@ object EnglishStrings :
     ArrangeStrings by EnglishArrangeStrings,
     BackupStrings by EnglishBackupStrings,
     MediaStrings by EnglishMediaStrings,
+    FrameStrings by EnglishFrameStrings,
     LookStrings by EnglishLookStrings {
     override val language = "en"
     override val rightToLeft = false
@@ -663,6 +668,7 @@ object EnglishStrings :
     override val filterAll = "All"
     override val todos = "To-dos"
     override val noTodosLeft = "No to-dos left."
+    override fun blankTodos(count: Int) = if (count == 1) "1 blank to-do" else "$count blank to-dos"
     override val noNotesWithTag = "No notes with this tag."
     override val pinnedSection = "Pinned"
     override val notesSection = "Notes"
@@ -1250,6 +1256,7 @@ object ArabicStrings :
     ArrangeStrings by ArabicArrangeStrings,
     BackupStrings by ArabicBackupStrings,
     MediaStrings by ArabicMediaStrings,
+    FrameStrings by ArabicFrameStrings,
     LookStrings by ArabicLookStrings {
     override val language = "ar"
     override val rightToLeft = true
@@ -1269,6 +1276,13 @@ object ArabicStrings :
     override val filterAll = "الكل"
     override val todos = "المهام"
     override val noTodosLeft = "لا مهام متبقية."
+    override fun blankTodos(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> noTodosLeft
+        ArabicPlural.One -> "مهمة واحدة بلا نص"
+        ArabicPlural.Two -> "مهمتان بلا نص"
+        ArabicPlural.Few -> "$count مهام بلا نص"
+        else -> "$count مهمة بلا نص"
+    }
     override val noNotesWithTag = "لا ملاحظات بهذا الوسم."
     override val pinnedSection = "المثبّتة"
     override val notesSection = "الملاحظات"

@@ -101,6 +101,9 @@ import app.sheaf.core.model.BackupRhythm
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.SaveTo
 import kotlinx.coroutines.launch
+import app.sheaf.core.designsystem.motion.squish
+import app.sheaf.core.designsystem.frames.LocalFrameWatch
+import androidx.compose.material.icons.outlined.Speed
 
 /**
  * Settings: a hub with a search over every setting and a row for each page with its present state, and the pages
@@ -139,6 +142,8 @@ fun SettingsScreen(
     library: LibraryGlance? = null,
     autoBackupPlace: AutoBackupPlace? = null,
     onBackUpNow: (suspend () -> Unit)? = null,
+    onTestSmoothness: (() -> Unit)? = null,
+    onShareText: ((title: String, text: String) -> Unit)? = null,
 ) {
     val reminders = LocalReminders.current
     // What the system says about notifications can change while the app is away, or from the row that asks.
@@ -148,6 +153,7 @@ fun SettingsScreen(
         onPauseOrDispose { }
     }
     val remindersOff = remember(asked, reminders) { reminders != null && reminders.available && !reminders.allowed }
+    val frames = LocalFrameWatch.current?.source
     val offer = SettingsOffer(
         dynamicColor = dynamicColorAvailable,
         lock = LocalDeviceLock.current !== NoDeviceLock,
@@ -161,9 +167,12 @@ fun SettingsScreen(
         remindersOff = remindersOff,
         glass = glassAvailable,
         glassOn = Experiment.LiquidGlass in settings.experiments,
+        fontChosen = settings.fontChosen,
+        frames = frames != null && onTestSmoothness != null,
+        fullRate = frames?.canAskForFastest == true,
     )
     var launching by remember { mutableStateOf<AppIcon?>(null) }
-    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, autoBackupPlace, onBackUpNow, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onPreviewLaunch = { launching = it })
+    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, autoBackupPlace, onBackUpNow, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onTestSmoothness, onShareText, onPreviewLaunch = { launching = it })
     var query by rememberSaveable { mutableStateOf("") }
     var marked by remember { mutableStateOf<Setting?>(null) }
     // A page saved by a version, or on a device, that had it.
@@ -318,6 +327,7 @@ private fun HitRow(index: Int, count: Int, hit: SettingHit, settings: AppSetting
             Setting.Restore -> actions.onRestore
             Setting.Import -> actions.onImport
             Setting.Export -> actions.onExport
+            Setting.TestSmoothness -> actions.onTestSmoothness
             else -> null
         } ?: onOpen,
     )
@@ -327,7 +337,7 @@ private fun HitRow(index: Int, count: Int, hit: SettingHit, settings: AppSetting
 private val HubCards = listOf(
     listOf(SettingsPage.Appearance, SettingsPage.Icon, SettingsPage.Sidebar, SettingsPage.Notes, SettingsPage.Time),
     listOf(SettingsPage.Sync, SettingsPage.Saving, SettingsPage.Privacy),
-    listOf(SettingsPage.Experiments, SettingsPage.About),
+    listOf(SettingsPage.Experiments, SettingsPage.Smoothness, SettingsPage.About),
 )
 
 private val SettingsPage.icon: ImageVector
@@ -341,6 +351,7 @@ private val SettingsPage.icon: ImageVector
         SettingsPage.Saving -> Icons.Outlined.SaveAlt
         SettingsPage.Privacy -> Icons.Outlined.Shield
         SettingsPage.Experiments -> Icons.Outlined.Science
+        SettingsPage.Smoothness -> Icons.Outlined.Speed
         SettingsPage.About -> Icons.Outlined.Info
     }
 
@@ -442,7 +453,7 @@ internal fun HubRow(
             onClick = onClick,
             shapes = paneShapes(index, count),
             colors = paneColors(),
-            modifier = Modifier.paneRim(index, count),
+            modifier = Modifier.squish().paneRim(index, count),
             leadingContent = {
                 val colors = MaterialTheme.colorScheme
                 Surface(

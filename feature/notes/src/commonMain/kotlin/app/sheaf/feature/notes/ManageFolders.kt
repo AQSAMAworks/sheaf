@@ -5,7 +5,6 @@ import app.sheaf.core.designsystem.motion.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,27 +17,21 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -72,7 +65,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.zIndex
 import app.sheaf.core.data.NoteRepository
-import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.confirm
@@ -83,6 +75,8 @@ import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import androidx.compose.material3.SnackbarHostState
 import kotlinx.coroutines.CoroutineScope
+import app.sheaf.core.designsystem.motion.squish
+import app.sheaf.core.designsystem.motion.elastic
 
 /**
  * A folder being dragged within the tree (the drawer's or Manage folders'), in the app itself: which one, how far
@@ -308,7 +302,7 @@ fun ManageFoldersScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).elastic().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
             if (tree.size != 1) {
                 Text(
                     if (tree.isEmpty()) strings.foldersEmpty else strings.manageFoldersHint,
@@ -358,6 +352,7 @@ private fun ManagedFolderRow(
             .padding(bottom = if (index < count - 1) SegmentGap else 0.dp)
             .fillMaxWidth()
             .folderReorderRow(reorder, folder, folders, onPlace, gesture = count > 1)
+            .squish()
             .clip(shape)
             .background(if (inside) SheafTheme.extras.dropTarget else SheafTheme.extras.listContainer)
             .selectable(selected = false, role = Role.Button, onClick = onOpen)
@@ -399,48 +394,4 @@ private fun ManagedFolderRow(
         Text(folder.noteCount.toString(), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
         FolderMenuButton(folder, folders, onAction)
     }
-}
-
-/**
- * Where to move a folder: the top level, or any folder outside its own branch (so it can never go inside itself).
- * It lands last among the folders there.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun MoveFolderSheet(folder: Folder, folders: List<Folder>, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit) {
-    val strings = SheafTheme.strings
-    val targets = remember(folders, folder.id) { folderTargets(folders, folder.id) }
-    SheafSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
-        Text(
-            strings.moveFolderInto(folder.name),
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
-        )
-        LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            item(key = "top") {
-                MoveRow(null, strings.topLevel, depth = 0, chosen = folder.parent == null) { onPick(null) }
-            }
-            items(targets, key = { it.folder.id.value }) { (target, depth) ->
-                MoveRow(target, target.name, depth, chosen = folder.parent == target.id) { onPick(target.id) }
-            }
-            item(key = "end") { Spacer(Modifier.height(16.dp)) }
-        }
-    }
-}
-
-@Composable
-private fun MoveRow(folder: Folder?, label: String, depth: Int, chosen: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    ListItem(
-        headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingContent = {
-            if (folder == null) Icon(Icons.Outlined.Inbox, contentDescription = null, tint = colors.onSurfaceVariant) else FolderGlyph(folder)
-        },
-        colors = ListItemDefaults.colors(containerColor = if (chosen) colors.secondaryContainer else colors.surfaceContainerLow),
-        modifier = Modifier
-            .padding(start = (depth * 20).dp)
-            .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick),
-    )
 }

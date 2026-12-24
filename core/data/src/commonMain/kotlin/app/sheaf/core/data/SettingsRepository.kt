@@ -34,6 +34,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import app.sheaf.core.model.ArabicFont
+import app.sheaf.core.model.LatinFont
 
 /**
  * This device's settings, kept in the note store's database (they don't sync).
@@ -114,9 +116,14 @@ internal object SettingsCodec {
             "foldedFolders" to foldedFolders.joinToString(" ") { it.value },
             "sidebar" to sidebar.toString(),
             "haptics" to haptics.toString(),
+            "fullRate" to fullRate.toString(),
+            "frameMeter" to frameMeter.toString(),
             "weekStart" to weekStart.name,
             "timeFormat" to timeFormat.name,
             "font" to font.name,
+            "arabicFont" to arabicFont?.name.orEmpty(),
+            "latinFont" to latinFont?.name.orEmpty(),
+            "fontEverywhere" to fontEverywhere.toString(),
             "showNoteDate" to showNoteDate.toString(),
             "saveTo" to saveTo.name,
             "saveFolder" to saveFolder.orEmpty(),
@@ -176,9 +183,14 @@ internal object SettingsCodec {
             foldedFolders = stored["foldedFolders"]?.split(' ')?.filter { it.isNotEmpty() }?.mapTo(LinkedHashSet(), ::FolderId) ?: defaults.foldedFolders,
             sidebar = stored["sidebar"]?.let(SidebarLayout::parse) ?: defaults.sidebar,
             haptics = flag("haptics", defaults.haptics),
+            fullRate = flag("fullRate", defaults.fullRate),
+            frameMeter = flag("frameMeter", defaults.frameMeter),
             weekStart = stored.enum("weekStart", WeekStart.entries) ?: defaults.weekStart,
             timeFormat = stored.enum("timeFormat", TimeFormat.entries) ?: defaults.timeFormat,
             font = stored.enum("font", NoteFont.entries) ?: defaults.font,
+            arabicFont = stored.enum("arabicFont", ArabicFont.entries),
+            latinFont = stored.enum("latinFont", LatinFont.entries),
+            fontEverywhere = flag("fontEverywhere", defaults.fontEverywhere),
             showNoteDate = flag("showNoteDate", defaults.showNoteDate),
             saveTo = stored.enum("saveTo", SaveTo.entries) ?: defaults.saveTo,
             saveFolder = stored["saveFolder"]?.ifEmpty { null },

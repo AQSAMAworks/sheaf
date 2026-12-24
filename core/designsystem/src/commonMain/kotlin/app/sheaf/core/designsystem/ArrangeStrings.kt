@@ -34,6 +34,12 @@ interface ArrangeStrings {
 
     /** Said once the list is in someone's own order. */
     val arranged: String
+
+    /** Said once a note carried to another place put a list in someone's own order that was in another one. */
+    val nowInYourOrder: String
+
+    /** Said once a note was carried to another place in a list that was in someone's own order already. */
+    val noteMoved: String
 }
 
 internal object EnglishArrangeStrings : ArrangeStrings {
@@ -59,6 +65,8 @@ internal object EnglishArrangeStrings : ArrangeStrings {
     override val moveToTop = "Move to the top"
     override val moveToBottom = "Move to the bottom"
     override val arranged = "Your order is kept on this device"
+    override val nowInYourOrder = "Now in your own order"
+    override val noteMoved = "Note moved"
 }
 
 internal object ArabicArrangeStrings : ArrangeStrings {
@@ -90,4 +98,6 @@ internal object ArabicArrangeStrings : ArrangeStrings {
     override val moveToTop = "نقل إلى الأعلى"
     override val moveToBottom = "نقل إلى الأسفل"
     override val arranged = "يُحفظ ترتيبك على هذا الجهاز"
+    override val nowInYourOrder = "صارت القائمة بترتيبك"
+    override val noteMoved = "نُقلت الملاحظة"
 }

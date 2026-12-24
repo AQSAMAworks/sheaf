@@ -46,6 +46,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.isRenderEffectSupported
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
+import app.sheaf.core.designsystem.motion.squish
 
 // Sheaf's one idea about materials: notes are paper, and what floats over them is glass. Paper is never glass, so words
 // always lie on something solid; and glass never lies on glass, so there are only ever the two.
@@ -190,7 +191,7 @@ fun GlassSurface(
     CompositionLocalProvider(LocalContentColor provides ink) {
         Box(
             modifier
-                .then(if (glassy && onClick != null) Modifier.glassPress(source) else Modifier)
+                .then(if (onClick == null) Modifier else if (glassy) Modifier.glassPress(source) else Modifier.squish(enabled = enabled))
                 .glass(shape, solid, depth, elevation, ink = ink, colored = colored)
                 .then(
                     if (onClick != null) {

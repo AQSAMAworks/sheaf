@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.motion.pop
 import app.sheaf.core.designsystem.rememberPaintTicks
 import app.sheaf.core.designsystem.paintTicks
 import app.sheaf.core.designsystem.paintBox
@@ -178,7 +179,7 @@ internal fun TodoLine(item: TodoItem, done: Boolean, onSet: (Boolean) -> Unit, m
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
-        Checkbox(checked = done, onCheckedChange = null, modifier = box, colors = CheckboxDefaults.colors(uncheckedColor = colors.onSurfaceVariant))
+        Checkbox(checked = done, onCheckedChange = null, modifier = box.pop(done), colors = CheckboxDefaults.colors(uncheckedColor = colors.onSurfaceVariant))
         Text(
             item.text,
             style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (done) TextDecoration.LineThrough else null),

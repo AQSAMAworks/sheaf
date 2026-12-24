@@ -21,12 +21,18 @@ import app.sheaf.core.model.WeekStart
 /** How a setting that is only on or off is read and changed. */
 internal class OnOff(val isOn: (AppSettings) -> Boolean, val turn: AppSettings.(Boolean) -> AppSettings)
 
+/** One of the fonts that come with Sheaf is chosen. */
+internal val AppSettings.fontChosen: Boolean get() = arabicFont != null || latinFont != null
+
 /** Null for a setting with more to choose, and for the app's lock, which changes only past an unlock. */
 internal val Setting.onOff: OnOff?
     get() = when (this) {
         Setting.DynamicColor -> OnOff({ it.dynamicColor }) { copy(dynamicColor = it) }
         Setting.PureBlack -> OnOff({ it.pureBlack }) { copy(pureBlack = it) }
+        Setting.FontEverywhere -> OnOff({ it.fontEverywhere }) { copy(fontEverywhere = it) }
         Setting.Haptics -> OnOff({ it.haptics }) { copy(haptics = it) }
+        Setting.FullRate -> OnOff({ it.fullRate }) { copy(fullRate = it) }
+        Setting.FrameMeter -> OnOff({ it.frameMeter }) { copy(frameMeter = it) }
         Setting.LaunchAnimation -> OnOff({ it.launchAnimation }) { copy(launchAnimation = it) }
         Setting.GroupByDate -> OnOff({ it.groupByDate }) { copy(groupByDate = it) }
         Setting.Previews -> OnOff({ it.showPreviews }) { copy(showPreviews = it) }
@@ -42,6 +48,8 @@ internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekSta
     Setting.Theme -> themeOptions(s).nameOf(settings.theme)
     Setting.Accent -> s.accentNames[settings.accent.ordinal]
     Setting.Font -> s.fontSettingNames[settings.font.ordinal]
+    Setting.ArabicFont -> settings.arabicFont?.title ?: s.systemFont
+    Setting.LatinFont -> settings.latinFont?.title ?: s.systemFont
     Setting.TextSize -> s.textSizeNames[settings.textSize.ordinal]
     Setting.Paper -> paperOptions(s).nameOf(settings.paper)
     Setting.AppIcon -> s.appIconNames[settings.appIcon.ordinal]
@@ -114,6 +122,8 @@ internal fun Setting.taken(from: AppSettings, into: AppSettings): AppSettings {
         Setting.Theme -> into.copy(theme = from.theme)
         Setting.Accent -> into.copy(accent = from.accent)
         Setting.Font -> into.copy(font = from.font)
+        Setting.ArabicFont -> into.copy(arabicFont = from.arabicFont)
+        Setting.LatinFont -> into.copy(latinFont = from.latinFont)
         Setting.TextSize -> into.copy(textSize = from.textSize)
         Setting.Paper -> into.copy(paper = from.paper)
         Setting.AppIcon -> into.copy(appIcon = from.appIcon)
@@ -132,7 +142,11 @@ internal fun Setting.taken(from: AppSettings, into: AppSettings): AppSettings {
 /** [into] with everything [page] shows here as it is in [from]. With new [AppSettings], that puts the page back. */
 internal fun pageTaken(page: SettingsPage, from: AppSettings, into: AppSettings, offer: SettingsOffer): AppSettings {
     // Which glass is only shown while glass is on, a switch of the same page: the two go together, and come back together.
-    val shown = offer.copy(glassOn = listOf(from, into).any { Experiment.LiquidGlass in it.experiments })
+    // So do the fonts and where they are used.
+    val shown = offer.copy(
+        glassOn = listOf(from, into).any { Experiment.LiquidGlass in it.experiments },
+        fontChosen = listOf(from, into).any { it.fontChosen },
+    )
     return Setting.entries.filter { it.page == page && shown.has(it) }.fold(into) { settings, setting -> setting.taken(from, settings) }
 }
 

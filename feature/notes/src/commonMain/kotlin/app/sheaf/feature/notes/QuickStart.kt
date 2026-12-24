@@ -57,6 +57,7 @@ import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.NoteId
 import kotlinx.datetime.TimeZone
+import app.sheaf.core.designsystem.motion.elastic
 
 /** The most notes the quick start lists under Recently edited. */
 internal const val RECENT_NOTES = 5
@@ -92,6 +93,7 @@ fun QuickStart(
     Box(
         modifier
             .fillMaxSize()
+            .elastic()
             .verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical)),
         contentAlignment = Alignment.TopCenter,

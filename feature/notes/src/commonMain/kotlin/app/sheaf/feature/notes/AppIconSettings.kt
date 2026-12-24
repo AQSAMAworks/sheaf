@@ -64,6 +64,7 @@ import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppIconCollection
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.designsystem.motion.squish
 
 /**
  * The app's 40 icons: an interactive hero stage (drag for adaptive parallax, tap to replay its opening animation, or
@@ -280,6 +281,7 @@ private fun AppIconChoice(icon: AppIcon, mask: AppIconMask, chosen: Boolean, mod
     Box(
         modifier
             .padding(2.dp)
+            .squish(tilt = 4f)
             .clip(shape)
             .selectable(selected = chosen, role = Role.RadioButton, onClick = onPick)
             .border(if (chosen) 3.dp else 0.dp, if (chosen) MaterialTheme.colorScheme.primary else Color.Transparent, shape)

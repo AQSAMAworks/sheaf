@@ -176,6 +176,8 @@ import app.sheaf.core.model.TextStyle as InlineStyle
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import app.sheaf.core.designsystem.motion.elastic
+import app.sheaf.core.designsystem.family
 
 /** What the find bar has found, for the editor to mark and scroll to. */
 class FindMarks(val matches: List<FindMatch>, val current: Int) {
@@ -402,6 +404,7 @@ fun NoteEditor(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .elastic()
             .paintTicks(paint, isDone = { id -> (controller.block(id)?.kind as? BlockKind.Todo)?.checked == true }) { ids, done ->
                 controller.setChecked(ids, done, settings.checkedToBottom)
             }

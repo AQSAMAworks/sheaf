@@ -34,6 +34,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
+import app.sheaf.core.designsystem.motion.squish
 
 /** When to remind of the note: a few likely times, each with the moment it means, or a day and a time picked by hand. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,6 +83,6 @@ private fun Choice(icon: ImageVector, label: String, value: String?, onClick: ()
         leadingContent = { Icon(icon, contentDescription = null) },
         trailingContent = value?.let { { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.padding(horizontal = 8.dp),
+        modifier = Modifier.padding(horizontal = 8.dp).squish(),
     ) { Text(label) }
 }

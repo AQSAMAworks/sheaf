@@ -111,6 +111,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import app.sheaf.core.designsystem.frames.LocalFrameSource
+import app.sheaf.core.designsystem.frames.ClockFrames
 
 /** The open store's ways in, and sync over them. */
 private class Opened(val notes: NoteRepository, val settings: SettingsRepository, val sync: SyncManager, val backups: AutoBackups)
@@ -239,7 +241,16 @@ fun main() {
                     maps = OpenStreetMap(data.resolve("map")),
                 )
             }
-            CompositionLocalProvider(LocalExportDelivery provides delivery, LocalReminders provides bell) {
+            val clock = rememberCoroutineScope()
+            val frames = remember(window) {
+                ClockFrames(
+                    clock,
+                    // 0 where the system doesn't say.
+                    refreshRate = { window.graphicsConfiguration?.device?.displayMode?.refreshRate?.takeIf { it > 0 }?.toFloat() ?: 60f },
+                    device = listOf("device" to "${System.getProperty("os.name")} ${System.getProperty("os.version")}, ${System.getProperty("os.arch")}"),
+                )
+            }
+            CompositionLocalProvider(LocalExportDelivery provides delivery, LocalReminders provides bell, LocalFrameSource provides frames) {
             SheafApp(
                 notes = notes,
                 settings = settings,

@@ -46,6 +46,7 @@ import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.Instant
+import app.sheaf.core.designsystem.motion.squish
 
 /** The built-in templates, each with the icon it shows in the sheet and the menus. */
 enum class NoteTemplateKind(val icon: ImageVector) {
@@ -137,7 +138,7 @@ fun TemplateSheet(onPick: (NoteTemplateKind) -> Unit, onDismiss: () -> Unit) {
                     onClick = { onPick(kind) },
                     shapes = segmentShapes(index, kinds.size),
                     colors = rowColors(),
-                    modifier = Modifier.padding(bottom = if (index < kinds.lastIndex) SegmentGap else 0.dp),
+                    modifier = Modifier.squish().padding(bottom = if (index < kinds.lastIndex) SegmentGap else 0.dp),
                     leadingContent = { TemplateIcon(kind) },
                     supportingContent = { Text(words.description) },
                 ) {

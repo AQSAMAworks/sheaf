@@ -167,6 +167,9 @@ class CalendarState internal constructor(shown: Int? = null, picked: Int? = null
         if (from == null) turnTo(page(today) + months) else pick(from.plus(DatePeriod(months = months)))
     }
 
+    /** Turns [months] on or back, for a caller that doesn't reckon in dates. */
+    fun turn(months: Int) = stepMonths(months, Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date)
+
     /** Picks the day [epochDay] counts from 1970, for a caller that doesn't reckon in dates. */
     fun open(epochDay: Long) = pick(LocalDate.fromEpochDays(epochDay))
 
