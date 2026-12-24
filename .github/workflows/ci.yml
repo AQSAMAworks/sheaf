@@ -32,12 +32,17 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Mount the warm workspace
+        id: disk
         if: ${{ !inputs.force && startsWith(vars.CI_RUNNER || 'blacksmith', 'blacksmith') }}
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
           key: ${{ github.repository }}-workspace-v1
-          path: ${{ github.workspace }}
+          path: /mnt/workspace
           commit: on-change
+      # Bound here instead of mounted here: the runner stands in this folder, so a disk in it could never be let go.
+      - name: Put it where the runner works
+        if: steps.disk.outcome == 'success'
+        run: sudo mount --bind /mnt/workspace "$GITHUB_WORKSPACE"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -123,7 +128,11 @@ jobs:
           overwrite: true
           retention-days: 30
 
-      # A daemon left running would keep the disk busy when it is unmounted.
+      # The last step before the action that mounted the disk saves it.
       - name: Let go of the disk
-        if: ${{ always() && steps.plan.outputs.check == 'true' }}
-        run: ./gradlew --stop >/dev/null || true
+        if: ${{ always() && steps.disk.outcome == 'success' }}
+        run: |
+          pkill java || true # The daemons of Gradle and Kotlin.
+          timeout 20 sh -c 'while pgrep java; do sleep 0.2; done' >/dev/null || true
+          cd /
+          sudo umount -l "$GITHUB_WORKSPACE"

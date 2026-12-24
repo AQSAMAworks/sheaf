@@ -54,12 +54,17 @@ jobs:
 
       # CI's disk, still warm from its last build. Nothing is written back.
       - name: Mount the warm workspace
+        id: disk
         if: ${{ startsWith(vars.CI_RUNNER || 'blacksmith', 'blacksmith') }}
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
           key: ${{ github.repository }}-workspace-v1
-          path: ${{ github.workspace }}
+          path: /mnt/workspace
           commit: 'false'
+      # Bound here instead of mounted here: the runner stands in this folder, so a disk in it could never be let go.
+      - name: Put it where the runner works
+        if: steps.disk.outcome == 'success'
+        run: sudo mount --bind /mnt/workspace "$GITHUB_WORKSPACE"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -83,7 +88,6 @@ jobs:
             args+=("-Dsheaf.shots=$SHOTS")
           fi
           ./gradlew "${args[@]}"
-          ./gradlew --stop
 
       - name: Publish to the design-shots branch
         env:
@@ -106,3 +110,11 @@ jobs:
             echo
             echo "Rendered **$count** PNGs from \`$LABEL\` (\`$sha\`) to the [\`design-shots\`](https://github.com/${{ github.repository }}/tree/design-shots) branch."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Let go of the disk
+        if: ${{ always() && steps.disk.outcome == 'success' }}
+        run: |
+          pkill java || true # The daemons of Gradle and Kotlin.
+          timeout 20 sh -c 'while pgrep java; do sleep 0.2; done' >/dev/null || true
+          cd /
+          sudo umount -l "$GITHUB_WORKSPACE"
