@@ -116,6 +116,7 @@ import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.TodoItem
 import kotlinx.coroutines.CancellationException
+import app.sheaf.core.designsystem.motion.squish
 
 // What floats over a phone's list: round buttons at the top, and under the thumb a dock that answers a tap, a hold and
 // a slide. The list runs the whole height behind them and fades out at both ends.
@@ -499,7 +500,7 @@ internal fun SelectionDock(
 private fun RowScope.DockAction(icon: ImageVector, label: String, description: String = label, danger: Boolean = false, onClick: () -> Unit) {
     val ink = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     Column(
-        Modifier.weight(1f).clip(MaterialTheme.shapes.largeIncreased).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp, horizontal = 2.dp)
+        Modifier.weight(1f).squish().clip(MaterialTheme.shapes.largeIncreased).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp, horizontal = 2.dp)
             .semantics(mergeDescendants = true) { contentDescription = description },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),

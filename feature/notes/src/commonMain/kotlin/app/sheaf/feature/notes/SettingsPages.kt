@@ -98,6 +98,10 @@ import kotlin.time.Instant
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import app.sheaf.core.designsystem.frames.LocalFrameWatch
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.ShutterSpeed
+import androidx.compose.material.icons.outlined.MonitorHeart
 
 /** What the pages' rows act on. */
 internal class SettingsActions(
@@ -114,6 +118,10 @@ internal class SettingsActions(
     val version: String,
     /** The system's say on reminders was changed from here, so what the pages offer may be different. */
     val onRemindersAsked: () -> Unit,
+    /** Starts the test of how smoothly the app moves, which leaves settings and comes back. */
+    val onTestSmoothness: (() -> Unit)?,
+    /** Hands a text, under a title, to the platform's share sheet. */
+    val onShareText: ((title: String, text: String) -> Unit)?,
     /** Plays an icon's opening over the whole of settings. */
     val onPreviewLaunch: (AppIcon) -> Unit,
 )
@@ -155,6 +163,10 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     )
     SettingsPage.Privacy -> listOf(null to listOf(Setting.AppLock))
     SettingsPage.Experiments -> listOf(null to listOf(Setting.CalendarInDock, Setting.ColorFromPicture, Setting.PaintTicks))
+    SettingsPage.Smoothness -> listOf(
+        null to listOf(Setting.FullRate),
+        s.groupMeasure to listOf(Setting.TestSmoothness, Setting.FrameMeter),
+    )
     SettingsPage.About -> listOf(null to listOf(Setting.Version, Setting.Licence))
     SettingsPage.Sync -> emptyList()
 }
@@ -173,6 +185,7 @@ internal fun SettingsPageContent(page: SettingsPage, settings: AppSettings, offe
             if (Setting.BackupEvery in all && offer.autoBackups) AutoBackupNote(settings, library, actions.onBackUpNow)
         }
     }
+    if (page == SettingsPage.Smoothness) SmoothnessResults(actions.version, actions.onShareText)
     ResetRow(page, settings, offer, actions.onChange)
     when (page) {
         SettingsPage.Privacy -> Column(Modifier.padding(top = 8.dp)) { s.appLockFacts.forEach { PageText(it) } }
@@ -434,6 +447,10 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         Setting.CalendarInDock -> ExperimentRow(setting, s.experimentCalendar, settings, change)
         Setting.ColorFromPicture -> ExperimentRow(setting, s.experimentColor, settings, change)
         Setting.PaintTicks -> ExperimentRow(setting, s.experimentPaint, settings, change)
+
+        Setting.FullRate -> OnOffRow(Icons.Outlined.ShutterSpeed, LocalFrameWatch.current?.source?.fastest?.let { s.fullRateHint((it + 0.5f).toInt()) })
+        Setting.TestSmoothness -> ActionRow(Icons.Outlined.Speed, title, hint, actions.onTestSmoothness)
+        Setting.FrameMeter -> OnOffRow(Icons.Outlined.MonitorHeart)
 
         Setting.Version -> ActionRow(Icons.Outlined.Info, title, if (actions.version.isBlank()) s.aboutTagline else s.version(actions.version) + "\n" + s.aboutTagline, null)
         Setting.Licence -> ActionRow(Icons.Outlined.Gavel, title, "GPL-3.0-or-later", null)

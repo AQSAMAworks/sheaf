@@ -31,3 +31,20 @@ fun Modifier.pop(on: Boolean, most: Float = 1.24f): Modifier {
         scaleY = scale.value
     }
 }
+
+/** Gives a small bounce each time [what] becomes something else, for a picture that shows a choice made next to it. */
+@Composable
+fun Modifier.bounceOn(what: Any?, least: Float = 0.9f): Modifier {
+    val scale = remember { Animatable(1f) }
+    val was = remember { arrayOf(what) }
+    LaunchedEffect(what) {
+        if (was[0] == what) return@LaunchedEffect
+        was[0] = what
+        scale.animateTo(least, tween(70))
+        scale.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 480f))
+    }
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}

@@ -151,6 +151,31 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material3.Icon
+import app.sheaf.core.designsystem.motion.animateColorAsState
+import app.sheaf.core.designsystem.motion.animateDpAsState
+import app.sheaf.core.designsystem.motion.scaleIn
+import app.sheaf.core.designsystem.motion.scaleOut
+import app.sheaf.core.designsystem.motion.spring
+import kotlinx.coroutines.flow.collectLatest
+import app.sheaf.core.designsystem.frames.FrameGauge
+import app.sheaf.core.designsystem.frames.FramePlace
+import app.sheaf.core.designsystem.frames.FrameWatch
+import app.sheaf.core.designsystem.frames.LocalFrameSource
+import app.sheaf.core.designsystem.frames.LocalFrameWatch
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.Job
 
 /**
  * Root of the app on every platform: the theme and language from [settings], then the library and the editor
@@ -270,6 +295,7 @@ internal fun SheafRoot(
     val current by settings.settings.collectAsState()
     var showLaunchSplash by rememberSaveable { mutableStateOf(playLaunchAnimation) }
     val strings = appStrings(current.language, Locale.current.toLanguageTag())
+    val frames = LocalFrameSource.current.let { source -> remember(source) { source?.let(::FrameWatch) } }
     SheafTheme(
         darkTheme = current.isDark(isSystemInDarkTheme()),
         dynamicColor = current.dynamicColor,
@@ -288,7 +314,9 @@ internal fun SheafRoot(
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
             GlassWindow(Modifier.fillMaxSize()) {
                 AppLockGate(lock, on = current.appLock) {
-                    Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, media, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
+                    CompositionLocalProvider(LocalFrameWatch provides frames) {
+                        Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, media, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
+                    }
                 }
                 if (showLaunchSplash && current.launchAnimation) {
                     AppIconLaunchSplash(
@@ -297,6 +325,8 @@ internal fun SheafRoot(
                     )
                 }
             }
+            // Beside the window's content and not in it, so no glass has to look through it.
+            if (current.frameMeter && frames != null) FrameGauge(frames)
         }
     }
 }
@@ -593,6 +623,75 @@ private fun Shell(
             onBack = ::leaveDetail,
         )
 
+        // On a phone, one screen over the other. A Back gesture in a note winds the change back under the finger: the
+        // page shrinks towards the card it came from, and grows again if the finger thinks better of it.
+        val screens = remember { SeekableTransitionState(route.detail) }
+        var noteBack by remember { mutableFloatStateOf(0f) }
+        PredictiveBackHandler(
+            enabled = backStep == BackStep.Navigate && layout == ShellLayout.Compact && route.detail is DetailKey.Note,
+            onProgress = { noteBack = it },
+            onBack = ::leaveDetail,
+        )
+        LaunchedEffect(screens) {
+            snapshotFlow { route to noteBack }.collectLatest { (at, back) ->
+                if (back > 0f) {
+                    screens.seekTo(back * NOTE_BACK_REACH, at.back()?.detail)
+                } else if (screens.currentState != at.detail || screens.targetState != at.detail) {
+                    screens.animateTo(at.detail)
+                }
+            }
+        }
+
+        val frames = LocalFrameWatch.current
+        val place = when {
+            drawer.isOpen || drawer.targetValue == DrawerValue.Open -> FramePlace.Sidebar
+            route.detail is DetailKey.Note -> FramePlace.Note
+            route.detail != null -> FramePlace.Settings
+            pane.searching -> FramePlace.Search
+            route.view == ViewKey.Calendar -> FramePlace.Calendar
+            else -> FramePlace.Library
+        }
+        SideEffect { frames?.place = place }
+
+        // The test of smoothness uses the app by itself, then comes back to the page that started it.
+        var walking by remember { mutableStateOf<Job?>(null) }
+        val density = LocalDensity.current
+        val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+        fun testSmoothness(watch: FrameWatch) {
+            if (walking != null) return
+            val from = route
+            val walk = SmoothnessWalk(
+                scroll = if (settings.defaultView == LibraryLayout.Gallery) pane.gridState else pane.listState,
+                far = constraints.maxHeight * 1.5f,
+                showNotes = { show(NoteView.All) },
+                showCalendar = { show(NoteView.Calendar) },
+                turnMonth = { pane.calendar.turn(-1) },
+                open = { notes.notes.first().filterNot { it.details.locked }.take(3).map { it.id } },
+                onOpen = ::open,
+                onClose = ::closeDetail,
+                openDrawer = if (layout == ShellLayout.Expanded) null else ({ drawer.open() }),
+                closeDrawer = { drawer.close() },
+            )
+            walking = scope.launch {
+                try {
+                    val setup = listOf(
+                        "window" to "${constraints.maxWidth} x ${constraints.maxHeight} px at ${density.density}",
+                        "look" to listOf(if (dark) "dark" else "light", settings.defaultView.name.lowercase(), "text ${settings.textSize.name.lowercase()}").joinToString(", "),
+                        "glass" to if (Experiment.LiquidGlass in settings.experiments) settings.glass.name.lowercase() else "off",
+                        "full display speed" to if (watch.source.canAskForFastest) (if (settings.fullRate) "on" else "off") else "not offered",
+                        "notes" to notes.notes.first().size.toString(),
+                    )
+                    watch.test({ Clock.System.now().toEpochMilliseconds() }, setup) { walk.run(watch) }
+                } finally {
+                    walking = null
+                    scope.launch { drawer.close() }
+                    route = from
+                }
+            }
+        }
+        BackHandler(enabled = walking != null) { walking?.cancel() }
+
         fun shortcut(event: KeyEvent): Boolean {
             if (!keyShortcuts || event.type != KeyEventType.KeyDown || !(event.isCtrlPressed || event.isMetaPressed)) return false
             when {
@@ -735,6 +834,8 @@ private fun Shell(
                         library = library,
                         autoBackupPlace = slots.autoBackups,
                         onBackUpNow = slots.backUpNow,
+                        onTestSmoothness = frames?.let { watch -> { testSmoothness(watch) } },
+                        onShareText = onShare,
                     )
                 }
             }
@@ -834,15 +935,23 @@ private fun Shell(
                     // A note grows out of its row or card and shrinks back into it; settings and folders slide in.
                     SharedTransitionLayout {
                     val shared = this
-                    AnimatedContent(
-                        targetState = route.detail,
+                    rememberTransition(screens, label = "screens").AnimatedContent(
                         contentKey = { it?.key },
                         transitionSpec = {
                             val forward = targetState != null && initialState == null
                             val edge = if (rtl) -1 else 1
                             val spec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 300)
                             if (targetState is DetailKey.Note || initialState is DetailKey.Note) {
-                                fadeIn(tween(250, delayMillis = 50)) togetherWith fadeOut(tween(200))
+                                // The list stays in sight behind the page and steps back a little, so the page rises
+                                // from it. What grows is the card itself: see [noteContainer].
+                                val list = spring<Float>(dampingRatio = 0.9f, stiffness = 330f)
+                                when {
+                                    initialState == null -> EnterTransition.None togetherWith (scaleOut(list, targetScale = 0.93f) + fadeOut(tween(260)))
+                                    targetState == null -> (scaleIn(list, initialScale = 0.93f) + fadeIn(tween(200))) togetherWith ExitTransition.None
+                                    // From one note to another, by a link.
+                                    else -> (slideInHorizontally(spec) { edge * it / 5 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
+                                        (slideOutHorizontally(spec) { -edge * it / 8 } + fadeOut(tween(140)))
+                                }
                             } else if (forward) {
                                 (slideInHorizontally(spec) { edge * it / 4 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
                                     (slideOutHorizontally(spec) { -edge * it / 8 } + fadeOut(tween(120)))
@@ -851,14 +960,13 @@ private fun Shell(
                                     (slideOutHorizontally(spec) { edge * it / 4 } + fadeOut(tween(120)))
                             }
                         },
-                        label = "screens",
                     ) { entry ->
                         CompositionLocalProvider(LocalNoteTransition provides NoteTransition(shared, this)) {
                             if (entry == null) {
                                 listPane(Modifier.fillMaxSize())
                             } else {
                                 val opened = (entry as? DetailKey.Note)?.id?.let(::NoteId)
-                                focusedDetail(entry) { Box(Modifier.fillMaxSize().noteContainer(opened)) { detail(entry, true) } }
+                                focusedDetail(entry) { Box(Modifier.fillMaxSize().noteContainer(opened, page = true)) { detail(entry, true) } }
                             }
                         }
                     }
@@ -919,18 +1027,9 @@ private fun Shell(
                     Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = if (route.detail is DetailKey.Note) NoteToolbarRoom else 0.dp),
                 )
             }
-            // On a phone, notes dragged to the start edge open the drawer, so the folders come into reach.
-            if (layout == ShellLayout.Compact && drag.payload != null && !drawer.isOpen) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxHeight()
-                        .width(DrawerEdgeWidth)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (drag.hovered == DropKey.DrawerEdge) 0.24f else 0.08f))
-                        .noteDropTarget(DropKey.DrawerEdge, onHover = { scope.launch { drawer.open() } }),
-                )
-            }
+            if (layout == ShellLayout.Compact) DrawerEdge(drag, drawerOpen = drawer.isOpen, onOpen = { scope.launch { drawer.open() } }, Modifier.align(Alignment.CenterStart))
             DragPreviewLayer()
+            if (walking != null) SmoothnessCover(onStop = { walking?.cancel() })
         }
         }
 
@@ -954,8 +1053,38 @@ private fun Shell(
     }
 }
 
+/** How far a whole Back gesture winds the way into a note back; the rest runs once the finger lets go. */
+private const val NOTE_BACK_REACH = 0.3f
+
 /** How wide the strip at a phone's start edge is that opens the drawer under dragged notes. */
 private val DrawerEdgeWidth = 28.dp
+
+/**
+ * The start edge of a phone's list. Notes brought to it open the drawer, so the folders come into reach; as soon as a
+ * note is lifted, a tab with a folder on it slides out of the edge to say so.
+ */
+@Composable
+private fun DrawerEdge(drag: LibraryDragState, drawerOpen: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val edge = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1 else -1
+    // Always there: a target that comes after a drag has begun isn't told of it.
+    Box(modifier.fillMaxHeight().width(DrawerEdgeWidth).noteDropTarget(DropKey.DrawerEdge, enabled = !drawerOpen, onHover = onOpen), contentAlignment = Alignment.CenterStart) {
+        AnimatedVisibility(
+            (drag.lifted || drag.payload != null) && !drawerOpen,
+            enter = slideInHorizontally(spring(dampingRatio = 0.6f, stiffness = 380f)) { edge * it } + fadeIn(tween(120)),
+            exit = slideOutHorizontally(tween(180)) { edge * it } + fadeOut(tween(160)),
+            modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true),
+        ) {
+            val over = drag.hovered == DropKey.DrawerEdge
+            val wide by animateDpAsState(if (over) 64.dp else 44.dp, spring(dampingRatio = 0.55f, stiffness = 500f), label = "edge")
+            val fill by animateColorAsState(if (over) scheme.primary else scheme.primaryContainer, label = "edge fill")
+            Box(
+                Modifier.size(wide, 72.dp).background(fill, RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 24.dp, bottomEnd = 24.dp)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Folder, contentDescription = null, tint = if (over) scheme.onPrimary else scheme.onPrimaryContainer) }
+        }
+    }
+}
 
 /** Room for a phone's toolbar at the foot of a note, which a message leaves clear. */
 private val NoteToolbarRoom = 68.dp

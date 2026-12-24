@@ -45,6 +45,10 @@ data class AppSettings(
     val sidebar: SidebarLayout = SidebarLayout.Default,
     /** Small vibrations as the finger moves over choices, holds and swipes. */
     val haptics: Boolean = true,
+    /** Ask the display for as many frames a second as it can show. */
+    val fullRate: Boolean = true,
+    /** A small gauge floats over the app and counts its frames. */
+    val frameMeter: Boolean = false,
     /** The first day of a week in the calendar and the drawer. */
     val weekStart: WeekStart = WeekStart.System,
     val timeFormat: TimeFormat = TimeFormat.System,

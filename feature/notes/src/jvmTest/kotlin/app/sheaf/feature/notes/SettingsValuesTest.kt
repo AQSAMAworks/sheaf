@@ -30,7 +30,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class SettingsValuesTest {
-    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, autoBackups = true, autoBackupsOn = true, backupClock = true)
+    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, autoBackups = true, autoBackupsOn = true, backupClock = true, frames = true, fullRate = true)
 
     /** Every setting away from where it starts. */
     private val changed = AppSettings().let { start ->
@@ -88,7 +88,7 @@ class SettingsValuesTest {
 
     @Test
     fun eachSettingIsASwitchOrSaysItsValueOrDoesSomething() {
-        val does = setOf(Setting.SidebarParts, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.Version, Setting.Licence)
+        val does = setOf(Setting.SidebarParts, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.TestSmoothness, Setting.Version, Setting.Licence)
         val settings = changed.copy(saveFolder = "/home/sara/Papers/")
         for (s in listOf(EnglishStrings, ArabicStrings)) {
             for (setting in Setting.entries - does) {

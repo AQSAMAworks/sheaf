@@ -34,6 +34,9 @@ interface LookStrings {
     val removeEmoji: String
     val anyEmoji: String
 
+    /** The kinds of emoji to pick from, in the order they are offered. */
+    val emojiKinds: List<String>
+
     // Options, the lock and the reminder
     val noteOptions: String
     val lockNote: String
@@ -113,6 +116,7 @@ internal object EnglishLookStrings : LookStrings {
     override val addEmoji = "Add an emoji"
     override val removeEmoji = "Remove the emoji"
     override val anyEmoji = "Any emoji from your keyboard"
+    override val emojiKinds = listOf("Feelings", "Nature", "Food and drink", "Work and study", "Home and life", "Travel", "Play", "Signs")
 
     // Options, the lock and the reminder
     override val noteOptions = "Note options"
@@ -186,6 +190,7 @@ internal object ArabicLookStrings : LookStrings {
     override val addEmoji = "إضافة رمز تعبيري"
     override val removeEmoji = "إزالة الرمز"
     override val anyEmoji = "أي رمز من لوحة المفاتيح"
+    override val emojiKinds = listOf("مشاعر", "طبيعة", "طعام وشراب", "عمل ودراسة", "بيت وحياة", "سفر", "لعب وهوايات", "إشارات")
 
     // Options, the lock and the reminder
     override val noteOptions = "خيارات الملاحظة"

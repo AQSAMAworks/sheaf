@@ -27,6 +27,8 @@ internal val Setting.onOff: OnOff?
         Setting.DynamicColor -> OnOff({ it.dynamicColor }) { copy(dynamicColor = it) }
         Setting.PureBlack -> OnOff({ it.pureBlack }) { copy(pureBlack = it) }
         Setting.Haptics -> OnOff({ it.haptics }) { copy(haptics = it) }
+        Setting.FullRate -> OnOff({ it.fullRate }) { copy(fullRate = it) }
+        Setting.FrameMeter -> OnOff({ it.frameMeter }) { copy(frameMeter = it) }
         Setting.LaunchAnimation -> OnOff({ it.launchAnimation }) { copy(launchAnimation = it) }
         Setting.GroupByDate -> OnOff({ it.groupByDate }) { copy(groupByDate = it) }
         Setting.Previews -> OnOff({ it.showPreviews }) { copy(showPreviews = it) }

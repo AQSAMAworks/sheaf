@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -19,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,16 +31,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.motion.squish
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 
-/** Faces for how a day went first, then what notes are often about. Any other comes from the keyboard. */
-private val Emoji = (
-    "😊 😄 🥰 😌 🤩 😎 🤔 😴 😕 😢 😡 🤒 " +
-        "❤️ ⭐ 🔥 ✨ 🎉 🎁 🌙 ☀️ 🌧️ 🌿 🌸 🌊 " +
-        "📚 📝 📌 💡 🎯 ✅ ⏰ 📅 💼 💻 📞 ✉️ " +
-        "🏠 🛒 🍽️ ☕ 🍰 🥗 💊 🏃 ⚽ 🧘 🛏️ 🧹 " +
-        "✈️ 🚗 🗺️ 🏖️ ⛰️ 🏨 🎫 📷 🎵 🎬 🎮 🎨 " +
-        "💰 📈 🧾 🔑 🔧 🔬 🎓 🕌 👶 🐱 🐶 🌍"
-    ).split(' ')
+/**
+ * Faces for how a day went first, then what notes are often about, a kind at a time: the kinds are named, in this order,
+ * by `emojiKinds`. Any other comes from the keyboard.
+ */
+internal val EmojiKinds: List<List<String>> = listOf(
+    "😊 😄 🥰 😌 🤩 😎 😇 🙂 😂 🥳 🤗 🤔 😴 😮 😬 😕 😢 😭 😡 🤒 🤯 🙈 👍 🙏 💪 👏 👋 🫶",
+    "🌙 ☀️ 🌧️ ⛅ ❄️ 🌈 🌿 🌸 🌻 🌵 🌳 🍂 🌊 🔥 🌍 ⭐ 🐱 🐶 🐦 🦋 🐝 🐟",
+    "☕ 🍵 🥐 🍞 🍳 🥗 🍲 🍕 🍔 🍚 🍽️ 🍰 🍪 🍫 🍎 🍓 🍋 🥑 🥕 🧄",
+    "📚 📝 📌 💡 🎯 ✅ ⏰ 📅 💼 💻 📞 ✉️ 🗂️ 📎 📐 🔬 🎓 🧪 📖 🖊️",
+    "🏠 🛒 🧹 🧺 🛏️ 🛁 🔑 🔧 💊 🩺 🦷 👶 👕 🎁 💰 🧾 📈 📦",
+    "✈️ 🚗 🚲 🚆 ⛵ 🗺️ 🧭 🏖️ ⛰️ ⛺ 🏨 🏛️ 🕌 🎫 📷",
+    "🎉 🎵 🎬 🎮 🎨 🎸 🏃 🧘 ⚽ 🏀 🎾 🏊 🚴 ♟️ 🧩 🏆",
+    "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 ✨ ⚡ ❗ ❓ 💬 🔔 🔒 ♻️ 🚩 🌀",
+).map { it.split(' ') }
 
 /**
  * [text] as the one emoji a keyboard just put in, or null for letters. A keyboard gives an emoji whole, and the first
@@ -61,8 +73,8 @@ private const val KEYCAP = '\u20E3'
 @Composable
 internal fun EmojiSheet(chosen: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit) {
     val strings = SheafTheme.strings
-    SheafSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SheafSheet(onDismissRequest = onDismiss, tall = true) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.emoji, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (chosen != null) TextButton(onClick = { onPick(null) }) { Text(strings.removeEmoji) }
@@ -79,12 +91,26 @@ internal fun EmojiSheet(chosen: String?, onPick: (String?) -> Unit, onDismiss: (
                 shape = MaterialTheme.shapes.large,
                 modifier = Modifier.fillMaxWidth(),
             )
-            LazyVerticalGrid(GridCells.Adaptive(52.dp), Modifier.heightIn(max = 340.dp).padding(bottom = 12.dp)) {
-                items(Emoji) { emoji ->
-                    Box(
-                        Modifier.size(52.dp).clip(MaterialTheme.shapes.medium).clickable(role = Role.Button) { onPick(emoji) },
-                        contentAlignment = Alignment.Center,
-                    ) { Text(emoji, fontSize = 26.sp) }
+            LazyVerticalGrid(
+                GridCells.Adaptive(52.dp),
+                Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 12.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+            ) {
+                EmojiKinds.forEachIndexed { kind, emojis ->
+                    item(key = "kind:$kind", span = { GridItemSpan(maxLineSpan) }, contentType = "kind") {
+                        Text(
+                            strings.emojiKinds[kind],
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp, top = if (kind == 0) 0.dp else 12.dp, bottom = 4.dp).semantics { heading() },
+                        )
+                    }
+                    items(emojis, contentType = { "emoji" }) { emoji ->
+                        Box(
+                            Modifier.size(52.dp).squish(depth = 5.dp).clip(MaterialTheme.shapes.medium).clickable(role = Role.Button) { onPick(emoji) },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(emoji, fontSize = 26.sp) }
+                    }
                 }
             }
         }

@@ -15,6 +15,7 @@ interface SheafStrings :
     ArrangeStrings,
     BackupStrings,
     MediaStrings,
+    FrameStrings,
     LookStrings {
     /** The BCP 47 language this catalog speaks. */
     val language: String
@@ -647,6 +648,7 @@ object EnglishStrings :
     ArrangeStrings by EnglishArrangeStrings,
     BackupStrings by EnglishBackupStrings,
     MediaStrings by EnglishMediaStrings,
+    FrameStrings by EnglishFrameStrings,
     LookStrings by EnglishLookStrings {
     override val language = "en"
     override val rightToLeft = false
@@ -1254,6 +1256,7 @@ object ArabicStrings :
     ArrangeStrings by ArabicArrangeStrings,
     BackupStrings by ArabicBackupStrings,
     MediaStrings by ArabicMediaStrings,
+    FrameStrings by ArabicFrameStrings,
     LookStrings by ArabicLookStrings {
     override val language = "ar"
     override val rightToLeft = true

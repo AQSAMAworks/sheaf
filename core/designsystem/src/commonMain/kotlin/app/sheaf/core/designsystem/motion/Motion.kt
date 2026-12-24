@@ -88,6 +88,17 @@ internal class PacedMotionScheme(private val base: MotionScheme) : MotionScheme 
         if (spec is SpringSpec<T>) spring(spec.dampingRatio, spec.stiffness, spec.visibilityThreshold) else spec
 }
 
+/**
+ * [base] for a bottom sheet. Material sends a sheet off with the spring of a small fade, so that a panel of half the
+ * screen is gone in three frames; here it is seen to go, and a rising one settles with the least give.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+internal class SheetMotionScheme(private val base: MotionScheme) : MotionScheme by base {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.85f, stiffness = 420f)
+
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = spring(stiffness = 620f)
+}
+
 fun fadeIn(animationSpec: FiniteAnimationSpec<Float> = spring(stiffness = Spring.StiffnessMediumLow), initialAlpha: Float = 0f): EnterTransition =
     composeFadeIn(animationSpec, initialAlpha)
 
@@ -158,7 +169,8 @@ fun animateColorAsState(targetValue: Color, animationSpec: AnimationSpec<Color> 
     composeColor(targetValue, animationSpec, label = label)
 
 /** How a container's bounds move to where it is going, for shared bounds. */
-fun boundsSpec(): FiniteAnimationSpec<Rect> = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = Rect.VisibilityThreshold)
+fun boundsSpec(dampingRatio: Float = Spring.DampingRatioNoBouncy, stiffness: Float = Spring.StiffnessMediumLow): FiniteAnimationSpec<Rect> =
+    spring(dampingRatio, stiffness, Rect.VisibilityThreshold)
 
 /** How something grows to its new size, for `animateContentSize`. */
 fun sizeSpec(): FiniteAnimationSpec<IntSize> = sizes()

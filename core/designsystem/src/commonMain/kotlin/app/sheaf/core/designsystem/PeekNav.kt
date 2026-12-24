@@ -110,6 +110,7 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.sheaf.core.designsystem.motion.pop
 
 /** One line of a card: something recent to jump to, or the card's action. */
 @Immutable
@@ -397,7 +398,7 @@ private fun NavBar(
                     Row(Modifier.padding(horizontal = style.itemPadding), verticalAlignment = Alignment.CenterVertically) {
                         Box {
                             val own = if (item.tint != Color.Unspecified && index == selected) item.tint else tint
-                            Icon(if (on) item.selectedIcon else item.icon, contentDescription = null, tint = own, modifier = Modifier.size(24.dp))
+                            Icon(if (on) item.selectedIcon else item.icon, contentDescription = null, tint = own, modifier = Modifier.pop(index == selected, most = 1.16f).size(24.dp))
                             item.badge?.takeIf { index != selected }?.let { badge ->
                                 SteadyText {
                                     Text(

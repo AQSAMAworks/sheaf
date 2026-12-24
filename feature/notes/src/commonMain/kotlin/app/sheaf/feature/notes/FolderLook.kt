@@ -2,7 +2,6 @@
 package app.sheaf.feature.notes
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +50,18 @@ import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.folderIcon
 import app.sheaf.core.designsystem.folderTones
 import app.sheaf.core.model.Folder
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import app.sheaf.core.designsystem.motion.animateColorAsState
+import app.sheaf.core.designsystem.motion.animateDpAsState
+import app.sheaf.core.designsystem.motion.animateFloatAsState
+import app.sheaf.core.designsystem.motion.bounceOn
+import app.sheaf.core.designsystem.motion.pop
+import app.sheaf.core.designsystem.motion.spring
+import app.sheaf.core.designsystem.motion.squish
 
 /** A folder's icon: its own, else the plain folder (filled when it is the list on show). */
 internal fun folderIcon(folder: Folder?, selected: Boolean = false): ImageVector = folderIcon(folder?.icon, selected)
@@ -87,7 +98,7 @@ fun FolderLookSheet(folder: Folder, onChange: (color: String?, icon: String?) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 val tones = folderTones(shown)
                 Box(
-                    Modifier.size(56.dp).clip(MaterialTheme.shapes.large)
+                    Modifier.size(56.dp).bounceOn(color to icon).clip(MaterialTheme.shapes.large)
                         .background(tones?.container ?: MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -101,7 +112,7 @@ fun FolderLookSheet(folder: Folder, onChange: (color: String?, icon: String?) ->
             Spacer(Modifier.height(20.dp))
             Text(strings.folderColor, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(12.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Swatch(null, strings.plainFolder, chosen = color == null) {
                     color = null
                     onChange(null, icon)
@@ -136,38 +147,51 @@ fun FolderLookSheet(folder: Folder, onChange: (color: String?, icon: String?) ->
     }
 }
 
+/** One colour to give a folder: its dot, which draws in as a ring closes around it once it is chosen. */
 @Composable
-private fun Swatch(color: FolderColor?, name: String, chosen: Boolean, onClick: () -> Unit) {
+internal fun Swatch(color: FolderColor?, name: String, chosen: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val fill = color?.let { scheme.folderTones(it).accent } ?: scheme.surfaceContainerHighest
-    Box(
-        Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .border(if (chosen) 3.dp else 1.dp, if (chosen) scheme.onSurface else scheme.outlineVariant, CircleShape)
-            .padding(if (chosen) 5.dp else 0.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = name },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (chosen && color == null) Icon(Icons.Rounded.Check, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-    }
-}
-
-@Composable
-private fun IconChoice(icon: ImageVector, name: String, chosen: Boolean, tint: Color, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
+    val drawnIn by animateFloatAsState(if (chosen) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 520f), label = "swatch")
     Box(
         Modifier
             .size(48.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .background(if (chosen) scheme.secondaryContainer else scheme.surfaceContainerHigh)
+            .squish()
+            .clip(CircleShape)
+            .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = name }
+            .drawBehind {
+                val ring = 2.5.dp.toPx()
+                val whole = 19.dp.toPx()
+                drawCircle(fill, radius = whole - 4.dp.toPx() * drawnIn)
+                if (color == null) drawCircle(scheme.outlineVariant, radius = whole - 4.dp.toPx() * drawnIn, style = Stroke(1.dp.toPx()))
+                if (drawnIn > 0f) drawCircle(scheme.primary, radius = whole + 1.dp.toPx(), alpha = drawnIn.coerceIn(0f, 1f), style = Stroke(ring))
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (chosen) {
+            val ink = if (color == null) scheme.onSurfaceVariant else if (fill.luminance() > 0.4f) Color.Black.copy(alpha = 0.75f) else Color.White
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp).graphicsLayer { scaleX = drawnIn; scaleY = drawnIn })
+        }
+    }
+}
+
+/** One icon to give a folder, on a tile that rounds itself and fills once it is chosen. */
+@Composable
+internal fun IconChoice(icon: ImageVector, name: String, chosen: Boolean, tint: Color, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val corner by animateDpAsState(if (chosen) 24.dp else 14.dp, spring(dampingRatio = 0.6f, stiffness = 500f), label = "icon corner")
+    val ground by animateColorAsState(if (chosen) scheme.secondaryContainer else scheme.surfaceContainerHigh, label = "icon ground")
+    Box(
+        Modifier
+            .size(48.dp)
+            .squish()
+            .clip(RoundedCornerShape(corner))
+            .background(ground)
             .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = if (chosen) scheme.onSecondaryContainer else tint)
+        Icon(icon, contentDescription = null, tint = if (chosen) scheme.onSecondaryContainer else tint, modifier = Modifier.pop(chosen))
     }
 }

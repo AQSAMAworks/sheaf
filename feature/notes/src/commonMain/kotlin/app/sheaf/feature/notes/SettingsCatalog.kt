@@ -27,6 +27,7 @@ enum class SettingsPage(internal val synonyms: String) {
     Saving("backup data files transfer نسخ احتياطي بيانات ملفات نقل"),
     Privacy("security protect safe أمان حماية"),
     Experiments("beta labs try new features trial تجريبي جديد ميزات مختبر"),
+    Smoothness("performance speed fps frames jank lag stutter debug refresh rate hertz 120 أداء سرعة إطارات تقطيع بطء تعليق سلاسة هرتز معدل التحديث"),
     About("info app contact معلومات تطبيق"),
     ;
 
@@ -40,6 +41,7 @@ enum class SettingsPage(internal val synonyms: String) {
         Saving -> s.pageSaving
         Privacy -> s.pagePrivacy
         Experiments -> s.pageExperiments
+        Smoothness -> s.pageSmoothness
         About -> s.about
     }
 }
@@ -100,6 +102,10 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     ColorFromPicture(SettingsPage.Experiments, "image photo cover palette صورة غلاف ألوان"),
     PaintTicks(SettingsPage.Experiments, "swipe checklist todo several gesture قائمة مهام عدة إيماءة تحديد"),
 
+    FullRate(SettingsPage.Smoothness, "refresh rate hertz 60 90 120 144 display screen fast smooth battery معدل التحديث هرتز شاشة سريع سلس بطارية"),
+    TestSmoothness(SettingsPage.Smoothness, "performance benchmark fps frames jank lag stutter slow report debug أداء قياس إطارات تقطيع بطء تقرير"),
+    FrameMeter(SettingsPage.Smoothness, "fps frames counter overlay performance jank debug عداد إطارات أداء تقطيع"),
+
     Version(SettingsPage.About, "version update release number إصدار تحديث رقم"),
     Licence(SettingsPage.About, "license open source free gpl legal رخصة مصدر مفتوح مجاني قانوني"),
     ;
@@ -147,6 +153,9 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         CalendarInDock -> s.experimentCalendar.name
         ColorFromPicture -> s.experimentColor.name
         PaintTicks -> s.experimentPaint.name
+        FullRate -> s.fullRate
+        TestSmoothness -> s.testSmoothness
+        FrameMeter -> s.frameMeter
         Version -> s.appName
         Licence -> s.licence
     }
@@ -174,6 +183,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         CalendarInDock -> s.experimentCalendar.change
         ColorFromPicture -> s.experimentColor.change
         PaintTicks -> s.experimentPaint.change
+        TestSmoothness -> s.testSmoothnessHint
+        FrameMeter -> s.frameMeterHint
         Version -> s.aboutTagline
         else -> null
     }
@@ -219,6 +230,10 @@ internal data class SettingsOffer(
     val glass: Boolean = false,
     /** Glass is on, so which one is worth asking. */
     val glassOn: Boolean = false,
+    /** The platform says how its frames go, so they can be measured. */
+    val frames: Boolean = false,
+    /** The display can show more than it does unasked. */
+    val fullRate: Boolean = false,
 ) {
     fun has(setting: Setting): Boolean = when (setting) {
         Setting.DynamicColor -> dynamicColor
@@ -232,6 +247,8 @@ internal data class SettingsOffer(
         Setting.RemindersOff -> remindersOff
         Setting.LiquidGlass -> glass
         Setting.GlassKind -> glass && glassOn
+        Setting.FullRate -> fullRate
+        Setting.TestSmoothness, Setting.FrameMeter -> frames
         else -> true
     }
 
@@ -367,6 +384,8 @@ internal fun pageSummary(
     SettingsPage.Privacy -> if (settings.appLock) s.lockOn else s.lockOff
     // The glass is on its own page, among the looks.
     SettingsPage.Experiments -> s.experimentsOn((settings.experiments - Experiment.LiquidGlass).size)
+    // How it went is measured, not set; the page says it.
+    SettingsPage.Smoothness -> null
     SettingsPage.About -> if (version.isBlank()) null else s.version(version)
 }
 

@@ -137,6 +137,7 @@ import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.TextStyle as InlineStyle
 import kotlin.math.abs
 import kotlinx.coroutines.flow.first
+import app.sheaf.core.designsystem.motion.squish
 
 /**
  * What the toolbar knows about the caret: the focused block's kind, whether text is selected, and the styles that
@@ -753,7 +754,7 @@ private fun RowScope.GroupIcon(
 @Composable
 internal fun ToolButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Labelled(label) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(ControlHeight)) { Icon(icon, contentDescription = label) }
+        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.squish(enabled = enabled).size(ControlHeight)) { Icon(icon, contentDescription = label) }
     }
 }
 

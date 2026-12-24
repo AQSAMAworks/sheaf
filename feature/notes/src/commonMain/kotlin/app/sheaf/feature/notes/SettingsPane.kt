@@ -73,6 +73,7 @@ import app.sheaf.core.designsystem.onWindowGround
 import app.sheaf.core.designsystem.rememberGlassScene
 import app.sheaf.core.designsystem.scrollEdge
 import app.sheaf.core.designsystem.windowGround
+import app.sheaf.core.designsystem.motion.elastic
 
 /**
  * A page of settings: its name beside the way back, [above] staying put, and [content] scrolling under both. With glass
@@ -122,7 +123,7 @@ private fun SolidPage(title: String, onBack: (() -> Unit)?, modifier: Modifier, 
         Column(Modifier.fillMaxSize().padding(padding).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (above != null) Box(PageColumn) { above() }
             // The scroll takes the whole width, so the wheel works beside the column too.
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(position), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).fillMaxWidth().elastic().verticalScroll(position), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(PageColumn.padding(bottom = 32.dp), content = content)
             }
         }
@@ -155,7 +156,7 @@ private fun GlassPage(title: String, onBack: (() -> Unit)?, modifier: Modifier, 
         val under = floating.maxOfOrNull { it.height } ?: 0
         val lying = subcompose("page") {
             Column(
-                Modifier.fillMaxSize().glassScene(page).windowGround().imePadding().verticalScroll(position),
+                Modifier.fillMaxSize().glassScene(page).windowGround().imePadding().elastic().verticalScroll(position),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Column(PageColumn.padding(top = under.toDp(), bottom = 32.dp).navigationBarsPadding(), content = content)

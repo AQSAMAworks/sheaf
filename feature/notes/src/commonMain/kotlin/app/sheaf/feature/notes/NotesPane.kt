@@ -209,6 +209,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
+import kotlinx.coroutines.flow.first
 
 /**
  * The list of notes in one [view], with everything done to notes from a list.
@@ -434,7 +435,8 @@ fun NotesPane(
     }
     // A locked note's words aren't copied from a list, so neither is a selection holding one.
     val copyable = current.none { it.details.locked && it.id in state.selection }
-    val allPinned = state.selection.all { id -> current.firstOrNull { it.id == id }?.pinned == true }
+    // Of none picked, as while the bar leaves, nothing is said to be pinned.
+    val allPinned = state.selecting && state.selection.all { id -> current.firstOrNull { it.id == id }?.pinned == true }
     val byId by remember(library, current) { lazy(LazyThreadSafetyMode.NONE) { (library + current).associateBy { it.id } } }
     val mark = SheafTheme.extras.mark
     val onMark = SheafTheme.extras.onMark
@@ -919,18 +921,16 @@ fun NotesPane(
     FolderDialogs(notes, folderWrites, folderDialog, onDone = { folderDialog = null }, onDeleted = { onViewChange(NoteView.All) })
 
     moving?.let { ids ->
-        val shared = ids.map { id -> current.firstOrNull { it.id == id }?.folder }.distinct().singleOrNull()
+        val from = ids.mapNotNull { id -> current.firstOrNull { it.id == id } }.associate { it.id to it.folder }
+        val places = from.values.distinct()
         FolderPickerSheet(
             notes = notes,
-            current = shared,
+            current = places.singleOrNull(),
+            mixed = places.size > 1,
             onPick = { folder ->
                 moving = null
                 state.clearSelection()
-                scope.launch {
-                    ids.forEach { notes.moveNote(it, folder) }
-                    val name = if (folder == null) strings.noFolder else folderMap[folder]?.name ?: strings.folder
-                    snackbar.showSnackbar(strings.movedToFolder(name), duration = SnackbarDuration.Short)
-                }
+                actions.move(from, folder)
             },
             onDismiss = { moving = null },
         )
@@ -1027,6 +1027,15 @@ private class NoteActions(
     }
 
     fun emptyTrash() = scope.launch { notes.emptyTrash() }
+
+    /** Moves the notes to [folder], each from the folder it is in ([from]), where Undo puts it back. */
+    fun move(from: Map<NoteId, FolderId?>, folder: FolderId?) = scope.launch {
+        notes.moveNotes(from.keys, folder)
+        // Read now, as the folder may have been made for this.
+        val name = if (folder == null) strings.noFolder else notes.folders.first().firstOrNull { it.id == folder }?.name ?: strings.folder
+        val result = snackbar.showSnackbar(strings.movedToFolder(name), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
+        if (result == SnackbarResult.ActionPerformed) from.forEach { (id, was) -> notes.moveNote(id, was) }
+    }
 
     /**
      * Keeps a list as it was put by hand: [listed] is all of it, top to bottom, and it was sorted by [sort] until now.
@@ -1851,7 +1860,7 @@ private fun SearchResults(
                 modifier = Modifier.padding(horizontal = Gutter + 8.dp, vertical = 16.dp),
             )
             scoped.isEmpty() -> EmptyState(Icons.Outlined.SearchOff, strings.results(0, settled.trim()), strings.noResultsHint)
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize().elastic(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item(key = "count") {
                     val query = settled.trim()
                     SectionHeader(if (capped) strings.resultsAtLeast(scoped.size, query) else strings.results(scoped.size, query))

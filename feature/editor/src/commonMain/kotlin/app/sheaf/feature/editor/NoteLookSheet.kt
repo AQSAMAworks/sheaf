@@ -84,6 +84,7 @@ import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.PaperStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import app.sheaf.core.designsystem.motion.squish
 
 /** The system's typeface for this choice; null leaves the app's own. */
 internal val NoteFont.family: FontFamily?
@@ -128,7 +129,7 @@ internal fun NoteLookSheet(
     }
     SheafSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        tall = true,
         sheetMaxWidth = 520.dp,
         containerColor = SheafTheme.extras.paperFloat,
         scrimColor = Color.Transparent,
@@ -233,7 +234,7 @@ private fun ColorDot(color: Color?, label: String, selected: Boolean, icon: Imag
     val inner by animateDpAsState(if (selected) 30.dp else 36.dp, MaterialTheme.motionScheme.fastSpatialSpec())
     val fill = color ?: scheme.surfaceContainerHighest
     Box(
-        Modifier.size(52.dp).selectable(selected, role = Role.RadioButton, onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(52.dp).squish().selectable(selected, role = Role.RadioButton, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         if (selected) Box(Modifier.size(42.dp).border(2.5.dp, scheme.primary, CircleShape))
@@ -279,7 +280,7 @@ private fun ChoiceCard(selected: Boolean, onClick: () -> Unit, modifier: Modifie
         shape = MaterialTheme.shapes.large,
         color = if (selected) scheme.primary else scheme.surfaceContainerLowest,
         contentColor = if (selected) scheme.onPrimary else scheme.onSurface,
-        modifier = modifier,
+        modifier = modifier.squish(),
     ) {
         Column(
             Modifier.heightIn(min = 76.dp).padding(horizontal = 4.dp, vertical = 10.dp),

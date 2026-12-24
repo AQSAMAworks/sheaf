@@ -56,6 +56,7 @@ import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.sheaf.core.designsystem.motion.squish
 
 /** The format chosen last, kept while the app runs so the next export starts from it. */
 private var lastFormat = ExportFormat.Pdf
@@ -214,7 +215,7 @@ private fun FormatCard(
         color = container,
         shape = MaterialTheme.shapes.extraLarge,
         border = BorderStroke(2.dp, outline),
-        modifier = modifier.fillMaxHeight().semantics { role = Role.RadioButton },
+        modifier = modifier.fillMaxHeight().squish(tilt = 3f).semantics { role = Role.RadioButton },
     ) {
         Column(Modifier.padding(16.dp).heightIn(min = 132.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Surface(
