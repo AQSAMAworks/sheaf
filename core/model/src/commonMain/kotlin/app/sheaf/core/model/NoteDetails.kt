@@ -27,7 +27,7 @@ data class NoteDetails(
     val remindAt: Long? = null,
 )
 
-/** The typefaces a note can take: all of them the system's own, so nothing is bundled and Arabic has each. */
+/** The typefaces a note can take: the fonts chosen in the settings, or a kind of letter from the system, which has each in Arabic too. */
 enum class NoteFont {
     Default,
     Serif,

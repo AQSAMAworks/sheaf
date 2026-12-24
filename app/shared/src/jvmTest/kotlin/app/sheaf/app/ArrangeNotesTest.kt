@@ -102,6 +102,65 @@ class ArrangeNotesTest {
     }
 
     @Test
+    fun aHoldInAnyListMovesANoteAndCanBeUndone() {
+        for (layout in LibraryLayout.entries) {
+            val app = library(listOf("Aaa", "Bbb", "Ccc", "Ddd")) { copy(defaultView = layout) }
+            app.run {
+                val a = placeOf("Aaa")
+                val b = placeOf("Bbb")
+                val grab = if (layout == LibraryLayout.List) Offset(a.left + 60f, a.center.y) else a.center + Offset(0f, 10f)
+                val step = if (layout == LibraryLayout.List) Offset(0f, b.center.y - a.center.y + 8f) else b.center - a.center + Offset(0f, 8f)
+                drag(grab, grab + step, hold = true)
+                assertEquals(NoteSort.Manual, runBlocking { app.settings.settings.first() }.sort, "$layout")
+                assertEquals(listOf("Bbb", "Aaa", "Ccc", "Ddd"), app.order(), "$layout")
+                // Carrying a note doesn't leave it picked.
+                onNodeWithText(s.selectedCount(1)).assertDoesNotExist()
+                onNodeWithText(s.undoAction).performClick()
+                settleUi()
+                assertEquals(NoteSort.Edited, runBlocking { app.settings.settings.first() }.sort, "$layout")
+                assertTrue(placeOf("Aaa").let { it.top <= placeOf("Bbb").top && it.left <= placeOf("Bbb").left }, "$layout")
+            }
+        }
+    }
+
+    @Test
+    fun aHoldLetGoWhereItIsPicksTheNoteAndMovesNothing() {
+        val app = library(listOf("Aaa", "Bbb", "Ccc")) { copy(defaultView = LibraryLayout.Gallery) }
+        app.run {
+            val before = placeOf("Aaa")
+            onRoot().performTouchInput {
+                down(before.center)
+                advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+                moveBy(Offset(2f, 1f))
+                up()
+            }
+            settleUi()
+            onNodeWithText(s.selectedCount(1)).assertIsDisplayed()
+            // Nothing on the page moves for the marks to show.
+            assertEquals(before, placeOf("Aaa"))
+            assertEquals(NoteSort.Edited, runBlocking { app.settings.settings.first() }.sort)
+        }
+    }
+
+    @Test
+    fun aPageWithNothingToScrollGivesUnderTheFingerAndComesBack() {
+        library(listOf("Only")).run {
+            val before = placeOf("Only")
+            onRoot().performTouchInput {
+                down(Offset(200f, 500f))
+                repeat(10) { moveBy(Offset(0f, 20f), delayMillis = 16) }
+            }
+            mainClock.advanceTimeByFrame()
+            val pulled = placeOf("Only")
+            assertTrue(pulled.top > before.top + 20f, "${before.top} to ${pulled.top}")
+            assertTrue(pulled.top < before.top + 150f, "it resists: ${before.top} to ${pulled.top}")
+            onRoot().performTouchInput { up() }
+            settleUi()
+            assertEquals(before.top, placeOf("Only").top, 0.5f)
+        }
+    }
+
+    @Test
     fun aLongListScrollsUnderACarriedNote() {
         val app = library((1..40).map { "Note number $it." })
         app.run {

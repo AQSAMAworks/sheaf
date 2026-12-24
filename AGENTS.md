@@ -43,6 +43,8 @@ they report changes and redraw from the engine. The README has the full picture.
   each row reads its own block, and what isn't drawn from the whole note takes its part with `collectPart` or
   `derivedStateOf`. Compose compares the model's classes by contents (`compose-stability.conf`), so keep them immutable.
   The benchmarks are in the README.
+  On a phone, `FrameWatch` (`:core:designsystem`, `frames`) counts frames for the Smoothness page and its gauge, from the
+  platform's `FrameSource`. To see a movement frame by frame, use `FilmStrips.kt`.
 - Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
 - Build and test everything: `./gradlew build`. CI runs `scripts/ci.sh`, one Gradle run on one machine, so a new
   module's tests need `jvmTest` to run there. The Rust core alone:
@@ -57,6 +59,7 @@ they report changes and redraw from the engine. The README has the full picture.
   window width (`ShellLayout`): under 600dp the list then the editor, with a dock (`PhoneDock`, on `PeekNav` in
   `:core:designsystem`) and a drawer that pushes the page aside (`PushDrawer`); 600 to 1200dp a
   navigation rail | list | editor; from 1200dp a permanent drawer | list | editor.
+  What scrolls gets `Modifier.elastic()` and what is pressed `Modifier.squish()`, before its clickable.
   Everything moves at one pace (`PACE`): take `tween`, `spring`, `fadeIn`, `animateFloatAsState` and the like from
   `app.sheaf.core.designsystem.motion`, not from Compose, and write Material's own times.
   Vibrate through the helpers in `Haptics.kt`, by meaning; put what is drawn on a selected fill inside `SelectedInk`.
@@ -64,7 +67,8 @@ they report changes and redraw from the engine. The README has the full picture.
   `Modifier.glass`, bottom sheets with `SheafSheet` and menus with `SheafMenu`, which are plain surfaces while it is off,
   and lay a screen on `Modifier.windowGround()`. The page under the glass is recorded with `glassScene`; never put glass
   inside the scene it looks through to, on other glass, or on a note.
-  Icons are Material icons (`material-icons-extended`, Apache-2.0); the font is the system font. Sheaf matches the
+  Icons are Material icons (`material-icons-extended`, Apache-2.0). The font is the system's until someone chooses one
+  of those in `BundledFonts.kt`; the files are unchanged from their makers, so keep them so (OFL), licences beside them. Sheaf matches the
   feature depth of a mature notes app, but never copy another app's look, icons, fonts, names or artwork.
   Settled design decisions, with their reasons and the accepted feel, are in `docs/design/craft.md`: read it before
   changing navigation, gestures or motion.

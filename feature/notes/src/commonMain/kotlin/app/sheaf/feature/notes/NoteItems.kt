@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.motion.squish
+import app.sheaf.core.designsystem.motion.tween
+import app.sheaf.core.designsystem.motion.spring
+import app.sheaf.core.designsystem.motion.scaleOut
+import app.sheaf.core.designsystem.motion.scaleIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.fadeIn
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -185,6 +196,25 @@ internal fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier, acc
     )
 }
 
+/**
+ * The mark of a [picked] note, on the outer corner of its row or card. It lies over the corner rather than beside the
+ * words, so nothing on the page moves aside when picking begins or ends; what isn't picked simply has none.
+ */
+@Composable
+internal fun BoxScope.PickedBadge(picked: Boolean) {
+    AnimatedVisibility(
+        picked,
+        Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-7).dp),
+        enter = scaleIn(spring(dampingRatio = 0.5f, stiffness = 520f), initialScale = 0.3f) + fadeIn(tween(80)),
+        exit = scaleOut(tween(130), targetScale = 0.4f) + fadeOut(tween(130)),
+    ) {
+        val colors = MaterialTheme.colorScheme
+        Box(Modifier.size(28.dp).background(colors.surface, CircleShape).padding(2.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
 /** The gap between rows of a segmented group. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal val SegmentGap: Dp get() = ListItemDefaults.SegmentedGap
@@ -203,8 +233,8 @@ internal fun SectionHeader(text: String, modifier: Modifier = Modifier, inset: D
 /**
  * One note in a list: its title, the start of its text, then a line that always starts with the time and goes on
  * with its checklist progress, folder and tags, with the note's first picture at the end. The time has the same
- * place on every row, with or without a picture, so the eye finds it without looking. In selection mode a check
- * mark leads the row and a picked row is outlined. The pin sits at the end of the title's line, so the title always
+ * place on every row, with or without a picture, so the eye finds it without looking. A picked row is outlined and has
+ * the mark of it on its corner. The pin sits at the end of the title's line, so the title always
  * starts where the text under it does. Without [onLongClick] a long press does nothing (search results).
  *
  * [tight] is a narrow pane at a large font size: the title keeps to one line, the text gets three, and the picture
@@ -232,79 +262,80 @@ internal fun NoteRow(
     tight: Boolean = false,
     folder: Folder? = null,
     day: String? = null,
+    /** Being carried about, off the page. */
+    lifted: Boolean = false,
 ) {
     // The outline and the badges lie outside the fill, so they keep the theme's own colour.
     val accent = MaterialTheme.colorScheme.primary
-    SelectedInk(selected || active) {
-        val strings = SheafTheme.strings
-        val colors = MaterialTheme.colorScheme
-        val besidePicture = note.thumbnail != null && !tight
-        SegmentedListItem(
-            selected = selected || active,
-            onClick = onClick,
-            onLongClick = onLongClick,
-            onLongClickLabel = if (onLongClick != null) strings.noteActions else null,
-            shapes = segmentShapes(index, count),
-            colors = rowColors(washColor(note)),
-            modifier = modifier
-                .then(if (selecting && selected) Modifier.border(2.dp, accent, PickedShape) else Modifier)
-                .semantics {
-                    if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
-                },
-            leadingContent = if (selecting) {
-                { SelectionMark(selected) }
-            } else {
-                null
-            },
-            trailingContent = note.thumbnail?.takeIf { besidePicture }?.let { hash -> { NoteThumbnail(notes, hash, 56.dp) } },
-            supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val body = previewText ?: supporting?.let(::AnnotatedString)
-                        ?: if (showPreview) {
-                            // A note that is all recording isn't one with nothing in it.
-                            val none = if (note.voiceMs > 0) "" else strings.noAdditionalText
-                            AnnotatedString(if (note.underHeadline.isBlank()) none else rowPreview(note.underHeadline, note.tags))
-                        } else {
-                            null
+    Box(modifier.squish()) {
+        SelectedInk(selected || active) {
+            val strings = SheafTheme.strings
+            val colors = MaterialTheme.colorScheme
+            val besidePicture = note.thumbnail != null && !tight
+            SegmentedListItem(
+                selected = selected || active,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = if (onLongClick != null) strings.noteActions else null,
+                shapes = segmentShapes(index, count),
+                colors = rowColors(washColor(note)),
+                elevation = ListItemDefaults.elevation(elevation = if (lifted) 8.dp else 0.dp),
+                modifier = Modifier
+                    .then(if (selecting && selected) Modifier.border(2.dp, accent, PickedShape) else Modifier)
+                    .semantics {
+                        if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
+                    },
+                trailingContent = note.thumbnail?.takeIf { besidePicture }?.let { hash -> { NoteThumbnail(notes, hash, 56.dp) } },
+                supportingContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val body = previewText ?: supporting?.let(::AnnotatedString)
+                            ?: if (showPreview) {
+                                // A note that is all recording isn't one with nothing in it.
+                                val none = if (note.voiceMs > 0) "" else strings.noAdditionalText
+                                AnnotatedString(if (note.underHeadline.isBlank()) none else rowPreview(note.underHeadline, note.tags))
+                            } else {
+                                null
+                            }
+                        if (note.details.locked) {
+                            LockedLine()
+                        } else if (body != null && body.isNotEmpty()) {
+                            Text(
+                                body,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                                maxLines = if (tight) 3 else 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                    if (note.details.locked) {
-                        LockedLine()
-                    } else if (body != null && body.isNotEmpty()) {
-                        Text(
-                            body,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                            maxLines = if (tight) 3 else 2,
-                            overflow = TextOverflow.Ellipsis,
+                        if (tight) {
+                            note.thumbnail?.let { hash ->
+                                NoteThumbnail(notes, hash, size = null, modifier = Modifier.fillMaxWidth().height(72.dp))
+                            }
+                        }
+                        NoteMeta(note, folderName, strings, time = time, folder = folder, day = day)
+                    }
+                },
+            ) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        titleText?.let { withEmoji(note, it) } ?: AnnotatedString(noteName(note, strings)),
+                        style = rowTitleStyle(),
+                        maxLines = if (tight) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (note.pinned) {
+                        Icon(
+                            Icons.Rounded.PushPin,
+                            contentDescription = strings.pinned,
+                            tint = colors.primary,
+                            modifier = Modifier.padding(top = 3.dp).size(16.dp),
                         )
                     }
-                    if (tight) {
-                        note.thumbnail?.let { hash ->
-                            NoteThumbnail(notes, hash, size = null, modifier = Modifier.fillMaxWidth().height(72.dp))
-                        }
-                    }
-                    NoteMeta(note, folderName, strings, time = time, folder = folder, day = day)
-                }
-            },
-        ) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    titleText?.let { withEmoji(note, it) } ?: AnnotatedString(noteName(note, strings)),
-                    style = rowTitleStyle(),
-                    maxLines = if (tight) 1 else 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (note.pinned) {
-                    Icon(
-                        Icons.Rounded.PushPin,
-                        contentDescription = strings.pinned,
-                        tint = colors.primary,
-                        modifier = Modifier.padding(top = 3.dp).size(16.dp),
-                    )
                 }
             }
         }
+        PickedBadge(selecting && selected)
     }
 }
 
@@ -512,84 +543,82 @@ internal fun GalleryCard(
 ) {
     // The outline and the badges lie outside the fill, so they keep the theme's own colour.
     val accent = MaterialTheme.colorScheme.primary
-    SelectedInk(selected || active) {
-        val strings = SheafTheme.strings
-        val colors = MaterialTheme.colorScheme
-        val highlighted = selected || active
-        Card(
-            modifier = modifier
-                .clip(MaterialTheme.shapes.largeIncreased)
-                .combinedClickable(
-                    role = Role.Button,
-                    onClick = onClick,
-                    onLongClick = onLongClick,
-                    onLongClickLabel = strings.noteActions,
-                )
-                .semantics(mergeDescendants = true) {
-                    if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
-                },
-            shape = MaterialTheme.shapes.largeIncreased,
-            colors = CardDefaults.cardColors(
-                containerColor = when {
-                    highlighted -> colors.secondaryContainer
-                    else -> noteWash(washColor(note))
-                },
-                contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
-            ),
-            // While picking, a picked card is outlined too, so picked and not picked differ by more than a tint.
-            border = if (selecting && selected) BorderStroke(2.dp, accent) else null,
-        ) {
-            // The card takes its cell's whole width, so the badges sit in its corners in either direction.
-            Box(Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth()) {
-                    note.thumbnail?.let { NoteThumbnail(notes, it, size = null, modifier = Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else 4f / 3f)) }
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        // Without a picture the badges sit over the title's line: it keeps clear of them.
-                        val overTitle = note.thumbnail == null
-                        Text(
-                            noteName(note, strings),
-                            style = rowTitleStyle(),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(
-                                start = if (overTitle && selecting) BadgeClearance else 0.dp,
-                                end = if (overTitle && (note.pinned || handle)) BadgeClearance else 0.dp,
-                                top = if (overTitle && (selecting || note.pinned || handle)) 6.dp else 0.dp,
-                            ),
-                        )
-                        val preview = rowPreview(note.underHeadline, note.tags)
-                        if (note.details.locked) {
-                            LockedLine()
-                        } else if (preview.isNotBlank()) {
+    Box(modifier.squish(tilt = CardLean)) {
+        SelectedInk(selected || active) {
+            val strings = SheafTheme.strings
+            val colors = MaterialTheme.colorScheme
+            val highlighted = selected || active
+            Card(
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.largeIncreased)
+                    .combinedClickable(
+                        role = Role.Button,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                        onLongClickLabel = strings.noteActions,
+                    )
+                    .semantics(mergeDescendants = true) {
+                        if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
+                    },
+                shape = MaterialTheme.shapes.largeIncreased,
+                colors = CardDefaults.cardColors(
+                    containerColor = when {
+                        highlighted -> colors.secondaryContainer
+                        else -> noteWash(washColor(note))
+                    },
+                    contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
+                ),
+                // While picking, a picked card is outlined too, so picked and not picked differ by more than a tint.
+                border = if (selecting && selected) BorderStroke(2.dp, accent) else null,
+            ) {
+                // The card takes its cell's whole width, so the badges sit in its corners in either direction.
+                Box(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth()) {
+                        note.thumbnail?.let { NoteThumbnail(notes, it, size = null, modifier = Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else 4f / 3f)) }
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // Without a picture the badges sit over the title's line: it keeps clear of them.
+                            val overTitle = note.thumbnail == null
                             Text(
-                                preview,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                                maxLines = if (note.thumbnail != null) 3 else 7,
+                                noteName(note, strings),
+                                style = rowTitleStyle(),
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(end = if (overTitle && (note.pinned || handle)) BadgeClearance else 0.dp),
                             )
+                            val preview = rowPreview(note.underHeadline, note.tags)
+                            if (note.details.locked) {
+                                LockedLine()
+                            } else if (preview.isNotBlank()) {
+                                Text(
+                                    preview,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = if (note.thumbnail != null) 3 else 7,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            // The time leads the meta line here too, as on every list row.
+                            NoteMeta(note, folderName, strings, time, folder = folder, day = day)
                         }
-                        // The time leads the meta line here too, as on every list row.
-                        NoteMeta(note, folderName, strings, time, folder = folder, day = day)
                     }
-                }
-                // The pin stays at the top end while notes are picked; the pick mark takes the top start.
-                if (handle) {
-                    CardBadge(Modifier.align(Alignment.TopEnd)) {
-                        Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    if (handle) {
+                        CardBadge(Modifier.align(Alignment.TopEnd)) {
+                            Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        }
+                    } else if (note.pinned) {
+                        CardBadge(Modifier.align(Alignment.TopEnd)) {
+                            Icon(Icons.Rounded.PushPin, contentDescription = strings.pinned, tint = accent, modifier = Modifier.size(18.dp))
+                        }
                     }
-                } else if (note.pinned) {
-                    CardBadge(Modifier.align(Alignment.TopEnd)) {
-                        Icon(Icons.Rounded.PushPin, contentDescription = strings.pinned, tint = accent, modifier = Modifier.size(18.dp))
-                    }
-                }
-                if (selecting) {
-                    CardBadge(Modifier.align(Alignment.TopStart)) { SelectionMark(selected, Modifier.size(22.dp), accent) }
                 }
             }
         }
+        PickedBadge(selecting && selected)
     }
 }
+
+/** How far a card leans, in degrees, towards the corner it is pressed at. */
+private const val CardLean = 2.5f
 
 /** Room a card's title leaves for a corner badge: the badge's 32dp and its 8dp inset, less the card's padding. */
 private val BadgeClearance = 28.dp

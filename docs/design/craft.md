@@ -2,7 +2,7 @@
 
 The app's brief for the `app-craft` skill. Correct it when the code or the owner says otherwise.
 
-Updated 23 December 2026 after the owner's first days with PR #22 on their phone. PR #19 rebuilt the phone's structure on top of PR #15, and #22 added sync, the calendar, a note's own look and ink over it. Notes app, Compose Multiplatform for Android and desktop.
+Updated 24 December 2026, when the owner found the app fast but lifeless; see Life and feel. Before that, 23 December 2026 after the owner's first days with PR #22 on their phone. PR #19 rebuilt the phone's structure on top of PR #15, and #22 added sync, the calendar, a note's own look and ink over it. Notes app, Compose Multiplatform for Android and desktop.
 
 **Job:** catch a thought in seconds, find it again without filing it.
 
@@ -109,15 +109,36 @@ The owner asked for these on 23 December 2026, with June as the thing to beat. B
 | Backups come by the calendar, by how many notes changed, or both, and only when something changed | Ten quiet days need no copy; one busy day does | A schedule alone |
 | What a table is saved as is asked when it is saved, not in the settings | The save button already offers both | A setting that says it twice |
 
+### Life and feel
+
+On 24 December 2026 the owner sent a recording from their phone: "excellent, but it lacks life", with some movements "far too fast and broken". They left the design to us. Built, tested and rendered here; **nothing below has been felt on a phone yet**.
+
+| Asked | Decision | Why | Instead of |
+| --- | --- | --- | --- |
+| "No animations, some things very fast and choppy" | `PACE` goes from 5 to 1.2: near Material's own times | At five times the speed a movement is three frames, which reads as a stutter. The speed they asked for the day before was in the waiting, and that stays | Slowing single movements by hand |
+| "It would be nice if the page stretched a little under my finger" | `Modifier.elastic()` on every page that scrolls: it stretches past its end, also with nothing to scroll, and springs back | A page that answers a finger feels held | Android's own stretch, which does nothing on a page that fits |
+| "Pressing a button should be somewhat fun" | `Modifier.squish()`: what is pressed gives a few dp under the finger and springs back; tiles lean towards it. What gets chosen pops (`pop`, `bounceOn`). Still no vibration on a plain tap | The same few dp on a small button and a wide row, so nothing looks as if it collapses | A ripple alone |
+| "Many things have a handle but stop at half the screen" | Sheets with more to show (`SheafSheet(tall = true)`: emoji, fonts) open half-way and go up to the top; the others, a note's look among them, open as tall as what they hold. A sheet waits for the keyboard to leave | A handle promises that it can be pulled | |
+| "Adding a folder, or a note to a folder, is still not pretty" | One sheet of cards in the folders' own colours. "New folder" turns the same sheet into the form, with the folder drawn as it is made. The pick is marked before the sheet leaves | Choosing and making are one errand | A list of rows, and a dialog over the sheet |
+| "Reordering must work with a long press too" | Holding a note and carrying it puts it where it is let go. That starts "My order" from what was on screen, with Undo. Carried to the edge it opens the drawer, to go into a folder | The hold was already there, and led only to folders | Only the sort menu |
+| "Add debugging and performance tests in the app" | A Smoothness page: a test that uses the app by itself on the person's own notes for some 15 seconds and says in words which place stutters and what held it, with a report to share; and a gauge that floats over the app | Only the phone itself can say it, and a number alone helps nobody | A developer's overlay |
+| | The app asks for the display's full speed, with a switch | Frames in the recording were 33 ms apart in slow movements, which may be the display and not the app. The test tells the two apart ("ready in time, shown slowly") | |
+| The eighteen fonts | An Arabic and a Latin font, chosen apart, for notes in the default typeface, and with a switch for the whole app | An Arabic note has English words in it | One list of eighteen |
+| | A note grows out of its card and shrinks back into it, and follows a Back gesture | It says where the note went | |
+
+Mixing two fonts in one text needs Android 10. On older phones and on the desktop a chosen Arabic font writes the Latin letters too, and the settings say so.
+
+*To ask on the phone:* is 1.2 right, or still too quick? Does the stretch ever fight a pull? What does the smoothness test say with glass on and with glass off?
+
 ### Pace
 
-The owner asked for everything (opening, writing, search, animations) to be at least five times faster, 23 December 2026.
+The owner asked for everything (opening, writing, search, animations) to be at least five times faster, 23 December 2026. A day later they found the movements too fast (see Life and feel), so the number below changed; the rest stands.
 
 | Decision | Why | Instead of |
 | --- | --- | --- |
-| One number, `PACE` in `:core:designsystem`'s `motion` package, makes every movement five times quicker than Material's own times. Code goes on writing Material's times and springs, and imports `tween`, `spring`, `fadeIn` and the rest from that package; `PaceTest` checks | Each movement keeps its shape and its place among the others, and the pace can be tuned once, on a phone | Shorter times written at each of a hundred places |
+| One number, `PACE` in `:core:designsystem`'s `motion` package, sets how much quicker than Material's own times every movement is: 5 at first, 1.2 since 24 December 2026. Code goes on writing Material's times and springs, and imports `tween`, `spring`, `fadeIn` and the rest from that package; `PaceTest` checks | Each movement keeps its shape and its place among the others, and the pace can be tuned once, on a phone | Shorter times written at each of a hundred places |
 | What is timed for a person rather than moved is left alone: the hold before a gesture, a message's stay, the moment a ticked to-do waits before it goes, the mark on a setting that was searched for | Those are there to be read or to be taken back | One pace for every number in the app |
-| The opening reveal is over in about a tenth of a second, and a touch goes through it to the notes under it | An app that is ready shouldn't make anyone watch it open | The two thirds of a second it held the screen |
+| The opening reveal is short, and a touch goes through it to the notes under it | An app that is ready shouldn't make anyone watch it open | The two thirds of a second it held the screen |
 | Search answers each letter as it is typed; the count and the results always belong to the words they name | The index answers in a few milliseconds, less than the wait that used to spare it | A pause before each search |
 | A list starts from what it last showed (`NoteRepository.lastSeen`) and is brought up to date a moment later | Coming back from a note shouldn't begin with an empty page | Reading the notes again first |
 

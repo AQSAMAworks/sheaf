@@ -23,6 +23,7 @@ import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.designsystem.motion.squish
 
 /** "Linked from", at the end of a note other notes link to: a quiet card for each, with the sentence around its link. */
 internal fun LazyListScope.linkedFrom(notes: List<Backlink>, strings: SheafStrings, sides: PaddingValues, onOpen: (NoteId) -> Unit) {
@@ -42,7 +43,7 @@ internal fun LazyListScope.linkedFrom(notes: List<Backlink>, strings: SheafStrin
             onClick = { onOpen(from.id) },
             color = SheafTheme.extras.paperCard,
             shape = MaterialTheme.shapes.large,
-            modifier = Modifier.padding(sides).padding(bottom = 8.dp).fillMaxWidth(),
+            modifier = Modifier.padding(sides).padding(bottom = 8.dp).squish().fillMaxWidth(),
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 val title = from.title.ifBlank { strings.untitled }

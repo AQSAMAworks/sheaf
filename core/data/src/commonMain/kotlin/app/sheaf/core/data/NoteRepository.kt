@@ -173,16 +173,31 @@ class NoteRepository(
      * itself isn't touched: it isn't edited, and nothing is synced.
      */
     suspend fun arrange(note: NoteId, after: NoteId?, before: NoteId?) {
+        reorder { order, live, resting -> order.place(note, after, before, live, resting) }
+    }
+
+    /**
+     * Makes [listed], the notes of one list as it stands on screen, this device's own order of them, whatever order it
+     * was in until now. Returns the order as it was, for [putOrderBack].
+     */
+    suspend fun arrangeAs(listed: List<NoteId>): NoteOrder = reorder { order, live, resting -> order.follow(listed, live, resting) }
+
+    /** Undoes [arrangeAs]. */
+    suspend fun putOrderBack(was: NoteOrder) {
+        reorder { _, _, _ -> was }
+    }
+
+    private suspend fun reorder(next: (order: NoteOrder, live: List<NoteSummary>, resting: Set<NoteId>) -> NoteOrder): NoteOrder =
         withContext(NonCancellable + io) {
             arranging.withLock {
+                val was = order()
                 val resting = store.listNotes(trashed = true).mapTo(HashSet()) { it.id }
-                val next = order().place(note, after, before, store.listNotes(trashed = false), resting)
-                store.setSetting(NOTE_ORDER, next.encode())
-                ownOrder = next
+                val order = next(was, store.listNotes(trashed = false), resting)
+                store.setSetting(NOTE_ORDER, order.encode())
+                ownOrder = order
+                was
             }
-        }
-        changed()
-    }
+        }.also { changed() }
 
     /** Results for [query], kept fresh as notes change. Empty for a blank query. */
     fun search(query: String, limit: Int = 50): Flow<List<SearchHit>> =

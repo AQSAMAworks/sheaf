@@ -81,6 +81,7 @@ import app.sheaf.core.model.NoteSummary
 import kotlinx.coroutines.launch
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.number
+import app.sheaf.core.designsystem.motion.squish
 
 /** What the options sheet can do with the note; null leaves an action out. */
 internal class NoteActions(
@@ -250,7 +251,7 @@ private fun Tile(icon: ImageVector, label: String, modifier: Modifier, on: Boole
         shape = if (lit) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large,
         color = if (lit) scheme.primary else scheme.surfaceContainerHigh,
         contentColor = if (lit) scheme.onPrimary else scheme.onSurface,
-        modifier = modifier.semantics {
+        modifier = modifier.squish().semantics {
             role = Role.Button
             if (on != null) toggleableState = ToggleableState(on)
         },
@@ -283,7 +284,7 @@ private fun Group(entries: List<Entry>, under: String? = null, more: @Composable
         entries.forEachIndexed { i, entry ->
             Surface(shape = joined(i, entries.size), color = scheme.surfaceContainerHigh, contentColor = if (entry.danger) scheme.error else scheme.onSurface) {
                 Column {
-                    Surface(onClick = entry.run, color = Color.Transparent, contentColor = if (entry.danger) scheme.error else scheme.onSurface) {
+                    Surface(onClick = entry.run, modifier = Modifier.squish(), color = Color.Transparent, contentColor = if (entry.danger) scheme.error else scheme.onSurface) {
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,

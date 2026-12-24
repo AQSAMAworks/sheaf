@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.app
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import app.sheaf.core.designsystem.EnglishStrings
+import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.Experiment
+import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.ThemeMode
+import kotlinx.coroutines.runBlocking
+import java.awt.Color
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.test.Test
+
+/**
+ * Movements, frame by frame, as strips to look at in `build/hillclimb`; skipped unless asked for by name:
+ *
+ * `./gradlew :app:shared:jvmTest --tests '*FilmStrips' -Dsheaf.shots=film-open`
+ */
+@OptIn(ExperimentalTestApi::class)
+class FilmStrips {
+    private val s = EnglishStrings
+
+    private fun asked(name: String) = System.getProperty("sheaf.shots").orEmpty().trim().let { it.isNotEmpty() && it in name }
+
+    private fun AppSettings.look() = copy(theme = ThemeMode.Dark, pureBlack = true, defaultView = LibraryLayout.Gallery)
+
+    private fun library(change: AppSettings.() -> AppSettings = { look() }) = AppHarness(change = change).apply {
+        note("# Books to read\n\n- [ ] The Left Hand of Darkness\n- [ ] A Wizard of Earthsea\n- [x] The Dispossessed")
+        note("# Weekend\n\nThe market opens at nine. Bread, olives and something green for the balcony, then the long way home by the river.")
+        note("# Bike\n\nNew brake pads, and the chain wants oil.")
+        note("# Letter to Mona\n\nI have been meaning to write since the spring, and here it is nearly winter again.")
+        runBlocking {
+            notes.createFolder("Home", null).let { notes.setFolderLook(it, "teal", "home") }
+            notes.createFolder("Work", null).let { notes.setFolderLook(it, "indigo", "work") }
+            notes.createFolder("Recipes", null)
+        }
+    }
+
+    /** Runs [act], then keeps [frames] pictures, one every [every] frames of 16 ms. */
+    private fun ComposeUiTest.film(name: String, frames: Int = 12, every: Int = 2, during: ComposeUiTest.(Int) -> Unit = {}, act: ComposeUiTest.() -> Unit) {
+        val shots = ArrayList<BufferedImage>()
+        mainClock.autoAdvance = false
+        act()
+        repeat(frames) { i ->
+            during(i)
+            repeat(every) { mainClock.advanceTimeByFrame() }
+            shots += (this as SkikoComposeUiTest).captureToImage().toAwtImage()
+        }
+        mainClock.autoAdvance = true
+        val across = minOf(frames, 6)
+        val gap = 6
+        val w = shots[0].width
+        val h = shots[0].height
+        val strip = BufferedImage(across * (w + gap), (frames + across - 1) / across * (h + gap), BufferedImage.TYPE_INT_RGB)
+        val g = strip.createGraphics()
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        g.color = Color(0xE0407B)
+        g.fillRect(0, 0, strip.width, strip.height)
+        shots.forEachIndexed { i, shot ->
+            g.drawImage(shot, i % across * (w + gap), i / across * (h + gap), null)
+            g.drawString("${(i + 1) * every * 16} ms", i % across * (w + gap) + 8, i / across * (h + gap) + 14)
+        }
+        g.dispose()
+        ImageIO.write(strip, "png", File("build/hillclimb").apply { mkdirs() }.resolve("$name.png"))
+    }
+
+    private fun ComposeUiTest.root() = onAllNodes(isRoot()).onFirst()
+
+    private fun ComposeUiTest.click(text: String) = onAllNodes(hasText(text)).onFirst().performClick()
+
+    @Test
+    fun open() {
+        if (!asked("film-open")) return
+        library().run {
+            film("film-open") { click("Weekend") }
+            settleUi()
+            film("film-open-back") { onAllNodes(hasContentDescription(s.backToNotes)).onFirst().performClick() }
+        }
+    }
+
+    @Test
+    fun openGlass() {
+        if (!asked("film-glass")) return
+        library { look().copy(experiments = setOf(Experiment.LiquidGlass, Experiment.CalendarInDock)) }.run {
+            film("film-glass") { click("Weekend") }
+        }
+    }
+
+    @Test
+    fun folders() {
+        if (!asked("film-folder")) return
+        val app = library()
+        app.run {
+            root().performTouchInput { longClick(Offset(100f, 420f)) }
+            settleUi()
+            film("film-folder-pick") { onAllNodes(hasText(s.move) or hasContentDescription(s.move)).onFirst().performClick() }
+            settleUi()
+            film("film-folder-new") { click(s.newFolder) }
+            settleUi()
+            film("film-folder-look", frames = 6) { onAllNodes(hasContentDescription(s.folderColorName("rose"))).onFirst().performClick() }
+        }
+    }
+
+    @Test
+    fun snackbar() {
+        if (!asked("film-snackbar")) return
+        val app = library { look().copy(theme = ThemeMode.Light) }
+        app.run {
+            root().performTouchInput { longClick(Offset(100f, 420f)) }
+            settleUi()
+            onAllNodes(hasText(s.move) or hasContentDescription(s.move)).onFirst().performClick()
+            settleUi()
+            film("film-snackbar", frames = 24) { onAllNodes(hasText("Home")).onLast().performClick() }
+        }
+    }
+
+}

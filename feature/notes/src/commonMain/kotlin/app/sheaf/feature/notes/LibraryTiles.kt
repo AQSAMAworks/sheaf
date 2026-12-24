@@ -95,6 +95,7 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
+import app.sheaf.core.designsystem.motion.squish
 
 /** One tile of the drawer: a smart view and what is in it just now. */
 private class Tile(
@@ -178,6 +179,7 @@ private fun TileCard(tile: Tile, notes: NoteRepository, selected: Boolean, alone
     Box(
         modifier
             .then(if (tile.drop != null) Modifier.noteDropTarget(tile.drop) else Modifier)
+            .squish(tilt = 3f)
             .graphicsLayer { scaleX = grow; scaleY = grow }
             .clip(MaterialTheme.shapes.large)
             .background(fill)
@@ -389,7 +391,7 @@ private fun DayNotes(day: WeekDay, onOpen: (NoteId) -> Unit, onCalendar: (Long?)
         }
         day.notes.take(DAY_NOTES).forEach { note ->
             Row(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(role = Role.Button) { onOpen(note.id) }.heightIn(min = 44.dp).padding(horizontal = 8.dp),
+                Modifier.fillMaxWidth().squish().clip(MaterialTheme.shapes.medium).clickable(role = Role.Button) { onOpen(note.id) }.heightIn(min = 44.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {

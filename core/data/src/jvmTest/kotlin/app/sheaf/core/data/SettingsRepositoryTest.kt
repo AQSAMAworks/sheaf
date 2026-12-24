@@ -34,6 +34,8 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import app.sheaf.core.model.ArabicFont
+import app.sheaf.core.model.LatinFont
 
 class SettingsRepositoryTest {
     private val dir = Files.createTempDirectory("sheaf-settings").toString()
@@ -65,6 +67,11 @@ class SettingsRepositoryTest {
         weekStart = WeekStart.Saturday,
         timeFormat = TimeFormat.Hours24,
         font = NoteFont.Serif,
+        arabicFont = ArabicFont.MarkaziText,
+        latinFont = LatinFont.SourceSans3,
+        fontEverywhere = true,
+        fullRate = false,
+        frameMeter = true,
         showNoteDate = false,
         saveTo = SaveTo.Folder,
         saveFolder = "/home/me/Papers",

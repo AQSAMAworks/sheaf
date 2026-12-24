@@ -45,11 +45,20 @@ data class AppSettings(
     val sidebar: SidebarLayout = SidebarLayout.Default,
     /** Small vibrations as the finger moves over choices, holds and swipes. */
     val haptics: Boolean = true,
+    /** Ask the display for as many frames a second as it can show. */
+    val fullRate: Boolean = true,
+    /** A small gauge floats over the app and counts its frames. */
+    val frameMeter: Boolean = false,
     /** The first day of a week in the calendar and the drawer. */
     val weekStart: WeekStart = WeekStart.System,
     val timeFormat: TimeFormat = TimeFormat.System,
     /** The typeface of notes that don't choose their own. */
     val font: NoteFont = NoteFont.Default,
+    /** The fonts of [NoteFont.Default], for Arabic and for Latin letters; null for the system's. */
+    val arabicFont: ArabicFont? = null,
+    val latinFont: LatinFont? = null,
+    /** The app itself is written in them too, not only the notes. */
+    val fontEverywhere: Boolean = false,
     /** Show the day, folder and tags of a note under its title. */
     val showNoteDate: Boolean = true,
     /** Where a saved PDF or picture goes. */

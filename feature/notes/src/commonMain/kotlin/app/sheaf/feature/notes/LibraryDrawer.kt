@@ -151,6 +151,8 @@ import app.sheaf.core.sync.SyncControls
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import app.sheaf.core.designsystem.motion.squish
+import app.sheaf.core.designsystem.motion.elastic
 
 /**
  * Every way into the notes, for a drawer that says what is in them before it is asked: the last seven days, a day at
@@ -245,7 +247,7 @@ fun LibraryDrawerContent(
                                 Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { words() }
                             }
                         } else {
-                            Button(onClick = { onNewNote(NewNoteKind.Text) }, modifier = shape, contentPadding = PaddingValues(horizontal = 20.dp)) { words() }
+                            Button(onClick = { onNewNote(NewNoteKind.Text) }, modifier = Modifier.squish().then(shape), contentPadding = PaddingValues(horizontal = 20.dp)) { words() }
                         }
                     }
                 }
@@ -303,7 +305,7 @@ fun LibraryDrawerContent(
         }
         Column(Modifier.fillMaxHeight()) {
             val rest = Modifier.weight(1f)
-            Column((if (glass) rest.glassScene(page).windowGround() else rest.fadingBottom(below && footFixed)).verticalScroll(scroll)) {
+            Column((if (glass) rest.glassScene(page).windowGround() else rest.fadingBottom(below && footFixed)).elastic().verticalScroll(scroll)) {
                 Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         if (editing) strings.sidebar else strings.appName,
@@ -379,7 +381,7 @@ private fun TagChips(tags: List<Tag>, current: NoteView?, onSelect: (NoteView) -
                 shape = CircleShape,
                 border = null,
                 colors = FilterChipDefaults.filterChipColors(containerColor = SheafTheme.extras.listContainer, labelColor = SheafTheme.extras.tagText),
-                modifier = Modifier.widthIn(max = 240.dp),
+                modifier = Modifier.squish().widthIn(max = 240.dp),
             )
         }
     }
@@ -405,6 +407,7 @@ private fun FootButton(
     val ink = if (over) extras.onDropTarget else if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
     Row(
         modifier
+            .squish()
             .graphicsLayer { scaleX = grow; scaleY = grow }
             .then(if (drop != null) Modifier.noteDropTarget(drop) else Modifier)
             .heightIn(min = 52.dp)
@@ -668,6 +671,7 @@ private fun FolderItem(
         modifier
             .fillMaxWidth()
             .noteDropTarget(drop, onHover = { if (fold?.closed == true) fold.toggle() })
+            .squish()
             .graphicsLayer { scaleX = grow; scaleY = grow }
             .clip(MaterialTheme.shapes.large)
             .background(fill)
@@ -816,7 +820,7 @@ internal sealed interface FolderDialog {
 internal fun FolderDialogs(notes: NoteRepository, writes: FolderWrites, dialog: FolderDialog?, onDone: () -> Unit, onDeleted: (FolderId) -> Unit = {}) {
     val strings = SheafTheme.strings
     val scope = rememberCoroutineScope()
-    val folders by notes.folders.collectAsState(initial = emptyList())
+    val folders by notes.folders.collectAsState(initial = remember { notes.lastFolders })
     when (dialog) {
         null -> Unit
         is FolderDialog.Look -> FolderLookSheet(
@@ -838,22 +842,25 @@ internal fun FolderDialogs(notes: NoteRepository, writes: FolderWrites, dialog: 
             folderStep(notes.folders.first(), dialog.folder.id, dialog.up)?.let { writes.place(dialog.folder.id, it, undo = false) }
             onDone()
         }
-        is FolderDialog.Create -> FolderNameDialog(
+        is FolderDialog.Create -> FolderFormSheet(
             title = if (dialog.parent == null) strings.newFolder else strings.newFolderInside,
             confirmLabel = strings.create,
-            onConfirm = { name ->
+            draft = remember(dialog) { FolderDraft(color = nextFolderColor(folders)) },
+            onConfirm = { draft ->
                 onDone()
-                scope.launch { notes.createFolder(name, dialog.parent) }
+                scope.launch { notes.createFolder(draft, dialog.parent) }
             },
             onDismiss = onDone,
         )
-        is FolderDialog.Rename -> FolderNameDialog(
+        is FolderDialog.Rename -> FolderFormSheet(
             title = strings.renameFolder,
-            confirmLabel = strings.rename,
-            initial = dialog.folder.name,
-            onConfirm = { name ->
+            confirmLabel = strings.done,
+            draft = remember(dialog) { FolderDraft(dialog.folder.name, dialog.folder.color, dialog.folder.icon) },
+            onConfirm = { draft ->
                 onDone()
-                scope.launch { notes.renameFolder(dialog.folder.id, name) }
+                val was = dialog.folder
+                scope.launch { if (draft.name != was.name) notes.renameFolder(was.id, draft.name) }
+                if (draft.color != was.color || draft.icon != was.icon) writes.look(was.id, draft.color, draft.icon)
             },
             onDismiss = onDone,
         )

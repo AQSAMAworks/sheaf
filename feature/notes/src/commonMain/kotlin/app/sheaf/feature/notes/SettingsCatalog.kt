@@ -15,6 +15,7 @@ import app.sheaf.core.model.SidebarItem
 import app.sheaf.core.model.ThemeMode
 import app.sheaf.core.model.TimeFormat
 import app.sheaf.core.model.WeekStart
+import app.sheaf.core.designsystem.mixesFonts
 
 /** A page of settings behind one row of the hub, in the hub's order. [synonyms] are other words people search it by. */
 enum class SettingsPage(internal val synonyms: String) {
@@ -27,6 +28,7 @@ enum class SettingsPage(internal val synonyms: String) {
     Saving("backup data files transfer نسخ احتياطي بيانات ملفات نقل"),
     Privacy("security protect safe أمان حماية"),
     Experiments("beta labs try new features trial تجريبي جديد ميزات مختبر"),
+    Smoothness("performance speed fps frames jank lag stutter debug refresh rate hertz 120 أداء سرعة إطارات تقطيع بطء تعليق سلاسة هرتز معدل التحديث"),
     About("info app contact معلومات تطبيق"),
     ;
 
@@ -40,6 +42,7 @@ enum class SettingsPage(internal val synonyms: String) {
         Saving -> s.pageSaving
         Privacy -> s.pagePrivacy
         Experiments -> s.pageExperiments
+        Smoothness -> s.pageSmoothness
         About -> s.about
     }
 }
@@ -55,6 +58,9 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     Accent(SettingsPage.Appearance, "color seed tint primary green blue red لون أخضر أزرق أحمر"),
     PureBlack(SettingsPage.Appearance, "amoled oled dark battery color داكن بطارية لون"),
     Font(SettingsPage.Appearance, "font letters handwriting monospace naskh خطوط حرف كتابة نسخ"),
+    ArabicFont(SettingsPage.Appearance, "font typeface letters naskh kufi خط خطوط حرف نسخ كوفي عربي"),
+    LatinFont(SettingsPage.Appearance, "latin font typeface letters sans serif خط خطوط حرف لاتيني انجليزي"),
+    FontEverywhere(SettingsPage.Appearance, "font interface ui menus خط خطوط واجهة قوائم"),
     TextSize(SettingsPage.Appearance, "font big bigger small zoom scale accessibility reading خط كبير صغير تكبير تصغير قراءة"),
     Paper(SettingsPage.Appearance, "background ruled lined squares dots خلفية سطور خطوط مسطر"),
     LiquidGlass(SettingsPage.Appearance, "glass transparent translucent blur material shine light experiment زجاج شفاف شفافية ضبابي لمعان تجربة"),
@@ -100,6 +106,10 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     ColorFromPicture(SettingsPage.Experiments, "image photo cover palette صورة غلاف ألوان"),
     PaintTicks(SettingsPage.Experiments, "swipe checklist todo several gesture قائمة مهام عدة إيماءة تحديد"),
 
+    FullRate(SettingsPage.Smoothness, "refresh rate hertz 60 90 120 144 display screen fast smooth battery معدل التحديث هرتز شاشة سريع سلس بطارية"),
+    TestSmoothness(SettingsPage.Smoothness, "performance benchmark fps frames jank lag stutter slow report debug أداء قياس إطارات تقطيع بطء تقرير"),
+    FrameMeter(SettingsPage.Smoothness, "fps frames counter overlay performance jank debug عداد إطارات أداء تقطيع"),
+
     Version(SettingsPage.About, "version update release number إصدار تحديث رقم"),
     Licence(SettingsPage.About, "license open source free gpl legal رخصة مصدر مفتوح مجاني قانوني"),
     ;
@@ -110,6 +120,9 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         Accent -> s.accentColor
         PureBlack -> s.pureBlack
         Font -> s.fontSetting
+        ArabicFont -> s.arabicFont
+        LatinFont -> s.latinFont
+        FontEverywhere -> s.fontEverywhere
         TextSize -> s.textSize
         Paper -> s.paper
         Haptics -> s.haptics
@@ -147,6 +160,9 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         CalendarInDock -> s.experimentCalendar.name
         ColorFromPicture -> s.experimentColor.name
         PaintTicks -> s.experimentPaint.name
+        FullRate -> s.fullRate
+        TestSmoothness -> s.testSmoothness
+        FrameMeter -> s.frameMeter
         Version -> s.appName
         Licence -> s.licence
     }
@@ -156,6 +172,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         DynamicColor -> s.dynamicColorHint
         PureBlack -> s.pureBlackHint
         Font -> s.fontSettingHint
+        LatinFont -> if (mixesFonts) s.latinFontHint else s.oneFontHint
+        FontEverywhere -> s.fontEverywhereHint
         Haptics -> s.hapticsHint
         LaunchAnimation -> s.appIconLaunchAnimationHint
         GroupByDate -> s.groupByDateHint
@@ -174,6 +192,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         CalendarInDock -> s.experimentCalendar.change
         ColorFromPicture -> s.experimentColor.change
         PaintTicks -> s.experimentPaint.change
+        TestSmoothness -> s.testSmoothnessHint
+        FrameMeter -> s.frameMeterHint
         Version -> s.aboutTagline
         else -> null
     }
@@ -183,6 +203,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         Theme -> listOf(s.themeSystem, s.themeLight, s.themeDark)
         Accent -> s.accentNames
         Font -> s.fontSettingNames
+        ArabicFont -> app.sheaf.core.model.ArabicFont.entries.map { it.title }
+        LatinFont -> app.sheaf.core.model.LatinFont.entries.map { it.title }
         TextSize -> s.textSizeNames
         Paper -> listOf(s.paperPlain, s.paperLines, s.paperGrid)
         AppIcon -> s.appIconNames
@@ -219,6 +241,12 @@ internal data class SettingsOffer(
     val glass: Boolean = false,
     /** Glass is on, so which one is worth asking. */
     val glassOn: Boolean = false,
+    /** A font that comes with Sheaf is chosen, so where to use it is worth asking. */
+    val fontChosen: Boolean = false,
+    /** The platform says how its frames go, so they can be measured. */
+    val frames: Boolean = false,
+    /** The display can show more than it does unasked. */
+    val fullRate: Boolean = false,
 ) {
     fun has(setting: Setting): Boolean = when (setting) {
         Setting.DynamicColor -> dynamicColor
@@ -232,6 +260,9 @@ internal data class SettingsOffer(
         Setting.RemindersOff -> remindersOff
         Setting.LiquidGlass -> glass
         Setting.GlassKind -> glass && glassOn
+        Setting.FontEverywhere -> fontChosen
+        Setting.FullRate -> fullRate
+        Setting.TestSmoothness, Setting.FrameMeter -> frames
         else -> true
     }
 
@@ -367,6 +398,8 @@ internal fun pageSummary(
     SettingsPage.Privacy -> if (settings.appLock) s.lockOn else s.lockOff
     // The glass is on its own page, among the looks.
     SettingsPage.Experiments -> s.experimentsOn((settings.experiments - Experiment.LiquidGlass).size)
+    // How it went is measured, not set; the page says it.
+    SettingsPage.Smoothness -> null
     SettingsPage.About -> if (version.isBlank()) null else s.version(version)
 }
 

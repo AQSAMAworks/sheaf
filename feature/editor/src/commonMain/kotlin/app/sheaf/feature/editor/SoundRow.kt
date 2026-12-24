@@ -333,7 +333,7 @@ private fun RecordDot(paused: Boolean, modifier: Modifier) {
         1f
     } else {
         // It breathes, for as long as the recording goes on: nobody waits for it, so it keeps its own time.
-        rememberInfiniteTransition().animateFloat(1f, .35f, infiniteRepeatable(tween(900 * PACE, easing = LinearEasing), RepeatMode.Reverse)).value
+        rememberInfiniteTransition().animateFloat(1f, .35f, infiniteRepeatable(tween((900 * PACE).toInt(), easing = LinearEasing), RepeatMode.Reverse)).value
     }
     val color = if (paused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error
     Canvas(modifier.size(10.dp).graphicsLayer { alpha = breath }) { drawCircle(color) }

@@ -98,6 +98,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import app.sheaf.core.designsystem.frames.LocalFrameSource
 
 class MainActivity : ComponentActivity() {
     /** What other apps and shortcuts sent, waiting for the app to take it. */
@@ -107,6 +108,7 @@ class MainActivity : ComponentActivity() {
     private val pendingPermission: PendingPermission by viewModels()
     private val deviceUnlock = DeviceUnlock(this) { pendingUnlock }
     private val reminders = ReminderPermission(this) { pendingPermission }
+    private val frames = DeviceFrames(this)
     private val mediaPermissions = MediaPermissions(this) { pendingPermission }
     private val allowMedia: suspend (List<String>) -> Boolean = mediaPermissions::allow
 
@@ -207,6 +209,7 @@ class MainActivity : ComponentActivity() {
                     navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                 )
             }
+            LaunchedEffect(current.fullRate) { askForFullRate(current.fullRate) }
             // The launcher's icon follows the setting, at every start too: settings moved to a new phone arrive without
             // it. Never on a guess: settings that couldn't be read leave the icon as it is.
             LaunchedEffect(settings) {
@@ -221,6 +224,7 @@ class MainActivity : ComponentActivity() {
                 LocalExportDelivery provides exportDelivery,
                 LocalDeviceLock provides deviceUnlock,
                 LocalReminders provides reminders,
+                LocalFrameSource provides frames,
             ) {
             SheafApp(
                 notes = notes,

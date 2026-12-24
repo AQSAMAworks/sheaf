@@ -32,9 +32,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
+import androidx.compose.runtime.Composable
+import app.sheaf.core.designsystem.frames.FrameSource
+import app.sheaf.core.designsystem.frames.LocalFrameSource
 
 /** The whole app over a library of its own, for tests that walk through it with a finger. */
-internal class AppHarness(private val backups: BackupFiles? = null, private val lock: DeviceLock = NoDeviceLock, private val reminders: Reminders? = null, private val delivery: ExportDelivery? = null, private val autoBackups: AutoBackupPlace? = null, private val pickFolder: (suspend () -> String?)? = null, private val backUpNow: (suspend () -> Unit)? = null, change: AppSettings.() -> AppSettings = { this }) {
+internal class AppHarness(private val backups: BackupFiles? = null, private val lock: DeviceLock = NoDeviceLock, private val reminders: Reminders? = null, private val delivery: ExportDelivery? = null, private val autoBackups: AutoBackupPlace? = null, private val pickFolder: (suspend () -> String?)? = null, private val backUpNow: (suspend () -> Unit)? = null, private val frames: @Composable () -> FrameSource? = { null }, change: AppSettings.() -> AppSettings = { this }) {
     private val store = noteEngine().openStore(Files.createTempDirectory("sheaf-app").toString())
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val notes = NoteRepository(store, scope, Dispatchers.IO)
@@ -53,7 +56,7 @@ internal class AppHarness(private val backups: BackupFiles? = null, private val 
     fun run(width: Int = 390, height: Int = 844, density: Float = 1f, start: ShellStart = ShellStart(), block: suspend ComposeUiTest.() -> Unit) {
         SkikoComposeUiTest(width = (width * density).toInt(), height = (height * density).toInt(), density = Density(density)).runTest {
             setContent {
-                CompositionLocalProvider(LocalDeviceLock provides lock, LocalReminders provides reminders, LocalExportDelivery provides delivery) {
+                CompositionLocalProvider(LocalDeviceLock provides lock, LocalReminders provides reminders, LocalExportDelivery provides delivery, LocalFrameSource provides frames()) {
                     SheafRoot(notes = notes, settings = settings, start = start, saveExport = { true }, onShare = { _, _ -> }, version = "0.1.0", slots = SettingsSlots(pickSaveFolder = pickFolder, backups = backups, autoBackups = autoBackups, backUpNow = backUpNow))
                 }
             }

@@ -112,6 +112,7 @@ import kotlinx.datetime.yearMonth
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import app.sheaf.core.designsystem.motion.squish
 
 /**
  * The top of the calendar, over the notes of the day or month it shows: the month's name, which opens the months of
@@ -388,6 +389,7 @@ private fun RowScope.DayCell(
         Modifier
             .weight(1f)
             .height(height)
+            .squish(depth = 2.dp)
             .focusProperties { canFocus = false }
             .selectable(picked, interactionSource = press, indication = null, role = Role.Button, onClick = onClick)
             .dayLabel(label)
@@ -448,6 +450,7 @@ private fun YearPage(state: CalendarState, days: Map<LocalDate, List<NoteSummary
                     Modifier
                         .heightIn(min = 48.dp)
                         .widthIn(min = 64.dp)
+                        .squish()
                         .clip(CircleShape)
                         .background(if (on) colors.secondaryContainer else Color.Transparent)
                         .selectable(on, role = Role.Tab) { state.turnTo(monthPage(YearMonth(year, shown.month.number))) }
@@ -474,6 +477,7 @@ private fun YearPage(state: CalendarState, days: Map<LocalDate, List<NoteSummary
                     Column(
                         Modifier
                             .weight(1f)
+                            .squish()
                             .clip(DayShape)
                             .background(fill)
                             .then(if (now && !on) Modifier.border(2.dp, colors.primary, DayShape) else Modifier)
