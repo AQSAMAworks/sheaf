@@ -95,6 +95,9 @@ class LibraryDragState {
     /** The target the dragged notes are over. */
     var hovered by mutableStateOf<DropKey?>(null)
 
+    /** A note is being carried about in its list, and could be taken out of it. */
+    var lifted by mutableStateOf(false)
+
     /** Files or text from another app are over the list. */
     var externalOver by mutableStateOf(false)
 
@@ -111,6 +114,7 @@ class LibraryDragState {
     var haptics: HapticFeedback? = null
 
     fun end() {
+        lifted = false
         payload = null
         hovered = null
         externalOver = false
@@ -218,7 +222,66 @@ internal class NoteDragCallbacks(
     val onStart: (NoteDragPayload) -> Unit,
     /** Runs when the platform turned the drag down after all. */
     val onCancel: () -> Unit,
+    /** Whether a hold carries the note about in its list instead, which hands it over once it is taken out (see [NoteDragOut]). */
+    val staysInList: () -> Boolean = { false },
 )
+
+/** Starts the platform's drag of a note that was being carried about in its list, from the box around the list. */
+internal class NoteDragOut {
+    internal var node: NoteDragOutNode? = null
+
+    /** Goes on with the drag at [at], with the notes and what draws them from [callbacks]. */
+    fun start(callbacks: NoteDragCallbacks, at: Offset) {
+        val node = node ?: return
+        val payload = callbacks.payload() ?: return
+        // The finger is on its way: there is no time to read the note's text, so its title stands for it outside the app.
+        node.start(callbacks, payload, payload.title, at)
+    }
+}
+
+internal fun Modifier.noteDragOut(out: NoteDragOut): Modifier = this then NoteDragOutElement(out)
+
+private data class NoteDragOutElement(val out: NoteDragOut) : ModifierNodeElement<NoteDragOutNode>() {
+    override fun create() = NoteDragOutNode(out)
+
+    override fun update(node: NoteDragOutNode) {
+        if (node.out?.node === node) node.out?.node = null
+        node.out = out
+        out.node = node
+    }
+}
+
+/** The platform's drag, started when it is told to. */
+internal class NoteDragOutNode(var out: NoteDragOut? = null) : DelegatingNode() {
+    private var pending: Triple<NoteDragCallbacks, NoteDragPayload, String>? = null
+
+    private val source = delegate(
+        DragAndDropSourceModifierNode { offset ->
+            val (callbacks, payload, text) = pending ?: return@DragAndDropSourceModifierNode
+            pending = null
+            // The chip is drawn centred in a box the platform places under the finger or pointer.
+            val box = with(requireDensity()) { Size(ChipBoxWidth.toPx(), ChipBoxHeight.toPx()) }
+            val centre = Offset(box.width / 2, box.height / 2)
+            val started = startDragAndDropTransfer(callbacks.transfer(text, payload.title), box) { callbacks.drawChip(this, payload, centre) }
+            if (!started) callbacks.onCancel()
+        },
+    )
+
+    override fun onAttach() {
+        out?.node = this
+    }
+
+    override fun onDetach() {
+        if (out?.node === this) out?.node = null
+    }
+
+    fun start(callbacks: NoteDragCallbacks, payload: NoteDragPayload, text: String, at: Offset) {
+        pending = Triple(callbacks, payload, text)
+        // Targets accept only while a payload is set, and they are asked as the drag starts: set it first.
+        callbacks.onStart(payload)
+        source.requestDragAndDropTransfer(at)
+    }
+}
 
 /**
  * Lets a note row be dragged: on a touch screen by a long press and then a move (a long press let go where it is
@@ -242,19 +305,7 @@ private class NoteDragElement(val callbacks: NoteDragCallbacks) : ModifierNodeEl
 
 @OptIn(ExperimentalCoroutinesApi::class)
 private class NoteDragNode(var callbacks: NoteDragCallbacks) : DelegatingNode() {
-    private var pending: Pair<NoteDragPayload, String>? = null
-
-    private val source = delegate(
-        DragAndDropSourceModifierNode { offset ->
-            val (payload, text) = pending ?: return@DragAndDropSourceModifierNode
-            pending = null
-            // The chip is drawn centred in a box the platform places under the finger or pointer.
-            val box = with(requireDensity()) { Size(ChipBoxWidth.toPx(), ChipBoxHeight.toPx()) }
-            val centre = Offset(box.width / 2, box.height / 2)
-            val started = startDragAndDropTransfer(callbacks.transfer(text, payload.title), box) { callbacks.drawChip(this, payload, centre) }
-            if (!started) callbacks.onCancel()
-        },
-    )
+    private val drag = delegate(NoteDragOutNode())
 
     init {
         delegate(SuspendingPointerInputModifierNode { detect() })
@@ -270,6 +321,7 @@ private class NoteDragNode(var callbacks: NoteDragCallbacks) : DelegatingNode() 
                 awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }?.position
             } else {
                 val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                if (callbacks.staysInList()) return@awaitEachGesture
                 // Read the note while the finger rests, so the drag can carry its text.
                 prepared = callbacks.payload()?.let { callbacks.prepare(it.ids) }
                 var at: Offset? = null
@@ -294,10 +346,7 @@ private class NoteDragNode(var callbacks: NoteDragCallbacks) : DelegatingNode() 
             // The platform's drag has to start while the gesture is live, so it takes the text if it is read by now,
             // and the title otherwise.
             val text = prepared?.takeIf { it.isCompleted && !it.isCancelled }?.let { runCatching { it.getCompleted() }.getOrNull() } ?: payload.title
-            pending = payload to text
-            // Targets accept only while a payload is set, and they are asked as the drag starts: set it first.
-            callbacks.onStart(payload)
-            source.requestDragAndDropTransfer(start)
+            drag.start(callbacks, payload, text, start)
         }
     }
 }
@@ -338,13 +387,14 @@ internal const val MAX_DROPPED_CHARS = 1_000_000
  * with the chip in the scheme's colours. Null where the shell has no drag state (nothing drags then).
  */
 @Composable
-internal fun rememberNoteDrag(notes: NoteRepository, state: NotesPaneState, list: List<NoteSummary>): ((NoteSummary) -> NoteDragCallbacks)? {
+internal fun rememberNoteDrag(notes: NoteRepository, state: NotesPaneState, list: List<NoteSummary>, staysInList: (NoteId) -> Boolean): ((NoteSummary) -> NoteDragCallbacks)? {
     val drag = LocalLibraryDrag.current ?: return null
     val scope = rememberCoroutineScope()
     val measurer = rememberTextMeasurer()
     val strings = SheafTheme.strings
     val look = rememberDragChipLook()
     val current by rememberUpdatedState(list)
+    val stays by rememberUpdatedState(staysInList)
     return remember(drag, scope, measurer, strings, look, notes, state) {
         { note ->
             NoteDragCallbacks(
@@ -365,6 +415,7 @@ internal fun rememberNoteDrag(notes: NoteRepository, state: NotesPaneState, list
                     drag.haptics?.threshold()
                 },
                 onCancel = drag::end,
+                staysInList = { stays(note.id) },
             )
         }
     }

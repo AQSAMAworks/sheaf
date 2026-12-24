@@ -45,14 +45,19 @@ import androidx.compose.animation.core.animateIntAsState as composeInt
 import androidx.compose.animation.core.animateOffsetAsState as composeOffset
 import androidx.compose.animation.core.spring as composeSpring
 import androidx.compose.animation.core.tween as composeTween
+import kotlin.math.roundToInt
 
 /**
  * How many times quicker everything in Sheaf moves than the times and springs written where it moves, which are
  * Material's. The functions of this file have the names and defaults of Compose's own and are what the app imports
  * instead, so this one number sets the pace of every screen, menu, row and press. The shape of each movement (how far,
  * how springy, in what order) stays as it is written; only the time it takes changes.
+ *
+ * It was 5 for a day. At that pace a note opened in four frames and a spring was over before the eye had seen it: a
+ * movement of so few frames reads as a jump, and the app as one that is broken rather than quick. A little under
+ * Material's own times is quick and still seen.
  */
-const val PACE = 5
+const val PACE = 1.2f
 
 /** A spring that settles [PACE] times sooner: the time a spring takes goes with one over the root of its stiffness. */
 fun <T> spring(
@@ -62,7 +67,7 @@ fun <T> spring(
 ): SpringSpec<T> = composeSpring(dampingRatio, stiffness * PACE * PACE, visibilityThreshold)
 
 fun <T> tween(durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing): TweenSpec<T> =
-    composeTween(durationMillis / PACE, delayMillis / PACE, easing)
+    composeTween((durationMillis / PACE).roundToInt(), (delayMillis / PACE).roundToInt(), easing)
 
 /** [base], as Material's own components move with it, at Sheaf's pace. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

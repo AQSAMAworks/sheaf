@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.motion.Arrival
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
@@ -51,6 +52,9 @@ class NotesPaneState(
 
     /** What is carried about meanwhile, and the order it is leaving behind. */
     internal val arrangement = NotesArranging()
+
+    /** The list rising into place as it comes on screen; another view begins it again. */
+    internal val arrival = Arrival().apply { begin() }
 
     /** The sheet of templates is open, from any of the ways to start a note. */
     var choosingTemplate by mutableStateOf(choosingTemplate)
@@ -111,6 +115,7 @@ class NotesPaneState(
      * only one of the list and the gallery is on screen, and waiting for the other's first layout would never end.
      */
     fun reset() {
+        arrival.begin()
         clearSelection()
         arranging = false
         calendar.reset()
