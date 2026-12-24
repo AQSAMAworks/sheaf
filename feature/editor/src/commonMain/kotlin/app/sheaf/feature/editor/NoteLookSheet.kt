@@ -120,7 +120,6 @@ internal fun NoteLookSheet(
     }
     SheafSheet(
         onDismissRequest = onDismiss,
-        tall = true,
         sheetMaxWidth = 520.dp,
         containerColor = SheafTheme.extras.paperFloat,
         scrimColor = Color.Transparent,
