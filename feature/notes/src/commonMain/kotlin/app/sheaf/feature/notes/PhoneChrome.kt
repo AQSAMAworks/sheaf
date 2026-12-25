@@ -110,6 +110,8 @@ import app.sheaf.core.designsystem.glassScene
 import app.sheaf.core.designsystem.onGlass
 import app.sheaf.core.designsystem.rememberGlassScene
 import app.sheaf.core.designsystem.scrollEdge
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSummary
@@ -122,10 +124,27 @@ import app.sheaf.core.designsystem.motion.squish
 // a slide. The list runs the whole height behind them and fades out at both ends.
 
 /** The dock's places. The create button stands apart, after them. */
-internal enum class DockPlace { Notes, Todos, Calendar, Search, Create }
+internal enum class DockPlace { Notes, Todos, Calendar, Pinned, Pictures, Unfiled, Search, Create }
 
-/** The places in order; [calendar] is there while its experiment is on. */
-internal fun dockPlaces(calendar: Boolean): List<DockPlace> = DockPlace.entries.filter { calendar || it != DockPlace.Calendar }
+/** Resolves the ordered dock items from [layout] plus legacy [calendar] experiment compatibility. */
+internal fun dockItems(layout: DockLayout, calendar: Boolean): List<DockItem> {
+    val effective = if (calendar && DockItem.Calendar !in layout.shown) layout.show(DockItem.Calendar, true) else layout
+    return effective.shown
+}
+
+/** The dock's places in order, ending with the detached create button. */
+internal fun dockPlaces(calendar: Boolean, layout: DockLayout = DockLayout.Default): List<DockPlace> =
+    dockItems(layout, calendar).map { item ->
+        when (item) {
+            DockItem.Notes -> DockPlace.Notes
+            DockItem.Todos -> DockPlace.Todos
+            DockItem.Calendar -> DockPlace.Calendar
+            DockItem.Pinned -> DockPlace.Pinned
+            DockItem.Pictures -> DockPlace.Pictures
+            DockItem.Unfiled -> DockPlace.Unfiled
+            DockItem.Search -> DockPlace.Search
+        }
+    } + DockPlace.Create
 
 /** Where the create button is without experiments, for a screen that starts with its card open. */
 internal const val DOCK_CREATE = 3
@@ -256,79 +275,135 @@ internal fun PhoneDock(
     onNewNote: (NewNoteKind) -> Unit,
     onTemplates: () -> Unit,
     modifier: Modifier = Modifier,
+    dockLayout: DockLayout = DockLayout.Default,
     calendarPlace: Boolean = false,
     next: List<Pair<NoteSummary, String>> = emptyList(),
     onCalendar: () -> Unit = {},
+    onView: (NoteView) -> Unit = {},
 ) {
     val strings = SheafTheme.strings
-    val places = remember(calendarPlace) { dockPlaces(calendarPlace) }
-    val todos = view == NoteView.Todos
-    val calendar = calendarPlace && view == NoteView.Calendar
-    val home = view == NoteView.All || todos || calendar
+    val shown = remember(dockLayout, calendarPlace) { dockItems(dockLayout, calendarPlace) }
+    val activeItem = when (view) {
+        NoteView.Todos -> DockItem.Todos.takeIf { it in shown }
+        NoteView.Calendar -> DockItem.Calendar.takeIf { it in shown }
+        NoteView.Pinned -> DockItem.Pinned.takeIf { it in shown }
+        NoteView.Pictures -> DockItem.Pictures.takeIf { it in shown }
+        NoteView.Unfiled -> DockItem.Unfiled.takeIf { it in shown }
+        else -> null
+    }
+    val home = view == NoteView.All || activeItem != null
     val left = remember(library) { library.sumOf { it.openTodos } }
+    val pinnedCount = remember(library) { library.count { it.pinned } }
     val tones = folderTones(folder)
     val icon = if (home) Icons.AutoMirrored.Outlined.Notes else viewIcon(view, folder, selected = false)
-    val notesItem = PeekNavItem(
-        label = if (home) strings.railNotes else title,
-        icon = icon,
-        selectedIcon = if (home) Icons.AutoMirrored.Rounded.Notes else viewIcon(view, folder, selected = true),
-        tag = "dock:notes",
-        tint = tones?.accent ?: Color.Unspecified,
-        peek = {
-            if (resume.isEmpty()) {
-                null
-            } else {
+
+    fun itemFor(item: DockItem): PeekNavItem = when (item) {
+        DockItem.Notes -> PeekNavItem(
+            label = if (home) strings.railNotes else title,
+            icon = icon,
+            selectedIcon = if (home) Icons.AutoMirrored.Rounded.Notes else viewIcon(view, folder, selected = true),
+            tag = "dock:notes",
+            tint = tones?.accent ?: Color.Unspecified,
+            peek = {
+                if (resume.isEmpty()) {
+                    null
+                } else {
+                    PeekCard(
+                        strings.jumpBackIn,
+                        resume.map { note ->
+                            PeekRow(noteName(note, strings), supporting = if (note.details.locked) strings.lockedPreview else rowPreview(note.underHeadline, note.tags), icon = if (note.details.locked) Icons.Rounded.Lock else if (note.openTodos > 0) Icons.Outlined.Checklist else Icons.AutoMirrored.Outlined.Notes) { onOpen(note.id) }
+                        },
+                        PeekRow(strings.newNote, icon = Icons.Rounded.Edit) { onNewNote(NewNoteKind.Text) },
+                    )
+                }
+            },
+        )
+        DockItem.Todos -> PeekNavItem(
+            label = strings.todos,
+            icon = Icons.Outlined.Checklist,
+            selectedIcon = Icons.Rounded.Checklist,
+            description = if (left > 0) strings.todos + ", " + strings.leftToDo(left) else strings.todos,
+            badge = left.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() },
+            tag = "dock:todos",
+            peek = {
                 PeekCard(
-                    strings.jumpBackIn,
-                    resume.map { note ->
-                        PeekRow(noteName(note, strings), supporting = if (note.details.locked) strings.lockedPreview else rowPreview(note.underHeadline, note.tags), icon = if (note.details.locked) Icons.Rounded.Lock else if (note.openTodos > 0) Icons.Outlined.Checklist else Icons.AutoMirrored.Outlined.Notes) { onOpen(note.id) }
+                    strings.nextUp,
+                    nextTodos.map { (note, todo) ->
+                        PeekRow(todo.text, supporting = noteName(note, strings), icon = Icons.Rounded.CheckBoxOutlineBlank) { onTick(note, todo) }
                     },
-                    PeekRow(strings.newNote, icon = Icons.Rounded.Edit) { onNewNote(NewNoteKind.Text) },
+                    PeekRow(strings.newChecklist, icon = Icons.Rounded.Checklist) { onNewNote(NewNoteKind.Checklist) },
                 )
-            }
-        },
-    )
-    val todosItem = PeekNavItem(
-        label = strings.todos,
-        icon = Icons.Outlined.Checklist,
-        selectedIcon = Icons.Rounded.Checklist,
-        description = if (left > 0) strings.todos + ", " + strings.leftToDo(left) else strings.todos,
-        badge = left.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() },
-        tag = "dock:todos",
-        peek = {
-            PeekCard(
-                strings.nextUp,
-                nextTodos.map { (note, item) ->
-                    PeekRow(item.text, supporting = noteName(note, strings), icon = Icons.Rounded.CheckBoxOutlineBlank) { onTick(note, item) }
-                },
-                PeekRow(strings.newChecklist, icon = Icons.Rounded.Checklist) { onNewNote(NewNoteKind.Checklist) },
-            )
-        },
-    )
-    val calendarItem = PeekNavItem(
-        label = strings.calendar,
-        icon = Icons.Outlined.CalendarMonth,
-        selectedIcon = Icons.Rounded.CalendarMonth,
-        tag = "dock:calendar",
-        peek = {
-            next.takeIf { it.isNotEmpty() }?.let { ahead ->
-                PeekCard(
-                    strings.todayAndNext,
-                    ahead.map { (note, day) -> PeekRow(noteName(note, strings), supporting = day, icon = if (note.details.locked) Icons.Rounded.Lock else Icons.AutoMirrored.Outlined.Notes) { onOpen(note.id) } },
-                )
-            }
-        },
-    )
-    val searchItem = PeekNavItem(
-        label = strings.search,
-        icon = Icons.Rounded.Search,
-        tag = "dock:search",
-        peek = {
-            recentSearches.take(PEEK_ROWS).takeIf { it.isNotEmpty() }?.let { searches ->
-                PeekCard(strings.recentSearches, searches.map { words -> PeekRow(words, icon = Icons.Rounded.History) { state.search(words) } })
-            }
-        },
-    )
+            },
+        )
+        DockItem.Calendar -> PeekNavItem(
+            label = strings.calendar,
+            icon = Icons.Outlined.CalendarMonth,
+            selectedIcon = Icons.Rounded.CalendarMonth,
+            tag = "dock:calendar",
+            peek = {
+                next.takeIf { it.isNotEmpty() }?.let { ahead ->
+                    PeekCard(
+                        strings.todayAndNext,
+                        ahead.map { (note, day) -> PeekRow(noteName(note, strings), supporting = day, icon = if (note.details.locked) Icons.Rounded.Lock else Icons.AutoMirrored.Outlined.Notes) { onOpen(note.id) } },
+                    )
+                }
+            },
+        )
+        DockItem.Pinned -> PeekNavItem(
+            label = strings.pinnedSection,
+            icon = Icons.Outlined.PushPin,
+            selectedIcon = Icons.Rounded.PushPin,
+            badge = pinnedCount.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() },
+            tag = "dock:pinned",
+            peek = {
+                library.filter { it.pinned }.take(PEEK_ROWS).takeIf { it.isNotEmpty() }?.let { pinned ->
+                    PeekCard(
+                        strings.pinnedSection,
+                        pinned.map { note -> PeekRow(noteName(note, strings), supporting = if (note.details.locked) strings.lockedPreview else rowPreview(note.underHeadline, note.tags), icon = Icons.Rounded.PushPin) { onOpen(note.id) } },
+                    )
+                }
+            },
+        )
+        DockItem.Pictures -> PeekNavItem(
+            label = strings.picturesView,
+            icon = Icons.Outlined.Image,
+            selectedIcon = Icons.Outlined.Image,
+            tag = "dock:pictures",
+            peek = {
+                library.filter { it.thumbnail != null || it.voiceMs > 0 }.take(PEEK_ROWS).takeIf { it.isNotEmpty() }?.let { media ->
+                    PeekCard(
+                        strings.picturesView,
+                        media.map { note -> PeekRow(noteName(note, strings), icon = Icons.Outlined.Image) { onOpen(note.id) } },
+                    )
+                }
+            },
+        )
+        DockItem.Unfiled -> PeekNavItem(
+            label = strings.notInFolder,
+            icon = Icons.Outlined.Inbox,
+            selectedIcon = Icons.Outlined.Inbox,
+            tag = "dock:unfiled",
+            peek = {
+                library.filter { it.folder == null }.take(PEEK_ROWS).takeIf { it.isNotEmpty() }?.let { unfiled ->
+                    PeekCard(
+                        strings.notInFolder,
+                        unfiled.map { note -> PeekRow(noteName(note, strings), supporting = if (note.details.locked) strings.lockedPreview else rowPreview(note.underHeadline, note.tags), icon = Icons.Outlined.Inbox) { onOpen(note.id) } },
+                    )
+                }
+            },
+        )
+        DockItem.Search -> PeekNavItem(
+            label = strings.search,
+            icon = Icons.Rounded.Search,
+            tag = "dock:search",
+            peek = {
+                recentSearches.take(PEEK_ROWS).takeIf { it.isNotEmpty() }?.let { searches ->
+                    PeekCard(strings.recentSearches, searches.map { words -> PeekRow(words, icon = Icons.Rounded.History) { state.search(words) } })
+                }
+            },
+        )
+    }
+
     val create = PeekNavItem(
         label = strings.newNote,
         icon = Icons.Rounded.Add,
@@ -351,29 +426,32 @@ internal fun PhoneDock(
         exit = fadeOut() + slideOutVertically { it / 6 },
         modifier = modifier,
     ) {
+        val padding = when {
+            shown.size >= 5 -> 7.dp
+            shown.size == 4 -> 11.dp
+            else -> 16.dp
+        }
+        val selectedIndex = shown.indexOf(activeItem ?: DockItem.Notes).coerceAtLeast(0)
         PeekNav(
             state = state.dock,
-            items = places.mapNotNull { place ->
-                when (place) {
-                    DockPlace.Notes -> notesItem
-                    DockPlace.Todos -> todosItem
-                    DockPlace.Calendar -> calendarItem
-                    DockPlace.Search -> searchItem
-                    DockPlace.Create -> null // detached
+            items = shown.map(::itemFor),
+            selected = selectedIndex,
+            onSelect = { index ->
+                if (index == shown.size) {
+                    onNewNote(NewNoteKind.Text)
+                } else {
+                    when (shown[index]) {
+                        DockItem.Notes -> onHome()
+                        DockItem.Todos -> onTodos()
+                        DockItem.Calendar -> onCalendar()
+                        DockItem.Pinned -> onView(NoteView.Pinned)
+                        DockItem.Pictures -> onView(NoteView.Pictures)
+                        DockItem.Unfiled -> onView(NoteView.Unfiled)
+                        DockItem.Search -> state.search("")
+                    }
                 }
             },
-            selected = places.indexOf(if (todos) DockPlace.Todos else if (calendar) DockPlace.Calendar else DockPlace.Notes),
-            onSelect = { item ->
-                when (places[item]) {
-                    DockPlace.Notes -> onHome()
-                    DockPlace.Todos -> onTodos()
-                    DockPlace.Calendar -> onCalendar()
-                    DockPlace.Search -> state.search("")
-                    DockPlace.Create -> onNewNote(NewNoteKind.Text)
-                }
-            },
-            // A fourth place fits the narrowest phones once the items stand a little closer.
-            style = dockStyle().let { if (calendarPlace) it.copy(itemPadding = 11.dp) else it },
+            style = dockStyle().copy(itemPadding = padding),
             holdLabel = strings.peek,
             dismissLabel = strings.close,
             detached = create,

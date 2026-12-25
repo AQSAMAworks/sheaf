@@ -34,7 +34,10 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import app.sheaf.core.model.AnimationPace
 import app.sheaf.core.model.ArabicFont
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.LatinFont
 
 class SettingsRepositoryTest {
@@ -64,6 +67,7 @@ class SettingsRepositoryTest {
         recentSearches = listOf("launch plan", "عدس"),
         foldedFolders = setOf(FolderId("one"), FolderId("two")),
         sidebar = SidebarLayout.Default.show(SidebarItem.Week, false).inOrder(SidebarItem.entries.reversed()),
+        dock = DockLayout.Default.show(DockItem.Calendar, true).show(DockItem.Pinned, true),
         weekStart = WeekStart.Saturday,
         timeFormat = TimeFormat.Hours24,
         font = NoteFont.Serif,
@@ -72,6 +76,8 @@ class SettingsRepositoryTest {
         fontEverywhere = true,
         fullRate = false,
         frameMeter = true,
+        animationPace = AnimationPace.Fast,
+        powerSaver = true,
         showNoteDate = false,
         saveTo = SaveTo.Folder,
         saveFolder = "/home/me/Papers",

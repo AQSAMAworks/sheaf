@@ -58,11 +58,12 @@ internal class EditorHolder(private val notes: NoteRepository, id: NoteId, newNo
     /** The note was moved to the trash from this editor, which has let it go. */
     val trashed: StateFlow<Boolean> = _trashed.asStateFlow()
 
-    private val _summary = MutableStateFlow<NoteSummary?>(null)
+    private val _summary = MutableStateFlow<NoteSummary?>(notes.cachedSummary(id))
 
     /**
-     * The note's summary (whether it is in the trash, its tags, when it was edited), null until it has loaded. Kept
-     * here rather than in the screen, so a screen made again (rotation) has it at once.
+     * The note's summary (whether it is in the trash, its tags, when it was edited), pre-seeded from the library's
+     * last-seen cache so frame 0 renders its colours, title and metadata without flashing blank. Kept here rather than
+     * in the screen, so a screen made again (rotation) has it at once.
      */
     val summary: StateFlow<NoteSummary?> = _summary.asStateFlow()
 

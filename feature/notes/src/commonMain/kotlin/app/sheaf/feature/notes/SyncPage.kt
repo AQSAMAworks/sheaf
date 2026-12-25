@@ -140,7 +140,7 @@ fun SyncPage(
     val back = stepBack ?: onBack
     systemBack(back != null) { back?.invoke() }
 
-    BarredPage(if (step == SyncStep.WebDav) strings.syncWebDav else strings.sync, back, modifier) {
+    BarredPage(if (step == SyncStep.WebDav) strings.syncWebDav else strings.sync, back, modifier, icon = Icons.Outlined.Sync) {
         when (step) {
             SyncStep.Status -> Status(
                 controls,

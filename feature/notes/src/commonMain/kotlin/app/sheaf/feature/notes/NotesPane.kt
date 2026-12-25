@@ -337,7 +337,7 @@ fun NotesPane(
             everything.sortedByDescending { it.updatedAt }.take(PEEK_ROWS)
         }
     }
-    val calendarPlace = phone && Experiment.CalendarInDock in settings.experiments
+    val calendarPlace = phone && (Experiment.CalendarInDock in settings.experiments || app.sheaf.core.model.DockItem.Calendar in settings.dock.shown)
     val ahead = remember(everything, calendarPlace, today, strings) {
         if (calendarPlace) todayAndNext(everything, now, zone, PEEK_ROWS).map { it to dayName(dayOf(it.date, zone), today, strings) } else emptyList()
     }
@@ -911,9 +911,11 @@ fun NotesPane(
                 onTick = { note, item -> actions.tick(note.id, item, checkedToBottom) },
                 onNewNote = onNewNote,
                 onTemplates = { state.choosingTemplate = true },
+                dockLayout = settings.dock,
                 calendarPlace = calendarPlace,
                 next = ahead,
                 onCalendar = { if (calendar) toTop() else onViewChange(NoteView.Calendar) },
+                onView = { target -> if (view == target) toTop() else onViewChange(target) },
             )
         }
     }

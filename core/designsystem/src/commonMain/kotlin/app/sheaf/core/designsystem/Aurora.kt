@@ -83,12 +83,26 @@ val onWindowGround: Color
 /** A pool of [color] centred at [x], [y] of the page, reaching [reach] times its shorter side. */
 internal class AuroraPool(val color: Color, val x: Float, val y: Float, val reach: Float)
 
+private data class AuroraKey(
+    val ground: Color,
+    val primaryContainer: Color,
+    val secondaryContainer: Color,
+    val tertiaryContainer: Color,
+    val onSurface: Color,
+    val onSurfaceVariant: Color,
+    val primary: Color,
+)
+
+private val auroraCache = LinkedHashMap<AuroraKey, List<AuroraPool>>()
+
 /**
  * The pools for this scheme over [ground]. Each is as strong as it can be while every ink that is written straight on
  * the ground (titles, dates, section names) still reads on it; a true black ground stays black.
  */
 internal fun ColorScheme.auroraPools(ground: Color): List<AuroraPool> {
     if (ground == Color.Black) return emptyList()
+    val key = AuroraKey(ground, primaryContainer, secondaryContainer, tertiaryContainer, onSurface, onSurfaceVariant, primary)
+    auroraCache[key]?.let { return it }
     val dark = ground.luminance() < 0.5f
     val inks = listOf(onSurface, onSurfaceVariant, primary)
     fun safe(color: Color, most: Float): Color {
@@ -103,11 +117,14 @@ internal fun ColorScheme.auroraPools(ground: Color): List<AuroraPool> {
         return color.copy(alpha = alpha)
     }
     val strong = if (dark) 0.42f else 0.46f
-    return listOf(
+    val pools = listOf(
         AuroraPool(safe(primaryContainer, strong), x = 0.04f, y = 0.02f, reach = 1.15f),
         AuroraPool(safe(tertiaryContainer, strong), x = 1.02f, y = 0.24f, reach = 1.0f),
         AuroraPool(safe(secondaryContainer, strong), x = 0.0f, y = 0.66f, reach = 0.9f),
         AuroraPool(safe(tertiaryContainer, strong * 0.85f), x = 0.2f, y = 1.02f, reach = 0.95f),
         AuroraPool(safe(primaryContainer, strong), x = 0.98f, y = 0.94f, reach = 1.0f),
     ).filter { it.color.alpha > 0f }
+    if (auroraCache.size >= 16) auroraCache.remove(auroraCache.keys.first())
+    auroraCache[key] = pools
+    return pools
 }

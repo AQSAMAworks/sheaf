@@ -38,11 +38,18 @@ import com.kyant.backdrop.Backdrop
  * be inside what is recorded, or the glass would be looking at itself.
  */
 @Stable
-class GlassScene internal constructor(internal val layer: GraphicsLayer) : Backdrop {
+class GlassScene internal constructor(
+    internal val layer: GraphicsLayer,
+    /** When false (window root), offscreen recording only runs while at least one popup/sheet reads from it. */
+    internal val alwaysRecord: Boolean = true,
+) : Backdrop {
     override val isCoordinatesDependent: Boolean get() = true
 
     internal var page: LayoutCoordinates? by mutableStateOf(null, neverEqualPolicy())
+    internal var consumers by mutableStateOf(0)
     private val toPage = Matrix()
+
+    internal val recording: Boolean get() = alwaysRecord || consumers > 0
 
     override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?, layerBlock: (GraphicsLayerScope.() -> Unit)?) {
         val glass = coordinates?.takeIf { it.isAttached } ?: return
@@ -78,7 +85,7 @@ val LocalGlassWindow = compositionLocalOf<GlassScene?> { null }
 @Composable
 fun GlassWindow(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val glass = glassChosen
-    val scene = rememberGlassScene()
+    val scene = rememberGlassScene(alwaysRecord = false)
     // The same boxes either way, so turning glass on or off keeps whatever is open.
     CompositionLocalProvider(LocalGlassWindow provides scene.takeIf { glass }) {
         Box(if (glass) modifier.glassScene(scene).aurora(SheafTheme.extras.ground) else modifier, content = content)
@@ -87,12 +94,19 @@ fun GlassWindow(modifier: Modifier = Modifier, content: @Composable BoxScope.() 
 
 /** [content] of a popup, whose glass looks through to the whole window under it. */
 @Composable
-fun OverWindow(content: @Composable () -> Unit) = CompositionLocalProvider(LocalGlassScene provides LocalGlassWindow.current, content = content)
+fun OverWindow(content: @Composable () -> Unit) {
+    val window = LocalGlassWindow.current
+    androidx.compose.runtime.DisposableEffect(window) {
+        if (window != null) window.consumers++
+        onDispose { if (window != null) window.consumers = (window.consumers - 1).coerceAtLeast(0) }
+    }
+    CompositionLocalProvider(LocalGlassScene provides window, content = content)
+}
 
 @Composable
-fun rememberGlassScene(): GlassScene {
+fun rememberGlassScene(alwaysRecord: Boolean = true): GlassScene {
     val layer = rememberGraphicsLayer()
-    return remember(layer) { GlassScene(layer) }
+    return remember(layer, alwaysRecord) { GlassScene(layer, alwaysRecord) }
 }
 
 /** Records what this modifier's content draws as [scene], for the glass over it. */
@@ -113,6 +127,10 @@ private data class GlassSceneElement(val scene: GlassScene) : ModifierNodeElemen
 
 private class GlassSceneNode(var scene: GlassScene) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
     override fun ContentDrawScope.draw() {
+        if (!scene.recording) {
+            drawContent()
+            return
+        }
         val page = this
         scene.layer.record { page.drawContent() }
         drawLayer(scene.layer)

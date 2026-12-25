@@ -50,6 +50,6 @@ internal class TiltLight {
         const val Upright = 5f
         const val MostTurn = 80f
         const val Follow = 0.14f
-        const val SmallestStep = 1.5f
+        const val SmallestStep = 2.5f
     }
 }

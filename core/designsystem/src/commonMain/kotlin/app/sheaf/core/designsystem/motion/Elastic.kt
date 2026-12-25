@@ -118,10 +118,10 @@ class Elastic internal constructor(private val scope: CoroutineScope) : NestedSc
 /** Puts the page on a rubber band; see [Elastic]. It goes on something around what scrolls, inside what stays put. */
 @Composable
 fun Modifier.elastic(enabled: Boolean = true): Modifier {
+    if (!enabled || LocalLowPower.current) return this
     val scope = rememberCoroutineScope()
     val elastic = remember(scope) { Elastic(scope) }
     elastic.limit = with(LocalDensity.current) { ElasticLimit.toPx() }
-    if (!enabled) return this
     return pointerInput(elastic) {
         awaitPointerEventScope {
             while (true) {

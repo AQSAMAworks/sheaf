@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DashboardCustomize
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Info
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.rounded.Close
@@ -56,12 +58,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -91,8 +95,11 @@ import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.NoDeviceLock
 import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.frames.LocalFrameWatch
+import app.sheaf.core.designsystem.frames.StorageSnapshot
 import app.sheaf.core.designsystem.glassAvailable
 import app.sheaf.core.designsystem.glassChosen
+import app.sheaf.core.designsystem.motion.squish
 import app.sheaf.core.designsystem.systemWeekStart
 import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.AppIcon
@@ -101,9 +108,6 @@ import app.sheaf.core.model.BackupRhythm
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.SaveTo
 import kotlinx.coroutines.launch
-import app.sheaf.core.designsystem.motion.squish
-import app.sheaf.core.designsystem.frames.LocalFrameWatch
-import androidx.compose.material.icons.outlined.Speed
 
 /**
  * Settings: a hub with a search over every setting and a row for each page with its present state, and the pages
@@ -144,6 +148,9 @@ fun SettingsScreen(
     onBackUpNow: (suspend () -> Unit)? = null,
     onTestSmoothness: (() -> Unit)? = null,
     onShareText: ((title: String, text: String) -> Unit)? = null,
+    onRebuildSearchIndex: (suspend () -> Int)? = null,
+    storageInfo: (suspend () -> StorageSnapshot)? = null,
+    clearCache: (suspend () -> Long)? = null,
 ) {
     val reminders = LocalReminders.current
     // What the system says about notifications can change while the app is away, or from the row that asks.
@@ -170,9 +177,30 @@ fun SettingsScreen(
         fontChosen = settings.fontChosen,
         frames = frames != null && onTestSmoothness != null,
         fullRate = frames?.canAskForFastest == true,
+        storage = storageInfo != null,
+        rebuildSearch = onRebuildSearchIndex != null,
+        clearCache = clearCache != null,
     )
     var launching by remember { mutableStateOf<AppIcon?>(null) }
-    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, autoBackupPlace, onBackUpNow, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onTestSmoothness, onShareText, onPreviewLaunch = { launching = it })
+    val actions = SettingsActions(
+        onChange = onChange,
+        onImport = onImport,
+        onExport = onExport,
+        onBackUp = onBackUp,
+        onRestore = onRestore,
+        autoBackupPlace = autoBackupPlace,
+        onBackUpNow = onBackUpNow,
+        pickSaveFolder = pickSaveFolder,
+        folderName = folderName,
+        version = version,
+        onRemindersAsked = { asked++ },
+        onTestSmoothness = onTestSmoothness,
+        onShareText = onShareText,
+        onPreviewLaunch = { launching = it },
+        onRebuildSearchIndex = onRebuildSearchIndex,
+        onStorageInfo = storageInfo,
+        onClearCache = clearCache,
+    )
     var query by rememberSaveable { mutableStateOf("") }
     var marked by remember { mutableStateOf<Setting?>(null) }
     // A page saved by a version, or on a device, that had it.
@@ -351,7 +379,7 @@ private val SettingsPage.icon: ImageVector
         SettingsPage.Saving -> Icons.Outlined.SaveAlt
         SettingsPage.Privacy -> Icons.Outlined.Shield
         SettingsPage.Experiments -> Icons.Outlined.Science
-        SettingsPage.Smoothness -> Icons.Outlined.Speed
+        SettingsPage.Smoothness -> Icons.Outlined.Code
         SettingsPage.About -> Icons.Outlined.Info
     }
 
@@ -377,6 +405,7 @@ private fun Hub(
     BarredPage(
         strings.settings,
         onBack,
+        icon = Icons.Outlined.Settings,
         position = scroll,
         above = {
             GlassSurface(CircleShape, SheafTheme.extras.searchBar, Modifier.fillMaxWidth().padding(vertical = if (glassChosen) 0.dp else 4.dp), elevation = 0.dp) {
@@ -480,16 +509,58 @@ private fun WantsDot() = Box(Modifier.size(8.dp).background(MaterialTheme.colorS
 @Composable
 private fun Page(page: SettingsPage, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, library: LibraryGlance?, marked: Setting?, onMarkShown: () -> Unit, onBack: (() -> Unit)?) {
     val content: @Composable ColumnScope.() -> Unit = { SettingsPageContent(page, settings, offer, actions, library, marked, onMarkShown) }
-    if (page != SettingsPage.Appearance) return BarredPage(page.title(SheafTheme.strings), onBack, content = content)
+    if (page != SettingsPage.Appearance) return BarredPage(page.title(SheafTheme.strings), onBack, icon = page.icon, content = content)
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    val collapsePx = with(density) { 36.dp.roundToPx() }
+    val recollapsePx = with(density) { 120.dp.roundToPx() }
+    var manualCollapsed by remember { mutableStateOf<Boolean?>(null) }
+    var manualAnchor by remember { mutableIntStateOf(0) }
+    LaunchedEffect(scroll, recollapsePx) {
+        snapshotFlow { scroll.value }.collect { offset ->
+            when {
+                // Returning to the top naturally restores auto-expand if the user had manually expanded down below.
+                offset <= 8 && manualCollapsed == false -> manualCollapsed = null
+                // If manually expanded while scrolled, re-collapse once the user scrolls noticeably further down.
+                manualCollapsed == false && offset - manualAnchor > recollapsePx -> manualCollapsed = null
+            }
+        }
+    }
+    val autoCollapsed by remember(scroll, collapsePx) { derivedStateOf { scroll.value > collapsePx } }
+    val sampleCollapsed = manualCollapsed ?: autoCollapsed
+    val toggleSample: () -> Unit = {
+        manualCollapsed = !sampleCollapsed
+        manualAnchor = scroll.value
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // The sample stays in sight while the settings under it are changed; a short window can't spare the height.
-        val stays = maxHeight >= 520.dp * LocalDensity.current.fontScale
+        // Because the preview collapses into a slim live bar on scroll, it can stay handy on almost every screen height.
+        val stays = maxHeight >= 400.dp * density.fontScale
         BarredPage(
             page.title(SheafTheme.strings),
             onBack,
-            above = if (stays) ({ LookSample(settings, Modifier.padding(top = 4.dp, bottom = 8.dp)) }) else null,
+            icon = page.icon,
+            position = scroll,
+            above = if (stays) {
+                {
+                    LookSample(
+                        settings = settings,
+                        collapsed = sampleCollapsed,
+                        onToggleCollapsed = toggleSample,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+                    )
+                }
+            } else {
+                null
+            },
         ) {
-            if (!stays) LookSample(settings, Modifier.padding(top = 4.dp))
+            if (!stays) {
+                LookSample(
+                    settings = settings,
+                    collapsed = sampleCollapsed,
+                    onToggleCollapsed = toggleSample,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
             content()
         }
     }

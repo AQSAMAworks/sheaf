@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
@@ -32,14 +35,16 @@ import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -49,8 +54,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -69,55 +75,121 @@ import app.sheaf.core.designsystem.LocalGlassScene
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.glassChosen
 import app.sheaf.core.designsystem.glassScene
+import app.sheaf.core.designsystem.motion.animateColorAsState
+import app.sheaf.core.designsystem.motion.animateDpAsState
+import app.sheaf.core.designsystem.motion.animateFloatAsState
+import app.sheaf.core.designsystem.motion.elastic
+import app.sheaf.core.designsystem.motion.expandHorizontally
+import app.sheaf.core.designsystem.motion.fadeIn
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.shrinkHorizontally
 import app.sheaf.core.designsystem.onWindowGround
 import app.sheaf.core.designsystem.rememberGlassScene
 import app.sheaf.core.designsystem.scrollEdge
 import app.sheaf.core.designsystem.windowGround
-import app.sheaf.core.designsystem.motion.elastic
 
 /**
- * A page of settings: its name beside the way back, [above] staying put, and [content] scrolling under both. With glass
- * those float over the page as panes of their own; without it they are a small bar.
+ * A page of settings: its name (and optional [icon]) beside the way back, [above] staying put, and [content] scrolling
+ * under both. As the page scrolls, the top bar condenses and hides the header icon so the content gets maximum space.
  */
 @Composable
 internal fun BarredPage(
     title: String,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
     position: ScrollState = rememberScrollState(),
     above: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (glassChosen) GlassPage(title, onBack, modifier, position, above, content) else SolidPage(title, onBack, modifier, position, above, content)
+    if (glassChosen) {
+        GlassPage(title, onBack, modifier, icon, position, above, content)
+    } else {
+        SolidPage(title, onBack, modifier, icon, position, above, content)
+    }
 }
 
 /** The widest a page's column gets, and its margins. */
 private val PageColumn = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = Gutter)
 
+/** Scroll distance after which a settings page header condenses and hides its leading icon. */
+private val CondenseAfter = 28.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SolidPage(title: String, onBack: (() -> Unit)?, modifier: Modifier, position: ScrollState, above: (@Composable () -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
-    val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+private fun SolidPage(
+    title: String,
+    onBack: (() -> Unit)?,
+    modifier: Modifier,
+    icon: ImageVector?,
+    position: ScrollState,
+    above: (@Composable () -> Unit)?,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val condensePx = with(LocalDensity.current) { CondenseAfter.roundToPx() }
+    val condensed by remember(position, condensePx) { derivedStateOf { position.value > condensePx } }
+    val barHeight by animateDpAsState(if (condensed) 42.dp else 56.dp, label = "bar height")
+    val titleScale by animateFloatAsState(if (condensed) 0.88f else 1f, label = "bar title")
+    val barFill by animateColorAsState(
+        if (condensed && above == null) MaterialTheme.colorScheme.surfaceContainerHigh else onWindowGround,
+        label = "bar fill",
+    )
     Scaffold(
-        modifier = modifier.windowGround().nestedScroll(scroll.nestedScrollConnection),
+        modifier = modifier.windowGround(),
         containerColor = onWindowGround,
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
         topBar = {
-            TopAppBar(
-                // At the largest text a page's name gets smaller before it loses letters.
-                title = { FittedLabel(title, LocalTextStyle.current, LocalContentColor.current, smallest = 16.sp) },
-                navigationIcon = {
+            Box(
+                Modifier.fillMaxWidth().background(barFill).statusBarsPadding(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    Modifier
+                        .widthIn(max = 720.dp)
+                        .fillMaxWidth()
+                        .heightIn(min = barHeight)
+                        .padding(horizontal = if (onBack != null) 4.dp else Gutter, vertical = if (condensed) 2.dp else 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     if (onBack != null) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = SheafTheme.strings.back) }
+                        IconButton(onClick = onBack, modifier = Modifier.size(if (condensed) 40.dp else 48.dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = SheafTheme.strings.back)
+                        }
                     }
-                },
-                scrollBehavior = scroll,
-                // It tints as the page scrolls under it, unless something that stays lies between them.
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = onWindowGround,
-                    scrolledContainerColor = if (above == null) MaterialTheme.colorScheme.surfaceContainerHigh else onWindowGround,
-                ),
-            )
+                    AnimatedVisibility(
+                        visible = icon != null && !condensed,
+                        enter = fadeIn() + expandHorizontally(),
+                        exit = fadeOut() + shrinkHorizontally(),
+                    ) {
+                        if (icon != null) {
+                            Surface(
+                                Modifier.size(32.dp),
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                    FittedLabel(
+                        title,
+                        MaterialTheme.typography.titleLarge,
+                        MaterialTheme.colorScheme.onSurface,
+                        Modifier
+                            .weight(1f)
+                            .graphicsLayer {
+                                scaleX = titleScale
+                                scaleY = titleScale
+                            }
+                            .semantics { heading() },
+                        smallest = 16.sp,
+                    )
+                }
+            }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -131,18 +203,73 @@ private fun SolidPage(title: String, onBack: (() -> Unit)?, modifier: Modifier, 
 }
 
 @Composable
-private fun GlassPage(title: String, onBack: (() -> Unit)?, modifier: Modifier, position: ScrollState, above: (@Composable () -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
+private fun GlassPage(
+    title: String,
+    onBack: (() -> Unit)?,
+    modifier: Modifier,
+    icon: ImageVector?,
+    position: ScrollState,
+    above: (@Composable () -> Unit)?,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val page = rememberGlassScene()
-    val alone = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } < 600.dp
+    val density = LocalDensity.current
+    val alone = with(density) { LocalWindowInfo.current.containerSize.width.toDp() } < 600.dp
+    val condensePx = with(density) { CondenseAfter.roundToPx() }
+    val condensed by remember(position, condensePx) { derivedStateOf { position.value > condensePx } }
+    val pillHeight by animateDpAsState(if (condensed) 36.dp else 48.dp, label = "glass pill")
+    val topGap by animateDpAsState(if (condensed) 2.dp else 8.dp, label = "glass top")
+    val bottomGap by animateDpAsState(if (condensed) 4.dp else 12.dp, label = "glass bottom")
+    val titleScale by animateFloatAsState(if (condensed) 0.88f else 1f, label = "glass title")
+    // Anchor the scroll column's top inset to the uncollapsed header height so collapsing header/preview never causes a scroll jump.
+    var restingInset by remember(title, above != null) { mutableIntStateOf(0) }
+
     val top: @Composable () -> Unit = {
         CompositionLocalProvider(LocalGlassScene provides page) {
             Box(Modifier.fillMaxWidth().semantics { isTraversalGroup = true; traversalIndex = -1f }, contentAlignment = Alignment.TopCenter) {
                 Box(Modifier.matchParentSize().scrollEdge(SheafTheme.extras.ground, veil = alone))
-                Column(PageColumn.statusBarsPadding().padding(top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    PageColumn.statusBarsPadding().padding(top = topGap, bottom = bottomGap),
+                    verticalArrangement = Arrangement.spacedBy(if (condensed) 6.dp else 8.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = pillHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (onBack != null) RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, SheafTheme.strings.back, onBack)
-                        GlassSurface(CircleShape, SheafTheme.extras.searchBar, Modifier.weight(1f, fill = false).heightIn(min = 48.dp), GlassDepth.Button, contentAlignment = Alignment.Center) {
-                            FittedLabel(title, MaterialTheme.typography.titleLarge, LocalContentColor.current, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() }, smallest = 16.sp)
+                        GlassSurface(CircleShape, SheafTheme.extras.searchBar, Modifier.weight(1f, fill = false).heightIn(min = pillHeight), GlassDepth.Button, contentAlignment = Alignment.Center) {
+                            Row(
+                                Modifier.padding(
+                                    horizontal = if (condensed) 14.dp else 18.dp,
+                                    vertical = if (condensed) 4.dp else 8.dp,
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                AnimatedVisibility(
+                                    visible = icon != null && !condensed,
+                                    enter = fadeIn() + expandHorizontally(),
+                                    exit = fadeOut() + shrinkHorizontally(),
+                                ) {
+                                    if (icon != null) {
+                                        Icon(
+                                            icon,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                FittedLabel(
+                                    title,
+                                    MaterialTheme.typography.titleLarge,
+                                    LocalContentColor.current,
+                                    Modifier
+                                        .graphicsLayer {
+                                            scaleX = titleScale
+                                            scaleY = titleScale
+                                        }
+                                        .semantics { heading() },
+                                    smallest = 16.sp,
+                                )
+                            }
                         }
                     }
                     above?.invoke()
@@ -154,12 +281,14 @@ private fun GlassPage(title: String, onBack: (() -> Unit)?, modifier: Modifier, 
     SubcomposeLayout(modifier.fillMaxSize().windowGround()) { room ->
         val floating = subcompose("top", top).map { it.measure(room.copy(minHeight = 0)) }
         val under = floating.maxOfOrNull { it.height } ?: 0
+        if (restingInset == 0 || (!condensed && under > restingInset)) restingInset = under
+        val topInset = restingInset.coerceAtLeast(under)
         val lying = subcompose("page") {
             Column(
                 Modifier.fillMaxSize().glassScene(page).windowGround().imePadding().elastic().verticalScroll(position),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(PageColumn.padding(top = under.toDp(), bottom = 32.dp).navigationBarsPadding(), content = content)
+                Column(PageColumn.padding(top = topInset.toDp(), bottom = 32.dp).navigationBarsPadding(), content = content)
             }
         }.map { it.measure(Constraints.fixed(room.maxWidth, room.maxHeight)) }
         layout(room.maxWidth, room.maxHeight) {

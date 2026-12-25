@@ -31,6 +31,7 @@ class FrameRun(
  */
 @Stable
 class FrameWatch(val source: FrameSource) {
+    private val lock = Any()
     private var listeners = 0
     private var stop: (() -> Unit)? = null
 
@@ -43,8 +44,10 @@ class FrameWatch(val source: FrameSource) {
     private val places = FramePlace.entries.map { FrameTally() }
 
     /** Where the app is now. A test that goes through several places says itself which it means, in [during]. */
+    @Volatile
     var place: FramePlace = FramePlace.Library
 
+    @Volatile
     private var held: FramePlace? = null
 
     var live by mutableStateOf(FrameLive())
@@ -72,7 +75,7 @@ class FrameWatch(val source: FrameSource) {
         }
     }
 
-    private fun take(frame: Frame) {
+    private fun take(frame: Frame) = frameSync(lock) {
         val last = before
         before = frame
         val moving = last != null && FrameTally.follows(frame, last)
@@ -90,23 +93,28 @@ class FrameWatch(val source: FrameSource) {
 
     /** Brings [live] up to date, if anything has moved since. */
     fun publish() {
-        if (!fresh || recent.size < 2) return
-        fresh = false
-        val time = recent.last().at - recent.first().at
-        if (time <= 0) return
-        live = FrameLive(
-            rate = ((recent.size - 1) * FrameTally.SECOND / time + 0.5f).toInt(),
-            worst = (recent.maxOf { it.took } / FrameTally.MILLI + 0.5f).toInt(),
-            recent = recent.map { FrameMark((it.took.toFloat() / it.budget).coerceIn(0f, 3f)) },
-        )
+        val next = frameSync(lock) {
+            if (!fresh || recent.size < 2) return@frameSync null
+            fresh = false
+            val time = recent.last().at - recent.first().at
+            if (time <= 0) return@frameSync null
+            FrameLive(
+                rate = ((recent.size - 1) * FrameTally.SECOND / time + 0.5f).toInt(),
+                worst = (recent.maxOf { it.took } / FrameTally.MILLI + 0.5f).toInt(),
+                recent = recent.map { FrameMark((it.took.toFloat() / it.budget).coerceIn(0f, 3f)) },
+            )
+        } ?: return
+        live = next
     }
 
     /** Counts every frame drawn while [block] runs, and keeps the run unless it was cut short. [setup] describes the app. */
     suspend fun test(now: () -> Long, setup: List<Pair<String, String>>, block: suspend () -> Unit) {
-        all.clear()
-        places.forEach { it.clear() }
-        before = null
-        testing = true
+        frameSync(lock) {
+            all.clear()
+            places.forEach { it.clear() }
+            before = null
+            testing = true
+        }
         running = true
         val quit = listen()
         try {
@@ -114,7 +122,7 @@ class FrameWatch(val source: FrameSource) {
             finish(now(), setup)
         } finally {
             quit()
-            testing = false
+            frameSync(lock) { testing = false }
             held = null
             running = false
         }
@@ -131,10 +139,13 @@ class FrameWatch(val source: FrameSource) {
     }
 
     private fun finish(at: Long, setup: List<Pair<String, String>>) {
+        val (overall, byPlace) = frameSync(lock) {
+            all.stats() to FramePlace.entries.associateWith { places[it.ordinal].stats() }.filterValues { it.frames > 0 }
+        }
         val run = FrameRun(
             at = at,
-            all = all.stats(),
-            places = FramePlace.entries.associateWith { places[it.ordinal].stats() }.filterValues { it.frames > 0 },
+            all = overall,
+            places = byPlace,
             rate = source.rate,
             fastest = source.fastest,
             setup = setup,

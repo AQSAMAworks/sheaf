@@ -34,7 +34,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import app.sheaf.core.model.AnimationPace
 import app.sheaf.core.model.ArabicFont
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.LatinFont
 
 /**
@@ -115,8 +118,11 @@ internal object SettingsCodec {
             "recentSearches" to recentSearches.joinToString(SEARCH_SEPARATOR),
             "foldedFolders" to foldedFolders.joinToString(" ") { it.value },
             "sidebar" to sidebar.toString(),
+            "dock" to dock.toString(),
             "haptics" to haptics.toString(),
             "fullRate" to fullRate.toString(),
+            "animationPace" to animationPace.name,
+            "powerSaver" to powerSaver.toString(),
             "frameMeter" to frameMeter.toString(),
             "weekStart" to weekStart.name,
             "timeFormat" to timeFormat.name,
@@ -155,6 +161,10 @@ internal object SettingsCodec {
     fun decode(stored: Map<String, String>): AppSettings {
         val defaults = AppSettings()
         fun flag(key: String, default: Boolean) = stored[key]?.toBooleanStrictOrNull() ?: default
+        val experiments = stored["experiments"]?.split(' ')?.mapNotNullTo(LinkedHashSet()) { name -> Experiment.entries.firstOrNull { it.name == name } }
+            ?: defaults.experiments
+        val dock = stored["dock"]?.let(DockLayout::parse)
+            ?: if (Experiment.CalendarInDock in experiments) defaults.dock.show(DockItem.Calendar, true) else defaults.dock
         return AppSettings(
             theme = stored.enum("theme", ThemeMode.entries) ?: defaults.theme,
             language = stored.enum("language", AppLanguage.entries) ?: defaults.language,
@@ -182,8 +192,11 @@ internal object SettingsCodec {
                 ?: defaults.recentSearches,
             foldedFolders = stored["foldedFolders"]?.split(' ')?.filter { it.isNotEmpty() }?.mapTo(LinkedHashSet(), ::FolderId) ?: defaults.foldedFolders,
             sidebar = stored["sidebar"]?.let(SidebarLayout::parse) ?: defaults.sidebar,
+            dock = dock,
             haptics = flag("haptics", defaults.haptics),
             fullRate = flag("fullRate", defaults.fullRate),
+            animationPace = stored.enum("animationPace", AnimationPace.entries) ?: defaults.animationPace,
+            powerSaver = flag("powerSaver", defaults.powerSaver),
             frameMeter = flag("frameMeter", defaults.frameMeter),
             weekStart = stored.enum("weekStart", WeekStart.entries) ?: defaults.weekStart,
             timeFormat = stored.enum("timeFormat", TimeFormat.entries) ?: defaults.timeFormat,
@@ -196,8 +209,7 @@ internal object SettingsCodec {
             saveFolder = stored["saveFolder"]?.ifEmpty { null },
             appLock = flag("appLock", defaults.appLock),
             // A trial that has ended is no longer a name this version knows.
-            experiments = stored["experiments"]?.split(' ')?.mapNotNullTo(LinkedHashSet()) { name -> Experiment.entries.firstOrNull { it.name == name } }
-                ?: defaults.experiments,
+            experiments = experiments,
             sync = SyncSettings(
                 provider = stored.enum("syncProvider", SyncProvider.entries) ?: defaults.sync.provider,
                 automatic = flag("syncAutomatic", defaults.sync.automatic),

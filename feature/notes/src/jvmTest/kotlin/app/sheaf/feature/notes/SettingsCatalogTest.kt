@@ -21,7 +21,24 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SettingsCatalogTest {
-    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, glassOn = true, autoBackups = true, autoBackupsOn = true, backupClock = true, frames = true, fullRate = true, fontChosen = true)
+    private val everything = SettingsOffer(
+        dynamicColor = true,
+        lock = true,
+        sync = true,
+        saveFolder = true,
+        remindersOff = true,
+        glass = true,
+        glassOn = true,
+        autoBackups = true,
+        autoBackupsOn = true,
+        backupClock = true,
+        frames = true,
+        fullRate = true,
+        fontChosen = true,
+        storage = true,
+        rebuildSearch = true,
+        clearCache = true,
+    )
 
     private fun first(query: String, s: SheafStrings, offer: SettingsOffer = everything) = searchSettings(query, s, offer).firstOrNull()
 
@@ -64,6 +81,10 @@ class SettingsCatalogTest {
         assertFinds(Setting.WeekStart, "saturday", e)
         assertFinds(Setting.CheckedToBottom, "todo", e)
         assertFinds(Setting.CheckedToBottom, "to-do", e)
+        assertFinds(Setting.DockParts, "bottom navigation", e)
+        assertFinds(Setting.AnimationPace, "animation speed", e)
+        assertFinds(Setting.PowerSaver, "low power", e)
+        assertFinds(Setting.ClearCache, "clear cache", e)
         assertEquals(SettingHit(SettingsPage.Sync, null), first("cloud", e))
     }
 

@@ -3,6 +3,7 @@ package app.sheaf.feature.notes
 
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.Stamp
+import app.sheaf.core.model.AnimationPace
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BackupRhythm
@@ -32,6 +33,7 @@ internal val Setting.onOff: OnOff?
         Setting.FontEverywhere -> OnOff({ it.fontEverywhere }) { copy(fontEverywhere = it) }
         Setting.Haptics -> OnOff({ it.haptics }) { copy(haptics = it) }
         Setting.FullRate -> OnOff({ it.fullRate }) { copy(fullRate = it) }
+        Setting.PowerSaver -> OnOff({ it.powerSaver }) { copy(powerSaver = it) }
         Setting.FrameMeter -> OnOff({ it.frameMeter }) { copy(frameMeter = it) }
         Setting.LaunchAnimation -> OnOff({ it.launchAnimation }) { copy(launchAnimation = it) }
         Setting.GroupByDate -> OnOff({ it.groupByDate }) { copy(groupByDate = it) }
@@ -72,6 +74,7 @@ internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekSta
     Setting.BackupFolder -> settings.backups.folder?.let(folderName) ?: s.backupOwnFolder
     Setting.BackupKeep -> backupKeepName(settings.backups.keep, s)
     Setting.GlassKind -> glassOptions(s).nameOf(settings.glass)
+    Setting.AnimationPace -> s.animationPaceNames[settings.animationPace.ordinal]
     Setting.AppLock -> if (settings.appLock) s.lockOn else s.lockOff
     else -> null
 }
@@ -106,6 +109,8 @@ internal fun timeOfDay(minutes: Int, s: SheafStrings) = s.stamp(Stamp.Time(minut
 
 internal fun glassOptions(s: SheafStrings) = listOf(GlassLook.Clear to s.glassClear, GlassLook.Frosted to s.glassFrosted)
 
+internal fun animationPaceOptions(s: SheafStrings) = AnimationPace.entries.map { it to s.animationPaceNames[it.ordinal] }
+
 internal fun weekOptions(s: SheafStrings, system: Int) =
     WeekStart.entries.map { it to if (it == WeekStart.System) s.systemIs(s.weekStartDay(system)) else s.weekStartDay(it.day(system)) }
 
@@ -135,6 +140,11 @@ internal fun Setting.taken(from: AppSettings, into: AppSettings): AppSettings {
         Setting.TimeFormat -> into.copy(timeFormat = from.timeFormat)
         Setting.SaveTo -> into.copy(saveTo = from.saveTo)
         Setting.GlassKind -> into.copy(glass = from.glass)
+        Setting.AnimationPace -> into.copy(animationPace = from.animationPace)
+        Setting.DockParts -> into.copy(
+            dock = from.dock,
+            experiments = if (Experiment.CalendarInDock in from.experiments) into.experiments + Experiment.CalendarInDock else into.experiments - Experiment.CalendarInDock,
+        )
         else -> into
     }
 }

@@ -4,7 +4,8 @@ package app.sheaf.android
 import android.app.Activity
 import android.os.Build
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
+import android.os.Process
 import android.view.Display
 import android.view.FrameMetrics
 import android.view.Window
@@ -30,14 +31,20 @@ internal class DeviceFrames(private val activity: Activity) : FrameSource {
 
     override fun listen(onFrame: (Frame) -> Unit): () -> Unit {
         val window = activity.window
+        // Collect FrameMetrics on a dedicated low-priority thread so monitoring never steals main-thread budget at 120fps.
+        val thread = HandlerThread("sheaf-frames", Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
+        val handler = Handler(thread.looper)
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
             // The window's first frame has its opening in it.
             if (metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
             onFrame(metrics.toFrame(rate))
         }
-        window.addOnFrameMetricsAvailableListener(listener, Handler(Looper.getMainLooper()))
+        window.addOnFrameMetricsAvailableListener(listener, handler)
         // A window that has gone has let its listeners go already, and says so by throwing.
-        return { runCatching { window.removeOnFrameMetricsAvailableListener(listener) } }
+        return {
+            runCatching { window.removeOnFrameMetricsAvailableListener(listener) }
+            thread.quitSafely()
+        }
     }
 }
 
@@ -69,14 +76,18 @@ private fun Display.sameSizeModes(): List<Display.Mode> {
 private fun Display.fastestMode(): Display.Mode? = sameSizeModes().maxByOrNull { it.refreshRate }
 
 /**
- * Asks for the display's fastest mode at the size it has now, or leaves the speed to the system. The system may still
- * say no: battery saver and the phone's own setting come first.
+ * Asks for the display's fastest mode at the size it has now (locking 120Hz+ where supported), or leaves the speed
+ * to the system. Sets both [WindowManager.LayoutParams.preferredDisplayModeId] and `preferredRefreshRate` for broad
+ * OEM (Xiaomi HyperOS / MIUI, Samsung, Pixel) compatibility, and disables Android 15+ adaptive throttling.
  */
 internal fun Activity.askForFullRate(on: Boolean) {
-    val best = if (on) ContextCompat.getDisplayOrDefault(this).fastestMode()?.modeId ?: 0 else 0
+    val fastest = if (on) ContextCompat.getDisplayOrDefault(this).fastestMode() else null
+    val bestId = fastest?.modeId ?: 0
+    val bestRate = fastest?.refreshRate ?: 0f
     val now = window.attributes
-    if (now.preferredDisplayModeId != best) {
-        now.preferredDisplayModeId = best
+    if (now.preferredDisplayModeId != bestId || now.preferredRefreshRate != bestRate) {
+        now.preferredDisplayModeId = bestId
+        now.preferredRefreshRate = bestRate
         window.attributes = now
     }
     // Android 15 and later slow down what moves without a finger on it, to save power.

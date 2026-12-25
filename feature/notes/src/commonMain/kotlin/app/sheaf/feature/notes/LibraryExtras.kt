@@ -161,6 +161,7 @@ private fun PinnedCard(
         }
         Box(
             modifier
+                .noteContainer(note.id)
                 .squish()
                 .fillMaxSize()
                 .background(if (selected) colors.secondaryContainer else wash)

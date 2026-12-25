@@ -813,6 +813,50 @@ private fun EditorScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.align(Alignment.Center).padding(24.dp),
                         )
+                        editor == null && summary != null -> {
+                            // Frame-0 preview from the cached summary: prevents the blank flash during the open animation
+                            // while the Loro CRDT document loads off the main thread.
+                            val cached = summary!!
+                            val previewType = rememberEditorType(settings.textSize.scale, settings.font.family)
+                            BoxWithConstraints(
+                                Modifier
+                                    .fillMaxSize()
+                                    .then(if (glass) Modifier.padding(top = padding.calculateTopPadding()) else Modifier),
+                            ) {
+                                val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
+                                val sideEnd = if (wide || readOnly) side else maxOf(side, 34.dp)
+                                Column(Modifier.fillMaxWidth().padding(start = side, end = sideEnd, top = 8.dp)) {
+                                    if (cached.title.isNotBlank()) {
+                                        Text(
+                                            text = cached.title,
+                                            style = previewType.title,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+                                        )
+                                    }
+                                    NoteMeta(
+                                        summary = cached,
+                                        details = cached.details,
+                                        folder = folderOf(notes, cached.folder),
+                                        canMove = false,
+                                        editable = false,
+                                        shown = settings.showNoteDate,
+                                        onDay = {},
+                                        onEmoji = {},
+                                        onMove = {},
+                                        onRestore = {},
+                                    )
+                                    if (!cached.details.locked && cached.preview.isNotBlank()) {
+                                        Text(
+                                            text = cached.preview,
+                                            style = previewType.body,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                                            modifier = Modifier.padding(top = 12.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         editor != null && now != null && known -> {
                             val note = @Composable { place: Modifier ->
                                 BoxWithConstraints(
@@ -1278,7 +1322,7 @@ private val CanvasToolsRoom = 88.dp
 @Composable
 private fun folderOf(notes: NoteRepository, folder: FolderId?): Folder? {
     if (folder == null) return null
-    val folders by notes.folders.collectAsState(initial = emptyList())
+    val folders by notes.folders.collectAsState(initial = remember { notes.lastFolders })
     return folders.firstOrNull { it.id == folder }
 }
 

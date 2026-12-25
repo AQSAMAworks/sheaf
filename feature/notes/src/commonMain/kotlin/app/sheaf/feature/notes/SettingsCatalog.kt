@@ -4,8 +4,11 @@ package app.sheaf.feature.notes
 import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.model.AnimationPace
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteFont
@@ -27,8 +30,8 @@ enum class SettingsPage(internal val synonyms: String) {
     Sync("cloud backup devices webdav nextcloud google drive syncthing account سحابة نسخ احتياطي أجهزة حساب درايف"),
     Saving("backup data files transfer نسخ احتياطي بيانات ملفات نقل"),
     Privacy("security protect safe أمان حماية"),
-    Experiments("beta labs try new features trial تجريبي جديد ميزات مختبر"),
-    Smoothness("performance speed fps frames jank lag stutter debug refresh rate hertz 120 أداء سرعة إطارات تقطيع بطء تعليق سلاسة هرتز معدل التحديث"),
+    Experiments("experimental beta labs try new features trial bottom navigation dock bar تجريبي جديد ميزات مختبر شريط تنقل سفلي"),
+    Smoothness("developer performance speed fps frames jank lag stutter debug refresh rate hertz 120 animation power battery storage cache diagnostics مطور أداء سرعة إطارات تقطيع بطء تعليق سلاسة هرتز معدل التحديث حركة بطارية تخزين ذاكرة تشخيص"),
     About("info app contact معلومات تطبيق"),
     ;
 
@@ -102,13 +105,20 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
 
     AppLock(SettingsPage.Privacy, "fingerprint face biometric pin password security hide protect بصمة وجه رمز كلمة مرور سر حماية إخفاء أمان"),
 
-    CalendarInDock(SettingsPage.Experiments, "bar bottom navigation month شريط تنقل شهر"),
+    DockParts(SettingsPage.Experiments, "bar bottom navigation dock calendar pinned pictures unfiled search add remove reorder items شريط تنقل سفلي تقويم مثبتة صور بحث اضافة ازالة ترتيب"),
     ColorFromPicture(SettingsPage.Experiments, "image photo cover palette صورة غلاف ألوان"),
     PaintTicks(SettingsPage.Experiments, "swipe checklist todo several gesture قائمة مهام عدة إيماءة تحديد"),
 
     FullRate(SettingsPage.Smoothness, "refresh rate hertz 60 90 120 144 display screen fast smooth battery معدل التحديث هرتز شاشة سريع سلس بطارية"),
+    AnimationPace(SettingsPage.Smoothness, "animation motion speed transition spring instant slow fast سرعة حركات انتقالات فوري بطيء سريع"),
+    PowerSaver(SettingsPage.Smoothness, "battery power saver low power visual eco stretch tilt glint بطارية توفير طاقة بصري اقتصاد"),
     TestSmoothness(SettingsPage.Smoothness, "performance benchmark fps frames jank lag stutter slow report debug أداء قياس إطارات تقطيع بطء تقرير"),
     FrameMeter(SettingsPage.Smoothness, "fps frames counter overlay performance jank debug عداد إطارات أداء تقطيع"),
+    StartupTiming(SettingsPage.Smoothness, "startup launch open speed cold start boot time سرعة فتح تشغيل اقلاع زمن"),
+    StorageInfo(SettingsPage.Smoothness, "storage database disk memory ram heap size space تخزين قاعدة بيانات ذاكرة مساحة حجم"),
+    RebuildSearchIndex(SettingsPage.Smoothness, "search index fts rebuild refresh reindex فهرس بحث تحديث اعادة بناء"),
+    ClearCache(SettingsPage.Smoothness, "cache clear temporary temp clean free space ذاكرة مؤقتة مسح تنظيف تحرير"),
+    CopyDiagnostics(SettingsPage.Smoothness, "diagnostics report debug copy logs info تشخيص تقرير تصحيح نسخ معلومات"),
 
     Version(SettingsPage.About, "version update release number إصدار تحديث رقم"),
     Licence(SettingsPage.About, "license open source free gpl legal رخصة مصدر مفتوح مجاني قانوني"),
@@ -157,12 +167,19 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         AppLock -> s.appLock
         LiquidGlass -> s.liquidGlass
         GlassKind -> s.glassLook
-        CalendarInDock -> s.experimentCalendar.name
+        DockParts -> s.dockBar
         ColorFromPicture -> s.experimentColor.name
         PaintTicks -> s.experimentPaint.name
         FullRate -> s.fullRate
+        AnimationPace -> s.animationPace
+        PowerSaver -> s.powerSaver
         TestSmoothness -> s.testSmoothness
         FrameMeter -> s.frameMeter
+        StartupTiming -> s.startupTiming
+        StorageInfo -> s.storageDiagnostics
+        RebuildSearchIndex -> s.rebuildSearchIndex
+        ClearCache -> s.clearCache
+        CopyDiagnostics -> s.copyDiagnostics
         Version -> s.appName
         Licence -> s.licence
     }
@@ -189,11 +206,16 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         AppLock -> s.appLockHint
         LiquidGlass -> s.liquidGlassHint
         GlassKind -> s.glassLookHint
-        CalendarInDock -> s.experimentCalendar.change
+        DockParts -> s.dockBarHint
         ColorFromPicture -> s.experimentColor.change
         PaintTicks -> s.experimentPaint.change
+        AnimationPace -> s.animationPaceHint
+        PowerSaver -> s.powerSaverHint
         TestSmoothness -> s.testSmoothnessHint
         FrameMeter -> s.frameMeterHint
+        RebuildSearchIndex -> s.rebuildSearchIndexHint
+        ClearCache -> s.clearCacheHint
+        CopyDiagnostics -> s.copyDiagnosticsHint
         Version -> s.aboutTagline
         else -> null
     }
@@ -209,12 +231,14 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         Paper -> listOf(s.paperPlain, s.paperLines, s.paperGrid)
         AppIcon -> s.appIconNames
         SidebarParts -> SidebarItem.entries.map { it.title(s) }
+        DockParts -> DockItem.entries.map { it.title(s) }
         DefaultView -> listOf(s.layoutList, s.layoutGallery)
         Sort -> listOf(s.sortEdited, s.sortCreated, s.sortTitle)
         SaveTo -> listOf(s.saveToDownloads, s.saveToFolder, s.saveToAsk)
         BackupEvery -> listOf(s.backupDaily, s.backupWeekly, s.backupMonthly)
         TimeFormat -> listOf(s.time12, s.time24)
         GlassKind -> listOf(s.glassClear, s.glassFrosted)
+        AnimationPace -> s.animationPaceNames
         else -> emptyList()
     }
 }
@@ -247,6 +271,12 @@ internal data class SettingsOffer(
     val frames: Boolean = false,
     /** The display can show more than it does unasked. */
     val fullRate: Boolean = false,
+    /** The platform can inspect on-device storage and memory sizes. */
+    val storage: Boolean = false,
+    /** The app can catch up its FTS search index on demand. */
+    val rebuildSearch: Boolean = false,
+    /** The platform can clear temporary caches. */
+    val clearCache: Boolean = false,
 ) {
     fun has(setting: Setting): Boolean = when (setting) {
         Setting.DynamicColor -> dynamicColor
@@ -263,6 +293,9 @@ internal data class SettingsOffer(
         Setting.FontEverywhere -> fontChosen
         Setting.FullRate -> fullRate
         Setting.TestSmoothness, Setting.FrameMeter -> frames
+        Setting.StorageInfo -> storage
+        Setting.RebuildSearchIndex -> rebuildSearch
+        Setting.ClearCache -> clearCache
         else -> true
     }
 
@@ -397,9 +430,18 @@ internal fun pageSummary(
     }
     SettingsPage.Privacy -> if (settings.appLock) s.lockOn else s.lockOff
     // The glass is on its own page, among the looks.
-    SettingsPage.Experiments -> s.experimentsOn((settings.experiments - Experiment.LiquidGlass).size)
-    // How it went is measured, not set; the page says it.
-    SettingsPage.Smoothness -> null
+    SettingsPage.Experiments -> {
+        val active = (settings.experiments - Experiment.LiquidGlass).size +
+            if (settings.dock != DockLayout.Default && Experiment.CalendarInDock !in settings.experiments) 1 else 0
+        s.experimentsOn(active)
+    }
+    SettingsPage.Smoothness -> s.listed(
+        listOfNotNull(
+            s.animationPaceNames[settings.animationPace.ordinal].takeIf { settings.animationPace != AnimationPace.Default },
+            s.powerSaver.takeIf { settings.powerSaver },
+            s.frameMeter.takeIf { settings.frameMeter },
+        ),
+    ).ifEmpty { null }
     SettingsPage.About -> if (version.isBlank()) null else s.version(version)
 }
 
@@ -414,7 +456,6 @@ internal fun WeekStart.day(system: Int): Int = when (this) {
 internal val Setting.experiment: Experiment?
     get() = when (this) {
         Setting.LiquidGlass -> Experiment.LiquidGlass
-        Setting.CalendarInDock -> Experiment.CalendarInDock
         Setting.ColorFromPicture -> Experiment.ColorFromPicture
         Setting.PaintTicks -> Experiment.PaintTicks
         else -> null

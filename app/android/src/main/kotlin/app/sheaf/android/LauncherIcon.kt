@@ -13,10 +13,17 @@ import kotlinx.coroutines.withContext
 
 /** The app's icon in the launcher: one manifest entry (`activity-alias`) for each [AppIcon], one of them turned on. */
 internal object LauncherIcon {
+    private const val PREFS = "sheaf_launcher"
+    private const val KEY_ICON = "icon"
+
     /** Turns on [icon]'s entry and the others off, without ending the app. Does nothing when it is so already. */
     suspend fun show(context: Context, icon: AppIcon) = withContext(Dispatchers.IO) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_ICON, null) == icon.name) return@withContext
         // A phone that refuses keeps the icon it has; that is no reason to stop the app.
-        runCatching { switch(context, icon) }.onFailure { Log.w("Sheaf", "The launcher icon could not be changed", it) }
+        runCatching { switch(context, icon) }
+            .onSuccess { prefs.edit().putString(KEY_ICON, icon.name).apply() }
+            .onFailure { Log.w("Sheaf", "The launcher icon could not be changed", it) }
         Unit
     }
 

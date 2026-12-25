@@ -86,6 +86,7 @@ private class SquishNode(var depth: Dp, var tilt: Float) : DelegatingNode(), Lay
     }
 
     private fun sink() {
+        if (lowPowerMotion) return
         moving?.cancel()
         moving = coroutineScope.launch {
             // Long enough that a list set moving by a flick doesn't flinch.
@@ -95,9 +96,10 @@ private class SquishNode(var depth: Dp, var tilt: Float) : DelegatingNode(), Lay
     }
 
     private fun rise(tapped: Boolean) {
+        if (lowPowerMotion && press.value == 0f) return
         moving?.cancel()
         moving = coroutineScope.launch {
-            if (tapped) {
+            if (tapped && !lowPowerMotion) {
                 // A quick tap is over before the sinking began, and is the one that most needs to be seen.
                 if (press.value < SEEN) press.animateTo(SEEN, tween(70))
                 press.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 420f))
@@ -123,7 +125,7 @@ private class SquishNode(var depth: Dp, var tilt: Float) : DelegatingNode(), Lay
                 val scale = 1f - (2 * depth.toPx() / across).coerceAtMost(MOST) * by
                 scaleX = scale
                 scaleY = scale
-                if (tilt != 0f) {
+                if (tilt != 0f && !lowPowerMotion) {
                     cameraDistance = 14f * density
                     rotationY = (at.x - 0.5f) * 2f * tilt * by
                     rotationX = (0.5f - at.y) * 2f * tilt * by

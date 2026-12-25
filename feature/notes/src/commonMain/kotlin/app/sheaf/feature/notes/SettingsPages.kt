@@ -98,14 +98,31 @@ import kotlin.time.Instant
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import app.sheaf.core.designsystem.frames.LocalFrameWatch
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.ShutterSpeed
-import androidx.compose.material.icons.outlined.MonitorHeart
-import app.sheaf.core.designsystem.family
+import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.BatterySaver
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.FontDownload
-import androidx.compose.material.icons.outlined.TextFormat
 import androidx.compose.material.icons.outlined.FormatPaint
+import androidx.compose.material.icons.outlined.ManageSearch
+import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.ShutterSpeed
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.TextFormat
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import app.sheaf.core.designsystem.family
+import app.sheaf.core.designsystem.frames.LocalFrameWatch
+import app.sheaf.core.designsystem.frames.StartupMetrics
+import app.sheaf.core.designsystem.frames.StorageSnapshot
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.Experiment
+import kotlin.time.TimeSource
+import kotlinx.coroutines.delay
 
 /** What the pages' rows act on. */
 internal class SettingsActions(
@@ -128,6 +145,12 @@ internal class SettingsActions(
     val onShareText: ((title: String, text: String) -> Unit)?,
     /** Plays an icon's opening over the whole of settings. */
     val onPreviewLaunch: (AppIcon) -> Unit,
+    /** Catches up the FTS5 search index on demand and returns how many notes were indexed. */
+    val onRebuildSearchIndex: (suspend () -> Int)? = null,
+    /** Reads on-device database, attachment, cache and memory sizes. */
+    val onStorageInfo: (suspend () -> StorageSnapshot)? = null,
+    /** Clears temporary caches and returns bytes freed. */
+    val onClearCache: (suspend () -> Long)? = null,
 )
 
 /** Lets reminders through: asks where the system still lets an app ask, and opens its settings where it doesn't. */
@@ -166,10 +189,14 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
         s.groupAllNotes to listOf(Setting.Import, Setting.Export),
     )
     SettingsPage.Privacy -> listOf(null to listOf(Setting.AppLock))
-    SettingsPage.Experiments -> listOf(null to listOf(Setting.CalendarInDock, Setting.ColorFromPicture, Setting.PaintTicks))
+    SettingsPage.Experiments -> listOf(
+        s.groupDock to listOf(Setting.DockParts),
+        s.groupExperiments to listOf(Setting.ColorFromPicture, Setting.PaintTicks),
+    )
     SettingsPage.Smoothness -> listOf(
-        null to listOf(Setting.FullRate),
+        s.groupPerformance to listOf(Setting.FullRate, Setting.AnimationPace, Setting.PowerSaver),
         s.groupMeasure to listOf(Setting.TestSmoothness, Setting.FrameMeter),
+        s.groupDiagnostics to listOf(Setting.StartupTiming, Setting.StorageInfo, Setting.RebuildSearchIndex, Setting.ClearCache, Setting.CopyDiagnostics),
     )
     SettingsPage.About -> listOf(null to listOf(Setting.Version, Setting.Licence))
     SettingsPage.Sync -> emptyList()
@@ -456,16 +483,174 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
 
         Setting.LiquidGlass -> OnOffRow(Icons.Outlined.WaterDrop)
         Setting.GlassKind -> ChoiceRow(Icons.Outlined.BlurOn, title, glassOptions(s), settings.glass, hint) { v -> change { it.copy(glass = v) } }
-        Setting.CalendarInDock -> ExperimentRow(setting, s.experimentCalendar, settings, change)
+        Setting.DockParts -> DockEditor(
+            layout = settings.dock,
+            onChange = { layout ->
+                change {
+                    val hasCalendar = DockItem.Calendar in layout.shown
+                    it.copy(
+                        dock = layout,
+                        experiments = if (hasCalendar) it.experiments + Experiment.CalendarInDock else it.experiments - Experiment.CalendarInDock,
+                    )
+                }
+            },
+        )
         Setting.ColorFromPicture -> ExperimentRow(setting, s.experimentColor, settings, change)
         Setting.PaintTicks -> ExperimentRow(setting, s.experimentPaint, settings, change)
 
         Setting.FullRate -> OnOffRow(Icons.Outlined.ShutterSpeed, LocalFrameWatch.current?.source?.fastest?.let { s.fullRateHint((it + 0.5f).toInt()) })
+        Setting.AnimationPace -> MenuRow(Icons.Outlined.Animation, title, animationPaceOptions(s), settings.animationPace) { v -> change { it.copy(animationPace = v) } }
+        Setting.PowerSaver -> OnOffRow(Icons.Outlined.BatterySaver)
         Setting.TestSmoothness -> ActionRow(Icons.Outlined.Speed, title, hint, actions.onTestSmoothness)
         Setting.FrameMeter -> OnOffRow(Icons.Outlined.MonitorHeart)
+        Setting.StartupTiming -> {
+            val snap = remember { StartupMetrics.snapshot() }
+            val detail = if (snap.available) {
+                s.startupTimingValue(snap.totalReadyMs, snap.storeOpenMs, snap.preloadMs, snap.firstFrameMs)
+            } else {
+                s.startupTimingUnavailable
+            }
+            ActionRow(Icons.Outlined.Timer, title, detail, null)
+        }
+        Setting.StorageInfo -> StorageInfoRow(title, actions.onStorageInfo)
+        Setting.RebuildSearchIndex -> RebuildSearchRow(title, hint, actions.onRebuildSearchIndex)
+        Setting.ClearCache -> ClearCacheRow(title, hint, actions.onClearCache)
+        Setting.CopyDiagnostics -> CopyDiagnosticsRow(title, hint, settings, actions)
 
         Setting.Version -> ActionRow(Icons.Outlined.Info, title, if (actions.version.isBlank()) s.aboutTagline else s.version(actions.version) + "\n" + s.aboutTagline, null)
         Setting.Licence -> ActionRow(Icons.Outlined.Gavel, title, "GPL-3.0-or-later", null)
+    }
+}
+
+@Composable
+private fun StorageInfoRow(title: String, load: (suspend () -> StorageSnapshot)?) {
+    val s = SheafTheme.strings
+    var refresh by remember { mutableIntStateOf(0) }
+    var snapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
+    LaunchedEffect(load, refresh) {
+        snapshot = load?.let { runCatching { it() }.getOrNull() }
+    }
+    val detail = snapshot?.let {
+        s.storageSummary(
+            db = formatBytes(it.dbBytes),
+            media = formatBytes(it.attachmentsBytes),
+            cache = formatBytes(it.cacheBytes),
+            heapUsed = formatBytes(it.heapUsedBytes),
+            heapMax = formatBytes(it.heapMaxBytes),
+        )
+    }
+    ActionRow(Icons.Outlined.Storage, title, detail, if (load != null) ({ refresh++ }) else null)
+}
+
+@Composable
+private fun RebuildSearchRow(title: String, hint: String?, onRebuild: (suspend () -> Int)?) {
+    val s = SheafTheme.strings
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    ActionRow(
+        Icons.Outlined.ManageSearch,
+        title,
+        status ?: hint,
+        if (onRebuild != null && !running) {
+            {
+                running = true
+                scope.launch {
+                    try {
+                        val started = TimeSource.Monotonic.markNow()
+                        val updated = onRebuild()
+                        val ms = started.elapsedNow().inWholeMilliseconds
+                        status = s.searchIndexDone(updated, ms)
+                    } finally {
+                        running = false
+                    }
+                }
+            }
+        } else {
+            null
+        },
+    )
+}
+
+@Composable
+private fun ClearCacheRow(title: String, hint: String?, onClear: (suspend () -> Long)?) {
+    val s = SheafTheme.strings
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    ActionRow(
+        Icons.Outlined.CleaningServices,
+        title,
+        status ?: hint,
+        if (onClear != null && !running) {
+            {
+                running = true
+                scope.launch {
+                    try {
+                        val freed = onClear()
+                        status = s.cacheCleared(formatBytes(freed))
+                    } finally {
+                        running = false
+                    }
+                }
+            }
+        } else {
+            null
+        },
+    )
+}
+
+@Composable
+private fun CopyDiagnosticsRow(title: String, hint: String?, settings: AppSettings, actions: SettingsActions) {
+    val s = SheafTheme.strings
+    val watch = LocalFrameWatch.current
+    val scope = rememberCoroutineScope()
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    if (copied) {
+        LaunchedEffect(Unit) {
+            delay(1_600L)
+            copied = false
+        }
+    }
+    ActionRow(Icons.Outlined.BugReport, title, if (copied) s.copied else hint) {
+        scope.launch {
+            val storage = actions.onStorageInfo?.let { runCatching { it() }.getOrNull() }
+            val startup = StartupMetrics.snapshot()
+            val text = buildString {
+                appendLine("Sheaf Diagnostics")
+                if (actions.version.isNotBlank()) appendLine("Version: ${actions.version}")
+                watch?.source?.device?.forEach { (k, v) -> appendLine("$k: $v") }
+                watch?.source?.let { src ->
+                    appendLine("Display refresh: current=${src.rate} Hz, max=${src.fastest} Hz, canAskForFastest=${src.canAskForFastest}")
+                }
+                if (startup.available) {
+                    appendLine(
+                        "Cold start: firstFrame=${startup.firstFrameMs}ms, ready=${startup.totalReadyMs}ms, store=${startup.storeOpenMs}ms, settings=${startup.settingsLoadMs}ms, preload=${startup.preloadMs}ms",
+                    )
+                }
+                if (storage != null) {
+                    appendLine(
+                        "Storage: db=${formatBytes(storage.dbBytes)}, attachments=${formatBytes(storage.attachmentsBytes)}, cache=${formatBytes(storage.cacheBytes)}, heap=${formatBytes(storage.heapUsedBytes)}/${formatBytes(storage.heapMaxBytes)}",
+                    )
+                }
+                appendLine(
+                    "Settings: fullRate=${settings.fullRate}, animationPace=${settings.animationPace.name}(${settings.animationPace.factor}x), powerSaver=${settings.powerSaver}, liquidGlass=${Experiment.LiquidGlass in settings.experiments}, glass=${settings.glass.name}, dock=${settings.dock.shown.joinToString(",") { it.name }}",
+                )
+            }
+            clipboard.setText(AnnotatedString(text))
+            copied = true
+        }
+    }
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes < 1024L -> "$bytes B"
+    bytes < 1024L * 1024L -> "${(bytes + 512L) / 1024L} KB"
+    else -> {
+        val tenths = (bytes * 10L + (1024L * 1024L) / 2L) / (1024L * 1024L)
+        "${tenths / 10}.${tenths % 10} MB"
     }
 }
 
@@ -474,7 +659,6 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
 private fun ExperimentRow(setting: Setting, words: ExperimentWords, settings: AppSettings, change: ((AppSettings) -> AppSettings) -> Unit) {
     val experiment = setting.experiment ?: return
     val icon = when (setting) {
-        Setting.CalendarInDock -> Icons.Outlined.CalendarMonth
         Setting.ColorFromPicture -> Icons.Outlined.Colorize
         else -> Icons.Outlined.DoneAll
     }

@@ -59,15 +59,33 @@ import kotlin.math.roundToInt
  */
 const val PACE = 1.2f
 
-/** A spring that settles [PACE] times sooner: the time a spring takes goes with one over the root of its stiffness. */
+/** Active motion pace multiplier (from Developer settings); 0 means instant transitions. */
+@Volatile
+var currentPace: Float = PACE
+
+/** When true, extra cosmetic motion (overscroll stretch, press tilt) is skipped to save battery. */
+@Volatile
+var lowPowerMotion: Boolean = false
+
+/** Compose-scoped low-power flag matching [lowPowerMotion]. */
+val LocalLowPower = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** A spring that settles [currentPace] times sooner: the time a spring takes goes with one over the root of its stiffness. */
 fun <T> spring(
     dampingRatio: Float = Spring.DampingRatioNoBouncy,
     stiffness: Float = Spring.StiffnessMedium,
     visibilityThreshold: T? = null,
-): SpringSpec<T> = composeSpring(dampingRatio, stiffness * PACE * PACE, visibilityThreshold)
+): SpringSpec<T> {
+    val pace = currentPace
+    if (pace <= 0f) return composeSpring(Spring.DampingRatioNoBouncy, 100_000f, visibilityThreshold)
+    return composeSpring(dampingRatio, stiffness * pace * pace, visibilityThreshold)
+}
 
-fun <T> tween(durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing): TweenSpec<T> =
-    composeTween((durationMillis / PACE).roundToInt(), (delayMillis / PACE).roundToInt(), easing)
+fun <T> tween(durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing): TweenSpec<T> {
+    val pace = currentPace
+    if (pace <= 0f) return composeTween(0, 0, easing)
+    return composeTween((durationMillis / pace).roundToInt(), (delayMillis / pace).roundToInt(), easing)
+}
 
 /** [base], as Material's own components move with it, at Sheaf's pace. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

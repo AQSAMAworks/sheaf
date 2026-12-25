@@ -47,7 +47,7 @@ internal actual fun rememberGlassLight(active: Boolean): State<Float> {
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
-        if (sensor != null) manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        if (sensor != null) manager.registerListener(listener, sensor, 60_000, 100_000)
         onDispose { manager?.unregisterListener(listener) }
     }
     return light

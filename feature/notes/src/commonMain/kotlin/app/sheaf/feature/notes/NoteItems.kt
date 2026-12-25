@@ -363,10 +363,29 @@ internal fun NoteMeta(note: NoteSummary, folderName: String?, strings: SheafStri
     val total = note.openTodos + note.doneTodos
     if (total == 0 && note.voiceMs == 0L && folderName == null && note.tags.isEmpty() && time == null && day == null) return
     val colors = MaterialTheme.colorScheme
+    if (note.tags.isEmpty()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (time != null) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
+            if (day != null) MetaLabel(Icons.Outlined.CalendarToday, day, colors.onSurfaceVariant)
+            if (note.voiceMs > 0) MetaLabel(Icons.Rounded.Mic, clock(note.voiceMs), colors.onSurfaceVariant, strings.recording)
+            if (total > 0) {
+                if (note.openTodos == 0) {
+                    MetaLabel(Icons.Rounded.CheckBox, strings.todoProgress(total, total), colors.primary, strings.todosDone(total, total))
+                } else {
+                    TodoProgress(note.doneTodos, total)
+                }
+            }
+            if (folderName != null) MetaLabel(folderIcon(folder), folderName, folderTint(folder), modifier = Modifier.widthIn(max = 140.dp))
+        }
+        return
+    }
     val tagStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
     val tagColor = SheafTheme.extras.tagText
     val tags = note.tags.take(MAX_ROW_TAGS)
-    val hiddenCounts = (0..tags.size).map { note.tags.size - it }.filter { it > 0 }.distinct()
+    val hiddenCounts = remember(note.tags.size) { (0..tags.size).map { note.tags.size - it }.filter { it > 0 }.distinct() }
     Layout(
         contents = listOf(
             {

@@ -3,6 +3,7 @@ package app.sheaf.app
 
 import app.sheaf.core.data.AutoBackupPlace
 import app.sheaf.core.data.BackupFiles
+import app.sheaf.core.designsystem.frames.StorageSnapshot
 
 /** The parts of the settings that come from the platform. */
 class SettingsSlots(
@@ -16,4 +17,8 @@ class SettingsSlots(
     val autoBackups: AutoBackupPlace? = null,
     /** Makes one of those now, for when the last didn't work. How it went is in the settings. */
     val backUpNow: (suspend () -> Unit)? = null,
+    /** Reads on-device database, attachment, cache and memory sizes for Developer settings. */
+    val storageInfo: (suspend () -> StorageSnapshot)? = null,
+    /** Clears temporary caches (exports, map tiles, temp camera files) and returns bytes freed. */
+    val clearCache: (suspend () -> Long)? = null,
 )

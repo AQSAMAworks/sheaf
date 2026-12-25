@@ -147,8 +147,15 @@ private class GlassPane(look: GlassLook, depth: GlassDepth, tone: GlassTone, lig
     }
 
     /** The edge catches the light on the side it comes from, and lets it out on the other. */
+    private var cachedAngle = Float.NaN
+    private var cachedHighlight: Highlight? = null
     val highlight: () -> Highlight? = {
-        Highlight(width = if (bright) 0.6.dp else 0.8.dp, blurRadius = 0.4.dp, alpha = if (bright) 0.95f else 0.6f, style = GlassRim(Color.White, light.value))
+        val angle = light.value
+        if (angle != cachedAngle || cachedHighlight == null) {
+            cachedAngle = angle
+            cachedHighlight = Highlight(width = if (bright) 0.6.dp else 0.8.dp, blurRadius = 0.4.dp, alpha = if (bright) 0.95f else 0.6f, style = GlassRim(Color.White, angle))
+        }
+        cachedHighlight
     }
 
     private val cast = Shadow(radius = depth.shadow, offset = DpOffset(0.dp, depth.shadow / 3), color = Color.Black.copy(alpha = if (tone.dark) 0.36f else 0.1f))
@@ -158,10 +165,12 @@ private class GlassPane(look: GlassLook, depth: GlassDepth, tone: GlassTone, lig
     private val edge = InnerShadow(radius = 5.dp, offset = DpOffset(0.dp, 0.dp), color = Color.Black.copy(alpha = if (bright) 0.09f else 0.22f))
     val innerShadow: () -> InnerShadow? = { edge }
 
+    private val sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = if (tone.colored) 0.14f else if (bright) 0.26f else 0.08f), 0.55f to Color.White.copy(alpha = 0f))
+
     val surface: DrawScope.() -> Unit = {
         drawRect(tone.pane, alpha = tone.cover)
         // Light gathers under the top edge and fades down the pane.
-        drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = if (tone.colored) 0.14f else if (bright) 0.26f else 0.08f), 0.55f to Color.White.copy(alpha = 0f)))
+        drawRect(sheen)
     }
 }
 

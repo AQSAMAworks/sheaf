@@ -16,7 +16,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.LayoutDirection
 import app.sheaf.core.model.GlassLook
+import app.sheaf.core.designsystem.motion.LocalLowPower
+import app.sheaf.core.designsystem.motion.PACE
 import app.sheaf.core.designsystem.motion.PacedMotionScheme
+import app.sheaf.core.designsystem.motion.currentPace
+import app.sheaf.core.designsystem.motion.lowPowerMotion
 import androidx.compose.ui.text.font.FontFamily
 
 val LocalSheafExtras = staticCompositionLocalOf { sheafColorScheme(dark = false).sheafExtras() }
@@ -55,8 +59,14 @@ fun SheafTheme(
     noteFont: FontFamily? = null,
     /** What the app itself is written in. */
     appFont: FontFamily? = null,
+    /** Speed multiplier for motion specs; 0 means instant transitions. */
+    motionPace: Float = PACE,
+    /** Reduce extra visual effects (stretch, press tilt, gravity glint) to minimize battery usage. */
+    lowPower: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    currentPace = motionPace
+    lowPowerMotion = lowPower
     val wallpaper = if (dynamicColor) platformDynamicColorScheme(darkTheme) else null
     val scheme = remember(wallpaper, seed, darkTheme, pureBlack) {
         val base = wallpaper ?: sheafColorScheme(seed, darkTheme)
@@ -68,9 +78,11 @@ fun SheafTheme(
     val legacyType = remember(typography) { typography.toSheafTypography() }
     val device = crispHaptics(LocalHapticFeedback.current)
     val look = glass?.takeIf { glassAvailable }
+    val motion = remember(motionPace) { PacedMotionScheme(MotionScheme.expressive()) }
     CompositionLocalProvider(
         LocalGlassLook provides look,
-        LocalGlassLight provides rememberGlassLight(active = look != null),
+        LocalGlassLight provides rememberGlassLight(active = look != null && !lowPower),
+        LocalLowPower provides lowPower,
         LocalHapticFeedback provides remember(device, haptics) { GatedHaptics(device, haptics) },
         LocalNoteFamily provides noteFont,
         LocalSheafExtras provides extras,
@@ -83,7 +95,7 @@ fun SheafTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = scheme,
-            motionScheme = SheafMotion,
+            motionScheme = motion,
             shapes = SheafMaterialShapes,
             typography = typography,
             content = content,

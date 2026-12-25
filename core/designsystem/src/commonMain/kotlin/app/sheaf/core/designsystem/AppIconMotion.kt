@@ -310,10 +310,10 @@ fun AppIconLaunchSplash(
     val ring = remember { Animatable(0f) }
 
     LaunchedEffect(icon) {
-        launch { ring.animateTo(1f, tween(durationMillis = 680, easing = FastOutSlowInEasing)) }
-        launch { labelAlpha.animateTo(1f, tween(durationMillis = 220)) }
+        launch { ring.animateTo(1f, tween(durationMillis = 420, easing = FastOutSlowInEasing)) }
+        launch { labelAlpha.animateTo(1f, tween(durationMillis = 120)) }
         delay(LaunchHold)
-        exit.animateTo(1f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
+        exit.animateTo(1f, tween(durationMillis = 160, easing = FastOutSlowInEasing))
         onFinished()
     }
 
@@ -364,4 +364,4 @@ fun AppIconLaunchSplash(
 }
 
 /** How long the reveal holds before it fades. The icon goes on moving as it does. */
-private const val LaunchHold = 40L
+private const val LaunchHold = 16L

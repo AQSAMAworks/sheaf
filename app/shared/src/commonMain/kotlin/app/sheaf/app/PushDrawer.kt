@@ -41,6 +41,7 @@ internal fun PushDrawer(
 ) {
     val strings = SheafTheme.strings
     val scrim = MaterialTheme.colorScheme.scrim
+    val outline = MaterialTheme.colorScheme.outlineVariant
     val full = with(LocalDensity.current) { width.toPx() }
     // 0 shut, 1 open, read while drawing so a drag doesn't recompose the page.
     val opened = { if (drawer.currentOffset.isNaN()) (if (drawer.isOpen) 1f else 0f) else (1f + drawer.currentOffset / full).coerceIn(0f, 1f) }
@@ -57,18 +58,28 @@ internal fun PushDrawer(
                 Modifier.fillMaxSize()
                     .graphicsLayer {
                         val open = opened()
+                        if (open <= 0.001f) {
+                            scaleX = 1f
+                            scaleY = 1f
+                            clip = false
+                            return@graphicsLayer
+                        }
                         val scale = 1f - 0.06f * open
                         scaleX = scale
                         scaleY = scale
                         transformOrigin = TransformOrigin.Center
-                        shape = RoundedCornerShape(32.dp.toPx() * open)
-                        clip = open > 0f
-                        shadowElevation = 16.dp.toPx() * open
+                        // Static cached shape avoids rebuilding a full-screen clip outline & shadow caster at 120fps.
+                        shape = DrawerPageShape
+                        clip = true
                     }
                     .drawWithContent {
                         drawContent()
                         val open = opened()
-                        if (open > 0f) drawRect(scrim, alpha = 0.16f * open)
+                        if (open > 0.001f) {
+                            drawRect(scrim, alpha = 0.16f * open)
+                            // Lightweight crisp rim replaces the expensive full-screen RenderNode shadow pass.
+                            drawRect(outline, alpha = 0.25f * open)
+                        }
                     },
             ) { page() }
             if (drawer.isOpen) {
@@ -84,3 +95,5 @@ internal fun PushDrawer(
         }
     }
 }
+
+private val DrawerPageShape = RoundedCornerShape(32.dp)

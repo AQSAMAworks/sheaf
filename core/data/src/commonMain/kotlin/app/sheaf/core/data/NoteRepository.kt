@@ -150,16 +150,37 @@ class NoteRepository(
         return seen.value.firstOrNull { it.view == shown && it.sort == sort && it.revision == revision.value }?.notes
     }
 
+    /** Instant in-memory lookup of a note's last-known summary, so opening a note renders its title and colours on frame 0. */
+    fun cachedSummary(id: NoteId): NoteSummary? {
+        for (snapshot in seen.value) {
+            snapshot.notes.firstOrNull { it.id == id }?.let { return it }
+        }
+        return null
+    }
+
     /** What [folders] last gave, for a screen to draw in its first frame. */
     @Volatile
     var lastFolders: List<Folder> = emptyList()
         private set
 
-    /** Reads what the first screen shows before there is a screen, so that it starts with its notes in place. */
-    suspend fun preload(sort: NoteSort) {
-        view(NoteView.All, sort).first()
-        folders.first()
+    /**
+     * Reads what the first screen shows directly on [io] before there is a screen, avoiding SharedFlow subscription
+     * overhead on cold start so frame 0 draws the notes immediately.
+     */
+    suspend fun preload(sort: NoteSort) = withContext(io) {
+        val own = sort == NoteSort.Manual
+        seeing(NoteView.All, sort) {
+            when {
+                own -> order().sort(store.listView(NoteView.All, NoteSort.Edited))
+                sort == NoteSort.Edited -> store.listNotes(trashed = false)
+                else -> store.listView(NoteView.All, sort)
+            }
+        }
+        lastFolders = store.listFolders()
     }
+
+    /** Catches up the FTS5 search index on [io] and returns how many pending notes were indexed. */
+    suspend fun catchUpSearch(): Int = withContext(io) { store.catchUpSearch() }
 
     /** Someone's own order of their notes, read when it is first asked for. */
     @Volatile
@@ -246,23 +267,43 @@ class NoteRepository(
         return session
     }
 
+    private data class CachedTodos(val revision: Long, val items: List<TodoItem>)
+    private val todosCacheLock = Mutex()
+    private val todosCache = LinkedHashMap<NoteId, CachedTodos>()
+
     /**
      * The to-dos written in a note, in reading order, without the empty ones. An open note answers with what its
-     * editor shows, saved or not. Empty when the note is gone.
+     * editor shows, saved or not. Empty when the note is gone. Cached per revision so returning to the list never
+     * re-opens closed Loro documents unnecessarily.
      */
     suspend fun todos(id: NoteId): List<TodoItem> = withContext(io) {
         val open = registry.withLock { live[id]?.takeUnless { it.closed }?.content?.value?.blocks }
-        val blocks = open ?: try {
+        if (open != null) {
+            return@withContext open.mapNotNull { block ->
+                val kind = block.kind as? BlockKind.Todo ?: return@mapNotNull null
+                if (block.text.isBlank()) null else TodoItem(block.id, block.text, kind.checked, block.depth)
+            }
+        }
+        val rev = revision.value
+        todosCacheLock.withLock {
+            todosCache[id]?.takeIf { it.revision == rev }?.items?.let { return@withContext it }
+        }
+        val blocks = try {
             val document = store.openNote(id)
             try { document.blocks() } finally { document.close() }
         } catch (e: EngineException) {
             if (store.note(id) != null) throw e
             emptyList()
         }
-        blocks.mapNotNull { block ->
+        val items = blocks.mapNotNull { block ->
             val kind = block.kind as? BlockKind.Todo ?: return@mapNotNull null
             if (block.text.isBlank()) null else TodoItem(block.id, block.text, kind.checked, block.depth)
         }
+        todosCacheLock.withLock {
+            if (todosCache.size >= 24) todosCache.remove(todosCache.keys.first())
+            todosCache[id] = CachedTodos(rev, items)
+        }
+        items
     }
 
     /**

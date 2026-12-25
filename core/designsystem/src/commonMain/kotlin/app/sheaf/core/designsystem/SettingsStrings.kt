@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.designsystem
 
+import app.sheaf.core.model.DockItem
+
 /** A change on trial: its name, what it changes, and where to try it. */
 data class ExperimentWords(val name: String, val change: String, val tryIt: String)
 
@@ -43,6 +45,8 @@ interface SettingsStrings {
     val groupCalendar: String
     val groupSaveFiles: String
     val groupAllNotes: String
+    val groupDock: String
+    val groupExperiments: String
 
     // Appearance
     /** What the small sample page is, for a screen reader. */
@@ -50,6 +54,11 @@ interface SettingsStrings {
     val sampleTitle: String
     val sampleDate: String
     val sampleTodo: String
+    val sampleSecondTodo: String
+    val sampleFolder: String
+    val sampleTag: String
+    val sampleExpandPreview: String
+    val sampleCollapsePreview: String
     val fontSetting: String
     val fontSettingHint: String
     val arabicFont: String
@@ -140,6 +149,12 @@ interface SettingsStrings {
     val experimentCalendar: ExperimentWords
     val experimentColor: ExperimentWords
     val experimentPaint: ExperimentWords
+    val dockBar: String
+    val dockBarHint: String
+    val dockAddItem: String
+    val dockRemoveItem: String
+    fun dockMaxReached(max: Int): String
+    fun dockItemHint(item: DockItem): String?
     val liquidGlass: String
     val liquidGlassHint: String
     val glassLook: String
@@ -157,7 +172,7 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val pageSaving = "Saving and backup"
     override val pageSync = "Sync"
     override val pagePrivacy = "Privacy"
-    override val pageExperiments = "Experiments"
+    override val pageExperiments = "Experimental"
     override fun listed(parts: List<String>) = parts.joinToString(", ")
     override val wallpaperColors = "Wallpaper colours"
     override val byEdited = "by last edit"
@@ -178,11 +193,18 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val groupCalendar = "Calendar and clock"
     override val groupSaveFiles = "From inside a note"
     override val groupAllNotes = "To and from other apps"
+    override val groupDock = "Bottom navigation bar"
+    override val groupExperiments = "Experiments"
 
     override val samplePage = "A sample note in your chosen look"
     override val sampleTitle = "At the book market"
     override val sampleDate = "Friday, 9 October"
     override val sampleTodo = "Return the poems"
+    override val sampleSecondTodo = "Sketch ideas in the margin"
+    override val sampleFolder = "Reading"
+    override val sampleTag = "journal"
+    override val sampleExpandPreview = "Expand preview"
+    override val sampleCollapsePreview = "Collapse preview"
     override val fontSetting = "Typeface"
     override val arabicFont = "Arabic font"
     override val latinFont = "English font"
@@ -261,6 +283,20 @@ internal object EnglishSettingsStrings : SettingsStrings {
         "Slide a finger down the boxes of a checklist to tick several. One undo takes them all back.",
         "In any note with a checklist, start on a box and slide.",
     )
+    override val dockBar = "Bottom navigation bar"
+    override val dockBarHint = "Drag to reorder, remove items you don’t use, or add new destinations to the bar under your thumb."
+    override val dockAddItem = "Add to bar"
+    override val dockRemoveItem = "Remove"
+    override fun dockMaxReached(max: Int) = "Up to $max items fit in the bottom bar"
+    override fun dockItemHint(item: DockItem): String? = when (item) {
+        DockItem.Notes -> null
+        DockItem.Todos -> "Open checklists and quick-tick on hold"
+        DockItem.Calendar -> "Month view and upcoming dated notes"
+        DockItem.Pinned -> "Quick access to pinned notes"
+        DockItem.Pictures -> "Notes with photos, maps and voice"
+        DockItem.Unfiled -> "Notes not placed in a folder yet"
+        DockItem.Search -> "Find notes and recent searches"
+    }
     override val liquidGlass = "Liquid glass"
     override val liquidGlassHint = "Buttons, bars, menus and these settings turn to glass that bends the page under it and catches the light. Your notes stay paper."
     override val glassLook = "Kind of glass"
@@ -278,7 +314,7 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val pageSaving = "الحفظ والنسخ الاحتياطي"
     override val pageSync = "المزامنة"
     override val pagePrivacy = "الخصوصية"
-    override val pageExperiments = "تجارب"
+    override val pageExperiments = "تجريبي"
     override fun listed(parts: List<String>) = parts.joinToString("، ")
     override val wallpaperColors = "ألوان الخلفية"
     override val byEdited = "حسب آخر تعديل"
@@ -304,11 +340,18 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val groupCalendar = "التقويم والساعة"
     override val groupSaveFiles = "من داخل الملاحظة"
     override val groupAllNotes = "من التطبيقات الأخرى وإليها"
+    override val groupDock = "شريط التنقل السفلي"
+    override val groupExperiments = "التجارب"
 
     override val samplePage = "ملاحظة نموذجية بالشكل الذي اخترته"
     override val sampleTitle = "صباح في شارع المتنبي"
     override val sampleDate = "الجمعة، 9 تشرين الأول"
     override val sampleTodo = "إعادة ديوان الشعر المستعار"
+    override val sampleSecondTodo = "تدوين خواطر على الهامش"
+    override val sampleFolder = "قراءة"
+    override val sampleTag = "يوميات"
+    override val sampleExpandPreview = "توسيع المعاينة"
+    override val sampleCollapsePreview = "تصغير المعاينة"
     override val fontSetting = "الخط"
     override val arabicFont = "الخط العربي"
     override val latinFont = "الخط الإنجليزي"
@@ -387,6 +430,20 @@ internal object ArabicSettingsStrings : SettingsStrings {
         "مرّر إصبعك على مربعات القائمة لتنجز عدة عناصر. تراجع واحد يعيدها كلها.",
         "في أي ملاحظة فيها قائمة مهام، ابدأ من مربع ثم اسحب.",
     )
+    override val dockBar = "شريط التنقل السفلي"
+    override val dockBarHint = "اسحب لإعادة الترتيب، أو أزل العناصر غير المستخدمة، أو أضف أقسامًا جديدة للشريط السفلي."
+    override val dockAddItem = "إضافة إلى الشريط"
+    override val dockRemoveItem = "إزالة"
+    override fun dockMaxReached(max: Int) = "يتسع الشريط السفلي لـ $max عناصر كحد أقصى"
+    override fun dockItemHint(item: DockItem): String? = when (item) {
+        DockItem.Notes -> null
+        DockItem.Todos -> "المهام المفتوحة مع إنجاز سريع بالضغط المطوّل"
+        DockItem.Calendar -> "عرض الشهر والملاحظات القادمة حسب التاريخ"
+        DockItem.Pinned -> "وصول سريع للملاحظات المثبتة"
+        DockItem.Pictures -> "الملاحظات التي تحتوي صورًا وخرائط وتسجيلات"
+        DockItem.Unfiled -> "الملاحظات التي ليست داخل مجلد"
+        DockItem.Search -> "البحث في الملاحظات وعمليات البحث الأخيرة"
+    }
     override val liquidGlass = "الزجاج السائل"
     override val liquidGlassHint = "تصير الأزرار والأشرطة والقوائم وهذه الإعدادات زجاجًا يثني الصفحة تحته ويلمع مع الضوء. أما ملاحظاتك فتبقى ورقًا."
     override val glassLook = "نوع الزجاج"

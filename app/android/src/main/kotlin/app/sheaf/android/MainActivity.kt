@@ -99,6 +99,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import app.sheaf.core.designsystem.frames.LocalFrameSource
+import app.sheaf.core.designsystem.frames.StartupMetrics
+import app.sheaf.core.designsystem.frames.StorageSnapshot
 
 class MainActivity : ComponentActivity() {
     /** What other apps and shortcuts sent, waiting for the app to take it. */
@@ -160,9 +162,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // First of all: the notes open on another thread while this one builds the screen, so neither waits for the other.
-        ReceiverScope.launch { runCatching { Notes.open(applicationContext) } }
+        if (StartupMetrics.processStartNanos == 0L) StartupMetrics.processStartNanos = SystemClock.elapsedRealtimeNanos()
+        // First of all: the notes open on another thread (if SheafApplication hasn't started them already).
+        if (Notes.ready() == null) ReceiverScope.launch { runCatching { Notes.open(applicationContext) } }
         enableEdgeToEdge()
+        // Lock max refresh rate early before the first frame renders.
+        askForFullRate(Notes.ready()?.settings?.settings?.value?.fullRate ?: true)
         super.onCreate(savedInstanceState)
         // After rotation or process death the intent is the old one, and it was already handled, unless the process
         // ended while it still waited behind the app lock.
@@ -172,33 +177,27 @@ class MainActivity : ComponentActivity() {
             picturesFor = it.getString(STATE_PICTURES_FOR)?.let(::NoteId)
             photo = it.getString(STATE_PHOTO)?.let(::File)
         }
-        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
         setContent {
-            // The store opens (and migrates its schema, on the first start of a new version) off the main thread;
-            // until then the window's own background shows, which matches the app's surface, with a loading
-            // indicator once the wait is long enough to notice.
+            // The store opens off the main thread; avoid composing a full SheafTheme while waiting so cold start
+            // never builds MaterialExpressiveTheme twice. Only show the indicator if opening takes >300ms.
             val open by produceState(Notes.ready()) { value = Notes.open(applicationContext) }
             val ready = open
             if (ready == null) {
-                SheafTheme { Opening() }
+                WaitingForStore()
                 return@setContent
             }
             val notes = ready.notes
             val settings = ready.settings
+            val version = remember { cachedVersion(applicationContext) }
+            val hasCamera = remember { cachedHasCamera(applicationContext) }
             DisposableEffect(ready) {
                 ready.allow = allowMedia
                 onDispose { if (ready.allow === allowMedia) ready.allow = null }
             }
             DisposableEffect(ready) {
                 val picker: suspend () -> Uri? = { withContext(Dispatchers.Main) { picks.startFolder().also { pickFolder.launch(null) }.await() } }
-                ready.syncPlatform.folderPicker = picker
-                onDispose { if (ready.syncPlatform.folderPicker === picker) ready.syncPlatform.folderPicker = null }
-            }
-            // Each time the app comes to the front; the first time, once the notes are open.
-            LifecycleStartEffect(ready) {
-                SyncJob.cancel(applicationContext)
-                ready.sync.onForeground()
-                onStopOrDispose { }
+                ready.syncFolderPicker = picker
+                onDispose { if (ready.syncFolderPicker === picker) ready.syncFolderPicker = null }
             }
             // The system bars follow the app's own theme setting, not only the system's.
             val current by settings.settings.collectAsState()
@@ -210,11 +209,6 @@ class MainActivity : ComponentActivity() {
                 )
             }
             LaunchedEffect(current.fullRate) { askForFullRate(current.fullRate) }
-            // The launcher's icon follows the setting, at every start too: settings moved to a new phone arrive without
-            // it. Never on a guess: settings that couldn't be read leave the icon as it is.
-            LaunchedEffect(settings) {
-                if (settings.loaded) settings.settings.map { it.appIcon }.distinctUntilChanged().collect { LauncherIcon.show(applicationContext, it) }
-            }
             val guarded = current.appLock || deviceUnlock.lockedShown > 0
             LaunchedEffect(guarded) { hideInRecents(guarded) }
             // Once the lock's own page has taken the place of the notes, the window that [onStart] hid can show it.
@@ -232,10 +226,10 @@ class MainActivity : ComponentActivity() {
                 sharedText = arrivals.sharedText,
                 onSharedTextHandled = arrivals::sharedTextTaken,
                 onShare = ::share,
-                media = remember(ready) {
+                media = remember(ready, hasCamera) {
                     NoteMedia(
                         choosePictures = ::choosePictures,
-                        photograph = if (packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) ::photograph else null,
+                        photograph = if (hasCamera) ::photograph else null,
                         recorder = ready.recorder,
                         player = ready.player,
                         maps = ready.maps,
@@ -247,20 +241,57 @@ class MainActivity : ComponentActivity() {
                 commands = arrivals.taken,
                 version = version,
                 sync = ready.sync,
-                slots = SettingsSlots(::pickSaveFolder, ::saveFolderName, backups, autoBackupPlace, ready::backUpNow),
+                slots = remember(ready) {
+                    SettingsSlots(
+                        pickSaveFolder = ::pickSaveFolder,
+                        folderName = ::saveFolderName,
+                        backups = backups,
+                        autoBackups = autoBackupPlace,
+                        backUpNow = ready::backUpNow,
+                        storageInfo = ::readStorageSnapshot,
+                        clearCache = ::clearAppCache,
+                    )
+                },
                 lock = Lock,
                 playLaunchAnimation = true,
             )
             }
-            // Housekeeping waits for the first screen to be laid out (two frames, wherever in a frame this starts): by
-            // then a note the app reopens after the system ended the process has asked to open, and the empty-note
-            // sweep leaves it alone.
+            // Record first-frame timing and defer all non-visual background work until after the first frame draws,
+            // keeping cold-start Main thread completely free.
             LaunchedEffect(ready) {
-                repeat(2) { withFrameNanos { } }
+                withFrameNanos { }
+                if (StartupMetrics.firstFrameMs < 0L && StartupMetrics.processStartNanos > 0L) {
+                    StartupMetrics.firstFrameMs = ((SystemClock.elapsedRealtimeNanos() - StartupMetrics.processStartNanos) / 1_000_000L).coerceAtLeast(0L)
+                }
+                withFrameNanos { }
+                ready.startBackgroundServices()
                 ready.maintainOnce()
                 clearOldExports()
             }
+            // Each time the app comes to the front (deferred slightly off main thread on cold start).
+            LifecycleStartEffect(ready) {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    SyncJob.cancel(applicationContext)
+                    ready.sync.onForeground()
+                }
+                onStopOrDispose { }
+            }
+            // Launcher icon follows the setting after first frame; LauncherIcon caches the applied value so normal starts do 0 IPCs.
+            LaunchedEffect(settings) {
+                withFrameNanos { }
+                if (settings.loaded) settings.settings.map { it.appIcon }.distinctUntilChanged().collect { LauncherIcon.show(applicationContext, it) }
+            }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Notes.ready()?.settings?.settings?.value?.fullRate?.let { askForFullRate(it) }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) Notes.ready()?.settings?.settings?.value?.fullRate?.let { askForFullRate(it) }
     }
 
     override fun onStart() {
@@ -563,9 +594,54 @@ class MainActivity : ComponentActivity() {
     private suspend fun clearOldExports() = withContext(Dispatchers.IO) {
         val before = System.currentTimeMillis() - 60 * 60 * 1000
         // This runs each time the screen is made, so what is in use now stays.
-        val recording = Notes.ready()?.recorder?.file
+        val recording = Notes.ready()?.recorderIfReady?.file
         val leftOver = listOf("camera", DeviceVoiceRecorder.FOLDER).flatMap { File(cacheDir, it).listFiles().orEmpty().toList() } - setOfNotNull(recording)
         (exportsDir().listFiles().orEmpty().toList() + leftOver + DeviceBackups.copies(cacheDir)).filter { it.lastModified() < before }.forEach { it.delete() }
+    }
+
+    /** Storage and heap breakdown for Developer diagnostics. */
+    private suspend fun readStorageSnapshot(): StorageSnapshot = withContext(Dispatchers.IO) {
+        val notesDir = File(filesDir, "notes")
+        val dbBytes = listOf("sheaf.db", "sheaf.db-wal", "sheaf.db-shm").sumOf { File(notesDir, it).takeIf(File::exists)?.length() ?: 0L }
+        val attachmentsBytes = folderSize(File(notesDir, "attachments"))
+        val cacheBytes = folderSize(cacheDir)
+        val runtime = Runtime.getRuntime()
+        StorageSnapshot(
+            dbBytes = dbBytes,
+            attachmentsBytes = attachmentsBytes,
+            cacheBytes = cacheBytes,
+            heapUsedBytes = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L),
+            heapMaxBytes = runtime.maxMemory().coerceAtLeast(0L),
+        )
+    }
+
+    /** Clears temporary caches (exports, map tiles, old camera/voice temp files) and returns freed bytes. */
+    private suspend fun clearAppCache(): Long = withContext(Dispatchers.IO) {
+        val recording = Notes.ready()?.recorderIfReady?.file
+        var freed = 0L
+        listOf("exports", "map", "camera", DeviceVoiceRecorder.FOLDER, "image_cache").forEach { name ->
+            val dir = File(cacheDir, name)
+            if (dir.exists()) {
+                dir.walkBottomUp().forEach { file ->
+                    if (file.isFile && file != recording) {
+                        val size = file.length()
+                        if (file.delete()) freed += size
+                    }
+                }
+            }
+        }
+        DeviceBackups.copies(cacheDir).forEach { file ->
+            val size = file.length()
+            if (file.delete()) freed += size
+        }
+        freed
+    }
+
+    private fun folderSize(dir: File): Long {
+        if (!dir.exists()) return 0L
+        var total = 0L
+        dir.walkTopDown().forEach { if (it.isFile) total += it.length() }
+        return total
     }
 
     /** A short message in the app's language, for work that finished after its screen went away. */
@@ -595,6 +671,35 @@ class MainActivity : ComponentActivity() {
         private const val ACTION_NEW_NOTE = "app.sheaf.action.NEW_NOTE"
         private const val ACTION_NEW_CHECKLIST = "app.sheaf.action.NEW_CHECKLIST"
         private const val ACTION_SEARCH = "app.sheaf.action.SEARCH"
+
+        @Volatile private var versionCache: String? = null
+        @Volatile private var cameraCache: Boolean? = null
+
+        private fun cachedVersion(context: Context): String = versionCache ?: runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty().also { versionCache = it }
+
+        private fun cachedHasCamera(context: Context): Boolean = cameraCache ?: runCatching {
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+        }.getOrDefault(false).also { cameraCache = it }
+    }
+}
+
+/**
+ * Waits over the native window background with zero MaterialTheme overhead until [LOADING_DELAY_MS] passes,
+ * avoiding double theme composition on fast cold starts.
+ */
+@Composable
+private fun WaitingForStore() {
+    var waiting by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(LOADING_DELAY_MS)
+        waiting = true
+    }
+    if (!waiting) {
+        Box(Modifier.fillMaxSize())
+    } else {
+        SheafTheme { Opening() }
     }
 }
 
@@ -605,14 +710,9 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Opening() {
-    var waiting by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(LOADING_DELAY_MS)
-        waiting = true
-    }
     val description = SheafTheme.strings.openingNotes
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        AnimatedVisibility(waiting, enter = fadeIn()) {
+        AnimatedVisibility(true, enter = fadeIn()) {
             LoadingIndicator(Modifier.semantics { contentDescription = description })
         }
     }
@@ -633,10 +733,8 @@ internal object Notes {
         val notes: NoteRepository,
         val settings: SettingsRepository,
         val scope: CoroutineScope,
-        val syncPlatform: AndroidSyncPlatform,
-        val autoBackups: AutoBackups,
-        bell: ReminderBell,
-        app: Context,
+        private val app: Context,
+        private val strings: () -> SheafStrings,
         /** Sets when the next backup is made. */
         private val planBackup: suspend (AutoBackups) -> Unit,
     ) {
@@ -644,20 +742,49 @@ internal object Notes {
         var allow: (suspend (List<String>) -> Boolean)? = null
         private val asked: suspend (List<String>) -> Boolean = { allow?.invoke(it) == true }
 
-        /** One microphone and one speaker for the whole process: a recording outlives the screen it was begun on. */
-        val recorder = DeviceVoiceRecorder(app, asked)
-        val player = DeviceSoundPlayer(app)
-        val maps = OpenStreetMap(File(app.cacheDir, "map"))
-        val whereabouts = DeviceWhereabouts(app, asked)
+        @Volatile
+        private var _syncFolderPicker: (suspend () -> Uri?)? = null
+        var syncFolderPicker: (suspend () -> Uri?)?
+            get() = _syncFolderPicker
+            set(value) {
+                _syncFolderPicker = value
+                if (syncPlatformLazy.isInitialized()) syncPlatform.folderPicker = value
+            }
 
-        val sync = SyncManager(notes, settings, scope, syncPlatform)
-        val reminding = Reminding(notes, bell, System::currentTimeMillis) { e -> Log.e("Sheaf", "Reminders weren't checked: ${e.describe()}") }
+        private val recorderLazy = lazy(LazyThreadSafetyMode.SYNCHRONIZED) { DeviceVoiceRecorder(app, asked) }
+        val recorder: DeviceVoiceRecorder by recorderLazy
+        internal val recorderIfReady: DeviceVoiceRecorder? get() = if (recorderLazy.isInitialized()) recorder else null
 
-        init {
-            // For as long as the process lives, whichever screen is up: a reminder can be set, moved or synced in.
-            scope.launch { reminding.follow() }
-            // A plan that changed counts from now on, wherever it was changed. How the last one went is no part of it.
-            scope.launch { settings.settings.map { it.backups.copy(failed = false) }.distinctUntilChanged().collect { planBackup(autoBackups) } }
+        val player: DeviceSoundPlayer by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { DeviceSoundPlayer(app) }
+        val maps: OpenStreetMap by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { OpenStreetMap(File(app.cacheDir, "map")) }
+        val whereabouts: DeviceWhereabouts by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { DeviceWhereabouts(app, asked) }
+
+        private val syncPlatformLazy = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+            AndroidSyncPlatform(app).also { it.folderPicker = _syncFolderPicker }
+        }
+        val syncPlatform: AndroidSyncPlatform by syncPlatformLazy
+
+        val autoBackups: AutoBackups by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+            AutoBackups(notes, settings, DeviceShelf(app.contentResolver, app.noBackupFilesDir), untitled = { strings().untitled })
+        }
+
+        val sync: SyncManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+            SyncManager(notes, settings, scope, syncPlatform)
+        }
+
+        val reminding: Reminding by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+            Reminding(notes, ReminderAlarms(app, strings), System::currentTimeMillis) { e -> Log.e("Sheaf", "Reminders weren't checked: ${e.describe()}") }
+        }
+
+        private val servicesStarted = AtomicBoolean(false)
+
+        /** Starts reminder & backup observers off the cold-start critical path (after the first frame renders). */
+        fun startBackgroundServices() {
+            if (!servicesStarted.compareAndSet(false, true)) return
+            scope.launch(Dispatchers.IO) { reminding.follow() }
+            scope.launch(Dispatchers.IO) {
+                settings.settings.map { it.backups.copy(failed = false) }.distinctUntilChanged().collect { planBackup(autoBackups) }
+            }
         }
 
         /** Makes an automatic backup now, and goes on from there. Not cut short by leaving the settings. */
@@ -690,23 +817,35 @@ internal object Notes {
 
     /**
      * Opens the store on [Dispatchers.IO] the first time, with the first screen's notes already read, so that it shows
-     * them in its first frame; at once after that.
+     * them in its first frame; at once after that. Heavy subsystems (sync, backups, voice, maps, reminders) are
+     * initialized lazily so cold-start only touches SQLite and the initial note list.
      */
     suspend fun open(context: Context): Open = instance ?: withContext(Dispatchers.IO) {
         synchronized(this@Notes) {
             instance ?: run {
+                val t0 = SystemClock.elapsedRealtimeNanos()
                 val store = noteEngine().openStore(File(context.filesDir, "notes").path)
+                val t1 = SystemClock.elapsedRealtimeNanos()
+                StartupMetrics.storeOpenMs = (t1 - t0) / 1_000_000L
                 // A failure in background work (a save, a query) is logged, without any note text, and the app goes on.
                 val failures = CoroutineExceptionHandler { _, e -> Log.e("Sheaf", "Background work failed: ${e.describe()}") }
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
                 val settings = SettingsRepository(store, scope, Dispatchers.IO)
+                val t2 = SystemClock.elapsedRealtimeNanos()
+                StartupMetrics.settingsLoadMs = (t2 - t1) / 1_000_000L
                 val app = context.applicationContext
                 val strings = { appStrings(settings.settings.value.language, Locale.getDefault().toLanguageTag()) }
                 val notes = NoteRepository(store, scope, Dispatchers.IO, edits = Dispatchers.Main)
                 // Only a head start: the screen reads what it shows itself if this fails.
                 runCatching { runBlocking { notes.preload(settings.settings.value.sort) } }
-                val backups = AutoBackups(notes, settings, DeviceShelf(app.contentResolver, app.noBackupFilesDir), untitled = { strings().untitled })
-                Open(notes, settings, scope, AndroidSyncPlatform(app), backups, ReminderAlarms(app, strings), app) { BackupJob.schedule(app, it) }
+                val t3 = SystemClock.elapsedRealtimeNanos()
+                StartupMetrics.preloadMs = (t3 - t2) / 1_000_000L
+                StartupMetrics.totalReadyMs = if (StartupMetrics.processStartNanos > 0L) {
+                    (t3 - StartupMetrics.processStartNanos) / 1_000_000L
+                } else {
+                    (t3 - t0) / 1_000_000L
+                }
+                Open(notes, settings, scope, app, strings) { BackupJob.schedule(app, it) }
             }.also { instance = it }
         }
     }

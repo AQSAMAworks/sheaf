@@ -43,10 +43,16 @@ data class AppSettings(
     val foldedFolders: Set<FolderId> = emptySet(),
     /** What the drawer shows, and in which order. */
     val sidebar: SidebarLayout = SidebarLayout.Default,
+    /** What the phone's bottom dock shows, and in which order. */
+    val dock: DockLayout = DockLayout.Default,
     /** Small vibrations as the finger moves over choices, holds and swipes. */
     val haptics: Boolean = true,
     /** Ask the display for as many frames a second as it can show. */
     val fullRate: Boolean = true,
+    /** Speed of motion and transitions across the app. */
+    val animationPace: AnimationPace = AnimationPace.Default,
+    /** Trim extra visual effects (overscroll stretch, press tilt, gravity glint, launch splash) to save battery while staying fluid. */
+    val powerSaver: Boolean = false,
     /** A small gauge floats over the app and counts its frames. */
     val frameMeter: Boolean = false,
     /** The first day of a week in the calendar and the drawer. */
@@ -288,4 +294,13 @@ enum class AccentSeed(val argb: Long) {
     Clay(0xFF9A4A2F),
     Saffron(0xFF7D5800),
     Slate(0xFF4F5B62),
+}
+
+/** Motion speed multiplier for Developer tuning. [factor] of 0 disables durations for instant transitions. */
+enum class AnimationPace(val factor: Float) {
+    Slow(0.75f),
+    Normal(1f),
+    Default(1.2f),
+    Fast(1.8f),
+    Instant(0f),
 }
