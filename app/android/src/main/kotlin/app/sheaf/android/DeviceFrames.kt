@@ -10,7 +10,6 @@ import android.os.PowerManager
 import android.os.Process
 import android.view.Display
 import android.view.FrameMetrics
-import android.view.View
 import android.view.Window
 import androidx.core.content.ContextCompat
 import app.sheaf.core.designsystem.frames.Frame
@@ -87,18 +86,12 @@ private fun Display.fastestMode(): Display.Mode? = sameSizeModes().maxByOrNull {
  * adaptive frame-rate power throttling, and votes for the exact target refresh rate on [Window.getDecorView].
  */
 internal fun Activity.askForFullRate(on: Boolean) {
-    val fastest = if (on) ContextCompat.getDisplayOrDefault(this).fastestMode() else null
-    val bestId = fastest?.modeId ?: 0
-    val bestRate = fastest?.refreshRate ?: 0f
+    val best = if (on) ContextCompat.getDisplayOrDefault(this).fastestMode()?.modeId ?: 0 else 0
     val now = window.attributes
-    if (now.preferredDisplayModeId != bestId || now.preferredRefreshRate != bestRate) {
-        now.preferredDisplayModeId = bestId
-        now.preferredRefreshRate = bestRate
+    if (now.preferredDisplayModeId != best) {
+        now.preferredDisplayModeId = best
         window.attributes = now
     }
-    // Android 15+ Adaptive Refresh Rate (ARR) drops slow animations to 60Hz unless explicitly opted out and voted high.
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-        window.isFrameRatePowerSavingsBalanced = !on
-        window.decorView.requestedFrameRate = if (on && bestRate > 0f) bestRate else View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
-    }
+    // Android 15 and later slow down what moves without a finger on it, to save power.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) window.isFrameRatePowerSavingsBalanced = !on
 }

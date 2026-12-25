@@ -43,7 +43,6 @@ internal fun PushDrawer(
     val scrim = MaterialTheme.colorScheme.scrim
     val outline = MaterialTheme.colorScheme.outlineVariant
     val full = with(LocalDensity.current) { width.toPx() }
-    val parentFrozen = app.sheaf.core.designsystem.LocalGlassFrozen.current
     // 0 shut, 1 open, read while drawing so a drag doesn't recompose the page.
     val opened = { if (drawer.currentOffset.isNaN()) (if (drawer.isOpen) 1f else 0f) else (1f + drawer.currentOffset / full).coerceIn(0f, 1f) }
     DismissibleNavigationDrawer(
@@ -55,41 +54,34 @@ internal fun PushDrawer(
         },
     ) {
         Box(Modifier.fillMaxSize()) {
-            androidx.compose.runtime.CompositionLocalProvider(
-                app.sheaf.core.designsystem.LocalGlassFrozen provides {
-                    val parent = parentFrozen()
-                    parent || opened() > 0.001f
-                },
-            ) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .graphicsLayer {
-                            val open = opened()
-                            if (open <= 0.001f) {
-                                scaleX = 1f
-                                scaleY = 1f
-                                clip = false
-                                return@graphicsLayer
-                            }
-                            val scale = 1f - 0.06f * open
-                            scaleX = scale
-                            scaleY = scale
-                            transformOrigin = TransformOrigin.Center
-                            // Static cached shape avoids rebuilding a full-screen clip outline & shadow caster at 120fps.
-                            shape = DrawerPageShape
-                            clip = true
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        val open = opened()
+                        if (open <= 0.001f) {
+                            scaleX = 1f
+                            scaleY = 1f
+                            clip = false
+                            return@graphicsLayer
                         }
-                        .drawWithContent {
-                            drawContent()
-                            val open = opened()
-                            if (open > 0.001f) {
-                                drawRect(scrim, alpha = 0.16f * open)
-                                // Lightweight crisp rim replaces the expensive full-screen RenderNode shadow pass.
-                                drawRect(outline, alpha = 0.25f * open)
-                            }
-                        },
-                ) { page() }
-            }
+                        val scale = 1f - 0.06f * open
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = TransformOrigin.Center
+                        // Static cached shape avoids rebuilding a full-screen clip outline & shadow caster at 120fps.
+                        shape = DrawerPageShape
+                        clip = true
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        val open = opened()
+                        if (open > 0.001f) {
+                            drawRect(scrim, alpha = 0.16f * open)
+                            // Lightweight crisp rim replaces the expensive full-screen RenderNode shadow pass.
+                            drawRect(outline, alpha = 0.25f * open)
+                        }
+                    },
+            ) { page() }
             if (drawer.isOpen) {
                 Box(
                     Modifier.fillMaxSize()

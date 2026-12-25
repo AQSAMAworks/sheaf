@@ -94,6 +94,7 @@ private fun RisingSheet(
         return
     }
     val insets = BottomSheetDefaults.modalWindowInsets
+    KeepGlassRecording(window)
     val shape = MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp))
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,

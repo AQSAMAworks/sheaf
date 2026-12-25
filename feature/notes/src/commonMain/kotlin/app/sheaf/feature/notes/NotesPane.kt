@@ -328,7 +328,8 @@ fun NotesPane(
     val folderWrites = rememberFolderWrites(notes, snackbar, scope)
     // On a phone: what the dock needs to know, and whether it is there.
     val docked = phone && !state.selecting && !state.searching && !arranging
-    val everything by remember(phone) { if (phone) notes.notes else flowOf(emptyList()) }.collectAsState(initial = emptyList())
+    val everything by remember(phone) { if (phone) notes.notes else flowOf(emptyList()) }
+        .collectAsState(initial = remember(phone) { if (phone) notes.lastSeen(NoteView.All, settings.sort).orEmpty() else emptyList() })
     // In a long library, notes the eye wouldn't land on anyway; elsewhere simply the ones edited last.
     val resume = remember(everything, view, settings.sort) {
         if (view == NoteView.All && everything.size > JUMP_BACK_MIN) {

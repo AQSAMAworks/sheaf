@@ -171,7 +171,6 @@ import app.sheaf.core.designsystem.glassScene
 import app.sheaf.core.designsystem.noteColor
 import app.sheaf.core.designsystem.onGlass
 import app.sheaf.core.designsystem.rememberGlassScene
-import app.sheaf.core.designsystem.motion.LocalNoteOpening
 import app.sheaf.core.engine.EngineException
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Block
@@ -807,7 +806,6 @@ private fun EditorScreen(
             val floating = !readOnly && wide
             Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalNoteLinks provides noteLinks, LocalAttaching provides attaching, LocalSoundPlayer provides media.player, LocalPlaceTools provides placeTools, LocalBlockExport provides blockExport, LocalShareText provides shareText) {
-                    val morphingIn = LocalNoteOpening.current
                     when {
                         trashedHere || missing || gone -> Text(
                             if (trashedHere) strings.movedToTrash else strings.noteGone,
@@ -815,50 +813,6 @@ private fun EditorScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.align(Alignment.Center).padding(24.dp),
                         )
-                        (editor == null || morphingIn) && summary != null -> {
-                            // Frame-0 preview from the cached summary: prevents both the blank flash and any
-                            // mid-animation composition spike while the 120fps card-to-screen morph runs.
-                            val cached = summary!!
-                            val previewType = rememberEditorType(settings.textSize.scale, settings.font.family)
-                            BoxWithConstraints(
-                                Modifier
-                                    .fillMaxSize()
-                                    .then(if (glass) Modifier.padding(top = padding.calculateTopPadding()) else Modifier),
-                            ) {
-                                val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
-                                val sideEnd = if (wide || readOnly) side else maxOf(side, 34.dp)
-                                Column(Modifier.fillMaxWidth().padding(start = side, end = sideEnd, top = 8.dp)) {
-                                    if (cached.title.isNotBlank()) {
-                                        Text(
-                                            text = cached.title,
-                                            style = previewType.title,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
-                                        )
-                                    }
-                                    NoteMeta(
-                                        summary = cached,
-                                        details = cached.details,
-                                        folder = folderOf(notes, cached.folder),
-                                        canMove = false,
-                                        editable = false,
-                                        shown = settings.showNoteDate,
-                                        onDay = {},
-                                        onEmoji = {},
-                                        onMove = {},
-                                        onRestore = {},
-                                    )
-                                    if (!cached.details.locked && cached.preview.isNotBlank()) {
-                                        Text(
-                                            text = cached.preview,
-                                            style = previewType.body,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                                            modifier = Modifier.padding(top = 12.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
                         editor != null && now != null && known -> {
                             val note = @Composable { place: Modifier ->
                                 BoxWithConstraints(

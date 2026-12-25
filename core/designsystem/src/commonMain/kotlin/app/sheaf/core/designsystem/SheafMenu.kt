@@ -25,6 +25,7 @@ fun SheafMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val window = LocalGlassWindow.current.takeIf { glassChosen }
+    KeepGlassRecording(window, active = expanded && window != null)
     val shape = MaterialTheme.shapes.large
     val solid = SheafTheme.extras.menu
     DropdownMenu(
