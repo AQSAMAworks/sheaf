@@ -343,7 +343,7 @@ private fun NavBar(
     val pressed by animateFloatAsState(if (state.held && !state.scrubbing && !glassy) 0.9f else 1f, spring(0.6f, Spring.StiffnessMediumLow), label = "press")
     // On glass the pill rises off the bar under the finger and becomes a lens of its own.
     val lift = animateFloatAsState(if (glassy && state.held && !state.isOpen) 1f else 0f, spring(0.72f, 380f), label = "lift")
-    val bar = rememberGlassScene()
+    val bar = rememberGlassScene(alwaysRecord = false)
     // The current item keeps a faint pill while the finger looks elsewhere: the way back stays marked.
     val anchor = selected?.let { slots[it] }
     val aim = lit?.let { slots[it] }
@@ -465,6 +465,7 @@ private fun DrawScope.drawPillRim(at: Rect, alpha: Float) {
 @Composable
 private fun BoxScope.LiftedLens(bar: GlassScene, pill: () -> Rect?, lift: State<Float>, style: PeekNavStyle) {
     val raised by remember { derivedStateOf { lift.value > 0.01f } }
+    KeepGlassRecording(bar, active = raised)
     val scene = LocalGlassScene.current
     if (!raised || scene == null) return
     val both = rememberCombinedBackdrop(scene, bar)

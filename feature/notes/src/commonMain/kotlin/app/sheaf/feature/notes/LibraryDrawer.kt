@@ -228,7 +228,8 @@ fun LibraryDrawerContent(
         val footFixed = maxHeight / LocalDensity.current.fontScale >= 600.dp
         // Under glass the folders go on beneath the buttons at the foot, which float over them as the dock does.
         val glass = glassChosen && footFixed && !permanent
-        val page = rememberGlassScene()
+        val page = rememberGlassScene(alwaysRecord = false)
+        app.sheaf.core.designsystem.KeepGlassRecording(page, active = glass && (open || permanent))
         val foot: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val named = if (permanent) Modifier.weight(1f) else Modifier

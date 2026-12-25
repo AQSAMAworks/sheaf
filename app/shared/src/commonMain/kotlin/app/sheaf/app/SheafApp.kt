@@ -82,6 +82,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.LayoutDirection
@@ -94,10 +98,12 @@ import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.GlassWindow
 import app.sheaf.core.designsystem.LocalDeviceLock
+import app.sheaf.core.designsystem.LocalGlassFrozen
 import app.sheaf.core.designsystem.SheafSnackbarHost
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.dynamicColorAvailable
+import app.sheaf.core.designsystem.motion.LocalNoteOpening
 import app.sheaf.core.designsystem.motion.fadeIn
 import app.sheaf.core.designsystem.motion.fadeOut
 import app.sheaf.core.designsystem.motion.slideInHorizontally
@@ -631,6 +637,7 @@ private fun Shell(
         var shownDetail by remember { mutableStateOf(route.detail) }
         val detailProgress = remember { Animatable(if (route.detail != null) 1f else 0f) }
         var noteBack by remember { mutableFloatStateOf(0f) }
+        var openingNote by remember { mutableStateOf(false) }
         PredictiveBackHandler(
             enabled = backStep == BackStep.Navigate && layout == ShellLayout.Compact && route.detail is DetailKey.Note,
             onProgress = { noteBack = it },
@@ -639,15 +646,28 @@ private fun Shell(
         LaunchedEffect(Unit) {
             snapshotFlow { route.detail to noteBack }.collectLatest { (target, back) ->
                 if (target != null) {
+                    val freshOpen = shownDetail == null && detailProgress.value <= 0.001f
                     shownDetail = target
                     if (back > 0f) {
+                        openingNote = false
                         detailProgress.snapTo((1f - back * NOTE_BACK_REACH).coerceIn(0f, 1f))
                     } else if (detailProgress.value < 0.999f) {
-                        detailProgress.animateTo(1f, spring(dampingRatio = 0.88f, stiffness = 420f))
+                        openingNote = freshOpen && target is DetailKey.Note
+                        try {
+                            // Let the newly mounted detail screen complete frame 0 BEFORE starting the spring clock
+                            // so composition time never eats the opening animation frames.
+                            if (freshOpen) androidx.compose.runtime.withFrameNanos {}
+                            detailProgress.animateTo(1f, spring(dampingRatio = 0.88f, stiffness = 340f))
+                        } finally {
+                            openingNote = false
+                        }
+                    } else {
+                        openingNote = false
                     }
                 } else if (shownDetail != null) {
+                    openingNote = false
                     if (detailProgress.value > 0.001f) {
-                        detailProgress.animateTo(0f, spring(dampingRatio = 0.92f, stiffness = 460f))
+                        detailProgress.animateTo(0f, spring(dampingRatio = 0.92f, stiffness = 400f))
                     }
                     shownDetail = null
                 }
@@ -948,86 +968,122 @@ private fun Shell(
                 ) {
                     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                     val edge = if (rtl) -1 else 1
-                    val settledOnDetail by remember {
-                        androidx.compose.runtime.derivedStateOf {
-                            route.detail != null && detailProgress.value >= 0.995f && noteBack == 0f && settingsBack == 0f
-                        }
-                    }
+                    val scrim = MaterialTheme.colorScheme.scrim
+                    val parentFrozen = LocalGlassFrozen.current
+                    val morphClip = remember { Path() }
+                    val cornerPx = with(density) { 22.dp.toPx() }
+                    // Hide list semantics whenever detail is mounted so neither open nor close triggers a mid-animation rebuild.
+                    val hideListSemantics = shownDetail != null
                     CompositionLocalProvider(LocalNoteBounds provides noteBounds) {
                         Box(Modifier.fillMaxSize()) {
                             // Layer 0: NotesPane stays alive in composition so returning from a note costs 0ms of
-                            // recomposition/layout, while skipping drawing & semantics when fully covered (0 GPU cost).
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .then(if (settledOnDetail) Modifier.clearAndSetSemantics {} else Modifier)
-                                    .drawWithContent {
-                                        if (detailProgress.value < 0.995f) drawContent()
-                                    }
-                                    .graphicsLayer {
-                                        val p = detailProgress.value
-                                        if (p <= 0.001f || p >= 0.995f) {
-                                            scaleX = 1f
-                                            scaleY = 1f
-                                            alpha = 1f
-                                            return@graphicsLayer
-                                        }
-                                        val s = 1f - 0.05f * p
-                                        scaleX = s
-                                        scaleY = s
-                                        alpha = 1f - 0.22f * p
-                                    },
+                            // recomposition/layout; GlassScene freezes on its cached GPU layer during the morph.
+                            CompositionLocalProvider(
+                                LocalGlassFrozen provides {
+                                    parentFrozen() || detailProgress.value > 0.001f
+                                },
                             ) {
-                                listPane(Modifier.fillMaxSize())
-                            }
-                            // Layer 1: Detail overlay (Note / Settings / Folders) animated purely in graphicsLayer.
-                            val active = shownDetail
-                            if (active != null) {
-                                val noteId = (active as? DetailKey.Note)?.id?.let(::NoteId)
                                 Box(
                                     Modifier
                                         .fillMaxSize()
+                                        .then(if (hideListSemantics) Modifier.clearAndSetSemantics {} else Modifier)
+                                        .drawWithContent {
+                                            val p = detailProgress.value
+                                            if (p < 0.995f) {
+                                                drawContent()
+                                                if (p > 0.001f) drawRect(scrim, alpha = 0.24f * p)
+                                            }
+                                        }
                                         .graphicsLayer {
                                             val p = detailProgress.value
-                                            if (p >= 0.999f) {
+                                            if (p <= 0.001f || p >= 0.995f) {
                                                 scaleX = 1f
                                                 scaleY = 1f
-                                                translationX = 0f
-                                                translationY = 0f
-                                                alpha = 1f
-                                                clip = false
                                                 return@graphicsLayer
                                             }
-                                            if (noteId != null) {
-                                                val card = noteBounds[noteId]
-                                                if (card != null && size.width > 0f && size.height > 0f) {
-                                                    val startScale = (card.width / size.width).coerceIn(0.45f, 0.95f)
-                                                    val scale = startScale + (1f - startScale) * p
-                                                    scaleX = scale
-                                                    scaleY = scale
-                                                    transformOrigin = TransformOrigin(0f, 0f)
-                                                    translationX = card.left * (1f - p)
-                                                    translationY = card.top * (1f - p)
-                                                    alpha = (p / 0.32f).coerceIn(0f, 1f)
-                                                    shape = NoteTransitionShape
-                                                    clip = true
-                                                } else {
-                                                    val scale = 0.92f + 0.08f * p
-                                                    scaleX = scale
-                                                    scaleY = scale
-                                                    transformOrigin = TransformOrigin.Center
-                                                    translationY = (1f - p) * 28.dp.toPx()
-                                                    alpha = (p / 0.4f).coerceIn(0f, 1f)
-                                                    clip = false
-                                                }
-                                            } else {
-                                                translationX = (1f - p) * edge * size.width * 0.22f
-                                                alpha = (p / 0.4f).coerceIn(0f, 1f)
-                                                clip = false
-                                            }
+                                            val s = 1f - 0.06f * p
+                                            scaleX = s
+                                            scaleY = s
                                         },
                                 ) {
-                                    focusedDetail(active) { detail(active, true) }
+                                    listPane(Modifier.fillMaxSize())
+                                }
+                            }
+                            // Layer 1: Detail overlay (Note / Settings / Folders) with true card-to-screen rounded-rect morph.
+                            val active = shownDetail
+                            if (active != null) {
+                                val noteId = (active as? DetailKey.Note)?.id?.let(::NoteId)
+                                CompositionLocalProvider(
+                                    LocalNoteOpening provides openingNote,
+                                    LocalGlassFrozen provides { detailProgress.value < 0.995f },
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .drawWithContent {
+                                                val p = detailProgress.value
+                                                if (p <= 0.001f && noteId != null && noteBounds[noteId] != null) return@drawWithContent
+                                                val card = if (p < 0.999f && noteId != null) noteBounds[noteId] else null
+                                                if (card != null && size.width > 0f && size.height > 0f) {
+                                                    val left = card.left * (1f - p)
+                                                    val top = card.top * (1f - p)
+                                                    val right = card.right + (size.width - card.right) * p
+                                                    val bottom = card.bottom + (size.height - card.bottom) * p
+                                                    val r = cornerPx * (1f - p)
+                                                    morphClip.rewind()
+                                                    morphClip.addRoundRect(
+                                                        RoundRect(
+                                                            left = left,
+                                                            top = top,
+                                                            right = right,
+                                                            bottom = bottom,
+                                                            cornerRadius = CornerRadius(r, r),
+                                                        ),
+                                                    )
+                                                    clipPath(morphClip) {
+                                                        this@drawWithContent.drawContent()
+                                                    }
+                                                } else {
+                                                    drawContent()
+                                                }
+                                            }
+                                            .graphicsLayer {
+                                                val p = detailProgress.value
+                                                if (p >= 0.999f) {
+                                                    scaleX = 1f
+                                                    scaleY = 1f
+                                                    translationX = 0f
+                                                    translationY = 0f
+                                                    alpha = 1f
+                                                    return@graphicsLayer
+                                                }
+                                                if (noteId != null) {
+                                                    val card = noteBounds[noteId]
+                                                    if (card != null && size.width > 0f && size.height > 0f) {
+                                                        val startScale = (card.width / size.width).coerceIn(0.75f, 0.96f)
+                                                        val scale = startScale + (1f - startScale) * p
+                                                        scaleX = scale
+                                                        scaleY = scale
+                                                        transformOrigin = TransformOrigin(0f, 0f)
+                                                        translationX = card.left * (1f - p)
+                                                        translationY = card.top * (1f - p)
+                                                        alpha = (p / 0.22f).coerceIn(0f, 1f)
+                                                    } else {
+                                                        val scale = 0.92f + 0.08f * p
+                                                        scaleX = scale
+                                                        scaleY = scale
+                                                        transformOrigin = TransformOrigin.Center
+                                                        translationY = (1f - p) * 28.dp.toPx()
+                                                        alpha = (p / 0.35f).coerceIn(0f, 1f)
+                                                    }
+                                                } else {
+                                                    translationX = (1f - p) * edge * size.width * 0.18f
+                                                    alpha = (p / 0.35f).coerceIn(0f, 1f)
+                                                }
+                                            },
+                                    ) {
+                                        focusedDetail(active) { detail(active, true) }
+                                    }
                                 }
                             }
                         }

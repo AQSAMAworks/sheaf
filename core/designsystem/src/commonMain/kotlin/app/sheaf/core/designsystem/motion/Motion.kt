@@ -70,6 +70,12 @@ var lowPowerMotion: Boolean = false
 /** Compose-scoped low-power flag matching [lowPowerMotion]. */
 val LocalLowPower = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/**
+ * True only while a note's card-to-screen opening morph is actively animating. While true, the editor keeps showing
+ * its lightweight frame-0 preview so heavy LazyColumn/TextField/Toolbar composition never interrupts the 120fps morph.
+ */
+val LocalNoteOpening = androidx.compose.runtime.compositionLocalOf { false }
+
 /** A spring that settles [currentPace] times sooner: the time a spring takes goes with one over the root of its stiffness. */
 fun <T> spring(
     dampingRatio: Float = Spring.DampingRatioNoBouncy,

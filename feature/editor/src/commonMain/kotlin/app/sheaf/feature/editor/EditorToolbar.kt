@@ -593,9 +593,10 @@ private fun ParagraphStyleStrip(editor: EditorController, kind: BlockKind?, choi
     val fade = with(LocalDensity.current) { StripFade.toPx() }
     LaunchedEffect(selected) {
         if (selected < 0) return@LaunchedEffect
-        // Wait for the row's first layout, then bring the style in: first anywhere on screen, then clear of the fades.
+        // Wait for the row's first layout, then yield a frame before scrolling so LazyRow is outside measure/layout.
         var info = snapshotFlow { state.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
         if (info.visibleItemsInfo.none { it.index == selected }) {
+            androidx.compose.runtime.withFrameNanos {}
             state.scrollToItem(selected)
             info = state.layoutInfo
         }

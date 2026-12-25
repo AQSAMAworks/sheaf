@@ -2,12 +2,15 @@
 package app.sheaf.android
 
 import android.app.Activity
+import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
 import android.os.Process
 import android.view.Display
 import android.view.FrameMetrics
+import android.view.View
 import android.view.Window
 import androidx.core.content.ContextCompat
 import app.sheaf.core.designsystem.frames.Frame
@@ -17,6 +20,7 @@ import kotlin.math.roundToLong
 /** What Android says of every frame [activity]'s window shows. */
 internal class DeviceFrames(private val activity: Activity) : FrameSource {
     private val display: Display get() = ContextCompat.getDisplayOrDefault(activity)
+    private val power: PowerManager? by lazy { activity.getSystemService(Context.POWER_SERVICE) as? PowerManager }
 
     override val rate: Float get() = display.refreshRate
     override val fastest: Float get() = maxOf(display.fastestMode()?.refreshRate ?: 0f, rate)
@@ -24,10 +28,12 @@ internal class DeviceFrames(private val activity: Activity) : FrameSource {
     // A display with one speed has nothing to ask for.
     override val canAskForFastest: Boolean get() = display.sameSizeModes().map { it.refreshRate.roundToLong() }.distinct().size > 1
 
-    override val device: List<Pair<String, String>> = listOf(
-        "device" to "${Build.MANUFACTURER} ${Build.MODEL}",
-        "android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
-    )
+    override val device: List<Pair<String, String>>
+        get() = listOf(
+            "device" to "${Build.MANUFACTURER} ${Build.MODEL}",
+            "android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+            "batterySaver" to if (power?.isPowerSaveMode == true) "on" else "off",
+        )
 
     override fun listen(onFrame: (Frame) -> Unit): () -> Unit {
         val window = activity.window
@@ -77,8 +83,8 @@ private fun Display.fastestMode(): Display.Mode? = sameSizeModes().maxByOrNull {
 
 /**
  * Asks for the display's fastest mode at the size it has now (locking 120Hz+ where supported), or leaves the speed
- * to the system. Sets both [WindowManager.LayoutParams.preferredDisplayModeId] and `preferredRefreshRate` for broad
- * OEM (Xiaomi HyperOS / MIUI, Samsung, Pixel) compatibility, and disables Android 15+ adaptive throttling.
+ * to the system. Sets [WindowManager.LayoutParams.preferredDisplayModeId], `preferredRefreshRate`, disables Android 15+
+ * adaptive frame-rate power throttling, and votes for the exact target refresh rate on [Window.getDecorView].
  */
 internal fun Activity.askForFullRate(on: Boolean) {
     val fastest = if (on) ContextCompat.getDisplayOrDefault(this).fastestMode() else null
@@ -90,6 +96,9 @@ internal fun Activity.askForFullRate(on: Boolean) {
         now.preferredRefreshRate = bestRate
         window.attributes = now
     }
-    // Android 15 and later slow down what moves without a finger on it, to save power.
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) window.isFrameRatePowerSavingsBalanced = !on
+    // Android 15+ Adaptive Refresh Rate (ARR) drops slow animations to 60Hz unless explicitly opted out and voted high.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        window.isFrameRatePowerSavingsBalanced = !on
+        window.decorView.requestedFrameRate = if (on && bestRate > 0f) bestRate else View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+    }
 }

@@ -71,16 +71,16 @@ val onGlass: Boolean
 @Immutable
 enum class GlassDepth(internal val rim: Dp, internal val bend: Dp, internal val haze: Float, internal val shadow: Dp) {
     /** A round button or a name. */
-    Button(rim = 12.dp, bend = 20.dp, haze = 0.8f, shadow = 14.dp),
+    Button(rim = 10.dp, bend = 16.dp, haze = 0.75f, shadow = 8.dp),
 
     /** A dock or a toolbar. */
-    Bar(rim = 18.dp, bend = 34.dp, haze = 1.25f, shadow = 22.dp),
+    Bar(rim = 14.dp, bend = 26.dp, haze = 1.0f, shadow = 12.dp),
 
     /** A card or a menu with words in it, which needs a calmer pane. */
-    Card(rim = 22.dp, bend = 44.dp, haze = 2.6f, shadow = 32.dp),
+    Card(rim = 18.dp, bend = 34.dp, haze = 1.6f, shadow = 16.dp),
 
     /** A sheet that covers much of the page. */
-    Sheet(rim = 26.dp, bend = 52.dp, haze = 3.6f, shadow = 32.dp),
+    Sheet(rim = 22.dp, bend = 40.dp, haze = 2.0f, shadow = 20.dp),
 }
 
 /**
@@ -110,11 +110,12 @@ fun Modifier.glass(
     // A card of words is always calmer than a button, whichever glass was chosen.
     val calm = depth == GlassDepth.Card || depth == GlassDepth.Sheet
     val dark = LocalSchemeMode.current.dark
+    val lowPower = app.sheaf.core.designsystem.motion.LocalLowPower.current
     val scheme = MaterialTheme.colorScheme
     val quiet = if (calm && ink == scheme.onSurface) scheme.onSurfaceVariant else ink
     val tone = remember(look, solid, ink, quiet, calm, colored, dark) { glassTone(look, solid, ink, calm, colored, dark, quiet) }
     val light = LocalGlassLight.current
-    val pane = remember(look, depth, tone, light) { GlassPane(look, depth, tone, light) }
+    val pane = remember(look, depth, tone, light, lowPower) { GlassPane(look, depth, tone, light, lowPower) }
     return drawBackdrop(
         backdrop = scene,
         shape = remember(shape) { { shape } },
@@ -135,15 +136,18 @@ internal fun rememberLens(solid: Color, barInk: Color, fill: Color, ink: Color):
 }
 
 /** What draws one kind of pane, kept from one composition to the next so that scrolling under it only redraws. */
-private class GlassPane(look: GlassLook, depth: GlassDepth, tone: GlassTone, light: State<Float>) {
+private class GlassPane(look: GlassLook, depth: GlassDepth, tone: GlassTone, light: State<Float>, lowPower: Boolean) {
     private val bright = tone.pane.luminance() > 0.35f
-    private val haze = (if (look == GlassLook.Clear) ClearHaze else FrostedHaze) * depth.haze
+    private val haze = ((if (look == GlassLook.Clear) ClearHaze else FrostedHaze) * depth.haze).coerceAtMost(MaxHaze)
 
     val effects: BackdropEffectScope.() -> Unit = {
         colorControls(brightness = tone.brightness, contrast = tone.contrast, saturation = tone.saturation)
-        blur(haze.toPx())
-        val rim = depth.rim.toPx().coerceAtMost(size.minDimension / 2.2f)
-        lens(rim, depth.bend.toPx().coerceAtMost(size.minDimension), depthEffect = true, chromaticAberration = look == GlassLook.Clear)
+        blur(if (lowPower) (haze * 0.6f).toPx() else haze.toPx())
+        if (!lowPower) {
+            val rim = depth.rim.toPx().coerceAtMost(size.minDimension / 2.2f)
+            // Disabling RGB chromatic aberration cuts per-pixel lens texture fetches by 3x at 120Hz while keeping refraction.
+            lens(rim, depth.bend.toPx().coerceAtMost(size.minDimension), depthEffect = true, chromaticAberration = false)
+        }
     }
 
     /** The edge catches the light on the side it comes from, and lets it out on the other. */
@@ -153,17 +157,18 @@ private class GlassPane(look: GlassLook, depth: GlassDepth, tone: GlassTone, lig
         val angle = light.value
         if (angle != cachedAngle || cachedHighlight == null) {
             cachedAngle = angle
-            cachedHighlight = Highlight(width = if (bright) 0.6.dp else 0.8.dp, blurRadius = 0.4.dp, alpha = if (bright) 0.95f else 0.6f, style = GlassRim(Color.White, angle))
+            // Zero blurRadius avoids allocating an extra offscreen Gaussian RenderEffect buffer per glass button.
+            cachedHighlight = Highlight(width = if (bright) 0.7.dp else 0.85.dp, blurRadius = 0.dp, alpha = if (bright) 0.92f else 0.58f, style = GlassRim(Color.White, angle))
         }
         cachedHighlight
     }
 
-    private val cast = Shadow(radius = depth.shadow, offset = DpOffset(0.dp, depth.shadow / 3), color = Color.Black.copy(alpha = if (tone.dark) 0.36f else 0.1f))
-    val shadow: () -> Shadow? = { cast }
+    private val cast = Shadow(radius = depth.shadow, offset = DpOffset(0.dp, depth.shadow / 3), color = Color.Black.copy(alpha = if (tone.dark) 0.32f else 0.1f))
+    val shadow: () -> Shadow? = { if (lowPower) null else cast }
 
     /** The thickness of the edge, seen as a little shade just inside it. */
-    private val edge = InnerShadow(radius = 5.dp, offset = DpOffset(0.dp, 0.dp), color = Color.Black.copy(alpha = if (bright) 0.09f else 0.22f))
-    val innerShadow: () -> InnerShadow? = { edge }
+    private val edge = InnerShadow(radius = 4.dp, offset = DpOffset(0.dp, 0.dp), color = Color.Black.copy(alpha = if (bright) 0.08f else 0.18f))
+    val innerShadow: () -> InnerShadow? = { if (lowPower) null else edge }
 
     private val sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = if (tone.colored) 0.14f else if (bright) 0.26f else 0.08f), 0.55f to Color.White.copy(alpha = 0f))
 
@@ -174,8 +179,9 @@ private class GlassPane(look: GlassLook, depth: GlassDepth, tone: GlassTone, lig
     }
 }
 
-private val ClearHaze = 6.dp
-private val FrostedHaze = 14.dp
+private val ClearHaze = 4.dp
+private val FrostedHaze = 9.dp
+private val MaxHaze = 14.dp
 
 /**
  * A surface floating over a page: glass where there is glass, and otherwise the plain [solid] surface it stands for.

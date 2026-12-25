@@ -171,6 +171,7 @@ import app.sheaf.core.designsystem.glassScene
 import app.sheaf.core.designsystem.noteColor
 import app.sheaf.core.designsystem.onGlass
 import app.sheaf.core.designsystem.rememberGlassScene
+import app.sheaf.core.designsystem.motion.LocalNoteOpening
 import app.sheaf.core.engine.EngineException
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Block
@@ -806,6 +807,7 @@ private fun EditorScreen(
             val floating = !readOnly && wide
             Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalNoteLinks provides noteLinks, LocalAttaching provides attaching, LocalSoundPlayer provides media.player, LocalPlaceTools provides placeTools, LocalBlockExport provides blockExport, LocalShareText provides shareText) {
+                    val morphingIn = LocalNoteOpening.current
                     when {
                         trashedHere || missing || gone -> Text(
                             if (trashedHere) strings.movedToTrash else strings.noteGone,
@@ -813,9 +815,9 @@ private fun EditorScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.align(Alignment.Center).padding(24.dp),
                         )
-                        editor == null && summary != null -> {
-                            // Frame-0 preview from the cached summary: prevents the blank flash during the open animation
-                            // while the Loro CRDT document loads off the main thread.
+                        (editor == null || morphingIn) && summary != null -> {
+                            // Frame-0 preview from the cached summary: prevents both the blank flash and any
+                            // mid-animation composition spike while the 120fps card-to-screen morph runs.
                             val cached = summary!!
                             val previewType = rememberEditorType(settings.textSize.scale, settings.font.family)
                             BoxWithConstraints(

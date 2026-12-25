@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -25,12 +26,21 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Density
 import com.kyant.backdrop.Backdrop
+
+/**
+ * While this returns true (for example during a drawer drag or note open/close morph), any [GlassScene] that already
+ * has a recorded frame reuses its cached GPU layer instead of re-recording the whole page offscreen on every frame.
+ * Read only inside draw, so toggling it causes zero recompositions.
+ */
+val LocalGlassFrozen = staticCompositionLocalOf<() -> Boolean> { { false } }
 
 /**
  * What a pane of glass looks through to: a recording of everything drawn under it. Put it on the page with
@@ -40,13 +50,14 @@ import com.kyant.backdrop.Backdrop
 @Stable
 class GlassScene internal constructor(
     internal val layer: GraphicsLayer,
-    /** When false (window root), offscreen recording only runs while at least one popup/sheet reads from it. */
+    /** When false, offscreen recording only runs while at least one consumer reads from it. */
     internal val alwaysRecord: Boolean = true,
 ) : Backdrop {
     override val isCoordinatesDependent: Boolean get() = true
 
     internal var page: LayoutCoordinates? by mutableStateOf(null, neverEqualPolicy())
     internal var consumers by mutableStateOf(0)
+    internal var hasRecording: Boolean = false
     private val toPage = Matrix()
 
     internal val recording: Boolean get() = alwaysRecord || consumers > 0
@@ -92,14 +103,20 @@ fun GlassWindow(modifier: Modifier = Modifier, content: @Composable BoxScope.() 
     }
 }
 
+/** Keeps an on-demand [scene] recording while [active] is true. */
+@Composable
+fun KeepGlassRecording(scene: GlassScene?, active: Boolean = true) {
+    androidx.compose.runtime.DisposableEffect(scene, active) {
+        if (scene != null && active) scene.consumers++
+        onDispose { if (scene != null && active) scene.consumers = (scene.consumers - 1).coerceAtLeast(0) }
+    }
+}
+
 /** [content] of a popup, whose glass looks through to the whole window under it. */
 @Composable
 fun OverWindow(content: @Composable () -> Unit) {
     val window = LocalGlassWindow.current
-    androidx.compose.runtime.DisposableEffect(window) {
-        if (window != null) window.consumers++
-        onDispose { if (window != null) window.consumers = (window.consumers - 1).coerceAtLeast(0) }
-    }
+    KeepGlassRecording(window, active = window != null)
     CompositionLocalProvider(LocalGlassScene provides window, content = content)
 }
 
@@ -116,7 +133,10 @@ private data class GlassSceneElement(val scene: GlassScene) : ModifierNodeElemen
     override fun create() = GlassSceneNode(scene)
 
     override fun update(node: GlassSceneNode) {
-        if (node.scene !== scene) node.scene.page = null
+        if (node.scene !== scene) {
+            node.scene.page = null
+            node.scene.hasRecording = false
+        }
         node.scene = scene
     }
 
@@ -125,14 +145,25 @@ private data class GlassSceneElement(val scene: GlassScene) : ModifierNodeElemen
     }
 }
 
-private class GlassSceneNode(var scene: GlassScene) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
+private class GlassSceneNode(var scene: GlassScene) :
+    Modifier.Node(),
+    DrawModifierNode,
+    GlobalPositionAwareModifierNode,
+    CompositionLocalConsumerModifierNode {
     override fun ContentDrawScope.draw() {
         if (!scene.recording) {
+            scene.hasRecording = false
             drawContent()
+            return
+        }
+        // During drawer slides or note open/close morphs, reuse the cached GPU layer instead of re-recording offscreen.
+        if (scene.hasRecording && currentValueOf(LocalGlassFrozen)()) {
+            drawLayer(scene.layer)
             return
         }
         val page = this
         scene.layer.record { page.drawContent() }
+        scene.hasRecording = true
         drawLayer(scene.layer)
     }
 
@@ -142,5 +173,6 @@ private class GlassSceneNode(var scene: GlassScene) : Modifier.Node(), DrawModif
 
     override fun onDetach() {
         scene.page = null
+        scene.hasRecording = false
     }
 }

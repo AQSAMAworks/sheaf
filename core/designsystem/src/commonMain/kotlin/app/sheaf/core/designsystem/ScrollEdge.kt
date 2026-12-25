@@ -28,7 +28,8 @@ import com.kyant.backdrop.isRuntimeShaderSupported
 @Composable
 fun Modifier.scrollEdge(ground: Color, bottom: Boolean = false, veil: Boolean = true): Modifier {
     val scene = LocalGlassScene.current
-    if (!onGlass || scene == null || !isRuntimeShaderSupported()) {
+    val lowPower = app.sheaf.core.designsystem.motion.LocalLowPower.current
+    if (!onGlass || scene == null || lowPower || !isRuntimeShaderSupported()) {
         val fade = remember(ground, bottom) {
             if (bottom) {
                 Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.36f to ground.copy(alpha = 0.94f), 1f to ground)
@@ -40,16 +41,13 @@ fun Modifier.scrollEdge(ground: Color, bottom: Boolean = false, veil: Boolean = 
     }
     val effects: BackdropEffectScope.() -> Unit = remember(ground, bottom, veil) {
         {
-            // Across and then down: two narrow passes are one wide blur.
-            for (down in 0..1) {
-                runtimeShaderEffect("scrollEdge$down", ScrollEdgeShader, "content") {
-                    setFloatUniform("size", size.width, size.height)
-                    setFloatUniform("along", 1f - down, down.toFloat())
-                    setFloatUniform("bottom", if (bottom) 1f else 0f)
-                    setFloatUniform("reach", EdgeBlur.toPx())
-                    setFloatUniform("veil", if (down == 1 && veil) EdgeVeil else 0f)
-                    setColorUniform("ground", ground)
-                }
+            // Single vertical progressive blur pass (5 taps) keeps the glass edge soft at a fraction of 2-pass GPU cost.
+            runtimeShaderEffect("scrollEdge", ScrollEdgeShader, "content") {
+                setFloatUniform("size", size.width, size.height)
+                setFloatUniform("bottom", if (bottom) 1f else 0f)
+                setFloatUniform("reach", EdgeBlur.toPx())
+                setFloatUniform("veil", if (veil) EdgeVeil else 0f)
+                setColorUniform("ground", ground)
             }
         }
     }
@@ -77,19 +75,17 @@ fun BoxScope.GlassEdge(ground: Color, bottom: Boolean = false) {
 
 private val EdgeLead = 20.dp
 
-private val EdgeBlur = 11.dp
+private val EdgeBlur = 10.dp
 
 /** How much of the ground lies over the page at the very edge. */
 private const val EdgeVeil = 0.62f
 
 /**
- * A blur whose width grows towards the edge. It draws the page again whole rather than laying a see-through copy over
- * it, which would show both at once half way.
+ * Single-pass 5-tap vertical progressive blur towards the screen edge, tuned for locked 120fps on mobile GPUs.
  */
 private const val ScrollEdgeShader = """
 uniform shader content;
 uniform float2 size;
-uniform float2 along;
 uniform float bottom;
 uniform float reach;
 uniform float veil;
@@ -100,22 +96,18 @@ half4 main(float2 coord) {
     float near = bottom > 0.5 ? at : 1.0 - at;
     float amount = smoothstep(0.0, 0.8, near);
     half4 page;
-    if (amount < 0.01) {
+    if (amount < 0.02) {
         page = content.eval(clamp(coord, float2(0.5), size - 0.5));
     } else {
-        float2 stride = along * (reach * amount / 4.0);
-        half4 sum = half4(0.0);
-        float total = 0.0;
-        for (int i = -4; i <= 4; i++) {
-            float weight = exp(-float(i * i) / 7.5);
-            sum += content.eval(clamp(coord + stride * float(i), float2(0.5), size - 0.5)) * weight;
-            total += weight;
-        }
-        page = sum / total;
+        float stepY = reach * amount * 0.5;
+        half4 c0 = content.eval(clamp(coord, float2(0.5), size - 0.5));
+        half4 c1 = content.eval(clamp(coord + float2(0.0, stepY), float2(0.5), size - 0.5));
+        half4 c2 = content.eval(clamp(coord - float2(0.0, stepY), float2(0.5), size - 0.5));
+        half4 c3 = content.eval(clamp(coord + float2(0.0, stepY * 2.0), float2(0.5), size - 0.5));
+        half4 c4 = content.eval(clamp(coord - float2(0.0, stepY * 2.0), float2(0.5), size - 0.5));
+        page = c0 * 0.32 + (c1 + c2) * 0.24 + (c3 + c4) * 0.10;
     }
     float cover = veil * smoothstep(0.1, 1.0, near);
-    // A little noise, below what an eye can see, keeps the slow fade from breaking into bands.
-    float grain = (fract(sin(dot(coord, float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
-    return half4(mix(page.rgb, ground.rgb, cover) + grain * veil, page.a);
+    return half4(mix(page.rgb, ground.rgb, cover), page.a);
 }
 """
