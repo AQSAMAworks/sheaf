@@ -12,6 +12,7 @@ written in `sound/music.py`.
 | `sound/narration.flac`, `timeline.json` | The voice, and when each word is said. |
 | `sound/music.py` | Score, effects and mix. The film's words get the room: everything else ducks under them. |
 | `footage/Footage.kt`, `blood_lut.py` | How the clips were made. |
+| `notes/` | What went wrong while making it, and what to draw the next one with. |
 | `segments.txt` | How the film is cut up to render, and how many shutter samples each piece gets. |
 
 ## Rendering
