@@ -16,8 +16,8 @@ written in `sound/music.py`.
 
 ## Rendering
 
-On GitHub, put the label `render-promo` on a pull request, or run the **Promo film** workflow. The film is the
-`sheaf-promo` artifact of the run.
+On GitHub, put the label `render-promo` on a pull request, or run the **Promo film** workflow. The run's page links the
+film, `sheaf-promo.mp4`, for 14 days.
 
 On an Ubuntu 24.04 machine (`setup.sh` installs packages and copies libraries into `/usr/local`):
 
