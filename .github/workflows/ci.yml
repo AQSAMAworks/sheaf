@@ -93,7 +93,7 @@ jobs:
         with:
           path: out/${{ steps.apk.outputs.name }}
           archive: false # Downloads as an APK, ready to install.
-          retention-days: 3
+          retention-days: 2
           if-no-files-found: error
 
       - name: Link the APK
@@ -104,7 +104,7 @@ jobs:
           {
             echo "### [${{ steps.apk.outputs.name }}]($URL) (${{ steps.apk.outputs.size }}, arm64-v8a)"
             echo
-            echo "Installs over earlier previews and keeps your notes. Kept for 3 days."
+            echo "Installs over earlier previews and keeps your notes. Kept for 2 days."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the reports of what failed

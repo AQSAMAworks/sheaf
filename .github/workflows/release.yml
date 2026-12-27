@@ -156,7 +156,7 @@ jobs:
           name: mapping-${{ steps.what.outputs.name }}
           path: out/mapping.txt
           if-no-files-found: ignore
-          retention-days: ${{ inputs.publish && 90 || 7 }}
+          retention-days: ${{ inputs.publish && 90 || 2 }}
 
       # The last step before the action that mounted the disk saves it.
       - name: Let go of the disk
@@ -220,7 +220,7 @@ jobs:
           path: out/signed/
           compression-level: 0
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ inputs.publish && 14 || 2 }} # Previews are kept for two days.
 
       - name: Say where it is
         env:
@@ -249,4 +249,4 @@ jobs:
           name: passed-${{ needs.build.outputs.marker }}
           path: ship.toml
           overwrite: true
-          retention-days: 13
+          retention-days: 1 # Must end before the build it points at.
