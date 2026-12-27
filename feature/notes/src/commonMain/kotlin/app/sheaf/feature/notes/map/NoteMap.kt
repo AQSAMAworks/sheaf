@@ -9,6 +9,11 @@ import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteLink
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.RelatedNotes
+import kotlin.math.max
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
+import kotlinx.datetime.toLocalDateTime
 
 // The map of the library: every note a small sheet of paper, lying on the island of its folder. Lengths here are the map's own
 // units, which are dp while the map is at its natural size.
@@ -36,6 +41,11 @@ internal sealed interface IslandKind {
     /** Notes in no folder that link to one another, called after the one the others gather around. */
     data class Around(val note: NoteId) : IslandKind {
         override val key: String get() = "around:${note.value}"
+    }
+
+    /** Notes in no folder written from one month to another, both counted from the year 0: for the many who never sort. */
+    data class Written(val from: Int, val to: Int) : IslandKind {
+        override val key: String get() = "written:$from"
     }
 
     /** The rest. */
@@ -134,8 +144,13 @@ internal class NoteMap(
 
     fun hints(sheet: Int): List<MapHint> = hintsOf[sheet]
 
-    /** The room [some] sheets take, or all of them, with their names under them; null when there are none. */
-    fun bounds(some: Collection<Int> = sheets.indices.toList()): MapBounds? = MapBounds.around(some.map { sheets[it] })
+    private val all = MapBounds.around(sheets)
+
+    /** The room all of them take, with the names of their islands; null when there are none. */
+    fun bounds(): MapBounds? = all
+
+    /** The room [some] sheets take. */
+    fun bounds(some: Collection<Int>): MapBounds? = MapBounds.around(some.map { sheets[it] })
 
     companion object {
         val Empty = NoteMap(emptyList(), emptyList(), emptyList(), emptyList(), MapPlaces())
@@ -180,12 +195,17 @@ private const val LOOSE_MANY = 9
 private const val TAG_LEAST = 3
 private const val AROUND_LEAST = 4
 
+/** So many in no folder and with nothing to hold them together are one grey heap, and are laid out by when they were written. */
+private const val HEAP = 24
+private const val HEAP_BESIDE_FOLDERS = 60
+private const val WRITTEN_LEAST = 8
+
 /**
  * Gives every note its island: its folder's, or for one in no folder that of a hashtag several of them have, or that of the
  * notes it is linked with. So a library without a single folder still falls into places with names. [before] is where they
  * were: a note stays on its island as long as there is a reason to be on it.
  */
-internal fun islandsOf(notes: List<NoteSummary>, folders: List<Folder>, links: List<NoteLink>, before: MapPlaces): Islands {
+internal fun islandsOf(notes: List<NoteSummary>, folders: List<Folder>, links: List<NoteLink>, before: MapPlaces, zone: TimeZone = TimeZone.currentSystemDefault()): Islands {
     val byId = folders.associateBy { it.id }
     val kinds = LinkedHashMap<String, IslandKind>()
     val of = arrayOfNulls<IslandKind>(notes.size)
@@ -210,6 +230,8 @@ internal fun islandsOf(notes: List<NoteSummary>, folders: List<Folder>, links: L
         val tagged = loose.mapNotNull { i -> tagOf(i)?.let { i to it } }.groupBy({ it.second }, { it.first }).filterValues { it.size >= TAG_LEAST }
         for ((tag, held) in tagged) for (i in held) of[i] = IslandKind.Tagged(written.getValue(tag))
         around(notes, loose.filter { of[it] == null }, links, before).forEach { (i, note) -> of[i] = IslandKind.Around(note) }
+        val heap = loose.filter { of[it] == null }
+        if (heap.size >= if (loose.size == notes.size) HEAP else HEAP_BESIDE_FOLDERS) written(notes, heap, zone).forEach { (i, kind) -> of[i] = kind }
     }
     val order = folders.map { "folder:${it.id.value}" }
     for (i in notes.indices) (of[i] ?: IslandKind.Loose).let { kinds.getOrPut(it.key) { it } }
@@ -223,6 +245,29 @@ internal fun islandsOf(notes: List<NoteSummary>, folders: List<Folder>, links: L
     }
     val number = sorted.withIndex().associate { (n, kind) -> kind.key to n }
     return Islands(sorted, IntArray(notes.size) { number.getValue((of[it] ?: IslandKind.Loose).key) })
+}
+
+/**
+ * The notes of [heap] by the quarters of the year they were written in, with several quarters together where few were. It
+ * begins at the oldest, so a new note only ever comes to the last island.
+ */
+private fun written(notes: List<NoteSummary>, heap: List<Int>, zone: TimeZone): Map<Int, IslandKind> {
+    val quarters = heap.groupBy { i -> Instant.fromEpochMilliseconds(notes[i].createdAt).toLocalDateTime(zone).date.let { it.year * 4 + (it.month.number - 1) / 3 } }
+    // With a larger library an island holds more of it, and changes how much only when it has doubled.
+    val least = max(WRITTEN_LEAST, (heap.size / 12).takeHighestOneBit())
+    val result = HashMap<Int, IslandKind>()
+    val held = ArrayList<Int>()
+    var from = 0
+    val last = quarters.keys.max()
+    for (quarter in quarters.keys.sorted()) {
+        if (held.isEmpty()) from = quarter
+        held += quarters.getValue(quarter)
+        if (held.size < least && quarter != last) continue
+        val kind = IslandKind.Written(from * 3, quarter * 3 + 2)
+        for (i in held) result[i] = kind
+        held.clear()
+    }
+    return result
 }
 
 /** The notes among [loose] that are linked into groups, each with the note its group gathers around. */

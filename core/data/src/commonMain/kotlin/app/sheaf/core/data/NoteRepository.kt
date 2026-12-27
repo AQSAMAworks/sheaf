@@ -18,6 +18,7 @@ import app.sheaf.core.model.MapPlaces
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteLink
 import app.sheaf.core.model.NoteOrder
+import app.sheaf.core.model.NotePair
 import app.sheaf.core.model.PlacedLink
 import app.sheaf.core.model.RelatedNotes
 import app.sheaf.core.model.Restored
@@ -226,12 +227,27 @@ class NoteRepository(
      */
     suspend fun related(perNote: Int): List<RelatedNotes> = withContext(io) { store.relatedNotes(perNote) }
 
+    /** Pairs someone said have nothing to do with each other. Only this device knows, and it doesn't offer to link them again. */
+    val apart: Flow<Set<NotePair>> = live { NotePair.decode(store.setting(MAP_APART)) }
+
+    /** Says that [a] and [b] have nothing to do with each other, or with [apart] false takes that back. */
+    suspend fun keepApart(a: NoteId, b: NoteId, apart: Boolean = true) {
+        withContext(NonCancellable + io) {
+            arranging.withLock {
+                val pairs = NotePair.decode(store.setting(MAP_APART))
+                val pair = NotePair.of(a, b)
+                store.setSetting(MAP_APART, NotePair.encode(if (apart) (pairs + pair).toList().takeLast(APART_MOST) else pairs - pair))
+            }
+        }
+        changed()
+    }
+
     /**
      * Links [from] to [to], called [name], from outside the note, and saves at once; an open editor shows it too. The first
      * words that say the name take the link, or else a line at the note's end. Null when one of them has gone.
      */
     suspend fun linkNotes(from: NoteId, to: NoteId, name: String): PlacedLink? {
-        if (name.isBlank() || withContext(io) { store.note(from) == null || store.note(to) == null }) return null
+        if (name.isBlank() || withContext(io) { listOf(from, to).any { id -> store.note(id)?.trashed != false } }) return null
         return fromOutside(from) { linkNote(to, name) }
     }
 
@@ -1058,6 +1074,10 @@ class NoteRepository(
 
         /** Where this device's map of the notes is kept, among its settings. */
         const val MAP_PLACES = "map_places"
+        const val MAP_APART = "map_apart"
+
+        /** The oldest go first when there are more; a pair is a few dozen letters. */
+        const val APART_MOST = 2_000
 
         /** How many lists [lastSeen] keeps: the one a person is in and those they are likely to go back to. */
         const val LISTS_SEEN = 4

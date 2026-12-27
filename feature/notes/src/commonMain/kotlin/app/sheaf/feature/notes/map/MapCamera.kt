@@ -80,16 +80,17 @@ internal fun MapWindow.focus(sheet: MapSheet, near: List<MapSheet>, now: MapCame
         if (inside.clearWidth - 20f >= bounds.width * least && inside.clearHeight >= bounds.height * least) shown += other
     }
     if (shown.size == 1 && near.isNotEmpty()) return at(sheet.x, sheet.y, now.scale.coerceIn(0.62f, 0.95f))
-    val all = inside.fit(MapBounds.around(shown)!!, max(least, most), least)
-    // Not where the words are only half there: a step further, or as near as it was going.
-    val scale = if (all.scale in WORDS_FROM..WORDS_FROM * 1.12f) WORDS_FROM else all.scale
     val bounds = MapBounds.around(shown)!!
+    val scale = inside.fit(bounds, max(least, most), least).legible().scale
     return inside.at((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2, scale)
 }
 
 /** The camera for two sheets and their names. */
 internal fun MapWindow.pair(one: MapSheet, other: MapSheet, least: Float): MapCamera =
     copy(left = left + 30f, right = right + 30f, bottom = bottom + 18f).fit(MapBounds.around(listOf(one, other))!!, most = 0.95f, least = least)
+
+/** This camera, but not where the words are only half there: a step further away then. */
+internal fun MapCamera.legible(): MapCamera = if (scale > WORDS_FROM && scale < WORDS_FROM * 1.12f) copy(scale = WORDS_FROM) else this
 
 /** From here on a sheet is close enough to read. */
 internal const val WORDS_FROM = 0.7f

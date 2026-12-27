@@ -150,6 +150,53 @@ fn rare_words_and_tags_in_common_relate_two_notes() {
 }
 
 #[test]
+fn everyday_words_relate_nothing() {
+    let (_dir, store) = store();
+    others(&store);
+    let plan = note(
+        &store,
+        "# Q1 plan\n\nStart with a question for the customer, daily.",
+    );
+    let app = note(
+        &store,
+        "# The app\n\nStart from that Question. Ask a customer.",
+    );
+    let list = note(&store, "# قائمة القراءة\n\nخمسة كتب هذا العام، يوميا.");
+    let things = note(&store, "# الأشياء اليومية\n\nقائمة طويلة من كتاب.");
+    let related = store.related_notes(3).unwrap();
+    assert!(between(&related, &plan, &app).is_none(), "{related:#?}");
+    assert!(between(&related, &list, &things).is_none(), "{related:#?}");
+
+    // What one is about and the other speaks of, twice over, is something else, and it is written as in the middle of a sentence.
+    let kitchen = note(&store, "# Kitchen lamps\n\nBrass ones, over the sink.");
+    let shop = note(
+        &store,
+        "# Saturday\n\nLook for lamps, and the Kitchen paint, too.",
+    );
+    let related = store.related_notes(3).unwrap();
+    let found = between(&related, &kitchen, &shop).unwrap();
+    let RelatedBy::Shared { words, .. } = &found.by else {
+        panic!("{:?}", found.by)
+    };
+    assert_eq!(words, &["Kitchen", "lamps"]);
+}
+
+/// Notes made to one pattern, and a title so short that everyone says it.
+#[test]
+fn a_series_and_a_word_of_a_title_are_not_offered() {
+    let (_dir, store) = store();
+    others(&store);
+    note(&store, "# Sleep\n\nThe phone stays outside the room.");
+    for n in 1..=8 {
+        note(
+            &store,
+            &format!("# Week {n} in numbers\n\nWeight, hours of sleep, and kilometres walked."),
+        );
+    }
+    assert!(store.related_notes(6).unwrap().is_empty());
+}
+
+#[test]
 fn linking_uses_the_words_that_are_there_and_can_be_taken_back() {
     let (_dir, store) = store();
     let trip = note(&store, "# Trip v2 👋\n\nPack light.");
@@ -192,11 +239,21 @@ fn linking_uses_the_words_that_are_there_and_can_be_taken_back() {
     doc.insert_text(added.block.clone(), 0, "See ".into())
         .unwrap();
     assert!(!doc.unlink_note(trip.clone(), added).unwrap());
+    // As does one that something was put under.
+    let added = doc.link_note(trip.clone(), "Nor here".into()).unwrap();
+    doc.insert_block(
+        Some(added.block.clone()),
+        0,
+        sheaf_core::BlockKind::Paragraph,
+        "Kept".into(),
+    )
+    .unwrap();
+    assert!(!doc.unlink_note(trip.clone(), added).unwrap());
     // And one undo takes a link back as a whole.
-    assert_eq!(linked(&doc).len(), 1);
+    assert_eq!(linked(&doc).len(), 2);
     doc.link_note(trip.clone(), "Trip v2 👋".into()).unwrap();
     assert!(doc.undo().unwrap());
-    assert_eq!(linked(&doc).len(), 1);
+    assert_eq!(linked(&doc).len(), 2);
 }
 
 #[test]

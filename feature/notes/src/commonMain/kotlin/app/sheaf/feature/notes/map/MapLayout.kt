@@ -59,6 +59,8 @@ internal fun layOutMap(
     val hints = related.mapNotNull { pair ->
         val a = index[pair.from.value] ?: return@mapNotNull null
         val b = index[pair.to.value] ?: return@mapNotNull null
+        // Locked since it was found: what the two have in common came out of its text.
+        if (notes[a].details.locked || notes[b].details.locked) return@mapNotNull null
         if (min(a, b).toLong() shl 32 or max(a, b).toLong() in threads) null else MapHint(a, b, pair)
     }
     val degree = IntArray(notes.size)

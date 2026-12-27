@@ -41,10 +41,12 @@ fun NoteSurroundings(map: NoteMapState, id: NoteId, onClick: () -> Unit, modifie
     // It is worked out once the page is there, and keeps its room until then.
     val ready = LocalPageMoment.current.arrived
     val small = remember(id) { NoteMapState(startChosen = id).apply { still = true } }
+    // Read here, so that what is linked while the note is open is in its picture too.
+    val (all, loaded, offers) = Triple(map.map, map.loaded, map.offers)
     SideEffect {
-        small.map = map.map
-        small.loaded = map.loaded
-        small.offers = map.offers
+        small.map = all
+        small.loaded = loaded
+        small.offers = offers
     }
     LaunchedEffect(small) { small.standOpen() }
     Column(modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp)) {
@@ -62,7 +64,7 @@ fun NoteSurroundings(map: NoteMapState, id: NoteId, onClick: () -> Unit, modifie
                 .clip(MaterialTheme.shapes.extraLarge)
                 .background(SheafTheme.extras.ground)
                 .onSizeChanged { size ->
-                    val window = with(density) { MapWindow(size.width.toDp().value, size.height.toDp().value, top = 14f, bottom = 26f, left = 8f, right = 8f) }
+                    val window = with(density) { MapWindow(size.width.toDp().value, size.height.toDp().value, top = 8f, bottom = 6f, left = 4f, right = 4f) }
                     small.window = window
                 }
                 .clickable(role = Role.Button, onClickLabel = strings.showOnNoteMap, onClick = onClick)
@@ -81,7 +83,7 @@ private fun Picture(small: NoteMapState, modifier: Modifier) {
     LaunchedEffect(small, small.map, small.window) {
         val sheet = small.chosenSheet ?: return@LaunchedEffect
         val sheets = small.map.sheets
-        // Nearer than the map itself would go for as many: the note large enough to know, and those that are close.
+        // The note in the middle with those that are close; the others come to the edge.
         val around = small.near.map { sheets[it.sheet] }.sortedBy { hypot(it.x - sheets[sheet].x, it.y - sheets[sheet].y) }
         val fit = (around.size downTo 0).firstNotNullOf { count ->
             val bounds = MapBounds.around(around.take(count) + sheets[sheet])!!
@@ -89,7 +91,7 @@ private fun Picture(small: NoteMapState, modifier: Modifier) {
         }
         small.moveTo(fit)
     }
-    Box(modifier.noteMap(small, look, measurer, remember { mutableListOf() }))
+    Box(modifier.noteMap(small, look, measurer))
 }
 
 /** The smallest a sheet may be in the picture. */

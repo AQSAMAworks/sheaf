@@ -216,6 +216,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.layout.onPlaced
+import app.sheaf.feature.notes.map.MapActions
 import app.sheaf.feature.notes.map.MapAsks
 import app.sheaf.feature.notes.map.MapDoorway
 import app.sheaf.feature.notes.map.NoteMapPane
@@ -903,7 +904,8 @@ fun NotesPane(
                 open = mapOpen,
                 asks = MapAsks(
                     onOpen = onOpen,
-                    onLink = { from, to, name -> actions.link(from, to, name) },
+                    actions = remember(notes, snackbar, strings, scope) { MapActions(notes, snackbar, strings, scope) },
+                    onMoveTo = { moving = setOf(it) },
                     onClose = map.onClose,
                 ),
                 top = phoneTopRoom(),
@@ -1029,17 +1031,6 @@ private fun LazyListScope.noteItems(notes: List<NoteSummary>, row: @Composable L
     }
 }
 
-/** Links [from] to [to], called [name], as the map offered to, with Undo. */
-suspend fun linkWithUndo(notes: NoteRepository, snackbar: SnackbarHostState, strings: SheafStrings, from: NoteId, to: NoteId, name: String) {
-    val placed = notes.linkNotes(from, to, name)
-    if (placed == null) {
-        snackbar.showSnackbar(strings.couldNotLink, duration = SnackbarDuration.Short)
-        return
-    }
-    val result = snackbar.showSnackbar(strings.notesLinked, actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
-    if (result == SnackbarResult.ActionPerformed) notes.unlinkNotes(from, to, placed)
-}
-
 /** Library-wide writes started from the pane, each with its snackbar. */
 private class NoteActions(
     private val notes: NoteRepository,
@@ -1067,8 +1058,6 @@ private class NoteActions(
         val result = snackbar.showSnackbar(if (pin) strings.pinnedCount(1) else strings.unpin, actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
         if (result == SnackbarResult.ActionPerformed) notes.setPinned(id, !pin)
     }
-
-    fun link(from: NoteId, to: NoteId, name: String) = scope.launch { linkWithUndo(notes, snackbar, strings, from, to, name) }
 
     /** Ticks a to-do without opening its note, with Undo. */
     fun tick(id: NoteId, item: TodoItem, toBottom: Boolean) = scope.launch {

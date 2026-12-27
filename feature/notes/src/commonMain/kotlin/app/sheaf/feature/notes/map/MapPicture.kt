@@ -71,6 +71,8 @@ internal class MapLook(
     val onAccent: Color,
     /** The strongest colour of the [MapLens.Recent] lens. */
     val fresh: Color,
+    /** And what is at its other end. */
+    val stale: Color,
     val plain: IslandLook,
     val islands: List<IslandLook>,
     val papers: List<Color?>,
@@ -83,6 +85,7 @@ internal class MapLook(
     val rtl: Boolean,
     val now: Long,
     val lock: Painter,
+    val pin: Painter,
     private val of: (NoteMap) -> MapLook,
 ) {
     /** The same look for [other]: notes can change after a frame was composed and before it is drawn. */
@@ -92,26 +95,22 @@ internal class MapLook(
 /** How much of the way from [from] to [to] this is, 0 to 1, eased at both ends. */
 internal fun step(from: Float, to: Float, at: Float): Float = ((at - from) / (to - from)).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
 
-/** The names of neighbours out of sight, waiting at the edge of the window; found again under a finger. In pixels. */
-internal class EdgeName(val index: Int, val at: Rect)
-
 /** Draws [state]'s map. It is one drawing: a frame of moving over it composes, measures and places nothing. */
-internal fun Modifier.noteMap(state: NoteMapState, look: MapLook, measurer: TextMeasurer, edges: MutableList<EdgeName>): Modifier =
-    this then NoteMapElement(state, look, measurer, edges, only = null)
+internal fun Modifier.noteMap(state: NoteMapState, look: MapLook, measurer: TextMeasurer): Modifier =
+    this then NoteMapElement(state, look, measurer, only = null)
 
 /** Draws sheet [only] of [state]'s map alone, as large as this, for the node a note's page grows out of. */
 internal fun Modifier.mapSheet(state: NoteMapState, look: MapLook, measurer: TextMeasurer, only: Int): Modifier =
-    this then NoteMapElement(state, look, measurer, mutableListOf(), only)
+    this then NoteMapElement(state, look, measurer, only)
 
-private data class NoteMapElement(val state: NoteMapState, val look: MapLook, val measurer: TextMeasurer, val edges: MutableList<EdgeName>, val only: Int?) : ModifierNodeElement<NoteMapNode>() {
-    override fun create() = NoteMapNode(state, look, measurer, edges, only)
+private data class NoteMapElement(val state: NoteMapState, val look: MapLook, val measurer: TextMeasurer, val only: Int?) : ModifierNodeElement<NoteMapNode>() {
+    override fun create() = NoteMapNode(state, look, measurer, only)
 
     override fun update(node: NoteMapNode) {
         node.state = state
         if (node.measurer !== measurer || node.look.label != look.label) node.forgetWords()
         node.look = look
         node.measurer = measurer
-        node.edges = edges
         node.only = only
         node.invalidateDraw()
     }
@@ -121,22 +120,23 @@ private data class NoteMapElement(val state: NoteMapState, val look: MapLook, va
     }
 }
 
-private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measurer: TextMeasurer, var edges: MutableList<EdgeName>, var only: Int?) : Modifier.Node(), DrawModifierNode {
+private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measurer: TextMeasurer, var only: Int?) : Modifier.Node(), DrawModifierNode {
     // What the eye sees on its way to what is meant, so that lighting up, dimming and names coming and going are seen to happen.
-    private var light = HashMap<NoteId, Float>()
-    private var there = HashMap<NoteId, Float>()
-    private var names = HashMap<NoteId, Float>()
+    // The first two go by the sheets of the map they were drawn for.
+    private var light = FloatArray(0)
+    private var there = FloatArray(0)
+    private val peopled = HashMap<String, Float>()
     private var islandNames = HashMap<String, Float>()
 
-    /** How far the names at the edge are there. What lies out of sight is only known once a flight has landed. */
-    private var told = 0f
+    /** How much each paper waits at the edge, away from its place. */
+    private var asides = HashMap<NoteId, Float>()
     private var drawnFor: NoteMap? = null
     private var frame = 0L
     private var ease = 1f
     private var restless = false
     private var waiting = false
 
-    private val texts = HashMap<Words, TextLayoutResult>()
+    private val texts = LinkedHashMap<Words, TextLayoutResult>()
     private var budget = 0
     private var short = false
 
@@ -168,6 +168,17 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         }
     }
 
+    /** The same for one of an array's; what isn't in sight is there at once. */
+    private fun FloatArray.towards(i: Int, target: Float, seen: Boolean): Float {
+        val was = this[i]
+        val next = if (!seen || was.isNaN() || abs(target - was) < 0.012f) target else was + (target - was) * ease
+        if (next != target) restless = true
+        this[i] = next
+        return next
+    }
+
+    private fun FloatArray.on(next: NoteMap, before: NoteMap?) = FloatArray(next.sheets.size) { i -> before?.find(next.sheets[i].note.id)?.let(::getOrNull) ?: Float.NaN }
+
     private fun <K> HashMap<K, Float>.towards(key: K, target: Float, from: Float = target): Float {
         val was = this[key] ?: from
         val next = if (abs(target - was) < 0.012f) target else was + (target - was) * ease
@@ -185,7 +196,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
             return null
         }
         budget--
-        if (texts.size > WORDS_KEPT) texts.clear()
+        if (texts.size > WORDS_KEPT) texts.keys.take(WORDS_KEPT / 4).forEach(texts::remove)
         return measurer.measure(
             text,
             style.let { if (dp) it.copy(fontSize = it.fontSize.value.dp.toSp(), lineHeight = it.lineHeight.value.dp.toSp()) else it },
@@ -218,6 +229,8 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         budget = if (door < 1f) 4 else WORDS_A_FRAME
         if (drawnFor !== map) {
             if (drawnFor == null) ease = 1f
+            light = light.on(map, drawnFor)
+            there = there.on(map, drawnFor)
             drawnFor = map
         }
         // It comes a step nearer than it will stay, and goes back the same way.
@@ -248,8 +261,8 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         // The islands, and over them the threads
         val shore = Stroke(SHORE * 2, join = StrokeJoin.Round, cap = StrokeCap.Round)
         val grounds = map.islands.indices.map { i ->
-            val full = if (lens == MapLens.Recent) look.plain.ground else look.islands[i].ground
-            val peopled = this@NoteMapNode.there.towards(NoteId("island:" + map.islands[i].kind.key), if (drawn.peopled[i]) 1f else 0f)
+            val full = (if (lens == MapLens.Recent) look.plain.ground else look.islands[i].ground).let { if (state.carried?.over == i) lerp(it, look.islands[i].dot, 0.3f) else it }
+            val peopled = peopled.towards(map.islands[i].kind.key, if (drawn.peopled[i]) 1f else 0f)
             lerp(look.ground, full, here * peopled)
         }
         fun DrawScope.lands(alpha: Float) = map.islands.forEachIndexed { i, _ ->
@@ -261,10 +274,8 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         onMap {
             lands(1f)
             if (far > 0f && !quiet) {
-                map.bridges.forEachIndexed { i, bridge ->
-                    if (drawn.peopled[bridge.a] && drawn.peopled[bridge.b]) {
-                        drawPath(drawn.bridges[i], look.ink, 0.3f * far * here, Stroke((1.2f + min(5f, bridge.threads * 0.6f)) / s, cap = StrokeCap.Round))
-                    }
+                map.bridges.indices.forEach { i ->
+                    if (drawn.spans[i] > 0) drawPath(drawn.bridges[i], look.ink, 0.3f * far * here, Stroke((1.2f + min(5f, drawn.spans[i] * 0.6f)) / s, cap = StrokeCap.Round))
                 }
                 lands(far)
             }
@@ -275,32 +286,25 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
             } else if (state.hits != null) {
                 drawPath(drawn.across, look.ink, 0.05f * here, hair)
             }
-            if (chosen != null) {
-                val dots = PathEffect.dashPathEffect(floatArrayOf(0.1f / s, 7f / s))
-                state.near.forEachIndexed { i, other ->
-                    val wide = if (i == state.card - 1) 4f else 2f
-                    val line = other.thread?.let { it.a to it.b } ?: (other.hint!!.a to other.hint.b)
-                    drawPath(
-                        threadBetween(map.sheets[line.first], map.sheets[line.second]),
-                        look.accent,
-                        here,
-                        Stroke(wide / s, cap = StrokeCap.Round, pathEffect = dots.takeIf { other.hint != null }),
-                    )
-                }
-            }
         }
 
-        // The sheets. Those that come out of the list's rows go last, over the others.
+        // Who shows a name, and where. Those around the chosen note come to it from wherever they are.
         val near = reading(s)
-        val rows = if (door < 1f) state.rows else emptyMap()
+        val papers = papers(map, camera, near, here, quiet, chosen)
+        if (chosen != null) drawThreads(map, papers, chosen, camera, here)
+
+        // The sheets. Those that come out of the list's rows go last, over the others, but for the ones with a name.
+        val rows = if (door < 1f) state.rows.entries.mapNotNull { (id, row) -> map.find(id)?.let { it to row } }.toMap() else emptyMap()
         val inNode = state.nodes
-        val seen = ArrayList<Int>()
-        fun sheet(i: Int) {
+        val inHand = map.find(state.carried?.note)
+        fun sheet(i: Int, paper: Paper?) {
             val sheet = map.sheets[i]
             val row = rows[i]
-            val born = this@NoteMapNode.there.towards(sheet.note.id, if (state.there(i)) 1f else 0f)
-            if (born <= 0f && row == null) return
-            val at = place(sheet, window, camera)
+            val at = paper?.at ?: place(sheet, window, camera)
+            val seen = at.right >= 0 && at.left <= w && at.bottom >= 0 && at.top <= h
+            val born = this@NoteMapNode.there.towards(i, if (state.there(i)) 1f else 0f, seen)
+            val lit = this@NoteMapNode.light.towards(i, light.getOrElse(i) { 1f }, seen || row != null)
+            if (row == null && (!seen || born <= 0f)) return
             val from = row?.let { state.boundsOf(it) }
             if (from != null && place(sheet, window, state.camera).let { it.right < 0 || it.left > w || it.bottom < 0 || it.top > h }) {
                 // From near, most sheets are out of sight, and their rows only sink away where they are.
@@ -308,123 +312,256 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
                 return drawRow(row, Rect(from.left + from.width * less, from.top + from.height * less, from.right - from.width * less, from.bottom - from.height * less), door)
             }
             val place = if (from != null) lerp(from, at, door) else at
-            val lit = this@NoteMapNode.light.towards(sheet.note.id, light.getOrElse(i) { 1f })
             if (place.right < 0 || place.left > w || place.bottom < 0 || place.top > h) return
-            if (from == null) seen += i
             // Drawn by its own node, which the note's page comes out of.
-            if (i in inNode && door == 1f) return
+            if (i in inNode && door == 1f || i == inHand) return
             // A pinned card at the edge shows less of itself than there is, so its sheet comes in under it as it leaves.
             val shows = if (from != null) step(0f, 0.12f, door) else here * (if (row != null) 1f else born)
-            drawSheet(sheet, i, place, s * (if (from == null) lerp(0.3f, 1f, born) else 1f), near, lit, shows, if (from != null) 1f - door else 0f, row, i == state.pointed?.sheet || sheet.note.id == state.entering || sheet.note.id == state.hovered, state)
+            val marked = i == pointed?.sheet || state.still && i == state.chosenSheet || sheet.note.id == state.entering || sheet.note.id == state.hovered
+            drawSheet(sheet, i, place, s * (if (from == null) lerp(0.3f, 1f, born) else 1f), near, lit, shows, if (from != null) 1f - door else 0f, row, marked, paper)
             if (row != null && from != null) drawRow(row, place, door)
         }
-        for (i in map.sheets.indices) if (i !in rows) sheet(i)
-        for (i in rows.keys) if (i < map.sheets.size) sheet(i)
-
-        // The names at the edges take their places first, and the others keep clear of them.
-        placeEdges(map, camera, chosen, here, ::x, ::y)
-        drawNames(map, seen, camera, near, here, quiet, chosen, light, grounds, ::x, ::y)
-        drawEdges(map, ::x, ::y)
+        for (i in map.sheets.indices) if (i !in rows && i !in papers) sheet(i, null)
+        for (i in rows.keys) if (i !in papers) sheet(i, null)
+        drawIslandNames(map, camera, here, quiet, grounds)
+        // The ones that matter most last, over the others.
+        for ((i, paper) in papers.entries.reversed()) sheet(i, paper)
+        state.carried?.let { drawCarried(map, it) }
         if (restless || short) again() else frame = 0L
     }
 
-    /** The names of islands, then of notes: the ones that matter most first, and never one over another. */
-    private fun DrawScope.drawNames(
-        map: NoteMap,
-        seen: List<Int>,
-        camera: MapCamera,
-        near: Float,
-        here: Float,
-        quiet: Boolean,
-        chosen: Int?,
-        light: FloatArray,
-        grounds: List<Color>,
-        x: (Float) -> Float,
-        y: (Float) -> Float,
-    ) {
-        val s = camera.scale
+    /** The sheet in the hand: a little larger and higher than the rest, straight, and over all of them. */
+    private fun DrawScope.drawCarried(map: NoteMap, hand: Carried) {
+        val i = map.find(hand.note) ?: return
+        val name = nameOf(i, 1f) ?: return
+        val unit = 1.dp.toPx()
+        val tag = paperSize(name, false) * unit * 1.12f
+        val at = hand.at * unit
+        // Over the finger and not under it.
+        val place = Rect(Offset(at.x - tag.width / 2, at.y - tag.height * if (hand.landing) 0.5f else 0.9f), tag)
+        for (n in 1..3) drawRoundRect(Color.Black, place.topLeft + Offset(0f, n * 3 * unit), place.size, CornerRadius(12 * unit), alpha = if (look.dark) 0.2f else 0.07f)
+        drawPaper(place, paperColor(look, map.sheets[i], i, state), 12 * unit, 1f, marked = hand.over != null, 1f)
+        drawName(Paper(name, place, place.center, 1f, 0f, hint = false), place, 1f)
+    }
+
+    /** A sheet as large as its [name] needs, at [at]. [grown] is how far it is that and not just a sheet, [aside] how much it waits at the edge, away from [home]. */
+    private class Paper(val name: TextLayoutResult?, val at: Rect, val home: Offset, val grown: Float, val aside: Float, val hint: Boolean)
+
+    /** Where a paper is meant to be: how far from its place, and whether that is at the edge because its place is out of sight. */
+    private class Goal(val off: Offset, val aside: Boolean, val chosen: Boolean = false)
+
+    /**
+     * The sheets that show their names, whatever the zoom, as papers just large enough for them; the first matter most. From
+     * afar those are the few that stand for each island. Around a chosen note they are the ones it goes with, and one whose
+     * place is out of sight comes as far as the edge.
+     */
+    private fun DrawScope.papers(map: NoteMap, camera: MapCamera, near: Float, here: Float, quiet: Boolean, chosen: Int?): Map<Int, Paper> {
+        // Where they go is found for where a flight will land, so that nothing looks for a place on the way.
+        val aim = state.aim ?: camera
+        val s = aim.scale
+        val window = state.window
         val room = state.clear
+        val unit = 1.dp.toPx()
+        val gap = 5 * unit
+        val clear = Rect((room.left + 8f) * unit, (room.top + 4f) * unit, size.width - (room.right + 8f) * unit, size.height - (room.bottom + 6f) * unit)
+        val goals = LinkedHashMap<Int, Goal>()
         taken.clear()
-        taken += Rect(0f, 0f, size.width, (room.top - 18f).dp.toPx())
-        taken += Rect(0f, size.height - (room.bottom - 8f).dp.toPx(), size.width, size.height)
-        edges.forEach { taken += it.at }
-        fun free(at: Rect): Boolean {
-            for (other in taken) if (other.overlaps(at)) return false
-            taken += at
-            return true
-        }
-        val most = (1f - step(0.7f, 0.95f, s)) * (if (quiet) 0.5f else 1f)
-        map.islands.forEachIndexed { i, island ->
-            val key = island.kind.key
-            val name = write(look.islandNames[i], ISLAND, 240, look.label.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold))
-            if (name == null) return@forEachIndexed
-            val large = (13f + (island.right - island.left) / 2 * s * 0.055f).coerceIn(15f, 24f) / 24f
-            val wide = name.size.width * large
-            val tall = name.size.height * large
-            // Of an island half out of the window, the name stays where it can be read.
-            val edge = 12.dp.toPx()
-            val cx = x(island.middleX).let { middle ->
-                val from = max(edge, x(island.left)) + wide / 2
-                val to = min(size.width - edge, x(island.right)) - wide / 2
-                if (from <= to) middle.coerceIn(from, to) else if (x(island.left) >= 0f && x(island.right) <= size.width) middle.coerceIn(edge + wide / 2, max(edge + wide / 2, size.width - edge - wide / 2)) else middle
+        val worded = 1f - reading(s)
+        val center = chosen?.let { map.sheets[it] }
+        if (chosen != null && center != null) {
+            val tag = chosenName(chosen)
+            if (tag != null) {
+                state.tags[center.note.id] = paperSize(tag, false)
+                val at = state.heldPaper(center, state.tags.getValue(center.note.id), worded, aim)
+                val mine = Rect(at.left * unit, at.top * unit, at.right * unit, at.bottom * unit)
+                goals[chosen] = Goal(mine.center - place(center, window, aim).center, aside = false, chosen = true)
+                taken += mine.inflate(gap)
             }
-            val foot = y(island.top) - 3.dp.toPx()
-            val at = Rect(cx - wide / 2, foot - tall, cx + wide / 2, foot)
-            val fits = most > 0f && island.sheets.any(state::there) && free(at.deflate(2.dp.toPx()))
-            val alpha = islandNames.towards(key, if (fits) most else 0f, from = 0f) * here
-            if (alpha <= 0.01f || at.right < 0 || at.left > size.width) return@forEachIndexed
-            withTransform({
-                translate(at.left, at.top)
-                scale(large, large, Offset.Zero)
-            }) { drawText(name, if (state.lens == MapLens.Recent) look.plain.ink else look.islands[i].ink, alpha = alpha) }
+        }
+        if (chosen != null && !state.busy) {
+            val pointed = state.pointed
+            var edges = 0
+            val around = state.near
+            for (other in if (pointed == null) around else listOf(pointed) + around) {
+                if (other.sheet in goals || goals.size > AROUND_MOST) continue
+                val sheet = map.sheets[other.sheet]
+                val own = place(sheet, window, aim)
+                val aside = !clear.contains(own.center)
+                // While two are looked at, the others stay where they are.
+                if (aside && (edges >= EDGES_MOST || pointed != null && other !== pointed)) continue
+                val name = nameOf(other.sheet, s) ?: continue
+                val tag = paperSize(name, aside && !state.still) * unit
+                val much = if (aside) tag else Size(max(own.width, lerp(own.width, tag.width, worded)), max(own.height, lerp(own.height, tag.height, worded)))
+                val cx = own.center.x.coerceIn(clear.left + much.width / 2, max(clear.left + much.width / 2, clear.right - much.width / 2))
+                val cy = own.center.y.coerceIn(clear.top + much.height / 2, max(clear.top + much.height / 2, clear.bottom - much.height / 2))
+                val spot = free(Rect(cx - much.width / 2, cy - much.height / 2, cx + much.width / 2, cy + much.height / 2), clear, gap, if (aside) ASIDE.size else NEAR_ASIDE) ?: continue
+                if (aside) edges++
+                goals[other.sheet] = Goal(spot.center - own.center, aside)
+            }
+        }
+        if (!quiet || state.hits != null) {
+            // The names of the islands have their places first, but for what is searched for, which they make room for.
+            if (state.hits == null) map.islands.forEachIndexed { i, island -> if (island.sheets.any(state::there)) islandName(map, i, aim)?.let { taken += it.at.inflate(gap / 2) } }
+            val hits = state.hits
+            var most = NAMES_MOST
+            for (i in map.landmarks) {
+                val sheet = map.sheets[i]
+                if (most <= 0) break
+                if (!state.there(i) || worded == 0f) continue
+                if (hits != null) {
+                    if (sheet.note.id !in hits) continue
+                } else {
+                    if (sheet.note.id != state.hovered && map.ranks[i] >= (if (s < 0.3f) 3 else if (s < 0.45f) 6 else Int.MAX_VALUE)) continue
+                    if (state.lens == MapLens.Todos && sheet.note.openTodos == 0) continue
+                }
+                val own = place(sheet, window, aim)
+                if (own.right < 0 || own.left > size.width || own.bottom < clear.top || own.top > clear.bottom) continue
+                val island = map.islands[sheet.island]
+                // The island is called after this one already.
+                if ((island.kind as? IslandKind.Around)?.note == sheet.note.id && hits == null) continue
+                val name = nameOf(i, s) ?: continue
+                val tag = paperSize(name, false) * unit
+                val wide = max(own.width, lerp(own.width, tag.width, worded))
+                val tall = max(own.height, lerp(own.height, tag.height, worded))
+                // On its island and nowhere else, and in the window.
+                fun within(at: Float, half: Float, from: Float, to: Float) = if (to - from < half * 2) (from + to) / 2 else at.coerceIn(from + half, to - half)
+                val cx = within(within(own.center.x, wide / 2, window.across(aim, island.left) * unit, window.across(aim, island.right) * unit), wide / 2, clear.left - 4 * unit, clear.right + 4 * unit)
+                val cy = within(own.center.y, tall / 2, window.down(aim, island.top) * unit, window.down(aim, island.bottom) * unit)
+                val spot = Rect(cx - wide / 2, cy - tall / 2, cx + wide / 2, cy + tall / 2)
+                // A name that would have to go far from its sheet would be another's.
+                if (abs(cx - own.center.x) > max(own.width, wide * 0.5f) || spot.top < clear.top - gap || taken.any { it.overlaps(spot) }) continue
+                taken += spot.inflate(gap / 2)
+                goals[i] = Goal(spot.center - own.center, aside = false)
+                most--
+            }
         }
 
-        // A name isn't written under a sheet that shows it inside.
-        val inside = 1f - near
-        val rank = map.ranks
-        val chosenFirst = buildList {
-            chosen?.let(::add)
-            state.pointed?.let { add(it.sheet) }
-            state.near.forEach { add(it.sheet) }
-        }
-        val order = chosenFirst + map.landmarks
-        // Around a chosen note there is room for every name: under its sheet or over it, but not across another that is lit.
-        val lit = if (chosen == null) emptyList() else chosenFirst.map { place(map.sheets[it], state.window, camera) }
-        val onScreen = HashSet(seen)
-        val done = HashSet<Int>()
-        var written = 0
-        for (i in order) {
-            if (i !in onScreen || !done.add(i)) continue
+        val result = LinkedHashMap<Int, Paper>()
+        state.papers.clear()
+        val still = state.grown.keys.mapNotNull(map::find).filter { it !in goals }
+        if (state.held.isNotEmpty() && state.held.keys.any { id -> state.nodes.none { map.sheets[it].note.id == id } }) state.held.clear()
+        for (i in goals.keys + still) {
             val sheet = map.sheets[i]
-            val special = i in chosenFirst || state.hits?.contains(sheet.note.id) == true || sheet.note.pinned && s > 0.2f && s > state.home.scale * 1.12f
-            val may = inside > 0f && light.getOrElse(i) { 1f } > 0.5f && written < NAMES_MOST && (special || rank[i] < if (s < 0.2f || s <= state.home.scale * 1.12f) 1 else if (s < 0.3f) 3 else Int.MAX_VALUE)
-            val was = names[sheet.note.id] ?: 0f
-            if (!may && was == 0f) continue
-            val style = look.label.copy(fontWeight = if (i == chosen) FontWeight.SemiBold else FontWeight.Medium)
-            val wide = if (i == chosen) CHOSEN_WIDE else if (s < 0.3f) 104 else (SHEET_WIDTH * s * 1.25f / 32).toInt().coerceIn(4, 8) * 32
-            val name = write(look.names[i], if (i == chosen) CHOSEN_NAME else NAME, wide, style) ?: continue
-            val cx = x(sheet.x)
-            val top = y(sheet.y) + SHEET_HEIGHT * s / 2 * 1.dp.toPx() + 2.dp.toPx()
-            var at = Rect(cx - name.size.width / 2f, top, cx + name.size.width / 2f, top + name.size.height)
-            if (lit.isNotEmpty() && i != chosen && lit.any { it.overlaps(at.deflate(2.dp.toPx())) }) {
-                val over = y(sheet.y) - SHEET_HEIGHT * s / 2 * 1.dp.toPx() - 2.dp.toPx() - name.size.height
-                val above = at.translate(0f, over - at.top)
-                if (lit.none { it.overlaps(above.deflate(2.dp.toPx())) }) at = above
+            val id = sheet.note.id
+            val goal = goals[i]
+            val grown = state.grown.towards(id, if (goal == null) 0f else 1f, from = 0f)
+            val aside = asides.towards(id, if (goal?.aside == true) 1f else 0f, from = 0f)
+            val home = place(sheet, window, camera)
+            val to = goal?.off ?: Offset.Zero
+            val was = (state.offs[id] ?: Offset.Zero) * unit
+            val off = if ((to - was).getDistance() < unit / 2) to else (was + (to - was) * ease).also { restless = true }
+            state.offs[id] = off / unit
+            if (grown <= 0f) {
+                state.grown -= id
+                state.offs -= id
+                asides -= id
+                state.tags -= id
+                continue
             }
-            // Of a sheet that is in sight, the whole name is.
-            val margin = 8.dp.toPx()
-            if ((i in chosenFirst || x(sheet.x - SHEET_WIDTH / 2) > 0f && x(sheet.x + SHEET_WIDTH / 2) < size.width) && cx > 0f && cx < size.width && at.width < size.width - margin * 2) {
-                val within = at.left.coerceIn(margin, size.width - margin - at.width)
-                at = at.translate(within - at.left, 0f)
+            val held = goal?.chosen == true
+            val name = if (held) chosenName(i) else nameOf(i, s)
+            val hint = chosen != null && state.near.any { it.sheet == i && it.hint != null }
+            val at = if (held) {
+                state.heldPaper(sheet, state.tags.getValue(id), grown * (1f - near), camera).let { Rect(it.left * unit, it.top * unit, it.right * unit, it.bottom * unit) }
+            } else {
+                val tag = (name?.let { paperSize(it, goal?.aside == true && !state.still) } ?: state.tags[id] ?: Size.Zero).also { state.tags[id] = it } * unit
+                val much = grown * (1f - near)
+                val wide = lerp(max(home.width, lerp(home.width, tag.width, much)), tag.width, aside)
+                val tall = lerp(max(home.height, lerp(home.height, tag.height, much)), tag.height, aside)
+                val middle = home.center + off
+                Rect(middle.x - wide / 2, middle.y - tall / 2, middle.x + wide / 2, middle.y + tall / 2)
             }
-            val fits = may && at.right > 0 && at.left < size.width && free(Rect(at.left - 3.dp.toPx(), at.top + 2.dp.toPx(), at.right + 3.dp.toPx(), at.bottom - 2.dp.toPx()))
-            if (fits) written++
-            val alpha = names.towards(sheet.note.id, if (fits) 1f else 0f, from = 0f) * inside * here
-            if (alpha <= 0.01f) continue
-            // A rim in the colour it stands on keeps it readable over threads and other sheets.
-            val rim = grounds.getOrElse(sheet.island) { look.ground }
-            drawText(name, rim, at.topLeft, alpha = alpha, drawStyle = Stroke(3.5.dp.toPx(), join = StrokeJoin.Round))
-            drawText(name, look.ink, at.topLeft, alpha = alpha)
+            if (i in state.nodes) HeldPaper(state.tags[id] ?: Size.Zero, grown, off / unit).let { if (state.held[id] != it) state.held[id] = it }
+            result[i] = Paper(name, at, home.center, grown, aside, hint)
+            if (goal != null && here == 1f) state.papers += NamedPaper(i, at, goal.aside)
+        }
+        return result
+    }
+
+    /** The nearest room to [first] in [clear] where it lies on none that has its place already; it is taken then. */
+    private fun DrawScope.free(first: Rect, clear: Rect, gap: Float, within: Int): Rect? {
+        for (n in 0 until within) {
+            val at = first.translate(ASIDE[n].x.dp.toPx(), ASIDE[n].y.dp.toPx())
+            if (at.left < clear.left - 1f || at.right > clear.right + 1f || at.top < clear.top - 1f || at.bottom > clear.bottom + 1f) continue
+            if (taken.none { it.overlaps(at) }) return at.also { taken += it.inflate(gap) }
+        }
+        return null
+    }
+
+    private fun DrawScope.nameOf(i: Int, s: Float): TextLayoutResult? = write(look.names[i], NAME, width(if (s < 0.3f) 92 else 112), look.label, lines = 2)
+
+    /** A width for names as large as letters are set, though not wider than a phone has room for. */
+    private fun DrawScope.width(of: Int): Int = (of * fontScale.coerceIn(1f, 1.4f)).toInt()
+
+    /** The room a paper needs for its [name], in dp, and for an [arrow] beside it. */
+    private fun DrawScope.paperSize(name: TextLayoutResult, arrow: Boolean): Size =
+        Size(max(44f, name.size.width.toDp().value + 18f) + if (arrow) ARROW_ROOM else 0f, name.size.height.toDp().value + 12f)
+
+    /** From the chosen note to each of the others as it lies now: whole for a link, in dots for what is only suggested. */
+    private fun DrawScope.drawThreads(map: NoteMap, papers: Map<Int, Paper>, chosen: Int, camera: MapCamera, here: Float) {
+        val unit = 1.dp.toPx()
+        val dots = PathEffect.dashPathEffect(floatArrayOf(0.1f * unit, 7f * unit))
+        fun middle(i: Int) = papers[i]?.at?.center ?: place(map.sheets[i], state.window, camera).center
+        val from = middle(chosen)
+        state.near.forEachIndexed { i, other ->
+            val to = middle(other.sheet)
+            // The same bend whichever of the two is chosen.
+            val turn = if ((other.thread?.a ?: other.hint!!.a) == chosen) 0.1f else -0.1f
+            thread.rewind()
+            thread.moveTo(from.x, from.y)
+            thread.quadraticTo((from.x + to.x) / 2 + (to.y - from.y) * turn, (from.y + to.y) / 2 - (to.x - from.x) * turn, to.x, to.y)
+            drawPath(thread, look.accent, here, Stroke((if (i == state.card - 1) 4f else 2f) * unit, cap = StrokeCap.Round, pathEffect = dots.takeIf { other.hint != null }))
+        }
+    }
+
+    private val thread = Path()
+
+    private class IslandName(val text: TextLayoutResult, val at: Rect, val large: Float)
+
+    /** Where the name of island [i] stands, over it and as large as it can bear; null while it isn't measured. */
+    private fun DrawScope.islandName(map: NoteMap, i: Int, camera: MapCamera): IslandName? {
+        val island = map.islands[i]
+        // A name for all there is stands at the top of the window already.
+        if (map.islands.size == 1) return null
+        val s = camera.scale
+        val window = state.window
+        fun x(at: Float) = window.across(camera, at).dp.toPx()
+        val name = write(look.islandNames[i], ISLAND, 240, look.label.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold)) ?: return null
+        val large = (13f + (island.right - island.left) / 2 * s * 0.055f).coerceIn(15f, 24f) / 24f
+        val wide = name.size.width * large
+        val tall = name.size.height * large
+        // Of an island half out of the window, the name stays where it can be read.
+        val edge = 12.dp.toPx()
+        val cx = x(island.middleX).let { middle ->
+            val from = max(edge, x(island.left)) + wide / 2
+            val to = min(size.width - edge, x(island.right)) - wide / 2
+            if (from <= to) middle.coerceIn(from, to) else if (x(island.left) >= 0f && x(island.right) <= size.width) middle.coerceIn(edge + wide / 2, max(edge + wide / 2, size.width - edge - wide / 2)) else middle
+        }
+        val foot = window.down(camera, island.top).dp.toPx() - 3.dp.toPx()
+        return IslandName(name, Rect(cx - wide / 2, foot - tall, cx + wide / 2, foot), large)
+    }
+
+    /** The names of the islands, where no paper and no other of them lies. */
+    private fun DrawScope.drawIslandNames(map: NoteMap, camera: MapCamera, here: Float, quiet: Boolean, grounds: List<Color>) {
+        val most = (1f - step(0.7f, 0.95f, camera.scale)) * (if (quiet) 0.5f else 1f)
+        val held = ArrayList<Rect>()
+        held += Rect(0f, 0f, size.width, (state.clear.top - 18f).dp.toPx())
+        if (quiet) held += taken
+        map.islands.forEachIndexed { i, island ->
+            val name = islandName(map, i, camera) ?: return@forEachIndexed
+            val clear = name.at.deflate(2.dp.toPx())
+            val fits = most > 0f && island.sheets.any(state::there) && held.none { it.overlaps(clear) }
+            if (fits) held += clear
+            val alpha = islandNames.towards(island.kind.key, if (fits) most else 0f, from = 0f) * here
+            if (alpha <= 0.01f || name.at.right < 0 || name.at.left > size.width) return@forEachIndexed
+            withTransform({
+                translate(name.at.left, name.at.top)
+                scale(name.large, name.large, Offset.Zero)
+            }) {
+                // A rim in the colour it stands on, so that a thread doesn't strike it out.
+                drawText(name.text, if (grounds[i] == look.ground) look.ground else lerp(look.ground, grounds[i], 0.35f), alpha = alpha, drawStyle = Stroke(5.dp.toPx(), join = StrokeJoin.Round))
+                drawText(name.text, if (state.lens == MapLens.Recent) look.plain.ink else look.islands[i].ink, alpha = alpha)
+            }
         }
     }
 
@@ -443,86 +580,6 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         }
     }
 
-    private fun DrawScope.placeEdges(map: NoteMap, camera: MapCamera, chosen: Int?, here: Float, x: (Float) -> Float, y: (Float) -> Float) {
-        edges.clear()
-        if (chosen == null || here < 1f || state.searching || state.choosing) return
-        val room = state.clear
-        val top = room.top.dp.toPx() + 8.dp.toPx()
-        val foot = size.height - room.bottom.dp.toPx() - 8.dp.toPx()
-        val tall = 36.dp.toPx()
-        val edge = 8.dp.toPx()
-        // The chosen note and its name are never under one, and the others that are lit only where there is no other room.
-        fun room(sheet: Int) = place(map.sheets[sheet], state.window, camera).let { it.copy(top = it.top - 4.dp.toPx(), bottom = it.bottom + 24.dp.toPx()) }
-        val kept = room(chosen)
-        val others = state.near.map { room(it.sheet) }
-        state.near.forEachIndexed { i, other ->
-            val sheet = map.sheets[other.sheet]
-            val tx = x(sheet.x)
-            val ty = y(sheet.y)
-            val margin = 10.dp.toPx()
-            if (tx > -margin && tx < size.width + margin && ty > top - margin && ty < foot + margin) return@forEachIndexed
-            if (edges.size >= EDGES_MOST) return@forEachIndexed
-            val name = edgeName(other.sheet) ?: return@forEachIndexed
-            val wide = name.size.width + 38.dp.toPx()
-            val firstLeft = (tx - wide / 2).coerceIn(edge, max(edge, size.width - wide - edge))
-            val firstTop = (ty - tall / 2).coerceIn(top, max(top, foot - tall))
-            // The nearest room to its place, and where there is none near, over a sheet rather than far from where it points.
-            fun spot(clear: List<Rect>, within: Int): Rect? {
-                for (n in 0 until within) {
-                    val left = firstLeft + ASIDE[n].x.dp.toPx()
-                    val at = firstTop + ASIDE[n].y.dp.toPx()
-                    if (left < edge - 1f || left + wide > size.width - edge + 1f || at < top - 1f || at > foot - tall + 1f) continue
-                    val mine = Rect(left - edge / 2, at - edge / 2, left + wide + edge / 2, at + tall + edge / 2)
-                    if (!mine.overlaps(kept) && edges.none { it.at.overlaps(mine) } && clear.none { it.overlaps(mine) }) return Rect(left, at, left + wide, at + tall)
-                }
-                return null
-            }
-            val place = spot(others, NEAR_ASIDE) ?: spot(emptyList(), ASIDE.size) ?: return@forEachIndexed
-            edges += EdgeName(i, place)
-        }
-    }
-
-    private fun DrawScope.edgeName(sheet: Int): TextLayoutResult? = write(look.names[sheet], CHOSEN_NAME, 120, look.label.copy(fontWeight = FontWeight.SemiBold))
-
-    private fun DrawScope.drawEdges(map: NoteMap, x: (Float) -> Float, y: (Float) -> Float) {
-        val target = if (state.flying || state.chosenSheet == null) 0f else 1f
-        told = if (abs(target - told) < 0.012f) target else told + (target - told) * ease
-        if (told != target) restless = true
-        if (told == 0f) return
-        val alpha = told
-        val arrow = Path()
-        for (edge in edges) {
-            val other = state.near.getOrNull(edge.index) ?: continue
-            val name = edgeName(other.sheet) ?: continue
-            val sheet = map.sheets[other.sheet]
-            val tx = x(sheet.x)
-            val ty = y(sheet.y)
-            val place = edge.at
-            val left = place.left
-            val at = place.top
-            val tall = place.height
-            val dotted = other.hint != null
-            drawRoundRect(if (dotted) look.ground else look.accent, place.topLeft, place.size, CornerRadius(tall / 2), alpha = alpha)
-            if (dotted) drawRoundRect(look.accent, place.topLeft, place.size, CornerRadius(tall / 2), alpha = alpha, style = Stroke(1.5.dp.toPx()))
-            val ink = if (dotted) look.accent else look.onAccent
-            // The arrow is on the side the note is on.
-            val end = tx > place.center.x
-            drawText(name, ink, Offset(if (end) left + 14.dp.toPx() else left + 24.dp.toPx(), at + (tall - name.size.height) / 2), alpha = alpha)
-            val ax = if (end) place.right - 14.dp.toPx() else left + 14.dp.toPx()
-            val u = 1.dp.toPx()
-            arrow.rewind()
-            arrow.moveTo(-4 * u, 0f)
-            arrow.lineTo(5 * u, 0f)
-            arrow.moveTo(1 * u, -4 * u)
-            arrow.lineTo(5 * u, 0f)
-            arrow.lineTo(1 * u, 4 * u)
-            withTransform({
-                translate(ax, place.center.y)
-                rotate(atan2(ty - place.center.y, tx - ax) * 180f / kotlin.math.PI.toFloat(), Offset.Zero)
-            }) { drawPath(arrow, ink, alpha, style = Stroke(2 * u, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
-        }
-    }
-
     private fun DrawScope.place(sheet: MapSheet, window: MapWindow, camera: MapCamera): Rect {
         val unit = 1.dp.toPx()
         val halfWidth = SHEET_WIDTH * camera.scale / 2 * unit
@@ -534,21 +591,29 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
 
     /**
      * One sheet in [place], [s] of its own size: from afar a scrap of paper, then ruled as if written on, and from [near] with
-     * the note's own words. [row] is how much of a row of the list it still is.
+     * the note's own words. As a [paper] it says its name. [row] is how much of a row of the list it still is.
      */
-    private fun DrawScope.drawSheet(sheet: MapSheet, i: Int, place: Rect, s: Float, near: Float, lit: Float, alpha: Float, row: Float, card: NoteCard?, pointed: Boolean, state: NoteMapState) {
-        val fill = paperOf(sheet, i, state).let { if (card != null) lerp(it, card.color, row) else it }
+    private fun DrawScope.drawSheet(sheet: MapSheet, i: Int, place: Rect, s: Float, near: Float, lit: Float, alpha: Float, row: Float, card: NoteCard?, pointed: Boolean, paper: Paper?) {
+        val fill = paperColor(look, sheet, i, state).let { if (card != null) lerp(it, card.color, row) else it }
         val shows = lit * alpha
         if (place.width < 17.dp.toPx() && row == 0f && i != state.chosenSheet) {
             val k = if (s < state.camera.scale) s / state.camera.scale else 1f
             drawRoundRect(fill, place.center - Offset(place.width, place.height) * k / 2f, place.size * k, CornerRadius(1.5.dp.toPx()), alpha = shows)
             return
         }
+        val grown = paper?.grown ?: 0f
         val k = if (row == 0f) (s / state.camera.scale).coerceAtMost(1f) else 1f
-        rotate(sheetTilt(sheet, state.camera.scale) * (1f - row), place.center) {
+        rotate(sheetTilt(sheet, state.camera.scale) * (1f - row) * (1f - grown), place.center) {
             scale(k, k, place.center) {
-                drawPaper(place, fill, lerp(max(1.5f, 11f * min(s, 1.6f)).dp.toPx(), (card?.corner ?: 11.dp).toPx(), row), shows, pointed, s)
-                if (row < 0.7f) drawInside(sheet, i, place, s, near, shows * (1f - row / 0.7f), state)
+                val corner = lerp(max(max(1.5f, 11f * min(s, 1.6f)), 9f * grown).dp.toPx(), (card?.corner ?: 11.dp).toPx(), row)
+                drawPaper(place, fill, corner, shows, pointed, s)
+                if (paper != null && !pointed && row == 0f) {
+                    // Suggested ones have an edge in dots, and one that came from out of sight an edge at all.
+                    val rim = if (paper.hint) Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))) else Stroke(1.5.dp.toPx())
+                    val strong = if (paper.hint) grown else paper.aside
+                    if (strong > 0f) drawRoundRect(look.accent, place.topLeft, place.size, CornerRadius(corner), alpha = shows * strong, style = rim)
+                }
+                if (row < 0.7f) drawInside(sheet, i, place, s, near, shows * (1f - row / 0.7f), paper)
             }
         }
     }
@@ -561,15 +626,18 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         if (marked) drawRoundRect(look.accent, place.topLeft, place.size, CornerRadius(corner), alpha = alpha, style = Stroke(3.dp.toPx()))
     }
 
-    private fun DrawScope.drawInside(sheet: MapSheet, i: Int, place: Rect, s: Float, near: Float, alpha: Float, state: NoteMapState) {
+    private fun DrawScope.drawInside(sheet: MapSheet, i: Int, place: Rect, s: Float, near: Float, alpha: Float, paper: Paper?) {
         val note = sheet.note
+        // How much of it is its name alone, as large as names are on the map.
+        val named = if (paper?.name == null) 0f else paper.grown * max(1f - near, paper.aside)
+        if (named > 0f && paper?.name != null) drawName(paper, place, alpha * step(0.4f, 1f, named))
         val rtl = look.names[i].firstOrNull { it.isLetter() }?.let { it in '\u0590'..'\u08FF' } ?: look.rtl
         val w = place.width
         val h = place.height
         // The ruled lines are gone before the words come, so the two are never read together.
-        val worded = step(0.4f, 1f, near)
-        if (near < 0.5f) {
-            val ruled = alpha * (1f - near * 2) * 0.8f
+        val worded = step(0.4f, 1f, near) * (1f - named)
+        if (near < 0.5f && named < 0.5f) {
+            val ruled = alpha * (1f - near * 2) * (1f - named * 2) * 0.8f
             val tall = h / 7
             if (note.details.locked) {
                 val side = h * 0.36f
@@ -591,9 +659,13 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
             }
         }
         if (worded > 0f) {
-            val title = write(look.names[i], INSIDE, SHEET_WIDTH.toInt() - 22, look.label.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start), lines = 2, dp = true)
-            val words = look.words[i].ifEmpty { null }?.let {
-                write(it, WORDS, SHEET_WIDTH.toInt() - 22, look.label.copy(fontSize = 9.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Normal, textAlign = TextAlign.Start), lines = if ((title?.lineCount ?: 1) > 1) 2 else 3, dp = true)
+            // As large as the letters elsewhere are set, up to what a sheet can hold; then with fewer lines.
+            val large = fontScale.coerceIn(1f, 1.35f)
+            val title = write(look.names[i], INSIDE, SHEET_WIDTH.toInt() - 22, look.label.copy(fontSize = 13.sp * large, lineHeight = 16.sp * large, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start), lines = 2, dp = true)
+            val left = SHEET_HEIGHT - 20f - (title?.size?.height ?: 0) / density
+            val fit = (left / (13.5f * large)).toInt()
+            val words = if (fit <= 0) null else look.words[i].ifEmpty { null }?.let {
+                write(it, WORDS, SHEET_WIDTH.toInt() - 22, look.label.copy(fontSize = 10.sp * large, lineHeight = 13.5.sp * large, fontWeight = FontWeight.Normal, textAlign = TextAlign.Start), lines = fit.coerceAtMost(4), dp = true)
             }
             val ink = if (state.lens == MapLens.Recent && !look.dark) Color(0xFF10201A) else look.ink
             withTransform({
@@ -601,7 +673,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
                 scale(s, s, Offset.Zero)
             }) {
                 val edge = 11.dp.toPx()
-                val room = SHEET_WIDTH.dp.toPx()
+                val room = place.width / s
                 var top = 10.dp.toPx()
                 title?.let {
                     drawText(it, ink, Offset(if (it.isRtl()) room - edge - it.size.width else edge, top), alpha = alpha * worded)
@@ -610,9 +682,10 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
                 words?.let { drawText(it, ink, Offset(if (it.isRtl()) room - edge - it.size.width else edge, top), alpha = alpha * worded * 0.76f) }
             }
         }
-        if (note.pinned && w > 24.dp.toPx()) {
-            val at = Offset(if (look.rtl) place.left + w * 0.1f else place.right - w * 0.1f, place.top + 1.dp.toPx())
-            drawCircle(look.islands[sheet.island].dot, max(2.5f, 5f * min(1f, s * 1.4f)).dp.toPx(), at, alpha = alpha)
+        if (note.pinned && worded > 0f) {
+            val side = 13.dp.toPx() * s
+            val left = if (look.rtl) place.left + side * 0.35f else place.right - side * 1.35f
+            translate(left, place.top + side * 0.35f) { with(look.pin) { draw(Size(side, side), alpha * worded, androidx.compose.ui.graphics.ColorFilter.tint(look.islands[sheet.island].dot)) } }
         }
         if (state.lens == MapLens.Todos && note.openTodos > 0 && w > 30.dp.toPx()) {
             val count = write(if (note.openTodos > 99) "99+" else note.openTodos.toString(), COUNT, 40, look.label.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold)) ?: return
@@ -627,28 +700,65 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
 
     private fun TextLayoutResult.isRtl() = layoutInput.text.isNotEmpty() && getParagraphDirection(0) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
 
-    private fun paperOf(sheet: MapSheet, i: Int, state: NoteMapState): Color = paperColor(look, sheet, i, state)
-
     private fun DrawScope.drawAlone(i: Int) {
         val sheet = state.map.sheets.getOrNull(i) ?: return
         budget = 4
         short = false
         val place = Rect(Offset.Zero, size)
-        drawPaper(place, paperOf(sheet, i, state), 11.dp.toPx(), 1f, i == state.pointed?.sheet, 1f)
-        if (i == state.chosenSheet) drawRoundRect(look.accent, place.topLeft, place.size, CornerRadius(11.dp.toPx()), style = Stroke(2.5.dp.toPx()))
-        drawInside(sheet, i, place, 1f, reading(state.camera.scale), 1f, state)
+        val s = state.camera.scale
+        val chosen = i == state.chosenSheet
+        val corner = sheetCorner(s).toPx()
+        drawPaper(place, paperColor(look, sheet, i, state), corner, 1f, i == state.pointed?.sheet, s)
+        if (chosen) drawRoundRect(look.accent, place.topLeft, place.size, CornerRadius(corner), style = Stroke(2.5.dp.toPx()))
+        val name = if (chosen) chosenName(i) else nameOf(i, s)
+        // Smaller than its sheet would be there, it is only its name, held at the edge.
+        val aside = 1f - step(0.75f, 1f, size.width / (SHEET_WIDTH * s).dp.toPx())
+        drawInside(sheet, i, place, s, reading(s), 1f, Paper(name, place, place.center, 1f, aside, hint = false))
+        if (short) again()
     }
+
+    /** The [paper]'s name in the middle of it, and on one that waits at the edge an arrow to where its place is. */
+    private fun DrawScope.drawName(paper: Paper, place: Rect, alpha: Float) {
+        val name = paper.name ?: return
+        val unit = 1.dp.toPx()
+        val arrow = paper.aside > 0f && !state.still && paper.home != place.center
+        val toRight = paper.home.x > place.center.x
+        val room = if (arrow) ARROW_ROOM * unit * paper.aside else 0f
+        val left = place.left + (place.width - room - name.size.width) / 2 + if (toRight) 0f else room
+        clipRect(place.left, place.top, place.right, place.bottom) { drawText(name, look.ink, Offset(left, place.center.y - name.size.height / 2f), alpha = alpha) }
+        if (!arrow) return
+        val u = unit * 0.9f
+        pointer.rewind()
+        pointer.moveTo(-4 * u, 0f)
+        pointer.lineTo(5 * u, 0f)
+        pointer.moveTo(1 * u, -4 * u)
+        pointer.lineTo(5 * u, 0f)
+        pointer.lineTo(1 * u, 4 * u)
+        val at = Offset(if (toRight) place.right - 13 * unit else place.left + 13 * unit, place.center.y)
+        withTransform({
+            translate(at.x, at.y)
+            rotate(atan2(paper.home.y - at.y, paper.home.x - at.x) * 180f / kotlin.math.PI.toFloat(), Offset.Zero)
+        }) { drawPath(pointer, look.accent, alpha * paper.aside, style = Stroke(2 * u, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+    }
+
+    private val pointer = Path()
+
+    private fun DrawScope.chosenName(i: Int): TextLayoutResult? = write(look.names[i], CHOSEN_NAME, width(CHOSEN_WIDE), look.label.copy(fontWeight = FontWeight.SemiBold), lines = 2)
 
     private companion object {
         const val SETTLE_MS = 75f
         const val WORDS_KEPT = 900
         const val WORDS_A_FRAME = 10
-        const val NAMES_MOST = 70
-        const val EDGES_MOST = 6
+        const val NAMES_MOST = 40
+        const val EDGES_MOST = 5
+        const val AROUND_MOST = 16
+
+        /** The room an arrow takes beside a name, in dp. */
+        const val ARROW_ROOM = 15f
         const val ISLAND = 0
         const val NAME = 1
         const val CHOSEN_NAME = 2
-        const val CHOSEN_WIDE = 200
+        const val CHOSEN_WIDE = 150
         const val INSIDE = 3
         const val WORDS = 4
         const val COUNT = 5
@@ -664,6 +774,9 @@ private val NEAR_ASIDE = ASIDE.count { hypot(it.x, it.y) <= 230f }
 /** How far the words on a sheet have taken the place of the lines that stand for them. */
 internal fun reading(scale: Float): Float = step(WORDS_FROM, WORDS_FROM * 1.12f, scale)
 
+/** How round a sheet's corners are where it says its name or its words. */
+internal fun sheetCorner(scale: Float) = max(9f, 11f * min(scale, 1.6f)).dp
+
 /** How askew a sheet lies, in degrees: less from near, where its words are read. */
 internal fun sheetTilt(sheet: MapSheet, scale: Float): Float = sheet.tilt * (1f - reading(scale) * 0.6f)
 
@@ -672,7 +785,8 @@ internal fun paperColor(look: MapLook, sheet: MapSheet, i: Int, state: NoteMapSt
     if (state.lens != MapLens.Recent) return look.papers.getOrNull(i) ?: look.paper
     val now = state.until ?: look.now
     val days = (now - min(sheet.note.updatedAt, now)) / DAY_MS
-    return lerp(look.paper, look.fresh, exp(-days / 70f))
+    // What nobody has touched for long sinks into the ground instead of being the brightest there.
+    return lerp(look.stale, look.fresh, exp(-days / 70f))
 }
 
 private const val DAY_MS = 86_400_000f
@@ -681,10 +795,21 @@ private const val DAY_MS = 86_400_000f
 private class MapLines(val map: NoteMap, val until: Long?) {
     private fun there(sheet: Int) = until == null || map.sheets[sheet].note.createdAt <= until
 
+    private fun bridge(a: Int, b: Int): Long = min(a, b).toLong() shl 32 or max(a, b).toLong()
+
     val peopled = BooleanArray(map.islands.size) { i -> map.islands[i].sheets.any(::there) }
     val shores = map.islands.map { smoothShore(it.shore) }
     val within = Path()
     val across = Path()
+
+    /** How many threads each bridge stands for at the moment shown. */
+    val spans = HashMap<Long, Int>().also { spans ->
+        for (thread in map.threads) if (there(thread.a) && there(thread.b)) {
+            val a = map.sheets[thread.a].island
+            val b = map.sheets[thread.b].island
+            if (a != b) spans[bridge(a, b)] = (spans[bridge(a, b)] ?: 0) + 1
+        }
+    }.let { spans -> IntArray(map.bridges.size) { spans[bridge(map.bridges[it].a, map.bridges[it].b)] ?: 0 } }
     val bridges = map.bridges.map { bridge ->
         val a = map.islands[bridge.a]
         val b = map.islands[bridge.b]

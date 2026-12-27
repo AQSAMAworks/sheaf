@@ -51,6 +51,8 @@ internal class AppHarness(private val backups: BackupFiles? = null, private val 
 
     fun all() = runBlocking { notes.notes.first() }
 
+    fun folders() = runBlocking { notes.folders.first() }
+
     /** Runs [block] on a phone (or a window [width] dp wide) showing the app from [start]. */
     @OptIn(ExperimentalTestApi::class)
     fun run(width: Int = 390, height: Int = 844, density: Float = 1f, fontScale: Float = 1f, start: ShellStart = ShellStart(), block: suspend ComposeUiTest.() -> Unit) {

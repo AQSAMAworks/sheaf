@@ -19,6 +19,22 @@ sealed interface RelatedBy {
     data class Shared(val tags: List<String>, val words: List<String>) : RelatedBy
 }
 
+/** Two notes, whichever of them comes first. */
+@ConsistentCopyVisibility
+data class NotePair private constructor(val one: NoteId, val other: NoteId) {
+    companion object {
+        fun of(a: NoteId, b: NoteId): NotePair = if (a.value <= b.value) NotePair(a, b) else NotePair(b, a)
+
+        fun encode(pairs: Collection<NotePair>): String = pairs.joinToString("\n") { "${it.one.value} ${it.other.value}" }
+
+        /** Reads [encode]'s output; a line that can't be read is left out. */
+        fun decode(text: String?): Set<NotePair> = text.orEmpty().lineSequence().mapNotNullTo(LinkedHashSet()) { line ->
+            val (a, b) = line.split(' ').takeIf { it.size == 2 && it.none(String::isEmpty) } ?: return@mapNotNullTo null
+            of(NoteId(a), NoteId(b))
+        }
+    }
+}
+
 /** Where a link made from outside its note was put, for taking it back: on words that were there, or on a line [added] for it. */
 data class PlacedLink(val block: BlockId, val start: Int, val end: Int, val added: Boolean)
 

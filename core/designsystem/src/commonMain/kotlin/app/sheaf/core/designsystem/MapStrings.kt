@@ -18,23 +18,43 @@ interface MapStrings {
     val aroundThisNote: String
 
     // One note chosen, and the ones around it
-    fun neighbours(count: Int): String
+
+    /** What a note is linked with, and what may belong with it; counted apart, since the second is only a guess. */
+    fun around(links: Int, suggestions: Int): String
     fun neighbourAt(index: Int, count: Int): String
     val nextNeighbour: String
     val previousNeighbour: String
     val noNeighbours: String
-    val tapToOpen: String
-    val tapOrSwipe: String
-    val linksToIt: String
-    val linkedFromIt: String
-    val linkedBothWays: String
-    val maybeRelated: String
+
+    /** Why the note on a card is there, as seen from [title], the chosen one. */
+    fun mentionedIn(title: String): String
+    fun mentions(title: String): String
+    fun linkedBothWays(title: String): String
+    fun mayBelongWith(title: String): String
+
+    /** On the cards of a note without links: another note of its [island], or of those in no folder. */
+    fun alsoOn(island: String?): String
+
+    /** Someone's own words, as they stand in the note. */
+    fun quoted(from: Boolean): String
 
     /** Why two notes may belong together. */
     fun relatedBecause(by: RelatedBy.Shared): String
     val linkThem: String
-    val notesLinked: String
+    val notRelated: String
+
+    /** After a link was made: on words [title] had already, or on a line at its end. */
+    fun linkedIn(title: String, atEnd: Boolean): String
     val couldNotLink: String
+    val linkStays: String
+    val keptApart: String
+
+    /** Over the whole map: so many pairs of notes look related and have no link. */
+    fun linksOffered(count: Int): String
+
+    // A sheet in the hand, on its way to another island
+    fun dropOn(island: String): String
+    val dropSomewhere: String
     val chooseOnMap: String
 
     // Options
@@ -63,8 +83,11 @@ interface MapStrings {
     /** An island for a screen reader: its name and how many notes are on it. */
     fun islandWithNotes(name: String, count: Int): String
 
-    /** Around which note loosely linked notes gather, when they are in no folder. */
-    fun around(title: String): String
+    /** The island of the notes in no folder, for someone who has no folders. */
+    val otherNotes: String
+
+    /** An island of notes written from one month to another: months 1 to 12. */
+    fun writtenBetween(fromMonth: Int, fromYear: Int, toMonth: Int, toYear: Int): String
 }
 
 internal object EnglishMapStrings : MapStrings {
@@ -75,24 +98,33 @@ internal object EnglishMapStrings : MapStrings {
     override val showOnNoteMap = "Show on the map"
     override val aroundThisNote = "Around it on the map"
 
-    override fun neighbours(count: Int) = if (count == 1) "1 neighbour" else "$count neighbours"
+    override fun around(links: Int, suggestions: Int) = listOfNotNull(
+        if (links == 0) noNeighbours.takeIf { suggestions == 0 } else if (links == 1) "1 link" else "$links links",
+        if (suggestions == 0) null else if (suggestions == 1) "1 suggestion" else "$suggestions suggestions",
+    ).joinToString(" · ")
     override fun neighbourAt(index: Int, count: Int) = "$index of $count"
     override val nextNeighbour = "Next neighbour"
     override val previousNeighbour = "Previous neighbour"
     override val noNeighbours = "No links yet"
-    override val tapToOpen = "Tap to open"
-    override val tapOrSwipe = "Tap to open, swipe for neighbours"
-    override val linksToIt = "This note links to it"
-    override val linkedFromIt = "It links to this note"
-    override val linkedBothWays = "They link to each other"
-    override val maybeRelated = "May belong together"
+    override fun mentionedIn(title: String) = "Mentioned in “$title”"
+    override fun mentions(title: String) = "Mentions “$title”"
+    override fun linkedBothWays(title: String) = "Linked both ways with “$title”"
+    override fun mayBelongWith(title: String) = "May belong with “$title”"
+    override fun alsoOn(island: String?) = if (island == null) "Also in no folder" else "Also in $island"
+    override fun quoted(from: Boolean) = if (from) "“" else "”"
     override fun relatedBecause(by: RelatedBy.Shared) = listOfNotNull(
         by.tags.takeIf { it.isNotEmpty() }?.let { tags -> "Both are tagged " + tags.joinToString(" ") { "#$it" } + "." },
         by.words.takeIf { it.isNotEmpty() }?.let { words -> "Both speak of " + words.joinToString(", ") + "." },
     ).joinToString(" ")
     override val linkThem = "Link them"
-    override val notesLinked = "Notes linked"
+    override val notRelated = "Not related"
+    override fun linkedIn(title: String, atEnd: Boolean) = if (atEnd) "Link added at the end of “$title”" else "Linked where “$title” mentions it"
     override val couldNotLink = "These notes couldn’t be linked"
+    override val linkStays = "Something was written there since, so the link stays"
+    override val keptApart = "Won’t suggest these two again"
+    override fun linksOffered(count: Int) = if (count == 1) "1 possible link" else "$count possible links"
+    override fun dropOn(island: String) = "Move to $island"
+    override val dropSomewhere = "Drop it on an island"
     override val chooseOnMap = "Show its neighbours"
 
     override val mapColour = "Colour shows"
@@ -105,7 +137,7 @@ internal object EnglishMapStrings : MapStrings {
     override val backInTime = "Back in time"
     override val timeNow = "Now"
     override val backToNow = "Back to now"
-    override val offerLinks = "Suggest missing links"
+    override val offerLinks = "Suggest links"
     override val offerLinksHint = "Found on this device, never sent anywhere"
 
     override val searchNoteMap = "A word or #tag"
@@ -115,7 +147,15 @@ internal object EnglishMapStrings : MapStrings {
     override val emptyMap = "Your map starts with a note"
     override val emptyMapHint = "Each note becomes a sheet of paper here, on the island of its folder."
     override fun islandWithNotes(name: String, count: Int) = if (count == 1) "$name, 1 note" else "$name, $count notes"
-    override fun around(title: String) = title
+    override val otherNotes = "Everything else"
+    override fun writtenBetween(fromMonth: Int, fromYear: Int, toMonth: Int, toYear: Int): String {
+        fun short(month: Int) = EnglishCalendarStrings.monthName(month).take(3)
+        return when {
+            fromYear != toYear -> "${short(fromMonth)} $fromYear – ${short(toMonth)} $toYear"
+            fromMonth != toMonth -> "${short(fromMonth)} – ${short(toMonth)} $toYear"
+            else -> "${short(toMonth)} $toYear"
+        }
+    }
 }
 
 internal object ArabicMapStrings : MapStrings {
@@ -124,36 +164,58 @@ internal object ArabicMapStrings : MapStrings {
     override val wholeMap = "عرض الخريطة كلها"
     override val mapOptions = "خيارات الخريطة"
     override val showOnNoteMap = "عرض على الخريطة"
-    override val aroundThisNote = "جوارها على الخريطة"
+    override val aroundThisNote = "حولها على الخريطة"
 
-    override fun neighbours(count: Int) = when (arabicPlural(count.toLong())) {
-        ArabicPlural.Zero -> noNeighbours
-        ArabicPlural.One -> "جار واحد"
-        ArabicPlural.Two -> "جاران"
-        ArabicPlural.Few -> "$count جيران"
-        ArabicPlural.Many -> "$count جارًا"
-        ArabicPlural.Other -> "$count جار"
-    }
+    override fun around(links: Int, suggestions: Int) = listOfNotNull(
+        when (arabicPlural(links.toLong())) {
+            ArabicPlural.Zero -> noNeighbours.takeIf { suggestions == 0 }
+            ArabicPlural.One -> "رابط واحد"
+            ArabicPlural.Two -> "رابطان"
+            ArabicPlural.Few -> "$links روابط"
+            ArabicPlural.Many -> "$links رابطًا"
+            ArabicPlural.Other -> "$links رابط"
+        },
+        when (arabicPlural(suggestions.toLong())) {
+            ArabicPlural.Zero -> null
+            ArabicPlural.One -> "اقتراح واحد"
+            ArabicPlural.Two -> "اقتراحان"
+            ArabicPlural.Few -> "$suggestions اقتراحات"
+            ArabicPlural.Many -> "$suggestions اقتراحًا"
+            ArabicPlural.Other -> "$suggestions اقتراح"
+        },
+    ).joinToString(" · ")
     override fun neighbourAt(index: Int, count: Int) = "$index من $count"
-    override val nextNeighbour = "الجار التالي"
-    override val previousNeighbour = "الجار السابق"
+    override val nextNeighbour = "الملاحظة التالية"
+    override val previousNeighbour = "الملاحظة السابقة"
     override val noNeighbours = "لا روابط بعد"
-    override val tapToOpen = "المس لتفتحها"
-    override val tapOrSwipe = "المس لتفتحها، أو اسحب لترى جيرانها"
-    override val linksToIt = "هذه الملاحظة تشير إليها"
-    override val linkedFromIt = "تشير إلى هذه الملاحظة"
-    override val linkedBothWays = "كل منهما تشير إلى الأخرى"
-    override val maybeRelated = "قد تكون لها صلة"
+    override fun mentionedIn(title: String) = "مذكورة في «$title»"
+    override fun mentions(title: String) = "تذكر «$title»"
+    override fun linkedBothWays(title: String) = "مرتبطة في الاتجاهين مع «$title»"
+    override fun mayBelongWith(title: String) = "قد تكون لها صلة بـ «$title»"
+    override fun alsoOn(island: String?) = if (island == null) "أيضًا بلا مجلد" else "أيضًا في $island"
+    override fun quoted(from: Boolean) = if (from) "«" else "»"
     override fun relatedBecause(by: RelatedBy.Shared) = listOfNotNull(
         by.tags.takeIf { it.isNotEmpty() }?.let { tags -> "في كلتيهما " + tags.joinToString(" ") { "#$it" } + "." },
         by.words.takeIf { it.isNotEmpty() }?.let { words -> "كلتاهما تذكر: " + words.joinToString("، ") + "." },
     ).joinToString(" ")
     override val linkThem = "اربطهما"
-    override val notesLinked = "رُبطت الملاحظتان"
+    override val notRelated = "لا صلة"
+    override fun linkedIn(title: String, atEnd: Boolean) = if (atEnd) "أُضيف الرابط في آخر «$title»" else "رُبطت حيث تذكرها «$title»"
     override val couldNotLink = "تعذّر ربط الملاحظتين"
-    override val chooseOnMap = "عرض جيرانها"
+    override val linkStays = "كُتب شيء هناك بعد الربط، فبقي الرابط"
+    override val keptApart = "لن تُقترح هاتان معًا مرة أخرى"
+    override fun linksOffered(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero, ArabicPlural.One -> "رابط محتمل"
+        ArabicPlural.Two -> "رابطان محتملان"
+        ArabicPlural.Few -> "$count روابط محتملة"
+        ArabicPlural.Many -> "$count رابطًا محتملًا"
+        ArabicPlural.Other -> "$count رابط محتمل"
+    }
+    override fun dropOn(island: String) = "نقل إلى $island"
+    override val dropSomewhere = "أفلتها على جزيرة"
+    override val chooseOnMap = "عرض ما يرتبط بها"
 
-    override val mapColour = "اللون يقول"
+    override val mapColour = "اللون يدل على"
     override val colourFolder = "المجلد"
     override val colourRecent = "الأحدث"
     override val colourTodos = "المهام"
@@ -163,7 +225,7 @@ internal object ArabicMapStrings : MapStrings {
     override val backInTime = "ارجع بالزمن"
     override val timeNow = "الآن"
     override val backToNow = "العودة إلى الآن"
-    override val offerLinks = "اقترح روابط ناقصة"
+    override val offerLinks = "اقترح روابط محتملة"
     override val offerLinksHint = "تُكتشف على هذا الجهاز ولا يُرسل منها شيء"
 
     override val searchNoteMap = "كلمة أو #وسم"
@@ -180,5 +242,13 @@ internal object ArabicMapStrings : MapStrings {
         ArabicPlural.Many -> "$name، $count ملاحظة"
         ArabicPlural.Other -> "$name، $count ملاحظة"
     }
-    override fun around(title: String) = title
+    override val otherNotes = "باقي الملاحظات"
+    override fun writtenBetween(fromMonth: Int, fromYear: Int, toMonth: Int, toYear: Int): String {
+        fun name(month: Int) = ArabicCalendarStrings.monthName(month)
+        return when {
+            fromYear != toYear -> "${name(fromMonth)} $fromYear – ${name(toMonth)} $toYear"
+            fromMonth != toMonth -> "${name(fromMonth)} – ${name(toMonth)} $toYear"
+            else -> "${name(toMonth)} $toYear"
+        }
+    }
 }

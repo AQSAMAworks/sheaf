@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.tick
+import app.sheaf.core.designsystem.motion.elastic
 import app.sheaf.core.designsystem.toggle
 import app.sheaf.feature.notes.monthTitle
 import kotlin.math.roundToInt
@@ -77,7 +79,7 @@ internal fun MapOptions(state: NoteMapState, tallest: Dp, modifier: Modifier = M
     val type = MaterialTheme.typography
     val haptics = LocalHapticFeedback.current
     GlassSurface(shape = RoundedCornerShape(28.dp), solid = SheafTheme.extras.searchBar, elevation = 6.dp, modifier = modifier) {
-        Column(Modifier.heightIn(max = tallest).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.heightIn(max = tallest).elastic().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(strings.mapColour, style = type.titleSmall, modifier = Modifier.semantics { heading() })
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 MapLens.entries.forEachIndexed { i, lens ->
@@ -131,7 +133,10 @@ internal fun MapOptions(state: NoteMapState, tallest: Dp, modifier: Modifier = M
                         }
                     },
                     valueRange = 0f..months.lastIndex.toFloat(),
-                    modifier = Modifier.fillMaxWidth().semantics { stateDescription = said },
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentDescription = strings.backInTime
+                        stateDescription = said
+                    },
                 )
             }
             Row(

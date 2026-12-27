@@ -3,10 +3,12 @@ package app.sheaf.feature.notes.map
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -21,8 +23,13 @@ import app.sheaf.core.designsystem.threshold
 import app.sheaf.core.model.NoteView
 import app.sheaf.feature.notes.NoteCards
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 // The way between a phone's list and the map. Each row in sight becomes its own sheet, and the sheets rows again: the map is
 // the same notes seen from further away, not another place. As with a note's page, the rows are pictures while they move.
@@ -38,9 +45,11 @@ class PhoneMap(
 )
 
 /** Opens or shuts the map from wherever it stands. A page over all of it, or a map that starts open, is there [atOnce]. */
-internal suspend fun NoteMapState.turn(open: Boolean, cards: NoteCards?, atOnce: Boolean) {
+internal suspend fun NoteMapState.turn(open: Boolean, cards: NoteCards?, atOnce: Boolean, scope: CoroutineScope) {
     val to = if (open) 1f else 0f
     if (atOnce || cards?.covered == true) {
+        lifting?.cancelAndJoin()
+        lifting = null
         door.snapTo(to)
         dropRows()
         ajar = false
@@ -48,17 +57,28 @@ internal suspend fun NoteMapState.turn(open: Boolean, cards: NoteCards?, atOnce:
     }
     if (door.value == to && !ajar) return
     ajar = true
-    if (rows.isEmpty()) takeRows(cards)
+    // In the first moments of the app it may not be laid out yet, and without it no row knows where to go.
+    if (open && !loaded) withTimeoutOrNull(LOADING_MS) { snapshotFlow { loaded }.first { it } }
+    lift(cards, scope)
     door.animateTo(to, tween((DOOR_MS * abs(to - door.value)).toInt().coerceAtLeast(180), easing = FastOutSlowInEasing))
     dropRows()
     ajar = false
 }
 
 /** The door under two fingers, or under a Back gesture: [at] of the way to the map. [turn] takes it from there. */
-internal suspend fun NoteMapState.lead(at: Float, cards: NoteCards?) {
+internal suspend fun NoteMapState.lead(at: Float, cards: NoteCards?, scope: CoroutineScope) {
     ajar = true
-    if (rows.isEmpty()) takeRows(cards)
+    lift(cards, scope)
     door.snapTo(at)
+}
+
+/**
+ * Takes the rows out of the list, once for a whole movement. It takes a frame or two, and goes on in [scope] when whoever
+ * asked is told of the finger's next place meanwhile.
+ */
+private suspend fun NoteMapState.lift(cards: NoteCards?, scope: CoroutineScope) {
+    val job = lifting ?: scope.launch { takeRows(cards) }.also { lifting = it }
+    job.join()
 }
 
 /** Has every row in sight keep a picture of itself, and then stand in the map's hands instead of the list's. */
@@ -69,7 +89,7 @@ private suspend fun NoteMapState.takeRows(cards: NoteCards?) {
     // A list that isn't drawn has no pictures to give: under a map that covers it, it is drawn again out of sight.
     if (door.value == 1f) door.snapTo(ALMOST)
     val seen = cards.listed { at -> ground.localBoundingBoxOf(at, clipBounds = true).let { it.overlaps(whole) && it.height > 8f } }
-    val found = seen.mapNotNull { card -> map.find(card.id)?.let { it to card } }.toMap()
+    val found = seen.mapNotNull { card -> card.takeIf { map.find(card.id) != null }?.let { card.id to card } }.toMap()
     if (found.isEmpty()) return
     found.values.forEach { it.pictured = true }
     withFrameNanos { }
@@ -83,7 +103,11 @@ private suspend fun NoteMapState.takeRows(cards: NoteCards?) {
 private fun NoteMapState.dropRows() {
     rows.values.forEach { it.settle() }
     rows = emptyMap()
+    lifting = null
 }
+
+/** How long the way to the map waits for it to be there; then it opens without the rows. */
+private const val LOADING_MS = 400L
 
 private const val DOOR_MS = 520
 
@@ -97,14 +121,17 @@ internal fun MapDoorway(map: PhoneMap, cards: NoteCards?) {
     val back by rememberUpdatedState(map.back)
     val state = map.state
     SideEffect { cards?.onMap = map.open }
+    // Without a map, as when its switch is turned off while it is open, notes come out of their rows again.
+    DisposableEffect(cards) { onDispose { cards?.onMap = false } }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(state) {
         // As the app was left: on the map, if that is where it was.
         state.door.snapTo(if (open) 1f else 0f)
         snapshotFlow { Triple(open, back(), state.pinched) }.drop(1).collectLatest { (open, back, pinched) ->
             when {
-                pinched != null -> state.lead(pinched, cards)
-                open && back > 0f -> state.lead(1f - back * BACK_REACH, cards)
-                else -> state.turn(open, cards, atOnce = false)
+                pinched != null -> state.lead(pinched, cards, scope)
+                open && back > 0f -> state.lead(1f - back * BACK_REACH, cards, scope)
+                else -> state.turn(open, cards, atOnce = false, scope)
             }
         }
     }

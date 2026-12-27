@@ -63,6 +63,10 @@ const READ_CHARS: u32 = 12_000;
 const COMMON: usize = 12;
 /// How many shared words a suggestion gives.
 const REASONS: usize = 3;
+/// So many telling words in common say something even where neither title has one of them.
+const TELLING: usize = 4;
+/// A title of one word that more notes than these say is a word like any other: "Sleep", "Work".
+const NAMED_MOST: usize = 3;
 
 #[uniffi::export]
 impl NoteStore {
@@ -213,7 +217,13 @@ impl NoteDoc {
                     .saturating_sub(from.max(placed.start));
             }
         }
-        if covered != placed.end - placed.start || (placed.added && offset != placed.end) {
+        // What was put under the added line since would go with it.
+        let holds = placed.added
+            && self
+                .blocks()
+                .iter()
+                .any(|b| b.parent.as_ref() == Some(&placed.block));
+        if holds || covered != placed.end - placed.start || (placed.added && offset != placed.end) {
             return Ok(false);
         }
         self.new_undo_step()?;
@@ -332,6 +342,12 @@ fn key(word: &str) -> Option<String> {
         .then(|| bare.to_string())
 }
 
+/// How a shared word is told of: without the capital it only has at the start of a sentence in one of the two.
+fn plainest(a: &Word, b: &Word) -> String {
+    let small = |w: &Word| !w.written.chars().any(char::is_uppercase);
+    if !small(a) && small(b) { b } else { a }.written.clone()
+}
+
 fn related(notes: &[Read], linked: &[(String, String)], per_note: usize) -> Vec<RelatedNotes> {
     let index: HashMap<&str, usize> = notes
         .iter()
@@ -363,6 +379,8 @@ fn related(notes: &[Read], linked: &[(String, String)], per_note: usize) -> Vec<
         words: Vec<(&'a str, f64)>,
         tags: Vec<(&'a str, f64)>,
         count: usize,
+        /// Of the words, how many a title has.
+        titled: usize,
     }
     let mut kin: HashMap<(usize, usize), Kin> = HashMap::new();
     let each_pair = |held: &[usize], f: &mut dyn FnMut(usize, usize)| {
@@ -384,6 +402,7 @@ fn related(notes: &[Read], linked: &[(String, String)], per_note: usize) -> Vec<
                 .push((word, worth(held.len()) * (1.0 + 0.6 * titled as f64)));
             // In both titles, one word is as good as two.
             k.count += if titled == 2 { 2 } else { 1 };
+            k.titled += usize::from(titled > 0);
         });
     }
     for (&tag, held) in by_tag
@@ -415,8 +434,12 @@ fn related(notes: &[Read], linked: &[(String, String)], per_note: usize) -> Vec<
             continue;
         }
         let title = search::fold(note.title.trim());
+        let says_it = |from: usize| folded[from].contains(&title);
+        if keys.len() == 1 && held.iter().filter(|&&n| n != to && says_it(n)).count() > NAMED_MOST {
+            continue;
+        }
         for &from in held {
-            if from == to || linked.contains(&pair(from, to)) || !folded[from].contains(&title) {
+            if from == to || linked.contains(&pair(from, to)) || !says_it(from) {
                 continue;
             }
             let Some((snippet, at)) = sentence_naming(&notes[from].body, note.title.trim()) else {
@@ -436,13 +459,18 @@ fn related(notes: &[Read], linked: &[(String, String)], per_note: usize) -> Vec<
             }
         }
     }
+    let series: Vec<Option<String>> = notes.iter().map(|n| series(&n.title)).collect();
     for ((a, b), mut k) in kin {
         // Long notes share a word or two by chance.
         let size = says[a].words.len().min(says[b].words.len());
         if k.count < 2 + size / 120
             || k.words.is_empty() && k.tags.len() < 2
+            // Without a hashtag, what they share has to be what one of them is about, or a good deal.
+            || k.tags.is_empty() && k.titled == 0 && k.words.len() < TELLING
             || linked.contains(&(a, b))
             || named.contains(&(a, b))
+            // "Meeting 7" and "Meeting 8" are alike and not related: whoever numbers notes knows where the others are.
+            || series[a].is_some() && series[a] == series[b]
         {
             continue;
         }
@@ -476,7 +504,7 @@ fn related(notes: &[Read], linked: &[(String, String)], per_note: usize) -> Vec<
                     words: k
                         .words
                         .iter()
-                        .map(|(w, _)| says[from].words[*w].written.clone())
+                        .map(|(w, _)| plainest(&says[from].words[*w], &says[to].words[*w]))
                         .collect(),
                 },
                 score,
@@ -500,6 +528,13 @@ fn related(notes: &[Read], linked: &[(String, String)], per_note: usize) -> Vec<
             room.then_some(r)
         })
         .collect()
+}
+
+/// What a title with a number in it is called without the number, which the others of its series share.
+fn series(title: &str) -> Option<String> {
+    title
+        .contains(char::is_numeric)
+        .then(|| search::fold(title).replace(char::is_numeric, ""))
 }
 
 /// The first sentence of `body` that says `title` in words of its own.
@@ -687,6 +722,64 @@ const PLAIN: &[&str] = &[
     "month",
     "morning",
     "evening",
+    "answer",
+    "answers",
+    "appointment",
+    "begin",
+    "begins",
+    "beginning",
+    "best",
+    "better",
+    "book",
+    "books",
+    "daily",
+    "draft",
+    "everyone",
+    "example",
+    "examples",
+    "figure",
+    "finish",
+    "finished",
+    "found",
+    "half",
+    "home",
+    "hour",
+    "hours",
+    "meeting",
+    "meetings",
+    "minute",
+    "minutes",
+    "monthly",
+    "number",
+    "numbers",
+    "order",
+    "plan",
+    "plans",
+    "project",
+    "projects",
+    "question",
+    "questions",
+    "ready",
+    "second",
+    "small",
+    "start",
+    "started",
+    "starts",
+    "step",
+    "steps",
+    "task",
+    "tasks",
+    "third",
+    "thought",
+    "three",
+    "tonight",
+    "twice",
+    "visit",
+    "weekly",
+    "weekend",
+    "weeks",
+    "yearly",
+    "years",
     // Arabic
     "هذا",
     "هذه",
@@ -815,4 +908,70 @@ const PLAIN: &[&str] = &[
     "احتاج",
     "شخص",
     "ناس",
+    "يومي",
+    "يوميه",
+    "اسبوعي",
+    "اسبوعيه",
+    "شهري",
+    "شهريه",
+    "سنوي",
+    "بدايه",
+    "بدايته",
+    "ابدا",
+    "يبدا",
+    "تبدا",
+    "بدات",
+    "انتهيت",
+    "نهايه",
+    "سؤال",
+    "اسئله",
+    "جواب",
+    "اجتماع",
+    "اجتماعات",
+    "خطه",
+    "خطط",
+    "مشروع",
+    "مشاريع",
+    "مهمه",
+    "مهام",
+    "موعد",
+    "مواعيد",
+    "رقم",
+    "ارقام",
+    "فكره",
+    "افكار",
+    "مثال",
+    "امثله",
+    "نص",
+    "نصف",
+    "ثلاثه",
+    "اربعه",
+    "خمسه",
+    "سته",
+    "سبعه",
+    "ثمانيه",
+    "تسعه",
+    "عشره",
+    "ثلاث",
+    "اربع",
+    "خمس",
+    "ست",
+    "عشر",
+    "مرتين",
+    "افضل",
+    "اسوا",
+    "اشهر",
+    "اسابيع",
+    "ساعات",
+    "دقائق",
+    "سنوات",
+    "شهرين",
+    "اسبوعين",
+    "يومين",
+    "كتاب",
+    "كتب",
+    "بيت",
+    "زياره",
+    "مكان",
+    "اماكن",
 ];

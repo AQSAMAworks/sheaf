@@ -2,6 +2,7 @@
 package app.sheaf.app
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -9,6 +10,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -106,13 +108,13 @@ internal class NoteMapTest : MapWalk() {
             assertTrue(there("map-cards") && there("map-home"))
             // Once round to the first neighbour, whose card says why it is one.
             nextCard()
-            onNodeWithText(s.neighbourAt(1, 6)).assertExists()
+            onNodeWithText(s.neighbourAt(1, 5)).assertExists()
             val at = placeOf(project)
             tapCard()
             assertTrue(inNote())
             leaveNote()
             assertTrue(!inNote() && there("map-cards"), "back on the map")
-            onNodeWithText(s.neighbourAt(1, 6)).assertExists()
+            onNodeWithText(s.neighbourAt(1, 5)).assertExists()
             assertEquals(at, placeOf(project), "nothing moved")
             onNodeWithTag("map-close").performClick()
             rest()
@@ -169,18 +171,136 @@ internal class NoteMapTest : MapWalk() {
     @Test
     fun aSuggestedLinkIsMadeAndUndone() = MapLibrary.of(fill = 0).let { library ->
         library.app.run {
+            fun links() = runBlocking { library.app.notes.links.first() }
+            val summer = library.ids[22]
+            // An emoji is part of what a note goes by, and of no sentence about it.
+            runBlocking { library.app.notes.changeDetails(library.ids[4]) { it.copy(emoji = "✈️") } }
+            val before = runBlocking { library.app.notes.exportMarkdown(summer) }
             openMap()
-            choose(library.ids[7])
-            val links = runBlocking { library.app.notes.links.first() }.size
-            // What is only offered comes after what is linked.
-            repeat(6) { nextCard() }
-            onAllNodes(hasText(s.linkThem)).onLast().performClick()
+            val were = links().size
+            onNodeWithTag("map-offers").performClick()
+            rest()
+            // The surest first: a note that says another's title. The words that say it take the link.
+            onAllNodes(hasText(s.mayBelongWith("✈️ ${library.title(4)}"))).onFirst().assertExists()
+            onAllNodes(hasText(s.linkThem)).onFirst().performClick()
             rest()
             keepShot("walk-link")
-            assertEquals(links + 1, runBlocking { library.app.notes.links.first() }.size)
+            assertEquals(were + 1, links().size)
+            assertTrue(links().any { it.from == summer && it.to == library.ids[4] })
+            assertEquals(before.replace("Istanbul trip", "[Istanbul trip](sheaf://note/${library.ids[4].value})"), runBlocking { library.app.notes.exportMarkdown(summer) })
             onNodeWithText(s.undoAction).performClick()
             rest()
-            assertEquals(links, runBlocking { library.app.notes.links.first() }.size)
+            assertEquals(were, links().size)
+            assertEquals(before, runBlocking { library.app.notes.exportMarkdown(summer) })
+        }
+    }
+
+    /** Two that have nothing to do with each other aren't offered again, unless that is taken back. */
+    @Test
+    fun aSuggestionThatIsWrongStaysAway() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            openMap()
+            onNodeWithTag("map-offers").performClick()
+            rest()
+            onAllNodes(hasText(s.notRelated)).onFirst().performClick()
+            rest()
+            rest()
+            assertTrue(onAllNodes(hasText(s.mayBelongWith(library.title(4)))).fetchSemanticsNodes().isEmpty(), "the next one takes its place, or the whole map")
+            assertEquals(1, runBlocking { library.app.notes.apart.first() }.size)
+            onNodeWithText(s.undoAction).performClick()
+            rest()
+            assertEquals(0, runBlocking { library.app.notes.apart.first() }.size)
+        }
+    }
+
+    /** Held, a sheet comes along with the finger, and on another island its note is in that folder. */
+    @Test
+    fun aSheetCarriedToAnotherIslandChangesFolder() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            openMap()
+            val note = library.ids[9]
+            fun folder() = library.app.all().single { it.id == note }.folder
+            val flat = library.app.folders().single { it.name == "Flat" }.id
+            fun island(name: String) = onAllNodesWithTag("map-island:folder:${library.app.folders().single { it.name == name }.id.value}").onFirst().fetchSemanticsNode().boundsInRoot
+            fun carry(to: Offset) {
+                val at = placeOf(note).center
+                onNodeWithTag("note-map").performTouchInput { down(at) }
+                mainClock.advanceTimeBy(800)
+                rest()
+                onNodeWithTag("note-map").performTouchInput { repeat(6) { i -> moveTo(at + (to - at) * ((i + 1) / 6f)) } }
+                rest()
+                keepShot("walk-carry")
+                onNodeWithTag("note-map").performTouchInput { up() }
+                rest()
+            }
+            // Let go over nothing, it goes home.
+            carry(Offset(20f, 200f))
+            assertEquals(null, folder())
+            carry(island("Flat").let { Offset(it.center.x, it.bottom + 60f) })
+            keepShot("walk-carried")
+            assertEquals(flat, folder())
+            onNodeWithText(s.undoAction).performClick()
+            rest()
+            assertEquals(null, folder())
+        }
+    }
+
+    /** A pinch that is over before the map is drawn under the note leaves the note as it was. */
+    @Test
+    fun aPinchOnANoteThatEndsAtOnceChangesNothing() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run(start = ShellStart(ShellRoute().open(library.ids[4]))) {
+            rest()
+            val root = onAllNodes(isRoot()).onFirst()
+            root.performTouchInput {
+                down(0, center + Offset(-120f, -160f))
+                down(1, center + Offset(120f, 160f))
+                updatePointerTo(0, center + Offset(-90f, -120f))
+                updatePointerTo(1, center + Offset(90f, 120f))
+                move(16)
+                up(0)
+                up(1)
+            }
+            rest()
+            assertTrue(inNote())
+            leaveNote()
+            assertTrue(!inNote() && !there("map-close"), "Back works as ever")
+        }
+    }
+
+    /** The door goes with the fingers, and not only once they are gone. */
+    @Test
+    fun theMapComesWithTheFingers() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            rest()
+            mainClock.advanceTimeBy(2_000)
+            rest()
+            val root = onAllNodes(isRoot()).onFirst()
+            fun ends(at: Float) = Offset(160f * at, 200f * at)
+            fun picture() = root.captureToImage().toPixelMap()
+            val list = picture()
+            root.performTouchInput {
+                down(0, center - ends(1f))
+                down(1, center + ends(1f))
+            }
+            mainClock.autoAdvance = false
+            for (i in 1..12) {
+                root.performTouchInput {
+                    updatePointerTo(0, center - ends(1f - i * 0.03f))
+                    updatePointerTo(1, center + ends(1f - i * 0.03f))
+                    move(16)
+                }
+                mainClock.advanceTimeByFrame()
+            }
+            keepShot("walk-follows")
+            assertTrue(there("note-map"))
+            val half = picture()
+            val spots = (0 until list.width step 7).flatMap { x -> (0 until list.height step 7).map { x to it } }
+            val changed = spots.count { (x, y) -> list[x, y] != half[x, y] }
+            mainClock.autoAdvance = true
+            root.performTouchInput { up(0); up(1) }
+            rest()
+            assertTrue(changed > spots.size / 4, "$changed of ${spots.size} changed while the fingers moved")
+            assertTrue(there("map-close"))
         }
     }
 

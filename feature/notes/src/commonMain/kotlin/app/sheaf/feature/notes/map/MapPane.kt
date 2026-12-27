@@ -5,6 +5,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import app.sheaf.core.designsystem.motion.squish
+import app.sheaf.core.model.NotePair
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -86,6 +93,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -95,6 +103,7 @@ import app.sheaf.core.designsystem.LocalGlassScene
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.glassChosen
 import app.sheaf.core.designsystem.glassScene
+import app.sheaf.core.designsystem.motion.animateFloatAsState
 import app.sheaf.core.designsystem.motion.fadeIn
 import app.sheaf.core.designsystem.motion.fadeOut
 import app.sheaf.core.designsystem.motion.scaleIn
@@ -120,9 +129,10 @@ import kotlinx.coroutines.launch
 /** What is asked of the shell from the map. */
 class MapAsks(
     val onOpen: (NoteId) -> Unit,
-    /** Links the first note to the second, called by its name. */
-    val onLink: (from: NoteId, to: NoteId, name: String) -> Unit,
+    val actions: MapActions,
     val onClose: () -> Unit,
+    /** Asks which folder to move a note to, for whoever can't carry its sheet there. */
+    val onMoveTo: ((NoteId) -> Unit)? = null,
 )
 
 /**
@@ -154,7 +164,6 @@ fun NoteMapPane(
     val cards = LocalNoteCards.current
     val strings = SheafTheme.strings
     val scene = rememberGlassScene()
-    val edges = remember { mutableListOf<EdgeName>() }
     var size by remember { mutableStateOf(IntSize.Zero) }
     MapRoom(state, size, top, bottom, side)
     // A note opening beside the map leaves less of it, and what is chosen should be in that part.
@@ -188,7 +197,16 @@ fun NoteMapPane(
         if (isBeside) latest.onOpen(id)
     }
     val touch = remember(state, enters) {
-        MapTouch(state, scope, edges, enters, onChoose = { choose(it) }, onOpen = { openSheet(it) }, onThreshold = { haptics.threshold() })
+        MapTouch(state, scope, enters, onChoose = { choose(it) }, onOpen = { openSheet(it) }, onMove = { note, folder -> latest.actions.move(note, folder) }, haptics)
+    }
+    // A sheet that was put down waits where it was let go until the map has it on its island, and goes to its place from there.
+    LaunchedEffect(state) {
+        snapshotFlow { state.carried?.takeIf { it.landing } to state.map }.collectLatest { (put, map) ->
+            if (put == null) return@collectLatest
+            val sheet = map.find(put.note)?.let { map.sheets[it] }
+            if (put.over != null && sheet != null && map.islands[sheet.island].kind.key == put.from) delay(LANDING_MS)
+            state.putDown(put)
+        }
     }
 
     // Under a page, the map gets ready for the way back: the note that was zoomed in on stands there as a sheet again.
@@ -234,21 +252,22 @@ fun NoteMapPane(
         }
     }
     val focus = remember { FocusRequester() }
-    // The map has the keys, but for the search's field and a note beside it.
-    LaunchedEffect(open, state.searching) { if (open && !state.searching && !beside) runCatching { focus.requestFocus() } }
+    // The map has the keys, but for the search's field and a note beside it or over it.
+    val covered = cards?.covered == true
+    LaunchedEffect(open, state.searching, beside, covered) { if (open && !state.searching && !beside && !covered) runCatching { focus.requestFocus() } }
 
     Box(modifier.fillMaxSize().onSizeChanged { size = it }.testTag("note-map")) {
         Box(
             Modifier
                 .fillMaxSize()
                 .then(if (glassChosen) Modifier.glassScene(scene) else Modifier)
-                .noteMap(state, look, measurer, edges)
+                .noteMap(state, look, measurer)
                 .then(if (open) Modifier.focusRequester(focus).onKeyEvent(touch::key).focusable().mapTouch(touch) else Modifier),
         ) {
             state.nodes.forEach { sheet -> state.map.sheets.getOrNull(sheet)?.let { key(it.note.id.value) { SheetNode(state, look, measurer, sheet) } } }
         }
         if (open) {
-            MapMarks(state, look, onChoose = choose, onOpen = openSheet, onGo = touch::go)
+            MapMarks(state, look, onChoose = choose, onOpen = openSheet, onGo = touch::go, onMoveTo = asks.onMoveTo)
             if (state.loaded && state.map.sheets.isEmpty()) {
                 EmptyState(Icons.Outlined.Hub, strings.emptyMap, strings.emptyMapHint, Modifier.align(Alignment.Center))
             }
@@ -279,25 +298,28 @@ private fun BoxScope.Controls(
     val lead = Modifier.align(if (side > 0.dp) Alignment.BottomStart else Alignment.BottomCenter).padding(bottom = bottom)
     // Kept while they go, when nothing is chosen any more.
     var centre by remember { mutableStateOf(state.chosen) }
-    state.chosen?.let { centre = it }
+    var offering by remember { mutableStateOf(false) }
+    state.chosen?.let {
+        centre = it
+        offering = state.round.isNotEmpty()
+    }
     AnimatedVisibility(
         state.chosenSheet != null && !state.busy && side == 0.dp,
         enter = fadeIn() + slideInVertically { it / 3 },
         exit = fadeOut() + slideOutVertically { it / 3 },
         modifier = lead,
     ) {
-        AnimatedContent(centre, transitionSpec = { fadeIn() togetherWith fadeOut() }, modifier = Modifier.widthIn(max = 480.dp)) { id ->
-            MapCards(
+        // Null while the suggestions are gone through, whose cards are not one note's.
+        AnimatedContent(centre.takeIf { !offering }, transitionSpec = { fadeIn() togetherWith fadeOut() }, modifier = Modifier.widthIn(max = 480.dp)) { id ->
+            if (id == null) OfferCards(state, look, onOpen, asks.actions, side = peek)
+            else MapCards(
                 state,
                 look,
                 id,
                 onOpen = onOpen,
-                onLink = { other ->
-                    val from = state.map.find(id)?.let { state.map.sheets[it].note } ?: return@MapCards
-                    val to = state.map.sheets.getOrNull(other.sheet)?.note ?: return@MapCards
-                    asks.onLink(from.id, to.id, noteName(to, strings))
-                },
+                actions = asks.actions,
                 side = peek,
+                onMoveTo = asks.onMoveTo,
             )
         }
     }
@@ -307,6 +329,42 @@ private fun BoxScope.Controls(
         exit = fadeOut() + scaleOut(targetScale = 0.96f) + slideOutVertically { it / 6 },
         modifier = lead,
     ) { MapOptions(state, tallest = 420.dp, Modifier.padding(horizontal = Gutter).widthIn(max = 420.dp).fillMaxWidth()) }
+    // Over the whole map, what it noticed: no more than a line, and only when there is something.
+    val offered = state.offered.size
+    var many by remember { mutableIntStateOf(offered) }
+    if (offered > 0) many = offered
+    val room = 48.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+    val under by animateFloatAsState(if (offered > 0 && side == 0.dp) room.value + 8f else 0f)
+    val speaking = asks.actions.speaking
+    SideEffect {
+        state.offerRoom = under
+        state.saidRoom = if (speaking) SAID_ROOM else 0f
+    }
+    AnimatedVisibility(
+        offered > 0 && state.atHome && state.chosenSheet == null && !state.busy && state.carried == null && state.hits == null && side == 0.dp,
+        enter = fadeIn() + slideInVertically { it / 2 },
+        exit = fadeOut() + slideOutVertically { it / 2 },
+        modifier = lead.padding(horizontal = Gutter),
+    ) {
+        GlassSurface(CircleShape, SheafTheme.extras.searchBar, Modifier.squish(), elevation = 3.dp) {
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) {
+                        state.goRound(state.offered.map { it.related }, 0)
+                        scope.launch { state.forCard()?.let { state.fly(it) } }
+                    }
+                    .height(room)
+                    .padding(horizontal = 18.dp)
+                    .testTag("map-offers"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Rounded.AddLink, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                Text(strings.linksOffered(many), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
     MapSearch(state, onChoose)
 }
 
@@ -321,6 +379,7 @@ private fun MapRoom(state: NoteMapState, size: IntSize, top: Dp, bottom: Dp, sid
     val ime = WindowInsets.ime
     LaunchedEffect(window, state.searching) {
         state.window = window
+        state.nameRoom = 14f * density.fontScale
         if (state.searching) snapshotFlow { ime.getBottom(density) }.collectLatest { tall ->
             delay(80)
             state.window = window.copy(bottom = maxOf(window.bottom, with(density) { tall.toDp().value } + SEARCH_ROOM))
@@ -335,14 +394,16 @@ private fun BoxScope.SheetNode(state: NoteMapState, look: MapLook, measurer: Tex
     Box(
         Modifier
             .align(AbsoluteAlignment.TopLeft)
-            .size(SHEET_WIDTH.dp, SHEET_HEIGHT.dp)
-            .graphicsLayer {
-                val at = state.camera
-                translationX = (state.window.across(at, sheet.x) - SHEET_WIDTH / 2).dp.toPx()
-                translationY = (state.window.down(at, sheet.y) - SHEET_HEIGHT / 2).dp.toPx()
-                scaleX = at.scale
-                scaleY = at.scale
-                rotationZ = sheetTilt(sheet, at.scale)
+            // It takes no room of its own, and is laid out anew as the map moves: a frame of that composes nothing.
+            .layout { measurable, _ ->
+                val at = state.nodePaper(i)
+                val paper = measurable.measure(Constraints.fixed(at.width.dp.roundToPx().coerceAtLeast(1), at.height.dp.roundToPx().coerceAtLeast(1)))
+                layout(0, 0) {
+                    paper.placeWithLayer(0, 0) {
+                        translationX = at.left.dp.toPx()
+                        translationY = at.top.dp.toPx()
+                    }
+                }
             }
             .noteContainer(sheet.note.id, paperColor(look, sheet, i, state), 11.dp, onMap = true)
             .mapSheet(state, look, measurer, i),
@@ -354,14 +415,15 @@ private fun BoxScope.SheetNode(state: NoteMapState, look: MapLook, measurer: Tex
  * no touches; those are the map's own.
  */
 @Composable
-private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Int) -> Unit, onOpen: (Int) -> Unit, onGo: (Int) -> Unit) {
+private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Int) -> Unit, onOpen: (Int) -> Unit, onGo: (Int) -> Unit, onMoveTo: ((NoteId) -> Unit)?) {
     val strings = SheafTheme.strings
+    val density = LocalDensity.current.density
     var marks by remember { mutableStateOf<Marks?>(null) }
     LaunchedEffect(state) {
-        snapshotFlow { Triple(state.map, state.camera, state.window) to (state.moving to state.until) }.collectLatest { (at, how) ->
-            if (how.first) return@collectLatest
+        snapshotFlow { Triple(state.map, state.camera, state.window) to listOf(state.moving, state.until, state.chosen, state.hits, state.lens) }.collectLatest { (at, how) ->
+            if (how[0] == true) return@collectLatest
             delay(MARKS_AFTER_MS)
-            marks = marksOf(state)
+            marks = marksOf(state, density)
         }
     }
     val shown = marks?.takeIf { it.map === state.map } ?: return
@@ -374,6 +436,7 @@ private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Int
                     Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(at.left.dp, at.top.dp).size(at.width.dp, at.height.dp).testTag("map-island:${island.kind.key}").semantics {
                         contentDescription = strings.islandWithNotes(look.islandNames.getOrElse(i) { "" }, island.sheets.count(state::there))
                         heading()
+                        traversalIndex = i + 0.5f
                         onClick { onGo(i); true }
                     },
                 )
@@ -384,11 +447,16 @@ private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Int
             key(sheet.note.id.value) {
                 Box(
                     Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(at.left.dp, at.top.dp).size(at.width.dp, at.height.dp).testTag("map-sheet:${sheet.note.id.value}").semantics {
-                        contentDescription = listOf(look.names.getOrElse(i) { "" }, look.islandNames.getOrElse(sheet.island) { "" }, if (sheet.links > 0) strings.neighbours(map.threads(i).size) else strings.noNeighbours).joinToString(if (strings.rightToLeft) "، " else ", ")
+                        contentDescription = listOf(look.names.getOrElse(i) { "" }, look.islandNames.getOrElse(sheet.island) { "" }, strings.around(map.threads(i).size, map.hints(i).size.takeIf { state.offers } ?: 0)).joinToString(if (strings.rightToLeft) "، " else ", ")
                         role = Role.Button
                         selected = state.chosen == sheet.note.id
                         onClick(strings.chooseOnMap) { onChoose(i); true }
-                        customActions = listOf(CustomAccessibilityAction(strings.openNote) { onOpen(i); true })
+                        customActions = listOfNotNull(
+                            CustomAccessibilityAction(strings.openNote) { onOpen(i); true },
+                            onMoveTo?.let { CustomAccessibilityAction(strings.moveToFolder) { it(sheet.note.id); true } },
+                        )
+                        // Island by island, whatever lies above what.
+                        traversalIndex = sheet.island + 1f
                     },
                 )
             }
@@ -398,7 +466,7 @@ private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Int
 
 private class Marks(val map: NoteMap, val islands: List<Pair<Int, androidx.compose.ui.geometry.Rect>>, val sheets: List<Pair<Int, androidx.compose.ui.geometry.Rect>>)
 
-private fun marksOf(state: NoteMapState): Marks {
+private fun marksOf(state: NoteMapState, density: Float): Marks {
     val map = state.map
     val window = state.window
     val at = state.camera
@@ -409,7 +477,12 @@ private fun marksOf(state: NoteMapState): Marks {
         val place = androidx.compose.ui.geometry.Rect(window.across(at, island.left), window.down(at, island.top) - 24f, window.across(at, island.right), window.down(at, island.top))
         (i to place).takeIf { place.overlaps(seen) }
     }
-    val sheets = map.landmarks.asSequence().filter(state::there).map { it to state.placeOf(map.sheets[it], at) }.filter { seen.contains(it.second.center) }.take(MARKS_MOST).toList()
+    // Those with their names on lie over the others, and what they cover can't be touched.
+    val papers = state.papers.associate { it.sheet to androidx.compose.ui.geometry.Rect(it.at.left / density, it.at.top / density, it.at.right / density, it.at.bottom / density) }
+    val sheets = map.landmarks.asSequence().filter(state::there).mapNotNull { i ->
+        val place = papers[i] ?: state.placeOf(map.sheets[i], at)
+        (i to place).takeIf { seen.contains(place.center) && (i in papers || papers.values.none { it.contains(place.center) }) }
+    }.take(MARKS_MOST).toList()
     // Island by island, as they are read.
     return Marks(map, islands, sheets.sortedBy { map.sheets[it.first].island })
 }
@@ -425,7 +498,9 @@ private fun MapTopBar(state: NoteMapState, look: MapLook, onClose: () -> Unit, o
     ) {
         RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, strings.closeMap, onClose, Modifier.testTag("map-close"))
         val island = state.island
-        val name = if (island == null) strings.allNotes else look.islandNames.getOrElse(island) { "" }
+        val hand = state.carried
+        val called = if (island == null) strings.allNotes else look.islandNames.getOrElse(island) { "" }
+        val name = if (hand == null || hand.landing) called else if (hand.over == null) strings.dropSomewhere else strings.dropOn(called)
         val count = if (island == null) state.map.sheets.indices.count(state::there) else state.map.islands[island].sheets.count(state::there)
         val until = state.until
         if (until != null && !state.choosing) Box(Modifier.weight(1f)) {
@@ -443,7 +518,7 @@ private fun MapTopBar(state: NoteMapState, look: MapLook, onClose: () -> Unit, o
                     ) {
                         if (dot != null) Box(Modifier.size(12.dp).background(dot, RoundedCornerShape(3.dp)))
                         Text(name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (!narrow) Text(count.toString(), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        if (!narrow && (hand == null || hand.landing)) Text(count.toString(), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                 }
             }
@@ -466,6 +541,7 @@ private fun PastPill(month: String, count: Int, onNow: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     Row(
         Modifier
+            .squish()
             .height(48.dp)
             .clip(CircleShape)
             .background(scheme.tertiaryContainer)
@@ -539,8 +615,14 @@ private fun BoxScope.MapSearch(state: NoteMapState, onChoose: (Int) -> Unit) {
 
 /** How large, at the most, a note that was zoomed in on is when its page closes: still a sheet among others. */
 private const val MOST_AFTER = 1.2f
-private const val MARKS_AFTER_MS = 160L
+private const val MARKS_AFTER_MS = 320L
 private const val MARKS_MOST = 60
+
+/** How tall a snackbar is over the cards, in dp, with two lines in it. */
+private const val SAID_ROOM = 84f
+
+/** A sheet that was put down is given up on after this, should its note not have moved. */
+private const val LANDING_MS = 1_500L
 
 /** The room of the search field over the keyboard, in dp. */
 private const val SEARCH_ROOM = 76f

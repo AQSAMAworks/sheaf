@@ -185,8 +185,9 @@ import kotlinx.coroutines.Job
 import app.sheaf.core.designsystem.bundledFamily
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.runtime.withFrameNanos
-import app.sheaf.feature.notes.linkWithUndo
+import app.sheaf.feature.notes.map.MapActions
 import app.sheaf.feature.notes.map.MapAsks
+import app.sheaf.feature.notes.map.mapCardHeight
 import app.sheaf.feature.notes.map.NoteMapPane
 import app.sheaf.feature.notes.map.NoteMapReader
 import app.sheaf.feature.notes.map.NoteMapState
@@ -440,6 +441,8 @@ private fun Shell(
         // The map under a note that two fingers are closing, before it is where the app is.
         var mapUnder by remember { mutableStateOf(false) }
         var notePinch by remember { mutableStateOf<Float?>(null) }
+        // The wait for the map to be drawn under the note; the fingers may be gone before it ends.
+        var pinchBegins by remember { mutableStateOf<Job?>(null) }
 
         fun openMap() {
             map.arrive(route.view.toView(), from = route.openNote)
@@ -456,6 +459,9 @@ private fun Shell(
         // From a note to where it lies: its page shrinks into its sheet, whose neighbours are lit.
         fun showOnMap(id: NoteId) {
             if (route.map) map.bring(id) else map.arrive(from = id)
+            // A search the note was opened from would lie over the map.
+            pane.closeSearch()
+            pane.clearSelection()
             if (layout.twoPane) {
                 route = route.copy(map = true)
                 return
@@ -543,11 +549,6 @@ private fun Shell(
 
         fun closeDetail() {
             route = route.copy(detail = null)
-        }
-
-        // Two notes the map offered to link, with Undo.
-        fun linkOnMap(from: NoteId, to: NoteId, name: String) {
-            scope.launch { linkWithUndo(notes, snackbar, strings, from, to, name) }
         }
 
         // A link in the open note. The field it was in goes with that note, so the shell takes the focus back: Esc and
@@ -1002,7 +1003,7 @@ private fun Shell(
         val mapPanes: @Composable (Dp) -> Unit = { room ->
             MapPanes(
                 map,
-                asks = MapAsks(onOpen = ::open, onLink = { from, to, name -> linkOnMap(from, to, name) }, onClose = ::closeMap),
+                asks = MapAsks(onOpen = ::open, actions = remember(notes, snackbar, strings, scope) { MapActions(notes, snackbar, strings, scope) }, onClose = ::closeMap),
                 room = room,
                 detailEntry = route.detail,
                 snackbar = snackbar,
@@ -1048,14 +1049,17 @@ private fun Shell(
                             first = false,
                             onBegin = {
                                 if (route.map) map.bring(id!!) else map.arrive(from = id)
+                                pane.closeSearch()
+                                pane.clearSelection()
                                 mapUnder = true
-                                scope.launch {
+                                pinchBegins = scope.launch {
                                     repeat(3) { withFrameNanos { } }
-                                    if (mapUnder) notePinch = 0f
+                                    notePinch = 0f
                                 }
                             },
                             onMove = { if (notePinch != null) notePinch = it },
                             onEnd = { enough ->
+                                pinchBegins?.cancel()
                                 if (enough) route = route.copy(map = true, detail = null)
                                 notePinch = null
                                 scope.launch {
@@ -1290,7 +1294,7 @@ private fun MapPanes(map: NoteMapState, asks: MapAsks, room: Dp, detailEntry: De
     LaunchedEffect(map) { map.standOpen() }
     Box(Modifier.fillMaxSize().clipToBounds()) {
         NoteMapPane(map, open = true, asks = asks, top = top, bottom = 24.dp, side = if (detailEntry != null) wide + 8.dp else 0.dp, beside = detailEntry is DetailKey.Note)
-        SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (map.chosen != null && detailEntry == null) mapCardHeight() + 36.dp else 0.dp))
         val page = MaterialTheme.shapes.extraLarge
         AnimatedVisibility(
             detailEntry != null,

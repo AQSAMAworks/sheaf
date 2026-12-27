@@ -9,14 +9,16 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -46,9 +48,12 @@ internal abstract class NoteMapShots {
     internal fun asked(name: String) = System.getProperty("sheaf.shots").orEmpty().trim().let { it.isNotEmpty() && (it in name || name in it) }
 
     internal fun ComposeUiTest.openMap() {
-        onNodeWithTag("dock:map").performClick()
+        onNodeWithTag("dock:map").tap()
         rest()
     }
+
+    /** With a finger: a click would leave the mouse lying on what comes up next. */
+    internal fun SemanticsNodeInteraction.tap() = performTouchInput { click() }
 
     internal fun ComposeUiTest.rest() {
         settleUi()
@@ -64,6 +69,9 @@ internal abstract class NoteMapShots {
     internal fun ComposeUiTest.swipeCard(rtl: Boolean) {
         onNodeWithTag("map-cards").performTouchInput { if (rtl) swipeRight(left + 40f, right - 40f, 180) else swipeLeft(right - 40f, left + 40f, 180) }
         rest()
+        // There is no touch mode here, in which nothing shows that it has the keys.
+        onAllNodes(isFocusable() and hasAnyAncestor(hasTestTag("note-map"))).onFirst().performSemanticsAction(SemanticsActions.RequestFocus)
+        rest()
     }
 
     internal fun walk(name: String, rtl: Boolean, width: Int = 390, height: Int = 844, fontScale: Float = 1f, seed: () -> MapLibrary) {
@@ -77,25 +85,29 @@ internal abstract class NoteMapShots {
             keepShot("$name-2-chosen")
             swipeCard(rtl)
             keepShot("$name-3-neighbour")
-            repeat(5) { swipeCard(rtl) }
-            keepShot("$name-4-offered")
-            onNodeWithTag("map-home").performClick()
+            onNodeWithTag("map-home").tap()
             rest()
-            onNodeWithTag("map-options").performClick()
+            // One after the other, what the map suggests.
+            onNodeWithTag("map-offers").tap()
+            rest()
+            keepShot("$name-4-offered")
+            onNodeWithTag("map-home").tap()
+            rest()
+            onNodeWithTag("map-options").tap()
             rest()
             keepShot("$name-5-options")
-            onNodeWithTag("map-options").performClick()
+            onNodeWithTag("map-options").tap()
             rest()
-            onNodeWithTag("dock:search").performClick()
+            onNodeWithTag("dock:search").tap()
             rest()
             onNodeWithTag("map-search").performTextInput(if (rtl) "إسطنبول" else "Istanbul")
             rest()
             keepShot("$name-6-search")
-            onAllNodes(hasContentDescription((if (rtl) ArabicStrings else EnglishStrings).closeSearch)).onFirst().performClick()
+            onAllNodes(hasContentDescription((if (rtl) ArabicStrings else EnglishStrings).closeSearch)).onFirst().tap()
             rest()
             // Close enough to read, by two fingers.
             choose(library, 7)
-            onNodeWithTag("note-map").performTouchInput { pinch(center + Offset(-60f, -240f), center + Offset(-120f, -300f), center + Offset(60f, -120f), center + Offset(120f, -60f), 300) }
+            onNodeWithTag("note-map").performTouchInput { pinch(center + Offset(-60f, -240f), center + Offset(-90f, -270f), center + Offset(60f, -120f), center + Offset(90f, -90f), 300) }
             rest()
             keepShot("$name-7-near")
             onNodeWithTag("map-cards").performTouchInput { click(percentOffset(0.5f, 0.4f)) }
@@ -129,6 +141,67 @@ internal class NoteMapShotsLarge : NoteMapShots() {
     fun shots() = walk("map-font130", rtl = true, fontScale = 1.3f) { MapLibrary.of(months = 14, arabic = true) { arabic() } }
 }
 
+/** What comes up less often: a note without links, a sheet in the hand, a suggestion taken, a search that finds nothing. */
+internal class NoteMapShotsMore : NoteMapShots() {
+    @Test
+    fun shots() {
+        if (!asked("map-more")) return
+        val library = MapLibrary.of(months = 14) { copy(theme = ThemeMode.Light) }
+        library.app.run(density = 2f) {
+            val s = EnglishStrings
+            openMap()
+            onNodeWithTag("map-offers").tap()
+            rest()
+            onAllNodes(hasText(s.linkThem)).onFirst().tap()
+            mainClock.advanceTimeBy(300)
+            settleUi()
+            keepShot("map-more-1-linked")
+            rest()
+            rest()
+            keepShot("map-more-2-next")
+            onNodeWithTag("map-home").tap()
+            rest()
+            onNodeWithTag("map-island:loose").performSemanticsAction(SemanticsActions.OnClick)
+            rest()
+            keepShot("map-more-2-island")
+            choose(library, 9)
+            keepShot("map-more-3-alone")
+            swipeCard(false)
+            keepShot("map-more-4-beside")
+            // To another island by hand.
+            val at = onNodeWithTag("map-sheet:${library.ids[9].value}").fetchSemanticsNode().boundsInRoot.center
+            onNodeWithTag("note-map").performTouchInput { down(at) }
+            mainClock.advanceTimeBy(700)
+            rest()
+            val island = library.app.folders().first { it.name == "Flat" }
+            val to = onNodeWithTag("map-island:folder:${island.id.value}").fetchSemanticsNode().boundsInRoot.let { Offset(it.center.x, it.bottom + 90f) }
+            onNodeWithTag("note-map").performTouchInput { repeat(8) { i -> moveTo(at + (to - at) * ((i + 1) / 8f)) } }
+            rest()
+            keepShot("map-more-5-carried")
+            onNodeWithTag("note-map").performTouchInput { up() }
+            rest()
+            keepShot("map-more-6-moved")
+            onNodeWithTag("dock:search").tap()
+            rest()
+            onNodeWithTag("map-search").performTextInput("zebra")
+            rest()
+            keepShot("map-more-7-nothing")
+        }
+    }
+
+    @Test
+    fun narrow() {
+        if (!asked("map-more")) return
+        MapLibrary.of(months = 14, arabic = true) { arabic() }.app.run(320, 640, density = 2f, fontScale = 1.3f) {
+            openMap()
+            keepShot("map-more-8-narrow")
+            onNodeWithTag("map-options").tap()
+            rest()
+            keepShot("map-more-9-narrow-options")
+        }
+    }
+}
+
 /** What the options do, and where the map is switched on. */
 internal class NoteMapShotsLens : NoteMapShots() {
     @Test
@@ -137,19 +210,19 @@ internal class NoteMapShotsLens : NoteMapShots() {
         MapLibrary.of(months = 14) { copy(theme = ThemeMode.Light) }.app.run(density = 2f) {
             val s = EnglishStrings
             openMap()
-            onNodeWithTag("map-options").performClick()
+            onNodeWithTag("map-options").tap()
             rest()
-            onNode(hasText(s.colourRecent) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).performClick()
+            onNode(hasText(s.colourRecent) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).tap()
             rest()
             keepShot("map-lens-1-recent")
-            onNode(hasText(s.colourTodos) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).performClick()
+            onNode(hasText(s.colourTodos) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).tap()
             rest()
             keepShot("map-lens-2-todos")
-            onNode(hasText(s.colourFolder) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).performClick()
+            onNode(hasText(s.colourFolder) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).tap()
             onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
             rest()
             keepShot("map-lens-3-past")
-            onNodeWithTag("map-options").performClick()
+            onNodeWithTag("map-options").tap()
             rest()
             keepShot("map-lens-4-past-closed")
         }
@@ -163,8 +236,8 @@ internal class NoteMapShotsWide : NoteMapShots() {
         val library = seed()
         library.app.run(width, height, density = 1.5f) {
             // Under 1200dp the drawer's entry waits in a closed drawer, and the rail has its own.
-            if (width >= 1200) onNodeWithTag("drawer-map").performClick()
-            else onNode(hasText((if (rtl) ArabicStrings else EnglishStrings).noteMap) and hasTestTag("drawer-map").not()).performClick()
+            if (width >= 1200) onNodeWithTag("drawer-map").tap()
+            else onNode(hasText((if (rtl) ArabicStrings else EnglishStrings).noteMap) and hasTestTag("drawer-map").not()).tap()
             rest()
             keepShot("$name-1-home")
             choose(library, 7)
