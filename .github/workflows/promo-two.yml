@@ -1,0 +1,79 @@
+name: Promo film, part two
+
+# Renders promo/two without a graphics card, in many short pieces. Nothing asks for it but a label on a pull request:
+# `render-promo-2` for the whole film, or `render-promo-2:tree,open` for the pictures of some scenes.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: promo-two-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write # Shows scripts/artifacts.py's store which run this is.
+
+jobs:
+  plan:
+    name: Plan
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.label.name, 'render-promo-2') }}
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
+    timeout-minutes: 5
+    outputs:
+      pieces: ${{ steps.cut.outputs.pieces }}
+      whole: ${{ steps.cut.outputs.whole }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: cut
+        env:
+          LABEL: ${{ github.event.label.name }}
+        run: |
+          case "$LABEL" in *:*) scenes=${LABEL#*:}; whole=false ;; *) scenes=; whole=true ;; esac
+          [[ "$scenes" =~ ^[a-z,]*$ ]] || { echo "::error::Not a list of scenes"; exit 1; }
+          echo "pieces=$(cd promo/two && python3 pieces.py "$scenes")" >> "$GITHUB_OUTPUT"
+          echo "whole=$whole" >> "$GITHUB_OUTPUT"
+
+  render:
+    name: ${{ matrix.piece.scene }} ${{ matrix.piece.first }}
+    needs: plan
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        piece: ${{ fromJSON(needs.plan.outputs.pieces) }}
+    env:
+      SCENE: ${{ matrix.piece.scene }}
+      FIRST: ${{ matrix.piece.first }}
+      END: ${{ matrix.piece.end }}
+      STEP: ${{ matrix.piece.step }}
+      SIZE: ${{ matrix.piece.size }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: promo/two/setup.sh "$RUNNER_TEMP/venv"
+      - run: |
+          out=$RUNNER_TEMP/$SCENE; python=$RUNNER_TEMP/venv/bin/python; piece=$SCENE-$STEP-$(printf %05d "$FIRST").mp4
+          "$python" promo/two/render.py "$SCENE" "$FIRST" "$END" "$out" --step "$STEP" --spp 16 --size "$SIZE" --blur .9 | grep "^$SCENE"
+          "$python" promo/two/grade.py --film "$out" "$STEP" "$piece"
+          python3 -B scripts/artifacts.py put "promo-two-$SCENE-$FIRST" "$piece"
+
+  join:
+    name: Join
+    needs: [plan, render]
+    if: ${{ needs.plan.outputs.whole == 'true' }}
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
+    timeout-minutes: 30
+    env:
+      PIECES: ${{ needs.plan.outputs.pieces }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: promo/two/setup.sh "$RUNNER_TEMP/venv" "$RUNNER_TEMP/bloodshot"
+      - run: |
+          for name in $(jq -r '.[] | "promo-two-\(.scene)-\(.first)"' <<< "$PIECES"); do
+            python3 -B scripts/artifacts.py get "$name" --to "$RUNNER_TEMP/plates"
+          done
+          PYTHON=$RUNNER_TEMP/venv/bin/python promo/two/join.sh "$RUNNER_TEMP/plates" "$RUNNER_TEMP/bloodshot" sheaf-promo-2.mp4
+      - run: python3 -B scripts/artifacts.py put sheaf-promo-2 sheaf-promo-2.mp4 --hours 336
