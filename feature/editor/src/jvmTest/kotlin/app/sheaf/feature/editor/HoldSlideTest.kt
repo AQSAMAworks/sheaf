@@ -93,6 +93,8 @@ class HoldSlideTest {
         waitForIdle()
         var at = start
         for (label in through) {
+            // Ticks closer together than a hand can move are left out, by the real clock (GatedHaptics).
+            Thread.sleep(40)
             val to = middle(label)
             onNodeWithContentDescription(from).performTouchInput { repeat(6) { moveBy((to - at) / 6f) } }
             at = to
