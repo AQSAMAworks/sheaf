@@ -117,7 +117,7 @@ def rule(x, y, w, t0, off, h=5, color=GOLD, dur=.35):
 
 # ── what is said, and where ─────────────────────────────────
 def sheet():
-    cut = {n: (a / 60, b / 60) for n, (a, b) in CUTS.items()}; e = lambda n: cut[n][1] - .16
+    cut = {n: (a / 60, b / 60) for n, (a, b) in CUTS.items()}; e = lambda n: cut[n][1] - .25
     # open: a caret waits, as it did at the end of part one.
     ITEMS.append((0, 1.2, lambda pg, t: bar(pg, 160, 520, 6, 96, 1 if t < .35 or .75 < t < 1.12 else 0)))
     h = W("02", "open"); say("01", 0, 2, 110, 520, 88, h - .95); say("01", 2, 5, 110, 615, 88, h - .92)
@@ -163,12 +163,12 @@ def sheet():
     # plugins
     off = e("plugins"); say("19", 0, 3, 640, 120, 72, off, .5); say("19", 3, 6, 640, 210, 84, off, .5); note("10,683 on 21 November 2026", 700, 256, W("19", "plugins"), off); say("19", 6, 9, mark("plugins", "zero", 0, 130), 0, 72, off, .5, gold=(2,))
     # wool
-    q = W("21", "It's") - .12; off = e("wool"); say("20", 0, 5, 960, 965, 84, q, .5); say("20", 5, 9, 960, 1040, 56, q, .5); v = W("21", "I") - .1; say("21", 0, 2, 960, 985, 110, v, .5, gold=(1,)); say("21", 2, 6, 960, 510, 120, off, .5, ink=PALE); say("21", 6, 10, 960, 640, 120, off, .5, ink=PALE); DIMS.append((v, cut["wool"][1], .62)); note("a sketch of the idea, not Obsidian's own picture", 1880, 1050, S("20") + .3, v, align=1., size=20)
+    q = W("21", "It's") - .3; off = e("wool"); say("20", 0, 5, 960, 965, 84, q, .5); say("20", 5, 9, 960, 1040, 56, q, .5); v = W("21", "I") - .1; say("21", 0, 2, 960, 985, 110, v, .5, gold=(1,)); say("21", 2, 6, 960, 510, 120, off, .5, ink=PALE); say("21", 6, 10, 960, 640, 120, off, .5, ink=PALE); DIMS.append((v, cut["wool"][1], .62)); note("a sketch of the idea, not Obsidian's own picture", 1880, 1050, S("20") + .3, v, align=1., size=20)
     # linked
     off = e("linked"); say("22", 0, 3, 1010, 890, 76, off, gold=(2,)); say("22", 3, 6, 1010, 965, 60, off); say("22", 6, 11, 1010, 1035, 60, off, gold=(0, 1, 2)); note("the app today, recorded", 170, 1050, W("22", "knows"), off, size=20)
     # web
     off = e("web"); p = W("24", "What") - .15; say("23", 0, 4, 960, 985, 100, p, .5, gold=(1, 2, 3)); off2 = W("25", "Finally") - .1
-    say("24", 0, 3, 345, 74, 54, S("25") - .15, .5); say("24", 3, 6, 1560, 74, 54, S("25") - .15, .5); say("24", 6, 11, 960, 1050, 54, S("25") - .15, .5, gold=(3,))
+    say("24", 0, 3, 345, 74, 54, S("25") - .15, .5); say("24", 3, 6, 1560, 74, 54, S("25") - .15, .5); say("24", 6, 12, 960, 1050, 54, S("25") - .15, .5, gold=(3,))
     note("a sketch of what is next: not in the app yet", 960, 42, W("23", "pull"), S("25") - .2, align=.5, size=20)
     # end
     x = W("26", "next") - .35; say("25", 0, 6, 960, 1000, 74, x, .5, gold=(5,)); say("25", 6, 7, 960, 1062, 64, x, .5, gold=(0,)); off = TOTAL - .8

@@ -74,7 +74,8 @@ python promo/two/farm.py ~/plates                # --step 1 for sixty pictures a
 promo/two/join.sh ~/plates ~/bloodshot sheaf-promo-2.mp4
 ```
 
-After changing a camera or the timeline, run `python marks.py` again. To look at single frames without a card:
+After changing a camera or the timeline, run `python marks.py` again, and `python flash.py film.mp4` on the result: it
+measures flashing that may harm people with photosensitive epilepsy. To look at single frames without a card:
 `python render.py web 0 1 look --frames 5600 --size 640x360 --spp 10`, then `python grade.py look/*.exr sheet.png`.
 
 What it claims:

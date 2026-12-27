@@ -168,12 +168,13 @@ def line(s, a, b):
 # ── eight milliseconds ──────────────────────────────────────
 @scene
 def tunnel(s, a, b):
-    s.floor(-1.9, rough=.12, bump=.05); eight = W("07", "eight"); gap = 1.6
+    # Under three frames a second reach the eye, and they dim as they do: more of them would flash in a way that harms some people.
+    s.floor(-1.9, rough=.12, bump=.05); eight = W("07", "eight"); gap = 2.8
     m = s.lit(name="frame"); first = s.frame(4.4, 2.6, .05, .20, .045, m, .010); s.scene.collection.objects.unlink(first)
-    cam = lambda t: path(t, [(a, -4.), (a + .5, 0.), (eight - .15, 34.), (eight + 1.1, 48.5), (b + .3, 50.)])
-    for k in range(32):
-        o = s.link(first.copy()); y = k * gap
-        s.move(o, lambda t, y=y, k=k: dict(loc=(0, y, 0), rot=Ry(3.0 * math.sin(k * .16) + 10 * math.sin(k * .05 + t * .8)), color=glow(GOLD if k % 6 == 0 else RED, (4.5 if k % 6 == 0 else 2.6) * (.35 + .65 * math.exp(-abs(y - cam(t) - 7) * .12)))))
+    cam = lambda t: path(t, [(a, 26.), (eight - .15, 42.5), (eight + 1.1, 48.5), (b + .3, 50.)])
+    for k in range(10):
+        o = s.link(first.copy()); y = 24.4 + k * gap
+        s.move(o, lambda t, y=y, k=k: dict(loc=(0, y, 0), rot=Ry(4.5 * math.sin(k * .28) + 10 * math.sin(k * .09 + t * .8)), color=glow(GOLD if k % 4 == 2 else RED, (4.0 if k % 4 == 2 else 2.6) * (.35 + .65 * math.exp(-abs(y - cam(t) - 9) * .10)) * lerp(.10, 1, sm(y - cam(t), 3.2, 8.)))))
     n, _ = s.letters("8 ms", 2.3, .55, s.mat("hotgold", (1., .48, .10), .26, .9, glow=.22, glow_color=(1., .40, .06)), align=.5); Y = 60.5
     for i, (o, p) in enumerate(n): s.move(o, lambda t, p=p, i=i: dict(loc=(p.x, Y, -1.9 + 1.12 + p.z * 1), rot=Rz(25 * (1 - spring(t, eight - .25 + .05 * i, .7, .7)))))
     s.area((-5, Y - 5, 4), (0, Y, 0), (2, 3), 900, (1., .5, .34)); s.area((4.5, Y + 4, 2.5), (0, Y, 0), (1, 5), 900, (1., .06, .05)); s.area((0, Y - 1, 5), (0, Y, 0), (6, .4), 500, (1., .7, .45))
