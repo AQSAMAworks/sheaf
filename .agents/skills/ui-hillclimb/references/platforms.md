@@ -1,20 +1,27 @@
-# Sheaf platform profile for `ui-hillclimb`
+# Platform profiles for `ui-hillclimb`
 
-Sheaf is one Kotlin Multiplatform codebase: Compose Multiplatform UI in `:app:shared` and `:feature:*`, shipped on
-Android and desktop (JVM). Each note is a Loro document in the Rust core (`crates/sheaf-core`), reached through
-`:core:engine`. The desktop JVM renders the same composables as Android, so screenshots are taken there; Android-only
-behaviour is checked in CI and on a device.
+Starting points for a repo without its own `docs/design/hillclimb.md`.
 
-| Area | How |
-|---|---|
-| **Capture harness** | JVM screenshot tests that render each screen and state with `runComposeUiTest` / `ImageComposeScene` and write PNGs plus a manifest to `build/hillclimb/`. Use the repo's screenshot task if AGENTS.md names one; if the harness doesn't exist yet, building it is the first step of Phase 1. Seed notes through `NoteDocument` with synthetic content (long notes, nested blocks, code, Arabic with English inside). Before the first capture check the typeface: `fc-match "Noto Sans"` or the capture itself must show Roboto with Noto Sans Arabic, as on a phone, not DejaVu Sans (`apt-get install fonts-roboto fonts-noto-core`, then a `fonts.conf` rule that puts Roboto first). A review of the wrong font scores spacing, weight and truncation nobody will see. |
-| **Required variants** | Widths 320dp, 390×844, 840dp and desktop 1280; light and dark; `ar` (RTL) and `en`; font scale 1.3 on key screens. Narrow the run while iterating; run the full matrix for round captures. Arabic is real translated copy from the string resources, never mirrored English. |
-| **Fast per-round checks** | `./gradlew build` and `cargo test --workspace`; `cargo clippy --all-targets -- -D warnings` and `scripts/generate-bindings.sh` (then `git diff --exit-code core/engine/src/jvmShared`) when `crates/` changed. In a cloud session that can't reach Google's Maven, Gradle runs only in CI: push and read the run. |
-| **Release check** | `./gradlew :app:android:assembleRelease` (R8 on, baseline profile) and `:app:desktop:packageDistributionForCurrentOS`, plus the CI workflow on the PR. |
-| **Navigation & Back** | Predictive Back on Android and Esc on desktop close sheets, menus and dialogs before leaving a destination; deep and share links land on the right note; no trapped Back at the root. |
-| **Input & keyboard** | Visible focus and full keyboard use on desktop (shortcuts for formatting, block moves, search), dialogs trap and restore focus, touch targets ≥ 48dp, IME insets on forms and in the editor, caret and selection correct across styled runs and RTL/LTR mixes, bidi isolation for numbers, code and links inside Arabic text. |
-| **Lifecycle & runtime** | Documents opened and closed with their screen; edits survive process death and window close; engine work off the main thread; a sync merge arriving mid-edit keeps the caret and never loses typed text. |
-| **Data & privacy boundaries** | All note content through `NoteDocument`; nothing synced without the user's setup; no note text in logs or crash reports; only synthetic data in committed screenshots. |
-| **Preview & delivery** | The PR's CI run builds the Android APK and runs every test; desktop runs locally with `./gradlew :app:desktop:run`. Don't start a local Android emulator from a cloud session. |
-| **Sheaf's commands** | App screens: `./gradlew :app:shared:jvmTest --tests '*Screenshots*'` into `app/shared/build/hillclimb/`, narrowed with `-Dsheaf.shots=<text>`. Editor, canvas and exports: `:feature:editor:jvmTest --tests '*Screenshots*'` into `feature/editor/build/hillclimb/`. Each full run takes several minutes: run it in the background, and use `--parallel --continue` when building several modules. |
-| **References** | Screenshots of comparable apps for calibration stay in the gitignored `build/`; never commit them. Take their essence (hierarchy, density, number of steps), never their look, icons, names or artwork. |
+## Web
+
+- **Capture harness:** Playwright headless script (`1440×900` desktop + `390×844` mobile) against real dev/preview server with dense seeded data.
+- **Required viewports & variants:** `1440×900`, `390×844`, dark/light, real translated RTL (`dir="rtl"` + `lang="ar"`), text-zoom/large font, modals/drawers/`⌘K`/errors.
+- **Fast per-round checks:** Typecheck (`tsc`), linter, unit tests, automated horizontal-overflow check (`scrollWidth <= clientWidth`).
+- **Release / minification check:** Production build (`vite build` / `next build`), bundle size sanity, strict CSP, no hard-coded preview origins in prod config.
+- **Navigation & Back:** Real browser history entries (`pushState`, never `replaceState` for detail views); mobile Back closes modal/drawer before leaving route; single `<h1>`.
+- **Input, IME & gestures:** `:focus-visible`, keyboard trap/restore on dialogs, `⌘K` shortcuts, touch targets `≥ 44px`.
+- **Lifecycle & runtime:** Abort stale fetches, pin dialog/form targets across background refreshes, optimistic concurrency, uncertain-write recovery.
+- **Security boundaries:** Auth/MFA, server-enforced authorization & RLS, strict CSP (self-hosted fonts), CORS allowlist via secrets.
+- **Preview & delivery:** Isolated preview deploy (separate worker/domain, Access recommended, teardown steps documented).
+
+## Android (Kotlin, Jetpack Compose, Material 3)
+
+- **Capture harness:** Headless JVM Robolectric + Roborazzi (`:app:testDebugUnitTest --tests '*Screenshots*' -Proborazzi.record`), no local emulator required.
+- **Required viewports & variants:** `360dp` smallest width + `411dp` typical phone (+ `840dp+` tablet if adaptive), dark/light, real `ar-ldrtl` locale qualifiers (not `LocalLayoutDirection` alone), `fontScale` `1.3f`/`2.0f`, IME-open / dock-expanded states.
+- **Fast per-round checks:** `scripts/check_repository.py` (or equivalent), `:app:lintDebug`, JVM unit tests, `:app:compileDebugAndroidTestKotlin`. Run lint **every round**—it catches Compose bugs (`LocalContextGetResourceValueCall`) that compile misses.
+- **Release / minification check:** Minified `assemblePreview` / `assembleRelease` (R8). **Invariant:** persisted/navigation keys and enums must use fixed string tags or `-keepclassmembers enum`, never `::class.simpleName` or unguarded `.name`.
+- **Navigation & Back:** Priority stack: modal overlay → drawer → active selection → pushed screen → **natural system Back at root** (never trap users when a service owns background state).
+- **Input, IME & gestures:** Audit gesture collisions (drawer swipe vs `SwipeToDismissBox` / horizontal scroll), never float FABs over active text/terminal cells, verify explicit IME show **and** hide (`hideSoftInputFromWindow`), preserve LTR for code/terminal/physical key docks in RTL, isolate mixed-direction technical strings (`ltr(...)`).
+- **Lifecycle & runtime:** Survive rotation/recreation/locale change (`ViewModel` / `rememberSaveable`), launch durable work on `viewModelScope`/service scope (not `rememberCoroutineScope`), avoid off-vsync `delay(16L)` loops (use M3 indicators or lifecycle-aware vsync).
+- **Security boundaries:** Exported components/providers, intent/URI validation (`http`/`https` only with user confirmation), private storage scoping, no secrets/binary streams in logs.
+- **Preview & delivery:** CI Preview APK link + concise real-device checklist from the Behavior Matrix (IME, gestures, haptics, OEM background, performance remain unverified until phone-tested).
