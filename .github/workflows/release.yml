@@ -34,8 +34,8 @@ on:
         default: ""
 
 permissions:
-  actions: read
   contents: read
+  id-token: write # Shows scripts/artifacts.py's store which run this is.
   pull-requests: read
 
 concurrency:
@@ -106,8 +106,6 @@ jobs:
 
       - name: Were these files built before?
         id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: python3 -B .ci/tools/scripts/ship.py plan "${{ steps.what.outputs.marker }}"
 
       - name: Then sign nothing anew
@@ -140,23 +138,17 @@ jobs:
           BUNDLE: ${{ inputs.bundle || false }}
         run: .ci/tools/scripts/build-release.sh
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - name: Hand it to the job that signs
         if: steps.reuse.outputs.run == ''
-        with:
-          name: unsigned
-          path: out/unsigned/
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 1
+        run: python3 -B .ci/tools/scripts/artifacts.py put unsigned out/unsigned --hours 6 --quiet
 
       # What turns a crash report of this build back into names.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - name: Keep the mapping
         if: steps.reuse.outputs.run == ''
-        with:
-          name: mapping-${{ steps.what.outputs.name }}
-          path: out/mapping.txt
-          if-no-files-found: ignore
-          retention-days: ${{ inputs.publish && 90 || 2 }}
+        env:
+          NAME: ${{ steps.what.outputs.name }}
+          HOURS: ${{ inputs.publish && 2160 || 24 }}
+        run: python3 -B .ci/tools/scripts/artifacts.py put "mapping-$NAME" out/mapping.txt --hours "$HOURS" --optional --quiet
 
       # The last step before the action that mounted the disk saves it.
       - name: Let go of the disk
@@ -174,8 +166,8 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
     timeout-minutes: 10
     permissions:
-      actions: read
       contents: write
+      id-token: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -189,11 +181,9 @@ jobs:
       - name: Fetch what was built
         run: |
           if [ -n "$REUSE" ]; then
-            gh run download "$REUSE" --pattern 'release-*' --dir out/found
-            mkdir -p out/signed
-            mv out/found/*/* out/signed/
+            python3 -B scripts/artifacts.py get "${REUSE#*/}" --run "${REUSE%%/*}" --to out/signed
           else
-            gh run download "$GITHUB_RUN_ID" --name unsigned --dir out/unsigned
+            python3 -B scripts/artifacts.py get unsigned --to out/unsigned
           fi
 
       - name: Sign and check
@@ -213,21 +203,14 @@ jobs:
           python3 -B scripts/ship.py sign out/unsigned --out out/signed "${preview[@]}" \
             --package "$PACKAGE" --version "$VERSION" --code "$CODE"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - name: Keep and link it
         id: upload
-        with:
-          name: release-${{ needs.build.outputs.name }}
-          path: out/signed/
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: ${{ inputs.publish && 14 || 2 }} # Previews are kept for two days.
-
-      - name: Say where it is
+        continue-on-error: ${{ inputs.publish || false }} # A release carries its own files.
         env:
-          URL: ${{ steps.upload.outputs.artifact-url }}
+          HOURS: ${{ inputs.publish && 336 || 24 }} # Previews are gone after a day.
         run: |
-          echo "### [Download $NAME]($URL)" >> "$GITHUB_STEP_SUMMARY"
-          [ -z "$REUSE" ] || echo "Built before from the same files, in run $REUSE." >> "$GITHUB_STEP_SUMMARY"
+          python3 -B scripts/artifacts.py put "release-$NAME" out/signed/*.apk out/signed/*.aab out/signed/SHA256SUMS --hours "$HOURS"
+          [ -z "$REUSE" ] || echo "Built before from the same files, in run ${REUSE%%/*}." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish
         if: inputs.publish
@@ -244,9 +227,8 @@ jobs:
 
       - name: Remember what was built
         if: ${{ !inputs.publish }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: passed-${{ needs.build.outputs.marker }}
-          path: ship.toml
-          overwrite: true
-          retention-days: 1 # Must end before the build it points at.
+        continue-on-error: true
+        env:
+          MARKER: ${{ needs.build.outputs.marker }}
+        # Must end before the build it points at.
+        run: python3 -B scripts/artifacts.py pass "$MARKER" "$GITHUB_RUN_ID/release-$NAME" --hours 20
