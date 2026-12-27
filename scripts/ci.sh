@@ -8,7 +8,7 @@ mkdir -p .ci
 rust() {
   set -e
   python3 -B -m unittest discover -s scripts -p 'test_*.py'
-  node --test tools/artifact-store/test/
+  node --test tools/artifact-store/test/*.mjs
   # Cargo's own checks are skipped only while no file they read has changed since they passed on this disk.
   local files stamp=.ci/rust-passed
   files=$(git ls-tree -r HEAD -- crates Cargo.toml Cargo.lock rust-toolchain.toml scripts core/engine/src/jvmShared | sha256sum)

@@ -29,6 +29,6 @@ files in sheaf, curiosity, zero, Black-Android and FAndroidTerminal: change them
 ```sh
 cd tools/artifact-store
 npm ci
-node --test test/
+node --test test/*.mjs
 npx cf deploy        # signed in to the account in cloudflare.config.ts
 ```
