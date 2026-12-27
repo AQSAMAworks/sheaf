@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -183,6 +184,18 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.Job
 import app.sheaf.core.designsystem.bundledFamily
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.runtime.withFrameNanos
+import app.sheaf.feature.notes.map.MapActions
+import app.sheaf.feature.notes.map.MapAsks
+import app.sheaf.feature.notes.map.mapCardHeight
+import app.sheaf.feature.notes.map.NoteMapPane
+import app.sheaf.feature.notes.map.NoteMapReader
+import app.sheaf.feature.notes.map.NoteMapState
+import app.sheaf.feature.notes.map.NoteSurroundings
+import app.sheaf.feature.notes.map.PhoneMap
+import app.sheaf.feature.notes.map.pinchOut
+import app.sheaf.feature.notes.map.rememberNoteMapState
 
 /**
  * Root of the app on every platform: the theme and language from [settings], then the library and the editor
@@ -403,6 +416,9 @@ private fun Shell(
     var pasting by remember { mutableStateOf(false) }
     val detailFocus = remember { DetailFocus() }
     val change: ((AppSettings) -> AppSettings) -> Unit = { settingsRepository.change(it) }
+    val mapped = Experiment.NoteMap in settings.experiments
+    val map = rememberNoteMapState()
+    LaunchedEffect(mapped) { if (!mapped && route.map) route = route.copy(map = false) }
 
     // A closed entry's ViewModels go once its screen has finished leaving.
     LaunchedEffect(route.detail?.key) {
@@ -418,6 +434,47 @@ private fun Shell(
         var fresh by remember { mutableStateOf(emptySet<String>()) }
         // The one among them that opens on its canvas, until it has.
         var sketch by remember { mutableStateOf<String?>(null) }
+
+        // On a phone the map lies over the list; in a window with room for two it takes the list's place, beside the open note.
+        if (mapped) {
+            NoteMapReader(notes, map, wanted = route.map, shape = if (layout.twoPane) (maxWidth - (if (layout == ShellLayout.Medium) RailWidth else PermanentDrawerWidth)) / (maxHeight * 0.85f) else maxWidth / (maxHeight * 0.76f), covered = { !layout.twoPane && stage.cards.covered })
+        }
+        // The map under a note that two fingers are closing, before it is where the app is.
+        var mapUnder by remember { mutableStateOf(false) }
+        var notePinch by remember { mutableStateOf<Float?>(null) }
+        // The wait for the map to be drawn under the note; the fingers may be gone before it ends.
+        var pinchBegins by remember { mutableStateOf<Job?>(null) }
+
+        fun openMap() {
+            map.arrive(route.view.toView(), from = route.openNote)
+            route = route.copy(map = true)
+            pane.closeSearch()
+            pane.clearSelection()
+            scope.launch { drawer.close() }
+        }
+
+        fun closeMap() {
+            route = route.copy(map = false)
+        }
+
+        // From a note to where it lies: its page shrinks into its sheet, whose neighbours are lit.
+        fun showOnMap(id: NoteId) {
+            if (route.map) map.bring(id) else map.arrive(from = id)
+            // A search the note was opened from would lie over the map.
+            pane.closeSearch()
+            pane.clearSelection()
+            if (layout.twoPane) {
+                route = route.copy(map = true)
+                return
+            }
+            mapUnder = true
+            scope.launch {
+                // The map is composed and drawn under the page before that leaves.
+                repeat(3) { withFrameNanos { } }
+                route = route.copy(map = true, detail = null, settingsPage = null)
+                mapUnder = false
+            }
+        }
 
         fun show(view: NoteView) {
             route = route.show(view, layout.twoPane)
@@ -515,8 +572,10 @@ private fun Shell(
         fun startNote(make: suspend () -> NoteId) {
             stage.cards.held = !layout.twoPane
             scope.launch {
-                val view = route.view.toView()
+                // On the map, the folder whose island is in sight.
+                val view = if (route.map) map.folderInSight?.let { NoteView.InFolder(it) } ?: NoteView.All else route.view.toView()
                 val id = make()
+                if (route.map) map.expect(id)
                 when (view) {
                     is NoteView.InFolder -> notes.moveNote(id, view.id)
                     NoteView.Pinned -> notes.setPinned(id, true)
@@ -583,6 +642,7 @@ private fun Shell(
 
         fun search() {
             if (!layout.twoPane) closeDetail()
+            if (route.map) return map.search()
             pane.clearSelection()
             pane.searching = true
         }
@@ -618,13 +678,15 @@ private fun Shell(
             open(id)
         }
 
-        val backStep = backStep(drawer.isOpen, pane.selecting, pane.searching, route, menuOpen = pane.menuOpen)
+        val overMap = route.map && map.busy && (layout.twoPane || route.detail == null)
+        val backStep = backStep(drawer.isOpen, pane.selecting, pane.searching, route, menuOpen = pane.menuOpen, overMap = overMap)
         BackHandler(enabled = backStep != BackStep.None) {
             when (backStep) {
                 BackStep.CloseDrawer -> scope.launch { drawer.close() }
                 BackStep.CloseMenu -> pane.closeMenu()
                 BackStep.ClearSelection -> pane.clearSelection()
                 BackStep.CloseSearch -> pane.closeSearch()
+                BackStep.CloseOverMap -> map.closeTop()
                 BackStep.Navigate -> route.back()?.let { route = it }
                 BackStep.None -> Unit
             }
@@ -647,10 +709,21 @@ private fun Shell(
             onProgress = { noteBack = it },
             onBack = ::leaveDetail,
         )
+        // From the map the same gesture winds back the way to the list: the sheets start on their way to their rows.
+        var mapBack by remember { mutableFloatStateOf(0f) }
+        PredictiveBackHandler(
+            enabled = backStep == BackStep.Navigate && layout == ShellLayout.Compact && route.map && route.detail == null,
+            onProgress = { mapBack = it },
+            onBack = ::closeMap,
+        )
         if (layout == ShellLayout.Compact) {
             LaunchedEffect(stage) {
-                snapshotFlow { route to noteBack }.collectLatest { (at, back) ->
-                    if (back == 0f) stage.go(at.detail) else if (at.back()?.detail == null) stage.drag(back)
+                snapshotFlow { Triple(route, noteBack, notePinch) }.collectLatest { (at, back, pinch) ->
+                    when {
+                        pinch != null -> stage.drag(pinch, NOTE_PINCH_REACH)
+                        back == 0f -> stage.go(at.detail)
+                        at.back()?.detail == null -> stage.drag(back)
+                    }
                 }
             }
         }
@@ -719,7 +792,7 @@ private fun Shell(
         fun escape(event: KeyEvent): Boolean {
             if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) return false
             val editing = detailFocus.editing(route.detail?.key)
-            when (escapeStep(drawer.isOpen, editing, pane.searching, pane.selecting, route, layout, menuOpen = pane.menuOpen)) {
+            when (escapeStep(drawer.isOpen, editing, pane.searching, pane.selecting, route, layout, menuOpen = pane.menuOpen, overMap = overMap, chosenOnMap = map.chosen != null)) {
                 EscapeStep.CloseDrawer -> scope.launch { drawer.close() }
                 EscapeStep.CloseMenu -> pane.closeMenu()
                 EscapeStep.LeaveField -> {
@@ -728,6 +801,8 @@ private fun Shell(
                 }
                 EscapeStep.CloseSearch -> pane.closeSearch()
                 EscapeStep.ClearSelection -> pane.clearSelection()
+                EscapeStep.CloseOverMap -> map.closeTop()
+                EscapeStep.ForgetOnMap -> map.choose(null)
                 EscapeStep.CloseDetail -> leaveDetail()
                 EscapeStep.None -> return false
             }
@@ -755,10 +830,13 @@ private fun Shell(
                 phone = layout == ShellLayout.Compact,
                 onImport = ::importDropped,
                 onManageFolders = ::manageFolders,
+                map = if (mapped && layout == ShellLayout.Compact) PhoneMap(map, open = route.map || mapUnder, back = { mapBack }, onOpen = ::openMap, onClose = ::closeMap) else null,
             )
         }
 
-        val detail: @Composable (DetailKey, Boolean) -> Unit = { entry, stacked ->
+        val detail: @Composable (DetailKey, Boolean) -> Unit = { entry, stackedOver ->
+            // Beside the map a page can be closed too, and the map has the room again.
+            val stacked = stackedOver || route.map
             when (entry) {
                 is DetailKey.Note -> EntryScope(stores, entry.key) {
                     key(entry.id) {
@@ -779,6 +857,8 @@ private fun Shell(
                             media = media,
                             onMapKnown = { change { it.copy(knowsMap = true) } },
                             wide = layout != ShellLayout.Compact,
+                            onShowOnMap = if (mapped) ({ showOnMap(NoteId(entry.id)) }) else null,
+                            surroundings = if (mapped && remember(map, entry.id) { derivedStateOf { map.hasAround(NoteId(entry.id)) } }.value) ({ NoteSurroundings(map, NoteId(entry.id), onClick = { showOnMap(NoteId(entry.id)) }) }) else null,
                             onTrashed = { id ->
                                 scope.launch {
                                     val result = snackbar.showSnackbar(
@@ -883,6 +963,8 @@ private fun Shell(
                 },
                 onFold = { id, fold -> change { it.copy(foldedFolders = if (fold) it.foldedFolders + id else it.foldedFolders - id) } },
                 sync = sync,
+                mapOpen = route.map,
+                onMap = if (mapped) ::openMap else null,
                 sidebar = settings.sidebar,
                 onSidebar = { layout -> change { it.copy(sidebar = layout) } },
                 open = permanent || drawer.targetValue == DrawerValue.Open,
@@ -919,6 +1001,17 @@ private fun Shell(
             Box(Modifier.fillMaxSize().onFocusChanged { detailFocus.changed(entry.key, it.hasFocus) }) { content() }
         }
 
+        val mapPanes: @Composable (Dp) -> Unit = { room ->
+            MapPanes(
+                map,
+                asks = MapAsks(onOpen = ::open, actions = remember(notes, snackbar, strings, scope) { MapActions(notes, snackbar, strings, scope) }, onClose = ::closeMap),
+                room = room,
+                detailEntry = route.detail,
+                snackbar = snackbar,
+                detail = { entry -> focusedDetail(entry) { detail(entry, false) } },
+            )
+        }
+
         // The whole window follows a drag of notes from start to end, so the drag state is reset however it ends.
         val dragEnds = remember(drag) {
             object : DragAndDropTarget {
@@ -943,13 +1036,41 @@ private fun Shell(
                 ShellLayout.Compact -> PushDrawer(
                     drawer = drawer,
                     width = modalDrawerWidth(width),
-                    gesturesEnabled = route.detail == null || drawer.isOpen,
+                    // On the map a finger that moves sideways moves the map.
+                    gesturesEnabled = (route.detail == null && !route.map) || drawer.isOpen,
                     onClose = { scope.launch { drawer.close() } },
                     content = { drawerContent(false) },
                     overPage = { DrawerEdge(drag, drawer, modalDrawerWidth(width)) { open -> scope.launch { if (open) drawer.open() else drawer.close() } } },
                 ) {
                     PhoneScreens(stage, list = { listPane(Modifier.fillMaxSize()) }) { entry ->
-                        focusedDetail(entry) { detail(entry, true) }
+                        val id = (entry as? DetailKey.Note)?.let { NoteId(it.id) }
+                        // Two fingers coming together on a note lead out of it to the map, as they do on the list.
+                        val pinch = Modifier.pinchOut(
+                            enabled = mapped && id != null && !stage.leaving,
+                            first = false,
+                            onBegin = {
+                                if (route.map) map.bring(id!!) else map.arrive(from = id)
+                                pane.closeSearch()
+                                pane.clearSelection()
+                                mapUnder = true
+                                pinchBegins = scope.launch {
+                                    repeat(3) { withFrameNanos { } }
+                                    notePinch = 0f
+                                }
+                            },
+                            onMove = { if (notePinch != null) notePinch = it },
+                            onEnd = { enough ->
+                                pinchBegins?.cancel()
+                                if (enough) route = route.copy(map = true, detail = null)
+                                notePinch = null
+                                scope.launch {
+                                    withFrameNanos { }
+                                    snapshotFlow { stage.phase }.first { it == PhoneStage.Phase.Still }
+                                    mapUnder = false
+                                }
+                            },
+                        )
+                        Box(pinch) { focusedDetail(entry) { detail(entry, true) } }
                     }
                 }
                 ShellLayout.Medium -> ModalNavigationDrawer(
@@ -972,8 +1093,10 @@ private fun Shell(
                             onNewNote = ::newNote,
                             onTemplates = { pane.choosingTemplate = true },
                             currentFolder = (route.view as? ViewKey.Folder)?.let { key -> folders.firstOrNull { it.id.value == key.id } },
+                            mapOpen = route.map,
+                            onMap = if (mapped) ::openMap else null,
                         )
-                        Panes(
+                        if (route.map) mapPanes(width - RailWidth) else Panes(
                             listWidth = listPaneWidth(layout, width)!!,
                             list = { listPane(it) },
                             detailEntry = route.detail,
@@ -991,7 +1114,7 @@ private fun Shell(
                         ) { drawerContent(true) }
                     },
                 ) {
-                    Panes(
+                    if (route.map) mapPanes(width - PermanentDrawerWidth) else Panes(
                         listWidth = listPaneWidth(layout, width)!!,
                         list = { listPane(it) },
                         detailEntry = route.detail,
@@ -1167,6 +1290,35 @@ private fun EdgeTab(drag: LibraryDragState, shown: Boolean, over: Boolean, edge:
 
 /** Room for a phone's toolbar at the foot of a note, which a message leaves clear. */
 private val NoteToolbarRoom = 68.dp
+
+/**
+ * The map in a window with room beside it: it fills everything right of the rail or the drawer, and a note opened from it lies
+ * over its end, a sheet of paper beside the map, which keeps clear of it.
+ */
+@Composable
+private fun MapPanes(map: NoteMapState, asks: MapAsks, room: Dp, detailEntry: DetailKey?, snackbar: SnackbarHostState, detail: @Composable (DetailKey) -> Unit) {
+    val wide = (room * 0.46f).coerceIn(340.dp, 560.dp)
+    // Kept while it goes.
+    var last by remember { mutableStateOf(detailEntry) }
+    if (detailEntry != null) last = detailEntry
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 84.dp
+    LaunchedEffect(map) { map.standOpen() }
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        NoteMapPane(map, open = true, asks = asks, top = top, bottom = 24.dp, side = if (detailEntry != null) wide + 8.dp else 0.dp, beside = detailEntry is DetailKey.Note)
+        SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (map.chosen != null && detailEntry == null) mapCardHeight() + 36.dp else 0.dp))
+        val page = MaterialTheme.shapes.extraLarge
+        AnimatedVisibility(
+            detailEntry != null,
+            enter = fadeIn() + slideInHorizontally { it / 4 },
+            exit = fadeOut() + slideOutHorizontally { it / 4 },
+            modifier = Modifier.align(Alignment.CenterEnd),
+        ) {
+            Surface(Modifier.width(wide + 8.dp).fillMaxHeight().padding(top = 8.dp, bottom = 8.dp, end = 8.dp), shape = page, color = SheafTheme.extras.paper, shadowElevation = 3.dp) {
+                AnimatedContent(last, contentKey = { it?.key }, transitionSpec = { fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90)) }) { entry -> if (entry != null) detail(entry) }
+            }
+        }
+    }
+}
 
 /** The list beside the detail. The detail fades through when it changes; with nothing open it shows [nothingOpen]. */
 @Composable

@@ -102,6 +102,8 @@ data class ShellRoute(
     val detail: DetailKey? = null,
     /** The page open in [DetailKey.Settings], by name; null for its hub. */
     val settingsPage: String? = null,
+    /** The map of the notes is open over the list, which is found under it as it was. */
+    val map: Boolean = false,
 ) {
     val openNote: NoteId? get() = (detail as? DetailKey.Note)?.id?.let(::NoteId)
 
@@ -135,12 +137,13 @@ data class ShellRoute(
 
     /**
      * One step back: the note whose link led to this one, or the settings hub from one of its pages, else close the
-     * detail, else return to All notes; null when there is nowhere left to go.
+     * detail, else close the map, else return to All notes; null when there is nowhere left to go.
      */
     fun back(): ShellRoute? = when {
         detail is DetailKey.Note && followed -> copy(detail = DetailKey.Note(detail.trail.last(), detail.trail.dropLast(1)))
         inSettingsPage -> copy(settingsPage = null)
         detail != null -> copy(detail = null, settingsPage = null)
+        map -> copy(map = false)
         view != ViewKey.All -> copy(view = ViewKey.All)
         else -> null
     }
@@ -209,12 +212,13 @@ fun listPaneWidth(window: ShellLayout, width: Dp): Dp? = when (window) {
 fun modalDrawerWidth(width: Dp): Dp = minOf(360.dp, width - 56.dp)
 
 /** What Back does first. Each step happens alone; the next press goes on to the next one. */
-enum class BackStep { CloseMenu, ClearSelection, CloseSearch, CloseDrawer, Navigate, None }
+enum class BackStep { CloseMenu, ClearSelection, CloseSearch, CloseDrawer, CloseOverMap, Navigate, None }
 
-/** [menuOpen] is the new-note button's menu. */
-fun backStep(drawerOpen: Boolean, selecting: Boolean, searching: Boolean, route: ShellRoute, menuOpen: Boolean = false): BackStep = when {
+/** [menuOpen] is the new-note button's menu; [overMap] says the map's own search or options are open, and in sight. */
+fun backStep(drawerOpen: Boolean, selecting: Boolean, searching: Boolean, route: ShellRoute, menuOpen: Boolean = false, overMap: Boolean = false): BackStep = when {
     drawerOpen -> BackStep.CloseDrawer
     menuOpen -> BackStep.CloseMenu
+    overMap -> BackStep.CloseOverMap
     selecting -> BackStep.ClearSelection
     searching && route.detail == null -> BackStep.CloseSearch
     route.back() != null -> BackStep.Navigate
@@ -223,13 +227,14 @@ fun backStep(drawerOpen: Boolean, selecting: Boolean, searching: Boolean, route:
 }
 
 /** What Esc does first on a keyboard. */
-enum class EscapeStep { CloseDrawer, CloseMenu, LeaveField, CloseSearch, ClearSelection, CloseDetail, None }
+enum class EscapeStep { CloseDrawer, CloseMenu, LeaveField, CloseSearch, ClearSelection, CloseOverMap, ForgetOnMap, CloseDetail, None }
 
 /**
  * Esc closes the nearest thing: an open drawer or the new-note menu (dialogs and menus close themselves first),
  * then leaves a text field in the note, then closes search, then drops the picked notes. With one pane it then
  * goes back from the note; with two panes it goes back only to a note whose link was followed or to the settings hub,
- * and never closes the note beside the list.
+ * and never closes the note beside the list. Over the map it closes what is open there ([overMap]), then the note beside
+ * it, then lets go of the note [chosenOnMap], and then closes the map.
  */
 fun escapeStep(
     drawerOpen: Boolean,
@@ -239,13 +244,18 @@ fun escapeStep(
     route: ShellRoute,
     layout: ShellLayout,
     menuOpen: Boolean = false,
+    overMap: Boolean = false,
+    chosenOnMap: Boolean = false,
 ): EscapeStep = when {
     drawerOpen -> EscapeStep.CloseDrawer
     menuOpen -> EscapeStep.CloseMenu
     editingField -> EscapeStep.LeaveField
+    overMap -> EscapeStep.CloseOverMap
     searching -> EscapeStep.CloseSearch
     selecting -> EscapeStep.ClearSelection
-    (route.detail != null && !layout.twoPane) || route.followed || route.inSettingsPage -> EscapeStep.CloseDetail
+    (route.detail != null && (!layout.twoPane || route.map)) || route.followed || route.inSettingsPage -> EscapeStep.CloseDetail
+    route.map && chosenOnMap -> EscapeStep.ForgetOnMap
+    route.map -> EscapeStep.CloseDetail
     else -> EscapeStep.None
 }
 

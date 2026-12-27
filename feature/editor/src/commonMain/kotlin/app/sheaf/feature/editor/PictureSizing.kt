@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.sheaf.core.designsystem.keepsPinch
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.drop
 import app.sheaf.core.designsystem.motion.squish
@@ -172,7 +173,8 @@ internal fun Modifier.pinchesSize(block: Block, kind: BlockKind.Image, shownWidt
     val haptics = LocalHapticFeedback.current
     val now by rememberUpdatedState(kind)
     val shown by rememberUpdatedState(shownWidth)
-    return pointerInput(block.id) {
+    // On the note itself two fingers may lead to the map.
+    return keepsPinch().pointerInput(block.id) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             var apart = 0f

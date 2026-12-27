@@ -226,6 +226,8 @@ fun NoteEditor(
     goTo: BlockId? = null,
     onWentTo: () -> Unit = {},
     cover: PageCover = remember { PageCover() },
+    /** What stands after the note and the notes that link to it. */
+    footer: (@Composable () -> Unit)? = null,
 ) = CompositionLocalProvider(LocalPageCover provides cover) {
     val strings = SheafTheme.strings
     val type = rememberEditorType(settings.textSize.scale, settings.font.family)
@@ -553,7 +555,7 @@ fun NoteEditor(
                 Modifier
                     .padding(sides)
                     .fillMaxWidth()
-                    .height(maxOf(if (linkedFrom.isEmpty()) 200.dp else 72.dp, inkRoom))
+                    .height(maxOf(if (linkedFrom.isEmpty() && footer == null) 200.dp else 72.dp, inkRoom))
                     .then(if (ruled != null) Modifier.ruled(ruled, gridStep, past = pageHeight) else Modifier)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !readOnly) {
                         controller.focusEnd()
@@ -561,6 +563,7 @@ fun NoteEditor(
             )
         }
         if (noteLinks != null) linkedFrom(linkedFrom, strings, sides, onOpen = noteLinks.open)
+        if (footer != null) item(key = "footer", contentType = "footer") { Box(Modifier.padding(sides).fillMaxWidth()) { footer() } }
     }
     }
     NoteInk(controller, rows, listState, headerItems, page, drawing = inking && !readOnly, Modifier.matchParentSize())

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.tick
+import app.sheaf.core.designsystem.keepsPinch
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
@@ -146,6 +147,7 @@ internal fun NoteInk(
     } else {
         Modifier
             .claimsPage()
+            .keepsPinch()
             .semantics { contentDescription = strings.drawOnNoteCanvas }
             .pointerInput(controller) {
                 awaitPointerEventScope {

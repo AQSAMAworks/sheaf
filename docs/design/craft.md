@@ -235,6 +235,17 @@ On trial, off until turned on in the settings' Experimental page. Decide each by
 - **Liquid glass** (`LiquidGlass`): what floats over a page is glass, over notes that stay paper. The owner doesn't like it yet. See its decisions above. *Question: after a week, is it still a pleasure and as easy to read in the sun, and does the list scroll as smoothly as without it?*
 - **Paint the checkboxes** (`PaintTicks`): rest on a box, slide along the others, and they all take the state the first one got; one tick of haptic each, one undo for all. Nothing changes until the finger lifts. A finger that moves at once is scrolling: it has to rest 90 ms on the box first. Works in a note and in To-dos. *Question: does ticking by sliding ever happen when you meant to scroll?*
 - **Colour from the picture** (`ColorFromPicture`): the first picture put into a note without a colour lends it one. *Question: does it feel like the note dressing itself, or like something changed without asking?*
+- **Map** (`NoteMap`): every note as a sheet of paper on the island of its folder. *Question: after a week, do you open it to find a note or to see what goes with it, or only to look? And does a pinch on the list ever open it when you didn't mean to?*
+  - The idea is one movement: zoom out of a note or the list and there is the map, zoom into a sheet and there is the note. The dock's place opens it and closes it. One Back closes it, whatever note is chosen on it; only what lies over it, the options and the search, goes first. A note opened from it comes back to the same place, zoom and card.
+  - A map is only one while its places hold. Where each sheet lies is kept on the device (`map_places`), a new note finds room beside its own, and nothing is ever shaken into place in sight.
+  - Paper on islands, and never points on lines: names stand on the sheets themselves at every zoom, a few for each island from afar. Blind reviewers couldn't read the first version, whose names came only when near.
+  - A chosen note gathers what it goes with into sight, and its cards say why, with the sentence that holds the link. A swipe goes round them, and all of them stay in sight meanwhile, the others thinner: a card that says "1 of 5" beside three names was not believed. A note alone has the others of its island behind it.
+  - What it suggests is found on the device by plain rules (`map.rs`), few and sure rather than many: a title said in another note, or rare words that one of the two is about. A title that everyone says, and notes of one numbered series, are left out. Each can be turned down for good (`map_apart`).
+  - Two notes someone knows belong together are linked by hand: "Link to…" on a card, then a tap on the other, which may be searched for first. The link is made at once, says where it went and can be undone; nothing asks beforehand. Both blind reviewers who tried to join two notes of their own choice failed without it. While the other is searched for, a strip over the search still says what the next tap does.
+  - A sheet held and carried to another island changes its note's folder, with Undo. A chosen note's card has a button for the same on every width and with the largest letters, and the sheet an action for a screen reader.
+  - Without folders, islands form around hashtags and well-linked notes, and the rest by the quarter it was written in, counted from the oldest so that they never shift.
+  - In the code a note is its id and never its number: the map is numbered by when notes were last changed, so a save or a sync changes every number under a finger that is already down.
+  - Rejected: Back letting go of the chosen note first (the owner chose one Back), a live physics layout, and a dark sky of dots.
 
 Next, best first:
 1. **Hold Back in a note** to see the notes you came through, and slide to one. Sheaf has links between notes, so the trail is real.
@@ -242,11 +253,15 @@ Next, best first:
 
 ## Proposed, not built
 
+- **"No folder" as a place of its own** (the owner's idea, 27 December 2026: some file their notes, some a few, some never, and all of them use the app). The notes in no folder are treated as a folder: one name everywhere (today "No folder" and "Not in a folder"), a place among the folders, a count, and something to open and drop into. It stays the absence of a folder in the data, never a row: it can't be renamed, deleted, or made twice by two devices.
+  - On the map it becomes one land. Today nine loose notes or more fall apart into islands of tags, links and quarters that lie among the folders as if they were folders too, and a sheet put down on "#book" only loses its folder. Those groups should become neighbourhoods inside the one land, with small names of their own.
+  - Not a plain heap instead: someone with few folders would see one large grey island, and for someone without any, the first folder they made would throw every island together.
+  - Without any folder the land needs no name: it is all notes, and its neighbourhoods are the map.
+
 From looking at June, Apple Notes, Samsung Notes, Obsidian and Notion; each needs the owner's yes:
 - **A home screen widget** and a quick tile: capture without opening the app.
 - **The words of a recording** written out on the device, so they are found by search.
 - **Scanning a page** into a note, and finding notes by the words in their pictures.
 - **Going back to an earlier version** of a note. The update log already holds it.
 - **Encryption before sync**, with a passphrase; and clearing out remote files no note uses.
-- **A map of linked notes.** Links and backlinks are there; the map is mostly for looking at.
 - **Pen writes at once** over a note, without entering the mode, on devices with a stylus.

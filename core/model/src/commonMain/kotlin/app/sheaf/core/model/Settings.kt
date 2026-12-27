@@ -88,6 +88,12 @@ data class AppSettings(
     val lastBackup: Long? = null,
     val backups: BackupPlan = BackupPlan(),
 ) {
+    /** With [experiment] on or off. The map is reached from the dock, so its place there comes and goes with it. */
+    fun trying(experiment: Experiment, on: Boolean): AppSettings = copy(
+        experiments = if (on) experiments + experiment else experiments - experiment,
+        dock = if (experiment == Experiment.NoteMap) dock.show(DockItem.Map, on) else dock,
+    )
+
     /** These settings with [query] remembered as the newest search: trimmed, once, the oldest dropped past the limit. */
     fun withRecentSearch(query: String): AppSettings {
         val q = query.trim().take(MAX_RECENT_SEARCH_CHARS)
@@ -154,6 +160,9 @@ enum class Experiment {
 
     /** What floats over a page (the dock, the round buttons, toolbars, menus) is glass, over notes that stay paper. */
     LiquidGlass,
+
+    /** Every note as a sheet of paper on the island of its folder, with the links between them. */
+    NoteMap,
 }
 
 /** Where notes sync to. */

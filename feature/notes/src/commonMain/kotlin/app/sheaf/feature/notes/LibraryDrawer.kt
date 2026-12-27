@@ -124,6 +124,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -198,8 +199,13 @@ fun LibraryDrawerContent(
     sidebar: SidebarLayout = SidebarLayout.Default,
     onSidebar: ((SidebarLayout) -> Unit)? = null,
     open: Boolean = true,
+    /** The map of the notes, while it is being tried: a line of its own over the rest. */
+    onMap: (() -> Unit)? = null,
+    mapOpen: Boolean = false,
 ) {
     val strings = SheafTheme.strings
+    // On the map, the map is where someone is, and no part of the list is marked.
+    val marked = current.takeUnless { mapOpen }
     val drag = LocalLibraryDrag.current
     val dragging = drag?.payload != null
     val reorder = rememberFolderReorder()
@@ -239,7 +245,7 @@ fun LibraryDrawerContent(
             Row(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val named = if (permanent) Modifier.weight(1f) else Modifier
                 FootButton(if (current == null) Icons.Rounded.Settings else Icons.Outlined.Settings, strings.settings, current == null, named = permanent, modifier = named, onClick = onSettings)
-                FootButton(Icons.Outlined.Delete, strings.trash, current == NoteView.Trash, named = permanent, count = counts.trash, drop = DropKey.Trash, modifier = named) { onSelect(NoteView.Trash) }
+                FootButton(Icons.Outlined.Delete, strings.trash, marked == NoteView.Trash, named = permanent, count = counts.trash, drop = DropKey.Trash, modifier = named) { onSelect(NoteView.Trash) }
                 if (!permanent) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                         val words = @Composable {
@@ -290,7 +296,7 @@ fun LibraryDrawerContent(
                         FolderItem(
                             folder = folder,
                             depth = depth,
-                            selected = current is NoteView.InFolder && current.id in within,
+                            selected = marked is NoteView.InFolder && marked.id in within,
                             landing = reorder.into == folder.id,
                             lifted = reorder.held && reorder.carries(folder.id),
                             name = reorder.nameOf(folder, folders),
@@ -309,7 +315,7 @@ fun LibraryDrawerContent(
                     TextButton(onClick = { allTags = !allTags }) { Text(if (allTags) strings.showFewer else strings.showAll) }
                 }
             }
-            TagChips(if (folds && !allTags) tags.take(TAGS_FOLDED) else tags, current, onSelect)
+            TagChips(if (folds && !allTags) tags.take(TAGS_FOLDED) else tags, marked, onSelect)
         }
         Column(Modifier.fillMaxHeight()) {
             val rest = Modifier.weight(1f)
@@ -335,6 +341,7 @@ fun LibraryDrawerContent(
                     }
                     Column {
                         if (permanent) NewNoteSplitButton(onNewNote, onTemplate, Modifier.padding(start = Gutter, end = Gutter, bottom = 16.dp))
+                        if (onMap != null) MapEntry(mapOpen, onMap, Modifier.padding(horizontal = Gutter).padding(bottom = 8.dp))
                         sidebarParts(sidebar.shown).forEach { part ->
                             when (part.first()) {
                                 SidebarItem.Week -> if (library.isNotEmpty()) {
@@ -342,7 +349,7 @@ fun LibraryDrawerContent(
                                 }
                                 SidebarItem.Folders -> folderPart()
                                 SidebarItem.Tags -> if (tags.isNotEmpty()) tagPart()
-                                else -> LibraryTiles(notes, library, counts, current, hasFolders = folders.isNotEmpty(), onSelect = onSelect, modifier = Modifier.padding(horizontal = Gutter).padding(bottom = 8.dp), items = part)
+                                else -> LibraryTiles(notes, library, counts, marked, hasFolders = folders.isNotEmpty(), onSelect = onSelect, modifier = Modifier.padding(horizontal = Gutter).padding(bottom = 8.dp), items = part)
                             }
                         }
                     }
@@ -364,6 +371,29 @@ fun LibraryDrawerContent(
     FolderDialogs(notes, writes, dialog, onDone = { dialog = null }, onDeleted = { id ->
         if (current == NoteView.InFolder(id)) onSelect(NoteView.All)
     })
+}
+
+/** The way to the map of the notes. */
+@Composable
+private fun MapEntry(selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val ink = if (selected) colors.onSecondaryContainer else colors.onSurface
+    Row(
+        modifier
+            .squish()
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(MaterialTheme.shapes.largeIncreased)
+            .background(if (selected) colors.secondaryContainer else SheafTheme.extras.listContainer)
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .testTag("drawer-map")
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(mapIcon(selected), contentDescription = null, tint = if (selected) ink else colors.primary, modifier = Modifier.size(22.dp))
+        Text(SheafTheme.strings.noteMap, style = MaterialTheme.typography.titleSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** The foot's own height, for what goes on beneath it to end above it. */
@@ -554,11 +584,13 @@ fun LibraryRail(
     onTemplates: () -> Unit,
     modifier: Modifier = Modifier,
     currentFolder: Folder? = null,
+    onMap: (() -> Unit)? = null,
+    mapOpen: Boolean = false,
 ) {
     val strings = SheafTheme.strings
     // Material's rail cuts off what doesn't fit; in a short window, or with large text, this one scrolls.
     BoxWithConstraints(modifier) {
-        val tall = maxOf(maxHeight, RailContentHeight * LocalDensity.current.fontScale.coerceAtLeast(1f))
+        val tall = maxOf(maxHeight, (RailContentHeight + if (onMap != null) RailItemHeight else 0.dp) * LocalDensity.current.fontScale.coerceAtLeast(1f))
         Box(Modifier.verticalScroll(rememberScrollState())) {
             WideNavigationRail(
                 modifier = Modifier.height(tall),
@@ -584,7 +616,7 @@ fun LibraryRail(
                     }
                 },
             ) {
-                val list = !settingsOpen
+                val list = !settingsOpen && !mapOpen
                 val folders = current is NoteView.InFolder || current is NoteView.Tagged || current == NoteView.Unfiled
                 RailItem(Icons.AutoMirrored.Outlined.Notes, Icons.AutoMirrored.Rounded.Notes, strings.railNotes, list && current == NoteView.All) { onSelect(NoteView.All) }
                 RailItem(Icons.Outlined.PushPin, Icons.Rounded.PushPin, strings.pinnedSection, list && current == NoteView.Pinned, drop = DropKey.Pinned) {
@@ -592,6 +624,7 @@ fun LibraryRail(
                 }
                 RailItem(Icons.Outlined.Checklist, Icons.Rounded.Checklist, strings.todos, list && current == NoteView.Todos) { onSelect(NoteView.Todos) }
                 RailItem(Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth, strings.calendar, list && current == NoteView.Calendar) { onSelect(NoteView.Calendar) }
+                if (onMap != null) RailItem(mapIcon(), mapIcon(selected = true), strings.noteMap, mapOpen && !settingsOpen, onClick = onMap)
                 // In a folder, the item takes that folder's icon and colour, so the rail says where the list is.
                 val shown = currentFolder?.takeIf { current == NoteView.InFolder(it.id) }
                 RailItem(
@@ -616,6 +649,7 @@ fun LibraryRail(
 
 /** What the rail's buttons and items take at the default text size, with a little to spare. */
 private val RailContentHeight = 740.dp
+private val RailItemHeight = 68.dp
 
 /** The width of a collapsed wide navigation rail (Material's 96dp), which the shell keeps for it too. */
 private val CollapsedRailWidth = 96.dp

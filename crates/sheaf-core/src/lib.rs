@@ -16,6 +16,7 @@ mod drawing;
 mod error;
 mod ink;
 mod links;
+mod map;
 mod markdown;
 mod search;
 mod sound;
@@ -35,6 +36,7 @@ pub use drawing::{
 pub use error::SheafError;
 pub use ink::InkOnBlock;
 pub use links::Backlink;
+pub use map::{MapLink, PlacedLink, RelatedBy, RelatedNotes};
 pub use search::Highlight;
 pub use sound::SoundReader;
 pub use store::{

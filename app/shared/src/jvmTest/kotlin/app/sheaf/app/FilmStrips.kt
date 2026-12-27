@@ -9,6 +9,11 @@ import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.percentOffset
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
@@ -158,4 +163,29 @@ class FilmStrips {
         }
     }
 
+
+    /** From the list into the map, a note chosen, into it and back, and the map closed again. */
+    @Test
+    fun noteMap() {
+        if (!asked("film-map")) return
+        val library = MapLibrary.of { copy(theme = ThemeMode.Light) }
+        fun ComposeUiTest.rest() {
+            settleUi()
+            mainClock.advanceTimeBy(600)
+            settleUi()
+        }
+        library.app.run {
+            film("film-map-open", every = 3) { onAllNodesWithTag("dock:map").onFirst().performClick() }
+            rest()
+            film("film-map-choose", every = 3) { onNodeWithTag("map-sheet:${library.ids[7].value}").performSemanticsAction(SemanticsActions.OnClick) }
+            rest()
+            film("film-map-note", every = 3) { onNodeWithTag("map-cards").performTouchInput { click(percentOffset(0.4f, 0.45f)) } }
+            rest()
+            film("film-map-note-back", every = 3) { onAllNodes(hasContentDescription(s.backToNotes)).onFirst().performClick() }
+            rest()
+            film("film-map-close", every = 3) { onNodeWithTag("map-close").performClick() }
+            rest()
+            film("film-map-again", every = 3) { onAllNodesWithTag("dock:map").onFirst().performClick() }
+        }
+    }
 }

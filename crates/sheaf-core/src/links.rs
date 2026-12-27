@@ -171,7 +171,7 @@ pub(crate) fn collect(block: &Block, links: &mut Vec<NoteLink>) {
 }
 
 /// The sentence holding characters `start..end` of `text`, cut around them when it is long, and where they are in it.
-fn sentence_around(text: &[char], start: usize, end: usize) -> (String, Highlight) {
+pub(crate) fn sentence_around(text: &[char], start: usize, end: usize) -> (String, Highlight) {
     let ends_sentence = |i: usize| match text[i] {
         '\n' | '。' | '！' | '？' => true,
         '.' | '!' | '?' | '؟' | '۔' | '…' => {

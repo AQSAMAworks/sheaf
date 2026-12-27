@@ -216,6 +216,15 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.flow.first
+import androidx.compose.ui.layout.onPlaced
+import app.sheaf.feature.notes.map.MapActions
+import app.sheaf.feature.notes.map.MapAsks
+import app.sheaf.feature.notes.map.MapDoorway
+import app.sheaf.feature.notes.map.NoteMapPane
+import app.sheaf.feature.notes.map.PhoneMap
+import app.sheaf.feature.notes.map.mapCardHeight
+import app.sheaf.feature.notes.map.mapFades
+import app.sheaf.feature.notes.map.underMap
 
 /**
  * The list of notes in one [view], with everything done to notes from a list.
@@ -235,6 +244,9 @@ import kotlinx.coroutines.flow.first
  * The calendar is this same list under a month's days ([CalendarLead]): the notes of the picked day, or of the month, so
  * they swipe, are picked and dragged as anywhere else. A folder with a colour is
  * shown in it on a phone; between two other panes it would be a tinted strip.
+ *
+ * A phone's [map] lies over the list and under its dock, so opening it goes nowhere: the rows become its sheets, and the
+ * sheets rows again. Two fingers coming together on the list open it too.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -257,6 +269,7 @@ fun NotesPane(
     phone: Boolean = false,
     onImport: ((List<String>) -> Unit)? = null,
     onManageFolders: (() -> Unit)? = null,
+    map: PhoneMap? = null,
 ) {
     val strings = SheafTheme.strings
     val paneScope = rememberCoroutineScope()
@@ -505,13 +518,15 @@ fun NotesPane(
         }
     }
 
+    val mapOpen = map?.open == true
     // What floats over a phone's list lies over the whole pane.
-    ColoredPane((view as? NoteView.InFolder)?.takeIf { phone }?.let { folderMap[it.id]?.color }, modifier) {
+    ColoredPane((view as? NoteView.InFolder)?.takeIf { phone }?.let { folderMap[it.id]?.color }, if (map != null) modifier.onPlaced { map.state.origin = it } else modifier) {
         val page = rememberGlassScene()
         val glass = phone && glassChosen
+        if (map != null) MapDoorway(map, cards)
         Scaffold(
             // On a phone the controls float over the list, so their glass looks through to it.
-            modifier = if (glass) Modifier.fillMaxSize().glassScene(page).aurora(SheafTheme.extras.ground) else Modifier.fillMaxSize(),
+            modifier = (if (map != null) Modifier.underMap(map, docked && !trash, view, cards) else Modifier).then(if (glass) Modifier.fillMaxSize().glassScene(page).aurora(SheafTheme.extras.ground) else Modifier.fillMaxSize()),
             containerColor = onWindowGround,
             // A phone's list draws behind the system bars and keeps clear of them itself.
             contentWindowInsets = if (phone) WindowInsets(0) else WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
@@ -891,10 +906,25 @@ fun NotesPane(
                 clearFocusOnSelect(state, focusManager)
             }
         }
+        if (map != null && (mapOpen || map.state.inSight)) {
+            NoteMapPane(
+                map.state,
+                open = mapOpen,
+                asks = MapAsks(
+                    onOpen = onOpen,
+                    actions = remember(notes, snackbar, strings, scope) { MapActions(notes, snackbar, strings, scope) },
+                    onClose = map.onClose,
+                ),
+                top = phoneTopRoom(),
+                bottom = phoneBottomRoom() + 12.dp,
+                enters = true,
+            )
+        }
         if (phone) CompositionLocalProvider(LocalGlassScene provides page) {
             val folder = (view as? NoteView.InFolder)?.let { folderMap[it.id] }
             val title = viewTitle(view, folderMap, strings)
-            PhoneTopBar(
+            // The map has buttons of its own in this place, and the list's fades aren't laid over it.
+            if (!mapOpen) PhoneTopBar(
                 title = if (calendar) pickedDay?.let { dayName(it, today, strings) } ?: monthTitle(month, strings) else title,
                 titleIcon = if (view == NoteView.All) null else ({ Icon(viewIcon(view, folder, selected = true), contentDescription = null, tint = folderTint(folder), modifier = Modifier.size(20.dp)) }),
                 showTitle = titleGone,
@@ -904,7 +934,7 @@ fun NotesPane(
                 onClear = state::clearSelection,
                 onSelectAll = { state.select(ordered.map { it.id }) },
             ) { ViewOptionsButton(settings, onSettingsChange, trash, round = true, ordered = !calendar, onArrange = startArranging.takeIf { !todos }) }
-            DockFade(Modifier.align(Alignment.BottomCenter))
+            if (!mapOpen) DockFade(Modifier.align(Alignment.BottomCenter).mapFades(map))
             ArrangeDock(arranging, onDone = { state.arranging = false }, modifier = Modifier.align(Alignment.BottomCenter))
             SelectionDock(
                 visible = state.selecting,
@@ -922,7 +952,8 @@ fun NotesPane(
                 SearchResults(notes, view, current, title, folders, state, settings, onSettingsChange, onViewChange, hitRow, filtersLast = true)
             }
             // Over the fade and over the results of a search, clear of what is under the thumb.
-            SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = phoneBottomRoom()))
+            val cardUp = mapOpen && map?.state?.chosen != null
+            SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = phoneBottomRoom() + if (cardUp) mapCardHeight() + 12.dp else 0.dp))
             PhoneDock(
                 state = state,
                 layout = settings.dock,
@@ -934,12 +965,13 @@ fun NotesPane(
                 nextTodos = nextTodos,
                 next = ahead,
                 recentSearches = settings.recentSearches,
-                visible = docked,
-                onView = { if (it == view) toTop() else onViewChange(it) },
+                visible = docked && map?.state?.searching != true,
+                onView = { if (it == view && !mapOpen) toTop() else onViewChange(it) },
                 onOpen = onOpen,
                 onTick = { note, item -> actions.tick(note.id, item, checkedToBottom) },
                 onNewNote = onNewNote,
                 onTemplates = { state.choosingTemplate = true },
+                map = map,
             )
         }
     }

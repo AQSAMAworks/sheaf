@@ -810,6 +810,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_erase_ink(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_link_note(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_unlink_note(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_delete_table_column(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_delete_table_row(
@@ -843,6 +847,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sheaf_core_checksum_method_notestore_backlinks(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_link_targets(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_map_links(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_related_notes(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_all_settings(
     ): Int
@@ -1059,6 +1067,10 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_erase_ink(`ptr`: Long,`ink`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_sheaf_core_fn_method_notedoc_link_note(`ptr`: Long,`target`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_unlink_note(`ptr`: Long,`target`: RustBuffer.ByValue,`placed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_sheaf_core_fn_method_notedoc_delete_table_column(`ptr`: Long,`id`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_delete_table_row(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1104,6 +1116,10 @@ internal object UniffiLib {
     external fun uniffi_sheaf_core_fn_method_notestore_backlinks(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_link_targets(`ptr`: Long,`query`: RustBuffer.ByValue,`exclude`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_map_links(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_related_notes(`ptr`: Long,`perNote`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_all_settings(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1627,6 +1643,29 @@ public object FfiConverterLong: FfiConverter<Long, Long> {
 /**
  * @suppress
  */
+public object FfiConverterDouble: FfiConverter<Double, Double> {
+    override fun lift(value: Double): Double {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Double {
+        return buf.getDouble()
+    }
+
+    override fun lower(value: Double): Double {
+        return value
+    }
+
+    override fun allocationSize(value: Double) = 8UL
+
+    override fun write(value: Double, buf: ByteBuffer) {
+        buf.putDouble(value)
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
     override fun lift(value: Byte): Boolean {
         return value.toInt() != 0
@@ -2004,6 +2043,18 @@ public interface NoteDocInterface {
      * meanwhile are skipped. Returns how many were erased.
      */
     fun `eraseInk`(`ink`: List<InkOnBlock>): kotlin.UInt
+    
+    /**
+     * Links this note to `target`, whose title is `title`: on the first words here that say it and aren't linked, or
+     * else on a line of its own at the end. One undo step. Nothing, and `None`, where it links there already.
+     */
+    fun `linkNote`(`target`: kotlin.String, `title`: kotlin.String): PlacedLink?
+    
+    /**
+     * Takes back what [`NoteDoc::link_note`] placed, wherever nothing has been written over it since: the line it added
+     * goes, and words that were there before only lose the link. False when it isn't as it was.
+     */
+    fun `unlinkNote`(`target`: kotlin.String, `placed`: PlacedLink): kotlin.Boolean
     
     /**
      * Deletes a column of table `id` with its cells. A table keeps at least one column.
@@ -2840,6 +2891,46 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 
     
     /**
+     * Links this note to `target`, whose title is `title`: on the first words here that say it and aren't linked, or
+     * else on a line of its own at the end. One undo step. Nothing, and `None`, where it links there already.
+     */
+    @Throws(SheafException::class)override fun `linkNote`(`target`: kotlin.String, `title`: kotlin.String): PlacedLink? {
+            return FfiConverterOptionalTypePlacedLink.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_link_note(
+        it,
+        
+        FfiConverterString.lower(`target`),
+        FfiConverterString.lower(`title`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Takes back what [`NoteDoc::link_note`] placed, wherever nothing has been written over it since: the line it added
+     * goes, and words that were there before only lose the link. False when it isn't as it was.
+     */
+    @Throws(SheafException::class)override fun `unlinkNote`(`target`: kotlin.String, `placed`: PlacedLink): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_unlink_note(
+        it,
+        
+        FfiConverterString.lower(`target`),
+        FfiConverterTypePlacedLink.lower(`placed`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Deletes a column of table `id` with its cells. A table keeps at least one column.
      */
     @Throws(SheafException::class)override fun `deleteTableColumn`(`id`: kotlin.String, `column`: kotlin.String)
@@ -3175,6 +3266,18 @@ public interface NoteStoreInterface {
      * Notes without a title, and `exclude` (the note being written), are left out.
      */
     fun `linkTargets`(`query`: kotlin.String, `exclude`: kotlin.String, `limit`: kotlin.UInt): List<NoteSummary>
+    
+    /**
+     * Every link from one note to another where neither is in the trash. A note's links to itself don't count, and a
+     * locked note tells of none.
+     */
+    fun `mapLinks`(): List<MapLink>
+    
+    /**
+     * Notes that look related and have no link between them, the surest first: at most `per_note` of them for any one
+     * note. Locked notes and those in the trash are neither read nor named.
+     */
+    fun `relatedNotes`(`perNote`: kotlin.UInt): List<RelatedNotes>
     
     /**
      * Every setting stored on this device.
@@ -3637,6 +3740,43 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
         FfiConverterString.lower(`query`),
         FfiConverterString.lower(`exclude`),
         FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Every link from one note to another where neither is in the trash. A note's links to itself don't count, and a
+     * locked note tells of none.
+     */
+    @Throws(SheafException::class)override fun `mapLinks`(): List<MapLink> {
+            return FfiConverterSequenceTypeMapLink.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_map_links(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Notes that look related and have no link between them, the surest first: at most `per_note` of them for any one
+     * note. Locked notes and those in the trash are neither read nor named.
+     */
+    @Throws(SheafException::class)override fun `relatedNotes`(`perNote`: kotlin.UInt): List<RelatedNotes> {
+            return FfiConverterSequenceTypeRelatedNotes.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_related_notes(
+        it,
+        
+        FfiConverterUInt.lower(`perNote`),_status)
 }
     }
     )
@@ -5508,6 +5648,60 @@ public object FfiConverterTypeLibraryState: FfiConverterRustBuffer<LibraryState>
 
 
 /**
+ * One note's first link to another, with the sentence around it. Both are outside the trash.
+ */
+data class MapLink (
+    var `from`: kotlin.String
+    , 
+    var `to`: kotlin.String
+    , 
+    var `snippet`: kotlin.String
+    , 
+    /**
+     * The link's own text inside `snippet`.
+     */
+    var `link`: Highlight
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMapLink: FfiConverterRustBuffer<MapLink> {
+    override fun read(buf: ByteBuffer): MapLink {
+        return MapLink(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeHighlight.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MapLink) = (
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterString.allocationSize(value.`to`) +
+            FfiConverterString.allocationSize(value.`snippet`) +
+            FfiConverterTypeHighlight.allocationSize(value.`link`)
+    )
+
+    override fun write(value: MapLink, buf: ByteBuffer) {
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterString.write(value.`to`, buf)
+            FfiConverterString.write(value.`snippet`, buf)
+            FfiConverterTypeHighlight.write(value.`link`, buf)
+    }
+}
+
+
+
+/**
  * A note's look and its other properties. `None` leaves each to the app's own default.
  */
 data class NoteDetails (
@@ -5841,6 +6035,117 @@ public object FfiConverterTypeOutgoingNote: FfiConverterRustBuffer<OutgoingNote>
             FfiConverterByteArray.write(value.`version`, buf)
             FfiConverterLong.write(value.`createdAt`, buf)
             FfiConverterLong.write(value.`updatedAt`, buf)
+    }
+}
+
+
+
+/**
+ * Where [`NoteDoc::link_note`] put a link, for taking it back.
+ */
+data class PlacedLink (
+    var `block`: kotlin.String
+    , 
+    /**
+     * The linked characters, in UTF-16 code units.
+     */
+    var `start`: kotlin.UInt
+    , 
+    var `end`: kotlin.UInt
+    , 
+    /**
+     * Whether the line was added for the link; otherwise the note said the title already.
+     */
+    var `added`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlacedLink: FfiConverterRustBuffer<PlacedLink> {
+    override fun read(buf: ByteBuffer): PlacedLink {
+        return PlacedLink(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlacedLink) = (
+            FfiConverterString.allocationSize(value.`block`) +
+            FfiConverterUInt.allocationSize(value.`start`) +
+            FfiConverterUInt.allocationSize(value.`end`) +
+            FfiConverterBoolean.allocationSize(value.`added`)
+    )
+
+    override fun write(value: PlacedLink, buf: ByteBuffer) {
+            FfiConverterString.write(value.`block`, buf)
+            FfiConverterUInt.write(value.`start`, buf)
+            FfiConverterUInt.write(value.`end`, buf)
+            FfiConverterBoolean.write(value.`added`, buf)
+    }
+}
+
+
+
+/**
+ * Two notes with no link between them that look related.
+ */
+data class RelatedNotes (
+    var `from`: kotlin.String
+    , 
+    var `to`: kotlin.String
+    , 
+    var `by`: RelatedBy
+    , 
+    /**
+     * How sure this is, for putting one before another. It means nothing by itself.
+     */
+    var `score`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRelatedNotes: FfiConverterRustBuffer<RelatedNotes> {
+    override fun read(buf: ByteBuffer): RelatedNotes {
+        return RelatedNotes(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeRelatedBy.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RelatedNotes) = (
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterString.allocationSize(value.`to`) +
+            FfiConverterTypeRelatedBy.allocationSize(value.`by`) +
+            FfiConverterDouble.allocationSize(value.`score`)
+    )
+
+    override fun write(value: RelatedNotes, buf: ByteBuffer) {
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterString.write(value.`to`, buf)
+            FfiConverterTypeRelatedBy.write(value.`by`, buf)
+            FfiConverterDouble.write(value.`score`, buf)
     }
 }
 
@@ -6965,6 +7270,106 @@ public object FfiConverterTypePictureSide: FfiConverterRustBuffer<PictureSide> {
 
 
 /**
+ * Why two notes look related.
+ */
+sealed class RelatedBy {
+    
+    /**
+     * `from` says the title of `to` in this sentence, at `at` inside it.
+     */
+    data class Named(
+        val `snippet`: kotlin.String, 
+        val `at`: app.sheaf.core.engine.ffi.Highlight) : RelatedBy()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Hashtags and words both have, as they are written, that few other notes do; the most telling first.
+     */
+    data class Shared(
+        val `tags`: List<kotlin.String>, 
+        val `words`: List<kotlin.String>) : RelatedBy()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRelatedBy : FfiConverterRustBuffer<RelatedBy>{
+    override fun read(buf: ByteBuffer): RelatedBy {
+        return when(buf.getInt()) {
+            1 -> RelatedBy.Named(
+                FfiConverterString.read(buf),
+                FfiConverterTypeHighlight.read(buf),
+                )
+            2 -> RelatedBy.Shared(
+                FfiConverterSequenceString.read(buf),
+                FfiConverterSequenceString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: RelatedBy): ULong = when(value) {
+        is RelatedBy.Named -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`snippet`)
+                + FfiConverterTypeHighlight.allocationSize(value.`at`)
+            )
+        }
+        is RelatedBy.Shared -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceString.allocationSize(value.`tags`)
+                + FfiConverterSequenceString.allocationSize(value.`words`)
+            )
+        }
+    }
+
+    override fun write(value: RelatedBy, buf: ByteBuffer) {
+        when(value) {
+            is RelatedBy.Named -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`snippet`, buf)
+                FfiConverterTypeHighlight.write(value.`at`, buf)
+                Unit
+            }
+            is RelatedBy.Shared -> {
+                buf.putInt(2)
+                FfiConverterSequenceString.write(value.`tags`, buf)
+                FfiConverterSequenceString.write(value.`words`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
  * What restoring one note did.
  */
 
@@ -7506,6 +7911,38 @@ public object FfiConverterOptionalTypeOutgoingNote: FfiConverterRustBuffer<Outgo
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypePlacedLink: FfiConverterRustBuffer<PlacedLink?> {
+    override fun read(buf: ByteBuffer): PlacedLink? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePlacedLink.read(buf)
+    }
+
+    override fun allocationSize(value: PlacedLink?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePlacedLink.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PlacedLink?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePlacedLink.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>> {
     override fun read(buf: ByteBuffer): List<kotlin.Int> {
         val len = buf.getInt()
@@ -7786,6 +8223,34 @@ public object FfiConverterSequenceTypeInkOnBlock: FfiConverterRustBuffer<List<In
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeMapLink: FfiConverterRustBuffer<List<MapLink>> {
+    override fun read(buf: ByteBuffer): List<MapLink> {
+        val len = buf.getInt()
+        return List<MapLink>(len) {
+            FfiConverterTypeMapLink.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MapLink>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMapLink.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MapLink>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMapLink.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeNoteState: FfiConverterRustBuffer<List<NoteState>> {
     override fun read(buf: ByteBuffer): List<NoteState> {
         val len = buf.getInt()
@@ -7832,6 +8297,34 @@ public object FfiConverterSequenceTypeNoteSummary: FfiConverterRustBuffer<List<N
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeNoteSummary.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRelatedNotes: FfiConverterRustBuffer<List<RelatedNotes>> {
+    override fun read(buf: ByteBuffer): List<RelatedNotes> {
+        val len = buf.getInt()
+        return List<RelatedNotes>(len) {
+            FfiConverterTypeRelatedNotes.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RelatedNotes>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRelatedNotes.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RelatedNotes>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRelatedNotes.write(it, buf)
         }
     }
 }

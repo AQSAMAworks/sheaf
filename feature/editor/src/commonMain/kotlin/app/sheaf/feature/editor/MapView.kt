@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.GeoPoint
 import app.sheaf.core.data.MapSource
 import app.sheaf.core.designsystem.motion.tween
+import app.sheaf.core.designsystem.keepsPinch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
@@ -262,6 +263,7 @@ internal fun MapView(camera: MapCamera, tiles: MapTiles, darkened: Boolean, onMo
                     }
                 }
             }
+            .keepsPinch()
             .pointerInput(camera, side) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)

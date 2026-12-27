@@ -39,6 +39,10 @@ they report changes and redraw from the engine. The README has the full picture.
   `SampleMedia.kt`, never the real map.
 - The phone's dock is `AppSettings.dock` (`DockLayout`): its places, their order and at most five; Notes always stays. A new
   place is an entry of `DockItem` with its words, icon and card in `PhoneChrome.kt`.
+- The map of the notes (`Experiment.NoteMap`, `:feature:notes` `map/`): `NoteMap` is what lies on it, `MapLayout` where (tested with
+  numbers; a note that has a place keeps it), `NoteMapState` how it is looked at, and `MapPicture` draws all of it in one node, so
+  no sheet is a composable but the one a page comes out of. What it knows of links and what it suggests comes from `map.rs`. A
+  locked note shows its name there and nothing else. What takes two fingers for itself inside a note says so with `keepsPinch`.
 - What belongs to this device alone and is no `AppSettings` field (the order of notes someone arranged, `NoteOrder`) is a
   setting of the store, never part of a note.
 - A setting is one entry of `Setting` (`SettingsCatalog.kt`); its switch or value (`SettingsValues.kt`) serves its page, the
@@ -96,7 +100,7 @@ they report changes and redraw from the engine. The README has the full picture.
 - `reference/june`: parts of June, another notes app, to read from; nothing there is compiled. Its `SOURCE.md` says what
   is where, and that code copied out of it would stay GPL-3.0-only: write the idea anew instead.
 - `promo/`: the promo film, as code. Nothing in the app's build reads it; the `render-promo` label on a pull request
-  renders it (`promo/README.md`).
+  renders part one and `render-promo-2` part two (`promo/README.md`).
 - Licence: GPL-3.0-or-later. Only add code and dependencies whose licences are compatible with it.
 
 ## Agent skills
