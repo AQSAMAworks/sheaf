@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>t</title><script src="a/gsap.min.js"></script><style>
+@font-face{font-family:N;src:url(a/newsreader_bold.ttf)}@font-face{font-family:M;src:url(a/mono.ttf)}
+*{margin:0;padding:0;box-sizing:border-box}body{width:1920px;height:1080px;overflow:hidden;background:#000}
+#root{position:relative;width:1920px;height:1080px;background:url(a/bg.png);overflow:hidden}
+.w{position:absolute;font:700 192px/1 N;color:#fb2424;white-space:nowrap;text-shadow:0 0 6px #ff1c1caa,0 0 22px #e0101088,0 0 70px #b0000077}
+.w span{display:inline-block}.m{position:absolute;font:40px/1 M;color:#f8e4dc;white-space:pre}
+#stage{position:absolute;inset:0;perspective:2400px}
+#dev{position:absolute;left:1065px;top:-30px;width:770px;height:1670px;border-radius:64px;background:#000;overflow:hidden;border:6px solid #ff2a2a;box-shadow:0 0 18px #ff1a1acc,0 0 60px #d0000099,inset 0 0 30px #b00000}
+#dev video{width:100%;height:100%;display:block}
+</style></head><body><div id="root" data-composition-id="shot" data-start="0" data-width="1920" data-height="1080" data-duration="2" data-fps="60" data-motion-blur="on">
+<div id="stage"><div id="dev"><video id="v" class="clip" src="a/search.mp4" muted playsinline data-start="0" data-duration="2" data-track-index="0"></video></div></div>
+<div class="w" id="a" style="left:100px;top:210px"></div>
+<div class="m" id="ty" style="left:108px;top:452px"></div>
+<div class="w" id="b" style="left:104px;top:520px;font-size:330px">2.1 ms</div>
+<div class="m" id="s" style="left:108px;top:876px;font-size:28px;color:#c8635c;line-height:40px">one search in 2,000 notes
+project benchmark, 2.3 GHz server CPU</div></div>
+<script>
+const a=document.getElementById("a");for(const c of "2,000 notes"){const s=document.createElement("span");s.textContent=c===" "?"\u00a0":c;a.appendChild(s)}
+const ty=document.getElementById("ty"),full="searched before you finish the wo";ty.innerHTML=[...full].map(c=>`<span>${c}</span>`).join("");
+const tl=gsap.timeline({paused:true});
+tl.fromTo("#dev",{rotationY:-20,rotationX:2,rotationZ:1.7,y:300},{rotationY:-17,y:0,duration:2,ease:"expo.out"},0);
+tl.from("#a span",{y:90,rotation:14,opacity:0,color:"#ffd8d0",duration:.5,ease:"back.out(1.6)",stagger:.03},.05);
+tl.fromTo("#ty span",{opacity:0},{opacity:1,duration:.001,stagger:.036},.3);
+tl.fromTo("#b",{scale:1.8,opacity:0,color:"#ffb0a8"},{scale:1,opacity:1,color:"#fb2424",duration:.45,ease:"expo.out"},1.3);
+tl.from("#s",{opacity:0,duration:.18},1.6);
+window.__timelines=window.__timelines||{};window.__timelines["shot"]=tl;
+</script></body></html>
