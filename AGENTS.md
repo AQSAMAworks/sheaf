@@ -102,8 +102,9 @@ for Claude Code.
 - **Icon design skills** (`logo-design`, `icon-design`, `icon-draw`, `icon-critique`, `macos-app-icon-designer`,
   `iconfever`) are MIT-licensed icon and brand-mark skills installed in `.agents/skills/` (each carrying its own
   `LICENSE`) and linked in `.claude/skills/`.
-- **`ui-hillclimb`** runs a UI/UX overhaul in `skin` or `skeleton` mode with blind review rounds. Each subagent spends
-  the owner's quota.
+- **`ui-hillclimb`** runs a UI/UX overhaul in `skin` or `skeleton` mode with blind review rounds. It is shared between
+  the owner's repos; what is specific to Sheaf is in [docs/design/hillclimb.md](docs/design/hillclimb.md). Each subagent
+  spends the owner's quota.
 
 `full-send` and `catch-up` can merge, close or force-push (with lease), so they run only when the user asks for them.
 Keep a skill to what the code and a capable model don't already supply, and add its link in `.claude/skills/`.
