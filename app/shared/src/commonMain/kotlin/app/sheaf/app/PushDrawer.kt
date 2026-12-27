@@ -49,6 +49,8 @@ internal fun PushDrawer(
     gesturesEnabled: Boolean,
     onClose: () -> Unit,
     content: @Composable () -> Unit,
+    /** What lies over the page and goes aside with it. */
+    overPage: @Composable () -> Unit = {},
     page: @Composable () -> Unit,
 ) {
     val strings = SheafTheme.strings
@@ -98,6 +100,7 @@ internal fun PushDrawer(
                         .pointerInput(onClose) { detectTapGestures { onClose() } },
                 )
             }
+            overPage()
         }
     }
 }

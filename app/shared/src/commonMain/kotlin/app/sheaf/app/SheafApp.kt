@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.DrawerDefaults
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -80,6 +82,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
@@ -462,7 +465,7 @@ private fun Shell(
                         val result = snackbar.showSnackbar(strings.movedToTrash(ids.size), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
                         if (result == SnackbarResult.ActionPerformed) ids.forEach { notes.restore(it) }
                     }
-                    DropKey.DrawerEdge, DropKey.RailFolders -> Unit
+                    DropKey.DrawerEdge, DropKey.Page, DropKey.RailFolders -> Unit
                 }
             }
         }
@@ -940,6 +943,7 @@ private fun Shell(
                     gesturesEnabled = route.detail == null || drawer.isOpen,
                     onClose = { scope.launch { drawer.close() } },
                     content = { drawerContent(false) },
+                    overPage = { DrawerEdge(drag, drawer, modalDrawerWidth(width)) { open -> scope.launch { if (open) drawer.open() else drawer.close() } } },
                 ) {
                     PhoneScreens(stage, list = { listPane(Modifier.fillMaxSize()) }) { entry ->
                         focusedDetail(entry) { detail(entry, true) }
@@ -1000,7 +1004,6 @@ private fun Shell(
                     Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = if (route.detail is DetailKey.Note) NoteToolbarRoom else 0.dp),
                 )
             }
-            if (layout == ShellLayout.Compact) DrawerEdge(drag, drawerOpen = drawer.isOpen, onOpen = { scope.launch { drawer.open() } }, Modifier.align(Alignment.CenterStart))
             DragPreviewLayer()
             if (walking != null) SmoothnessCover(onStop = { walking?.cancel() })
         }
@@ -1030,29 +1033,88 @@ private fun Shell(
 private val DrawerEdgeWidth = 96.dp
 private val EdgeTabHeight = 160.dp
 
+/** How far onto the drawer's own margin the page reaches, for notes on their way back to it. */
+private val PageMargin = 24.dp
+
 /**
  * The start edge of a phone's list. Notes brought to it open the drawer, so the folders come into reach. As soon as a
  * note is lifted, a tab says so: it slides out of the edge beside the finger, goes up and down with it, and comes out to
  * meet it, while the whole edge lights up. Notes carried to it go in at once; others that only pass over it (a drag begun
- * on a row beside it) have to stay a moment.
+ * on a row beside it) have to stay a moment. Taken back over the page, beside the drawer, they shut it again, as often as
+ * someone changes their mind.
+ *
+ * It lies on the page and goes aside with it, so it is never over the drawer. [onMove] opens the drawer or shuts it.
  */
 @Composable
-private fun DrawerEdge(drag: LibraryDragState, drawerOpen: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+private fun DrawerEdge(drag: LibraryDragState, drawer: DrawerState, drawerWidth: Dp, onMove: (Boolean) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val edge = if (rtl) 1 else -1
-    val open by rememberUpdatedState(onOpen)
-    val over = drag.hovered == DropKey.DrawerEdge
-    LaunchedEffect(over) {
-        if (!over) return@LaunchedEffect
-        if (drag.nearing < 1f) delay(300)
-        open()
+    val move by rememberUpdatedState(onMove)
+    val far = with(LocalDensity.current) { drawerWidth.toPx() }
+    // Whether the drawer lies open or shut; null on its way.
+    val open by remember(drawer, far) {
+        derivedStateOf {
+            val at = drawer.currentOffset
+            if (at.isNaN()) drawer.isOpen else if (drawer.isAnimationRunning) null else if (at > -1f) true else if (at < 1f - far) false else null
+        }
     }
-    // Always there: a target that comes after a drag has begun isn't told of it.
-    BoxWithConstraints(modifier.fillMaxHeight().width(DrawerEdgeWidth).noteDropTarget(DropKey.DrawerEdge, enabled = !drawerOpen)) {
+    val over = drag.hovered == DropKey.DrawerEdge
+    val beside = over || drag.hovered == DropKey.Page
+    // The note has been away from the edge, so coming there is on purpose.
+    var away by remember { mutableStateOf(false) }
+    // The drawer has been open under this note already.
+    var again by remember(drag.payload) { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        // What was under the finger has gone from there. Its next step says what is under it now.
+        if (drag.hovered == DropKey.DrawerEdge || drag.hovered == DropKey.Page) drag.hovered = null
+        if (open == true) {
+            drag.nearing = 0f
+            again = drag.payload != null
+        }
+    }
+    LaunchedEffect(drag.payload, open, over) {
+        if (drag.payload == null || open != false) {
+            away = false
+        } else if (!over) {
+            delay(400)
+            away = true
+            drag.nearing = 0f
+        }
+    }
+    LaunchedEffect(open, over, beside) {
+        when {
+            open == true && beside -> delay(300)
+            // Shut by another finger while the note stays at the edge, it doesn't spring open at once.
+            open == false && over -> if (!away && drag.nearing < 1f) delay(if (again) 900 else 300)
+            else -> return@LaunchedEffect
+        }
+        move(open == false)
+    }
+    val shuts by animateFloatAsState(if (open == true && beside) 1f else 0f, label = "page takes it back")
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            if (shuts == 0f) return@drawBehind
+            val from = if (rtl) size.width else 0f
+            val to = if (rtl) from - DrawerEdgeWidth.toPx() else DrawerEdgeWidth.toPx()
+            drawRect(Brush.horizontalGradient(0f to scheme.primary.copy(alpha = 0.4f * shuts), 1f to Color.Transparent, startX = from, endX = to))
+        },
+    ) {
+        Box(Modifier.offset(x = -PageMargin).fillMaxHeight().width(DrawerEdgeWidth + PageMargin).noteDropTarget(DropKey.DrawerEdge))
+        Box(Modifier.padding(start = DrawerEdgeWidth).fillMaxSize().noteDropTarget(DropKey.Page))
+        EdgeTab(drag, shown = (drag.lifted || drag.payload != null) && (open == false || drawer.targetValue == DrawerValue.Closed), over, edge)
+    }
+}
+
+/** The tab that comes out of the [edge] to meet a carried note, and the light along the whole of it. */
+@Composable
+private fun EdgeTab(drag: LibraryDragState, shown: Boolean, over: Boolean, edge: Int) {
+    val scheme = MaterialTheme.colorScheme
+    val rtl = edge > 0
+    BoxWithConstraints(Modifier.fillMaxHeight().width(DrawerEdgeWidth)) {
         val tall = constraints.maxHeight.toFloat()
         AnimatedVisibility(
-            (drag.lifted || drag.payload != null) && !drawerOpen,
+            shown,
             enter = slideInHorizontally(spring(dampingRatio = 0.6f, stiffness = 380f)) { edge * it } + fadeIn(tween(120)),
             exit = slideOutHorizontally(tween(180)) { edge * it } + fadeOut(tween(160)),
         ) {
