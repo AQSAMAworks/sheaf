@@ -236,6 +236,11 @@ Next, best first:
 
 ## Proposed, not built
 
+- **"No folder" as a place of its own** (the owner's idea, 27 December 2026: some file their notes, some a few, some never, and all of them use the app). The notes in no folder are treated as a folder: one name everywhere (today "No folder" and "Not in a folder"), a place among the folders, a count, and something to open and drop into. It stays the absence of a folder in the data, never a row: it can't be renamed, deleted, or made twice by two devices.
+  - On the map it becomes one land. Today nine loose notes or more fall apart into islands of tags, links and quarters that lie among the folders as if they were folders too, and a sheet put down on "#book" only loses its folder. Those groups should become neighbourhoods inside the one land, with small names of their own.
+  - Not a plain heap instead: someone with few folders would see one large grey island, and for someone without any, the first folder they made would throw every island together.
+  - Without any folder the land needs no name: it is all notes, and its neighbourhoods are the map.
+
 From looking at June, Apple Notes, Samsung Notes, Obsidian and Notion; each needs the owner's yes:
 - **A home screen widget** and a quick tile: capture without opening the app.
 - **The words of a recording** written out on the device, so they are found by search.
