@@ -256,6 +256,20 @@ impl NoteStore {
         index_pending(&mut *self.db()?)
     }
 
+    /// Empties the search index and reads every note into it again, for an index that has gone wrong. Cut
+    /// short, the next search takes in what is left. Returns how many notes there are.
+    pub fn rebuild_search(&self) -> Result<u32, SheafError> {
+        let mut db = self.db()?;
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM notes_fts", [])?;
+        tx.execute(
+            "INSERT OR IGNORE INTO search_pending (note) SELECT rowid FROM notes",
+            [],
+        )?;
+        tx.commit()?;
+        index_pending(&mut db)
+    }
+
     /// Merges changes that came from another device. The note is created if this device hasn't seen it.
     pub fn merge_remote(&self, id: String, updates: Vec<u8>) -> Result<bool, SheafError> {
         let mut db = self.db()?;

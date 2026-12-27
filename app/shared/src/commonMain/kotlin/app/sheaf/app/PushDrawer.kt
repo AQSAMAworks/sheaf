@@ -5,15 +5,27 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DismissibleDrawerSheet
 import androidx.compose.material3.DismissibleNavigationDrawer
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -53,23 +65,28 @@ internal fun PushDrawer(
         },
     ) {
         Box(Modifier.fillMaxSize()) {
+            // Aside, the page is one picture that the GPU has: a frame of the movement places it, rounds its corners and
+            // darkens it, and draws nothing of it again.
+            val aside by remember(drawer) { derivedStateOf { opened() > 0f } }
+            val outline = remember { Path() }
             Box(
                 Modifier.fillMaxSize()
-                    .graphicsLayer {
-                        val open = opened()
-                        val scale = 1f - 0.06f * open
-                        scaleX = scale
-                        scaleY = scale
-                        transformOrigin = TransformOrigin.Center
-                        shape = RoundedCornerShape(32.dp.toPx() * open)
-                        clip = open > 0f
-                        shadowElevation = 16.dp.toPx() * open
-                    }
+                    .graphicsLayer()
                     .drawWithContent {
-                        drawContent()
                         val open = opened()
-                        if (open > 0f) drawRect(scrim, alpha = 0.16f * open)
-                    },
+                        if (open == 0f) return@drawWithContent drawContent()
+                        scale(1f - 0.06f * open) {
+                            val corner = 32.dp.toPx() * open
+                            shade(corner, open)
+                            outline.rewind()
+                            outline.addRoundRect(RoundRect(size.toRect(), CornerRadius(corner)))
+                            clipPath(outline) {
+                                this@drawWithContent.drawContent()
+                                drawRect(scrim, alpha = 0.16f * open)
+                            }
+                        }
+                    }
+                    .graphicsLayer { compositingStrategy = if (aside) CompositingStrategy.Offscreen else CompositingStrategy.Auto },
             ) { page() }
             if (drawer.isOpen) {
                 Box(
@@ -84,3 +101,22 @@ internal fun PushDrawer(
         }
     }
 }
+
+/**
+ * The page's shadow on what it was pushed off, as a few widening outlines: a shadow with a blur is worked out anew for
+ * every frame in which the page is another size.
+ */
+private fun DrawScope.shade(corner: Float, open: Float) {
+    for (ring in 1..SHADE_RINGS) {
+        val out = ring * 3.dp.toPx() * open
+        drawRoundRect(
+            Color.Black,
+            Offset(-out, -out + 2.dp.toPx() * open),
+            Size(size.width + out * 2, size.height + out * 2),
+            CornerRadius(corner + out),
+            alpha = 0.035f * open,
+        )
+    }
+}
+
+private const val SHADE_RINGS = 5

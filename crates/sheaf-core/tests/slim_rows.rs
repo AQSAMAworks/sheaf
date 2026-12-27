@@ -190,6 +190,26 @@ fn the_search_index_catches_up_when_asked_and_only_then_has_nothing_left() {
 }
 
 #[test]
+fn a_search_index_made_anew_finds_what_it_did_and_keeps_locked_words_out() {
+    let (_dir, store) = store();
+    let open = store.import_markdown("walnut".into()).unwrap();
+    let locked = store.import_markdown("hazel".into()).unwrap();
+    let doc = store.load_note(locked.clone(), 1).unwrap();
+    doc.set_details(NoteDetails {
+        locked: true,
+        ..doc.details()
+    })
+    .unwrap();
+    store.save_note(locked, doc).unwrap();
+    assert_eq!(store.rebuild_search().unwrap(), 2);
+    assert_eq!(store.catch_up_search().unwrap(), 0);
+    let found = store.search("walnut".into(), 10).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, open);
+    assert!(store.search("hazel".into(), 10).unwrap().is_empty());
+}
+
+#[test]
 fn locking_a_note_takes_its_words_out_of_the_database_index_at_once() {
     let (dir, store) = store();
     let id = store.create_note().unwrap();

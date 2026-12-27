@@ -9,6 +9,7 @@ import app.sheaf.core.model.BackupRhythm
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.MotionPace
 import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.PaperStyle
@@ -32,6 +33,7 @@ internal val Setting.onOff: OnOff?
         Setting.FontEverywhere -> OnOff({ it.fontEverywhere }) { copy(fontEverywhere = it) }
         Setting.Haptics -> OnOff({ it.haptics }) { copy(haptics = it) }
         Setting.FullRate -> OnOff({ it.fullRate }) { copy(fullRate = it) }
+        Setting.LighterEffects -> OnOff({ it.lighterEffects }) { copy(lighterEffects = it) }
         Setting.FrameMeter -> OnOff({ it.frameMeter }) { copy(frameMeter = it) }
         Setting.LaunchAnimation -> OnOff({ it.launchAnimation }) { copy(launchAnimation = it) }
         Setting.GroupByDate -> OnOff({ it.groupByDate }) { copy(groupByDate = it) }
@@ -72,6 +74,8 @@ internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekSta
     Setting.BackupFolder -> settings.backups.folder?.let(folderName) ?: s.backupOwnFolder
     Setting.BackupKeep -> backupKeepName(settings.backups.keep, s)
     Setting.GlassKind -> glassOptions(s).nameOf(settings.glass)
+    Setting.MotionPace -> paceOptions(s).nameOf(settings.motionPace)
+    Setting.DockParts -> s.listed(settings.dock.shown.map { it.title(s) })
     Setting.AppLock -> if (settings.appLock) s.lockOn else s.lockOff
     else -> null
 }
@@ -106,6 +110,8 @@ internal fun timeOfDay(minutes: Int, s: SheafStrings) = s.stamp(Stamp.Time(minut
 
 internal fun glassOptions(s: SheafStrings) = listOf(GlassLook.Clear to s.glassClear, GlassLook.Frosted to s.glassFrosted)
 
+internal fun paceOptions(s: SheafStrings) = MotionPace.entries.map { it to s.motionPaceNames[it.ordinal] }
+
 internal fun weekOptions(s: SheafStrings, system: Int) =
     WeekStart.entries.map { it to if (it == WeekStart.System) s.systemIs(s.weekStartDay(system)) else s.weekStartDay(it.day(system)) }
 
@@ -135,6 +141,8 @@ internal fun Setting.taken(from: AppSettings, into: AppSettings): AppSettings {
         Setting.TimeFormat -> into.copy(timeFormat = from.timeFormat)
         Setting.SaveTo -> into.copy(saveTo = from.saveTo)
         Setting.GlassKind -> into.copy(glass = from.glass)
+        Setting.MotionPace -> into.copy(motionPace = from.motionPace)
+        Setting.DockParts -> into.copy(dock = from.dock)
         else -> into
     }
 }

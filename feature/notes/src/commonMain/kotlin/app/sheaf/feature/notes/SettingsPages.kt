@@ -23,7 +23,12 @@ import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.BatterySaver
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.ManageSearch
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.EditNote
@@ -81,6 +86,8 @@ import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.AutoBackupPlace
 import app.sheaf.core.data.nextAt
 import app.sheaf.core.designsystem.ExperimentWords
+import app.sheaf.core.designsystem.frames.AppFigures
+import app.sheaf.core.designsystem.glassRests
 import app.sheaf.core.designsystem.LocalDeviceLock
 import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.Reminders
@@ -90,6 +97,7 @@ import app.sheaf.core.designsystem.systemWeekStart
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BackupPlan
+import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.SaveTo
@@ -126,6 +134,10 @@ internal class SettingsActions(
     val onTestSmoothness: (() -> Unit)?,
     /** Hands a text, under a title, to the platform's share sheet. */
     val onShareText: ((title: String, text: String) -> Unit)?,
+    /** What the platform can say of the app itself. */
+    val figures: AppFigures,
+    /** Reads every note into the search index again, and returns how many there were. */
+    val onRebuildSearch: (suspend () -> Int)?,
     /** Plays an icon's opening over the whole of settings. */
     val onPreviewLaunch: (AppIcon) -> Unit,
 )
@@ -166,10 +178,15 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
         s.groupAllNotes to listOf(Setting.Import, Setting.Export),
     )
     SettingsPage.Privacy -> listOf(null to listOf(Setting.AppLock))
-    SettingsPage.Experiments -> listOf(null to listOf(Setting.CalendarInDock, Setting.ColorFromPicture, Setting.PaintTicks))
-    SettingsPage.Smoothness -> listOf(
-        null to listOf(Setting.FullRate),
-        s.groupMeasure to listOf(Setting.TestSmoothness, Setting.FrameMeter),
+    SettingsPage.Experiments -> listOf(
+        s.dockBar to listOf(Setting.DockParts),
+        s.groupTrials to listOf(Setting.ColorFromPicture, Setting.PaintTicks),
+    )
+    SettingsPage.Developer -> listOf(
+        s.groupSpeed to listOf(Setting.FullRate, Setting.MotionPace, Setting.LighterEffects),
+        s.groupMeasure to listOf(Setting.TestSmoothness, Setting.FrameMeter, Setting.OpeningTime),
+        s.groupStorage to listOf(Setting.SpaceUsed, Setting.RebuildSearch, Setting.ClearCache),
+        s.groupReport to listOf(Setting.CopyDetails),
     )
     SettingsPage.About -> listOf(null to listOf(Setting.Version, Setting.Licence))
     SettingsPage.Sync -> emptyList()
@@ -187,9 +204,10 @@ internal fun SettingsPageContent(page: SettingsPage, settings: AppSettings, offe
         cards(page, s).forEach { (title, all) ->
             SettingsCard(title, all.filter(offer::has), marked, onMarkShown) { SettingControl(it, settings, offer, actions) }
             if (Setting.BackupEvery in all && offer.autoBackups) AutoBackupNote(settings, library, actions.onBackUpNow)
+            // What the test found, straight under what starts it.
+            if (Setting.TestSmoothness in all) SmoothnessResults(actions.version, actions.onShareText)
         }
     }
-    if (page == SettingsPage.Smoothness) SmoothnessResults(actions.version, actions.onShareText)
     ResetRow(page, settings, offer, actions.onChange)
     when (page) {
         SettingsPage.Privacy -> Column(Modifier.padding(top = 8.dp)) { s.appLockFacts.forEach { PageText(it) } }
@@ -246,6 +264,7 @@ private fun segmentedChoices(page: SettingsPage, s: SheafStrings): List<List<Str
     SettingsPage.Appearance -> listOf(themeOptions(s), glassOptions(s))
     SettingsPage.Notes -> listOf(newNoteOptions(s), layoutOptions(s))
     SettingsPage.Time -> listOf(languageOptions(s), clockOptions(s))
+    SettingsPage.Developer -> listOf(paceOptions(s))
     else -> emptyList()
 }.map { options -> options.map { it.second } }
 
@@ -454,15 +473,22 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
             }
         }
 
-        Setting.LiquidGlass -> OnOffRow(Icons.Outlined.WaterDrop)
+        Setting.LiquidGlass -> OnOffRow(Icons.Outlined.WaterDrop, if (glassRests(settings) && Experiment.LiquidGlass in settings.experiments) s.glassResting else hint)
         Setting.GlassKind -> ChoiceRow(Icons.Outlined.BlurOn, title, glassOptions(s), settings.glass, hint) { v -> change { it.copy(glass = v) } }
-        Setting.CalendarInDock -> ExperimentRow(setting, s.experimentCalendar, settings, change)
+        Setting.DockParts -> DockEditor(settings.dock, onChange = { layout -> change { it.copy(dock = layout) } })
         Setting.ColorFromPicture -> ExperimentRow(setting, s.experimentColor, settings, change)
         Setting.PaintTicks -> ExperimentRow(setting, s.experimentPaint, settings, change)
 
         Setting.FullRate -> OnOffRow(Icons.Outlined.ShutterSpeed, LocalFrameWatch.current?.source?.fastest?.let { s.fullRateHint((it + 0.5f).toInt()) })
         Setting.TestSmoothness -> ActionRow(Icons.Outlined.Speed, title, hint, actions.onTestSmoothness)
         Setting.FrameMeter -> OnOffRow(Icons.Outlined.MonitorHeart)
+        Setting.MotionPace -> ChoiceRow(Icons.Outlined.Animation, title, paceOptions(s), settings.motionPace, hint) { v -> change { it.copy(motionPace = v) } }
+        Setting.LighterEffects -> OnOffRow(Icons.Outlined.BatterySaver)
+        Setting.OpeningTime -> ActionRow(Icons.Outlined.Timer, title, actions.figures.opening()?.let { s.openingTimes(it.notes, it.screen) }, null)
+        Setting.SpaceUsed -> SpaceRow(title, actions.figures)
+        Setting.RebuildSearch -> WorkRow(Icons.Outlined.ManageSearch, title, hint, s.rebuildingSearch, actions.onRebuildSearch) { notes, took -> s.searchRebuilt(notes, took) }
+        Setting.ClearCache -> WorkRow(Icons.Outlined.CleaningServices, title, hint, hint, actions.figures.clearCache) { freed, _ -> s.cacheCleared(freed) }
+        Setting.CopyDetails -> CopyDetailsRow(title, hint, settings, actions)
 
         Setting.Version -> ActionRow(Icons.Outlined.Info, title, if (actions.version.isBlank()) s.aboutTagline else s.version(actions.version) + "\n" + s.aboutTagline, null)
         Setting.Licence -> ActionRow(Icons.Outlined.Gavel, title, "GPL-3.0-or-later", null)
@@ -474,7 +500,6 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
 private fun ExperimentRow(setting: Setting, words: ExperimentWords, settings: AppSettings, change: ((AppSettings) -> AppSettings) -> Unit) {
     val experiment = setting.experiment ?: return
     val icon = when (setting) {
-        Setting.CalendarInDock -> Icons.Outlined.CalendarMonth
         Setting.ColorFromPicture -> Icons.Outlined.Colorize
         else -> Icons.Outlined.DoneAll
     }

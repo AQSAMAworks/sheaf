@@ -45,6 +45,7 @@ import androidx.compose.animation.core.animateIntAsState as composeInt
 import androidx.compose.animation.core.animateOffsetAsState as composeOffset
 import androidx.compose.animation.core.spring as composeSpring
 import androidx.compose.animation.core.tween as composeTween
+import kotlin.concurrent.Volatile
 import kotlin.math.roundToInt
 
 /**
@@ -59,15 +60,31 @@ import kotlin.math.roundToInt
  */
 const val PACE = 1.2f
 
-/** A spring that settles [PACE] times sooner: the time a spring takes goes with one over the root of its stiffness. */
+/**
+ * The pace now: [PACE], or a share of it someone chose in Developer to look at a movement slowly or to have none. Read
+ * where a movement begins, so nothing is composed anew when it changes. 0 is no movement: everything is there at once.
+ */
+@Volatile
+var pace: Float = PACE
+    internal set
+
+/** A spring that settles [pace] times sooner: the time a spring takes goes with one over the root of its stiffness. */
 fun <T> spring(
     dampingRatio: Float = Spring.DampingRatioNoBouncy,
     stiffness: Float = Spring.StiffnessMedium,
     visibilityThreshold: T? = null,
-): SpringSpec<T> = composeSpring(dampingRatio, stiffness * PACE * PACE, visibilityThreshold)
+): SpringSpec<T> {
+    val quicker = pace
+    // As stiff as this it is over within a frame.
+    return if (quicker > 0f) composeSpring(dampingRatio, stiffness * quicker * quicker, visibilityThreshold) else composeSpring(stiffness = OVER_AT_ONCE)
+}
 
-fun <T> tween(durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing): TweenSpec<T> =
-    composeTween((durationMillis / PACE).roundToInt(), (delayMillis / PACE).roundToInt(), easing)
+private const val OVER_AT_ONCE = 1_000_000f
+
+fun <T> tween(durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing): TweenSpec<T> {
+    val quicker = pace
+    return if (quicker > 0f) composeTween((durationMillis / quicker).roundToInt(), (delayMillis / quicker).roundToInt(), easing) else composeTween(0, 0, easing)
+}
 
 /** [base], as Material's own components move with it, at Sheaf's pace. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

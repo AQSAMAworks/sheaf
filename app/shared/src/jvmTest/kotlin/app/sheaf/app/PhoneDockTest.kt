@@ -26,6 +26,8 @@ import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
@@ -44,13 +46,13 @@ import kotlin.time.Duration
 class PhoneDockTest {
     private class App(val notes: NoteRepository, val settings: SettingsRepository, val list: NoteId)
 
-    private fun app(layout: LibraryLayout = LibraryLayout.List, language: AppLanguage = AppLanguage.English, trying: Set<Experiment> = emptySet()): App {
+    private fun app(layout: LibraryLayout = LibraryLayout.List, language: AppLanguage = AppLanguage.English, trying: Set<Experiment> = emptySet(), dock: DockLayout = DockLayout.Default): App {
         val store = noteEngine().openStore(Files.createTempDirectory("sheaf-dock").toString())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val notes = NoteRepository(store, scope = scope, io = Dispatchers.IO, saveDelay = Duration.ZERO)
         val settings = SettingsRepository(store, scope, Dispatchers.IO)
         return runBlocking {
-            settings.update { it.copy(language = language, defaultView = layout, experiments = trying) }
+            settings.update { it.copy(language = language, defaultView = layout, experiments = trying, dock = dock) }
             notes.importMarkdown("# Plain\n\nWords\n")
             App(notes, settings, notes.importMarkdown("# Shopping\n\n- [ ] Milk\n- [ ] Bread\n"))
         }
@@ -152,9 +154,9 @@ class PhoneDockTest {
     }
 
     @Test
-    fun theCalendarHasAPlaceOnlyWhileItIsTried() {
+    fun theCalendarHasAPlaceOnlyOnceItIsAdded() {
         run(app()) { onNodeWithTag("dock:calendar").assertDoesNotExist() }
-        val app = app(trying = setOf(Experiment.CalendarInDock))
+        val app = app(dock = withCalendar)
         run(app) {
             onNodeWithTag("dock:calendar").performClick()
             settle()
@@ -169,7 +171,7 @@ class PhoneDockTest {
             onNodeWithTag("dock:create").assertDoesNotExist()
             assertEquals(3, runBlocking { app.notes.notes.first() }.size)
         }
-        run(app(trying = setOf(Experiment.CalendarInDock))) {
+        run(app(dock = withCalendar)) {
             holdAndSlideTo("dock:calendar", "Plain")
             onNodeWithTag("dock:calendar").assertDoesNotExist()
         }
@@ -186,19 +188,47 @@ class PhoneDockTest {
         }
     }
 
+    private val withCalendar = DockLayout.Default.show(DockItem.Calendar, true)
+    private val full = withCalendar.show(DockItem.Unfiled, true)
+
+    /** The bar follows the settings while it is on the screen, and lights the place whose list is showing. */
     @Test
-    fun fourPlacesFitTheNarrowestPhone() = narrowest(emptySet())
+    fun theDockHoldsWhatSomeoneChoseInTheirOrder() {
+        val app = app(dock = DockLayout.Default.show(DockItem.Search, false).show(DockItem.Pinned, true).inOrder(listOf(DockItem.Pinned, DockItem.Todos, DockItem.Notes)))
+        run(app) {
+            onNodeWithTag("dock:search").assertDoesNotExist()
+            val places = listOf("dock:pinned", "dock:todos", "dock:notes", "dock:create").map { onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.left }
+            assertEquals(places.sorted(), places)
+            onNodeWithTag("dock:notes").assertIsSelected()
+            onNodeWithTag("dock:pinned").performClick()
+            settle()
+            onNodeWithTag("dock:pinned").assertIsSelected()
+            holdAndSlideTo("dock:create", EnglishStrings.checklist)
+            assertEquals(3, runBlocking { app.notes.notes.first() }.size)
+        }
+        run(app) {
+            runBlocking { app.settings.update { it.copy(dock = full) } }
+            settle()
+            onNodeWithTag("dock:pinned").assertDoesNotExist()
+            // What has no folder, behind a hold.
+            holdAndSlideTo("dock:unfiled", "Plain")
+            onNodeWithTag("dock:unfiled").assertDoesNotExist()
+        }
+    }
 
     @Test
-    fun fourPlacesOfGlassFitTheNarrowestPhone() = narrowest(setOf(Experiment.LiquidGlass))
+    fun fivePlacesFitTheNarrowestPhone() = narrowest(emptySet())
+
+    @Test
+    fun fivePlacesOfGlassFitTheNarrowestPhone() = narrowest(setOf(Experiment.LiquidGlass))
 
     private fun narrowest(trying: Set<Experiment>) = runDesktopComposeUiTest(width = 320, height = 640) {
-        val app = app(trying = trying + Experiment.CalendarInDock)
+        val app = app(trying = trying, dock = full)
         setContent { SheafRoot(notes = app.notes, settings = app.settings) }
         settle()
-        val places = listOf("dock:notes", "dock:todos", "dock:calendar", "dock:search", "dock:create").map { onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+        val places = listOf("dock:notes", "dock:todos", "dock:calendar", "dock:unfiled", "dock:search", "dock:create").map { onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
         assertEquals(true, places.zipWithNext().all { (a, b) -> a.right <= b.left }, "$places")
-        assertEquals(true, places.all { it.width >= 44f && it.left >= 0f && it.right <= 320f }, "$places")
+        assertEquals(true, places.all { it.width >= 36f && it.left >= 0f && it.right <= 320f }, "$places")
     }
 
     private fun ComposeUiTest.settle() = settleUi()

@@ -179,6 +179,7 @@ data class PeekNavStyle(
     val barHeight: Dp = 64.dp,
     /** The room each side of an item's icon. */
     val itemPadding: Dp = 16.dp,
+    val itemGap: Dp = 4.dp,
 )
 
 /**
@@ -343,7 +344,7 @@ private fun NavBar(
     val pressed by animateFloatAsState(if (state.held && !state.scrubbing && !glassy) 0.9f else 1f, spring(0.6f, Spring.StiffnessMediumLow), label = "press")
     // On glass the pill rises off the bar under the finger and becomes a lens of its own.
     val lift = animateFloatAsState(if (glassy && state.held && !state.isOpen) 1f else 0f, spring(0.72f, 380f), label = "lift")
-    val bar = rememberGlassScene()
+    val bar = rememberGlassScene(always = false)
     // The current item keeps a faint pill while the finger looks elsewhere: the way back stays marked.
     val anchor = selected?.let { slots[it] }
     val aim = lit?.let { slots[it] }
@@ -375,7 +376,7 @@ private fun NavBar(
                     )
                     if (glassy) drawPillRim(now, shown * rest)
                 },
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(style.itemGap),
         ) {
             items.forEachIndexed { index, item ->
                 val on = index == (lit ?: -1)
@@ -467,7 +468,10 @@ private fun BoxScope.LiftedLens(bar: GlassScene, pill: () -> Rect?, lift: State<
     val raised by remember { derivedStateOf { lift.value > 0.01f } }
     val scene = LocalGlassScene.current
     if (!raised || scene == null) return
-    val both = rememberCombinedBackdrop(scene, bar)
+    LookThrough(bar)
+    val under = rememberGlassView(scene)
+    val items = rememberGlassView(bar)
+    val both = rememberCombinedBackdrop(under, items)
     val light = LocalGlassLight.current
     Box(Modifier.matchParentSize()) {
         Box(
@@ -480,6 +484,8 @@ private fun BoxScope.LiftedLens(bar: GlassScene, pill: () -> Rect?, lift: State<
                     val placeable = measurable.measure(Constraints.fixed(at.width.roundToInt() + out * 2, at.height.roundToInt() + out * 2))
                     layout(room.maxWidth, room.maxHeight) { placeable.place(at.left.roundToInt() + inset - out, at.top.roundToInt() + inset - out) }
                 }
+                .glassView(under)
+                .glassView(items)
                 .drawBackdrop(
                     backdrop = both,
                     shape = { CircleShape },

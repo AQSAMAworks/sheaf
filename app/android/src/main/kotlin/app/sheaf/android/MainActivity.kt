@@ -22,8 +22,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedVisibility
-import app.sheaf.core.designsystem.motion.fadeIn
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -96,6 +94,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import app.sheaf.core.model.AppSettings
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import app.sheaf.core.designsystem.frames.LocalFrameSource
@@ -160,10 +160,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // First of all: the notes open on another thread while this one builds the screen, so neither waits for the other.
-        ReceiverScope.launch { runCatching { Notes.open(applicationContext) } }
+        // The notes are opening on another thread already ([SheafApplication]), so neither waits for the other.
+        Opened.screenComing()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // From the first frame on, and not only once the settings are read.
+        askForFullRate(Notes.ready()?.settings?.settings?.value?.fullRate ?: AppSettings().fullRate)
         // After rotation or process death the intent is the old one, and it was already handled, unless the process
         // ended while it still waited behind the app lock.
         if (savedInstanceState == null || (savedInstanceState.getBoolean(STATE_WAITING) && !arrivals.kept)) take(intent)
@@ -172,7 +174,6 @@ class MainActivity : ComponentActivity() {
             picturesFor = it.getString(STATE_PICTURES_FOR)?.let(::NoteId)
             photo = it.getString(STATE_PHOTO)?.let(::File)
         }
-        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
         setContent {
             // The store opens (and migrates its schema, on the first start of a new version) off the main thread;
             // until then the window's own background shows, which matches the app's surface, with a loading
@@ -180,7 +181,7 @@ class MainActivity : ComponentActivity() {
             val open by produceState(Notes.ready()) { value = Notes.open(applicationContext) }
             val ready = open
             if (ready == null) {
-                SheafTheme { Opening() }
+                Opening()
                 return@setContent
             }
             val notes = ready.notes
@@ -194,11 +195,14 @@ class MainActivity : ComponentActivity() {
                 ready.syncPlatform.folderPicker = picker
                 onDispose { if (ready.syncPlatform.folderPicker === picker) ready.syncPlatform.folderPicker = null }
             }
-            // Each time the app comes to the front; the first time, once the notes are open.
+            // Each time the app comes to the front; the first time, once the notes are open and on the screen.
             LifecycleStartEffect(ready) {
-                SyncJob.cancel(applicationContext)
-                ready.sync.onForeground()
-                onStopOrDispose { }
+                val coming = lifecycleScope.launch {
+                    ready.shown.await()
+                    ready.sync.onForeground()
+                    withContext(Dispatchers.IO) { SyncJob.cancel(applicationContext) }
+                }
+                onStopOrDispose { coming.cancel() }
             }
             // The system bars follow the app's own theme setting, not only the system's.
             val current by settings.settings.collectAsState()
@@ -213,6 +217,7 @@ class MainActivity : ComponentActivity() {
             // The launcher's icon follows the setting, at every start too: settings moved to a new phone arrive without
             // it. Never on a guess: settings that couldn't be read leave the icon as it is.
             LaunchedEffect(settings) {
+                ready.shown.await()
                 if (settings.loaded) settings.settings.map { it.appIcon }.distinctUntilChanged().collect { LauncherIcon.show(applicationContext, it) }
             }
             val guarded = current.appLock || deviceUnlock.lockedShown > 0
@@ -235,7 +240,7 @@ class MainActivity : ComponentActivity() {
                 media = remember(ready) {
                     NoteMedia(
                         choosePictures = ::choosePictures,
-                        photograph = if (packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) ::photograph else null,
+                        photograph = if (ready.hasCamera) ::photograph else null,
                         recorder = ready.recorder,
                         player = ready.player,
                         maps = ready.maps,
@@ -245,9 +250,9 @@ class MainActivity : ComponentActivity() {
                 pickMarkdownFiles = ::pickMarkdownFiles,
                 saveExport = { exportZip(it, settings) },
                 commands = arrivals.taken,
-                version = version,
+                version = ready.version,
                 sync = ready.sync,
-                slots = SettingsSlots(::pickSaveFolder, ::saveFolderName, backups, autoBackupPlace, ready::backUpNow),
+                slots = remember(ready) { SettingsSlots(::pickSaveFolder, ::saveFolderName, backups, autoBackupPlace, ready::backUpNow, deviceFigures(applicationContext)) },
                 lock = Lock,
                 playLaunchAnimation = true,
             )
@@ -256,11 +261,20 @@ class MainActivity : ComponentActivity() {
             // then a note the app reopens after the system ended the process has asked to open, and the empty-note
             // sweep leaves it alone.
             LaunchedEffect(ready) {
-                repeat(2) { withFrameNanos { } }
+                withFrameNanos { }
+                Opened.screenShown()
+                withFrameNanos { }
+                ready.shown.complete(Unit)
                 ready.maintainOnce()
                 clearOldExports()
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The phone's display settings may have changed meanwhile.
+        Notes.ready()?.let { askForFullRate(it.settings.settings.value.fullRate) }
     }
 
     override fun onStart() {
@@ -600,7 +614,7 @@ class MainActivity : ComponentActivity() {
 
 /**
  * A loading indicator in the middle of the window's own background, shown only once the notes have taken longer
- * than a moment to open, so a quick start never flashes one.
+ * than a moment to open, so a quick start never flashes one, nor makes a theme for nothing.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -610,16 +624,18 @@ private fun Opening() {
         delay(LOADING_DELAY_MS)
         waiting = true
     }
-    val description = SheafTheme.strings.openingNotes
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        AnimatedVisibility(waiting, enter = fadeIn()) {
-            LoadingIndicator(Modifier.semantics { contentDescription = description })
-        }
+    if (!waiting) return
+    SheafTheme {
+        val description = SheafTheme.strings.openingNotes
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.semantics { contentDescription = description }) }
     }
 }
 
 /** How long the notes may take to open before the loading indicator shows. */
 private const val LOADING_DELAY_MS = 300L
+
+/** How long a process that was started without a screen waits for one. */
+private const val NO_SCREEN_MS = 1_500L
 
 /** The app's lock, for the whole process: an activity made again doesn't ask again. Its clock counts sleep too. */
 private val Lock = AppLock(SystemClock::elapsedRealtime)
@@ -637,9 +653,15 @@ internal object Notes {
         val autoBackups: AutoBackups,
         bell: ReminderBell,
         app: Context,
+        /** The app's version, as Android has it. */
+        val version: String,
+        val hasCamera: Boolean,
         /** Sets when the next backup is made. */
         private val planBackup: suspend (AutoBackups) -> Unit,
     ) {
+        /** The first screen is up. What nobody waits for keeps out of its way until then. */
+        val shown = CompletableDeferred<Unit>()
+
         /** Asks the person for what a recording or a place needs, while there is a screen to ask on. */
         var allow: (suspend (List<String>) -> Boolean)? = null
         private val asked: suspend (List<String>) -> Boolean = { allow?.invoke(it) == true }
@@ -655,9 +677,20 @@ internal object Notes {
 
         init {
             // For as long as the process lives, whichever screen is up: a reminder can be set, moved or synced in.
-            scope.launch { reminding.follow() }
+            scope.launch {
+                screenOrNone()
+                reminding.follow()
+            }
             // A plan that changed counts from now on, wherever it was changed. How the last one went is no part of it.
-            scope.launch { settings.settings.map { it.backups.copy(failed = false) }.distinctUntilChanged().collect { planBackup(autoBackups) } }
+            scope.launch {
+                screenOrNone()
+                settings.settings.map { it.backups.copy(failed = false) }.distinctUntilChanged().collect { planBackup(autoBackups) }
+            }
+        }
+
+        /** Until the first screen is up, or it is plain that none is coming: a job or a reminder started the process. */
+        private suspend fun screenOrNone() {
+            withTimeoutOrNull(NO_SCREEN_MS) { shown.await() }
         }
 
         /** Makes an automatic backup now, and goes on from there. Not cut short by leaving the settings. */
@@ -705,9 +738,15 @@ internal object Notes {
                 val notes = NoteRepository(store, scope, Dispatchers.IO, edits = Dispatchers.Main)
                 // Only a head start: the screen reads what it shows itself if this fails.
                 runCatching { runBlocking { notes.preload(settings.settings.value.sort) } }
+                // Asked here because each is a word with another process, which the first frame has no time for.
+                val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
+                val camera = runCatching { app.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }.getOrDefault(false)
                 val backups = AutoBackups(notes, settings, DeviceShelf(app.contentResolver, app.noBackupFilesDir), untitled = { strings().untitled })
-                Open(notes, settings, scope, AndroidSyncPlatform(app), backups, ReminderAlarms(app, strings), app) { BackupJob.schedule(app, it) }
-            }.also { instance = it }
+                Open(notes, settings, scope, AndroidSyncPlatform(app), backups, ReminderAlarms(app, strings), app, version, camera) { BackupJob.schedule(app, it) }
+            }.also {
+                instance = it
+                Opened.notesReady()
+            }
         }
     }
 

@@ -152,6 +152,9 @@ interface NoteStore : AutoCloseable {
     /** Indexes what was saved since the last [search], so that the next one needn't. Returns how many notes that was. */
     fun catchUpSearch(): Int
 
+    /** Empties the search index and reads every note into it again. Returns how many notes that was. */
+    fun rebuildSearch(): Int
+
     /**
      * Notes outside the trash containing every word of [query], best first. Case, accents, Arabic diacritics
      * and alef, yaa and taa marbuta spellings don't matter.

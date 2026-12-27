@@ -22,6 +22,8 @@ import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.LibraryLayout
@@ -160,7 +162,7 @@ abstract class Screenshots(private val shard: Int) {
     private val calendarWithNote = Shot("calendar-open", start = { ShellStart(ShellRoute(ViewKey.Calendar).open(it.trip), calendarDay = LocalDate.now().toEpochDay()) }, lived = true)
     private val calendarGallery = Shot("calendar-gallery", start = { ShellStart(ShellRoute(ViewKey.Calendar)) }, settings = { copy(defaultView = LibraryLayout.Gallery) }, lived = true)
     private val calendarEmpty = Shot("calendar-empty", start = { ShellStart(ShellRoute(ViewKey.Calendar)) }, empty = true)
-    private val calendarDock = Shot("calendar-dock", start = { ShellStart(ShellRoute(ViewKey.Calendar)) }, settings = { copy(experiments = setOf(Experiment.CalendarInDock)) }, lived = true)
+    private val calendarDock = Shot("calendar-dock", start = { ShellStart(ShellRoute(ViewKey.Calendar)) }, settings = { copy(dock = DockLayout.Default.show(DockItem.Calendar, true)) }, lived = true)
     private val looks = Shot("looks", lived = true)
     private val looksGallery = Shot("looks-gallery", settings = { copy(defaultView = LibraryLayout.Gallery) }, lived = true)
     private val looksFolder = Shot("looks-folder", start = { ShellStart(ShellRoute(ViewKey.Folder(it.work.value))) }, lived = true)

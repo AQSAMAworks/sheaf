@@ -896,6 +896,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_put_attachment(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_rebuild_search(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_remove_empty_notes(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_remove_unused_attachments(
@@ -1155,6 +1157,8 @@ internal object UniffiLib {
     ): Int
     external fun uniffi_sheaf_core_fn_method_notestore_put_attachment(`ptr`: Long,`bytes`: RustBuffer.ByValue,`mime`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notestore_rebuild_search(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_sheaf_core_fn_method_notestore_remove_empty_notes(`ptr`: Long,`createdBeforeMs`: Long,`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_remove_unused_attachments(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -3310,6 +3314,12 @@ public interface NoteStoreInterface {
     fun `putAttachment`(`bytes`: kotlin.ByteArray, `mime`: kotlin.String): kotlin.String
     
     /**
+     * Empties the search index and reads every note into it again, for an index that has gone wrong. Cut
+     * short, the next search takes in what is left. Returns how many notes there are.
+     */
+    fun `rebuildSearch`(): kotlin.UInt
+    
+    /**
      * Deletes for good the notes left with nothing in them, such as one made with + just before the app was
      * stopped: no title, no text in any block, no divider or picture, outside the trash, and made before
      * `created_before_ms`. A pin alone is not content: a note made with + in the pinned view and never written
@@ -4100,6 +4110,24 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
         
         FfiConverterByteArray.lower(`bytes`),
         FfiConverterString.lower(`mime`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Empties the search index and reads every note into it again, for an index that has gone wrong. Cut
+     * short, the next search takes in what is left. Returns how many notes there are.
+     */
+    @Throws(SheafException::class)override fun `rebuildSearch`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_rebuild_search(
+        it,
+        _status)
 }
     }
     )

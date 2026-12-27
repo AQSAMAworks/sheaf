@@ -2,6 +2,7 @@
 package app.sheaf.feature.editor
 
 import androidx.compose.animation.core.Animatable
+import app.sheaf.core.designsystem.motion.LocalPageMoment
 import app.sheaf.core.designsystem.motion.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -965,8 +966,11 @@ private fun TitleField(
     if (value != title && controller.content.value.title != value) value = title
     val shown = remember { ShownText(value) }
     shown.text = value
+    val moment = LocalPageMoment.current
     LaunchedEffect(focusNow) {
         if (!focusNow) return@LaunchedEffect
+        // The keyboard's own way in isn't laid over the page's.
+        moment.awaitArrival()
         runCatching { requester.requestFocus() }
         controller.titleFocusConsumed()
     }
@@ -1362,8 +1366,10 @@ private fun BlockField(
         composition = composition?.takeIf { it.max <= length },
     )
 
+    val moment = LocalPageMoment.current
     LaunchedEffect(caret) {
         if (caret?.block != block.id) return@LaunchedEffect
+        moment.awaitArrival()
         selection = TextRange(caret.offset)
         composition = null
         // The row may not be attached yet on the frame it appears; it asks again when it is.

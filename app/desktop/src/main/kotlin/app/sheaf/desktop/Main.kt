@@ -83,6 +83,8 @@ import app.sheaf.feature.editor.LocalExportDelivery
 import app.sheaf.feature.editor.NoteMedia
 import app.sheaf.feature.editor.TakePicture
 import app.sheaf.feature.editor.keepRecordings
+import app.sheaf.core.designsystem.frames.AppFigures
+import app.sheaf.core.designsystem.frames.AppSpace
 import java.awt.Dimension
 import java.awt.FileDialog
 import java.awt.Frame
@@ -262,13 +264,26 @@ fun main() {
                 // The menu bar below carries the shortcuts, so the app doesn't answer them a second time.
                 keyShortcuts = false,
                 sync = ready.sync,
-                slots = remember(window, strings) { SettingsSlots(pickSaveFolder = { pickSaveFolder(window, strings.chooseFolder) }, backups = DesktopBackups(window, strings), autoBackups = AutoBackupPlace.Downloads, backUpNow = { ready.backups.make(asked = true) }) },
+                slots = remember(window, strings) { SettingsSlots(pickSaveFolder = { pickSaveFolder(window, strings.chooseFolder) }, backups = DesktopBackups(window, strings), autoBackups = AutoBackupPlace.Downloads, backUpNow = { ready.backups.make(asked = true) }, figures = desktopFigures(data)) },
                 playLaunchAnimation = true,
             )
             }
         }
     }
 }
+
+/** What the Developer page says of the app on this computer. Nothing here is a cache but the map, which looks after itself. */
+private fun desktopFigures(data: File) = AppFigures(
+    space = {
+        withContext(Dispatchers.IO) {
+            fun size(of: File) = of.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            val map = size(data.resolve("map"))
+            val media = data.walkTopDown().filter { it.isDirectory && it.name == "attachments" }.sumOf(::size)
+            val memory = Runtime.getRuntime()
+            AppSpace(notes = size(data) - media - map, media = media, cache = map, memory = memory.totalMemory() - memory.freeMemory(), memoryMost = memory.maxMemory())
+        }
+    },
+)
 
 private const val VERSION = "0.1.0"
 

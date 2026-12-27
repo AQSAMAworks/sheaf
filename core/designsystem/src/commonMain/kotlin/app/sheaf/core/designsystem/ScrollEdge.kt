@@ -53,7 +53,8 @@ fun Modifier.scrollEdge(ground: Color, bottom: Boolean = false, veil: Boolean = 
             }
         }
     }
-    return drawPlainBackdrop(scene, { RectangleShape }, effects)
+    val view = rememberGlassView(scene)
+    return glassView(view).drawPlainBackdrop(view, { RectangleShape }, effects)
 }
 
 /**
@@ -99,15 +100,21 @@ half4 main(float2 coord) {
     float at = coord.y / size.y;
     float near = bottom > 0.5 ? at : 1.0 - at;
     float amount = smoothstep(0.0, 0.8, near);
-    float2 stride = along * (reach * amount / 8.0);
-    half4 sum = half4(0.0);
-    float total = 0.0;
-    for (int i = -8; i <= 8; i++) {
-        float weight = exp(-float(i * i) / 26.0);
-        sum += content.eval(clamp(coord + stride * float(i), float2(0.5), size - 0.5)) * weight;
-        total += weight;
+    half4 page;
+    if (reach * amount < 0.5) {
+        // Where nothing is blurred yet, which is much of it, the page is read once and not eleven times.
+        page = content.eval(coord);
+    } else {
+        float2 stride = along * (reach * amount / 5.0);
+        half4 sum = half4(0.0);
+        float total = 0.0;
+        for (int i = -5; i <= 5; i++) {
+            float weight = exp(-float(i * i) / 10.2);
+            sum += content.eval(clamp(coord + stride * float(i), float2(0.5), size - 0.5)) * weight;
+            total += weight;
+        }
+        page = sum / total;
     }
-    half4 page = sum / total;
     float cover = veil * smoothstep(0.1, 1.0, near);
     // A little noise, below what an eye can see, keeps the slow fade from breaking into bands.
     float grain = (fract(sin(dot(coord, float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;

@@ -143,7 +143,7 @@ private fun ReportButtons(run: FrameRun, version: String, device: List<Pair<Stri
                 },
                 modifier = Modifier.squish(),
             ) { Text(if (copied) s.copied else s.copyReport) }
-            if (onShare != null) OutlinedButton(onClick = { onShare(s.pageSmoothness, run.report(version, device)) }, modifier = Modifier.squish()) { Text(s.shareReport) }
+            if (onShare != null) OutlinedButton(onClick = { onShare(s.testSmoothness, run.report(version, device)) }, modifier = Modifier.squish()) { Text(s.shareReport) }
         }
         Text(s.reportHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

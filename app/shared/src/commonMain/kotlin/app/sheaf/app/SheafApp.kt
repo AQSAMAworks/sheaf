@@ -2,8 +2,6 @@
 package app.sheaf.app
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -101,6 +99,7 @@ import app.sheaf.core.designsystem.motion.slideInHorizontally
 import app.sheaf.core.designsystem.motion.slideOutHorizontally
 import app.sheaf.core.designsystem.motion.tween
 import app.sheaf.core.designsystem.onWindowGround
+import app.sheaf.core.designsystem.glassRests
 import app.sheaf.core.designsystem.sheafStrings
 import app.sheaf.core.designsystem.systemHours24
 import app.sheaf.core.designsystem.windowGround
@@ -127,12 +126,10 @@ import app.sheaf.feature.notes.LibraryGlance
 import app.sheaf.feature.notes.LibraryRail
 import app.sheaf.feature.notes.LocalFolderBackup
 import app.sheaf.feature.notes.LocalLibraryDrag
-import app.sheaf.feature.notes.LocalNoteTransition
 import app.sheaf.feature.notes.ManageFoldersScreen
 import app.sheaf.feature.notes.NewNoteKind
 import app.sheaf.feature.notes.NoteDragPayload
 import app.sheaf.feature.notes.NoteTemplateKind
-import app.sheaf.feature.notes.NoteTransition
 import app.sheaf.feature.notes.NotesPane
 import app.sheaf.feature.notes.NotesPaneState
 import app.sheaf.feature.notes.QuickStart
@@ -140,7 +137,6 @@ import app.sheaf.feature.notes.SettingsPage
 import app.sheaf.feature.notes.SettingsScreen
 import app.sheaf.feature.notes.SyncPage
 import app.sheaf.feature.notes.TemplateSheet
-import app.sheaf.feature.notes.noteContainer
 import app.sheaf.feature.notes.noteDropTarget
 import app.sheaf.feature.notes.noteTemplate
 import app.sheaf.feature.notes.rememberNotesPaneState
@@ -152,10 +148,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.rememberTransition
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -298,6 +290,7 @@ internal fun SheafRoot(
     val strings = appStrings(current.language, Locale.current.toLanguageTag())
     val family = remember(current.arabicFont, current.latinFont) { bundledFamily(current.arabicFont, current.latinFont) }
     val frames = LocalFrameSource.current.let { source -> remember(source) { source?.let(::FrameWatch) } }
+    val light = glassRests(current)
     SheafTheme(
         darkTheme = current.isDark(isSystemInDarkTheme()),
         dynamicColor = current.dynamicColor,
@@ -310,7 +303,8 @@ internal fun SheafRoot(
             TimeFormat.Hours12 -> false
             TimeFormat.Hours24 -> true
         },
-        glass = current.glass.takeIf { Experiment.LiquidGlass in current.experiments },
+        glass = current.glass.takeIf { Experiment.LiquidGlass in current.experiments && !light },
+        motion = current.motionPace,
         noteFont = family,
         appFont = family.takeIf { current.fontEverywhere },
     ) {
@@ -322,7 +316,7 @@ internal fun SheafRoot(
                         Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, media, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
                     }
                 }
-                if (showLaunchSplash && current.launchAnimation) {
+                if (showLaunchSplash && current.launchAnimation && !light) {
                     AppIconLaunchSplash(
                         icon = current.appIcon,
                         onFinished = { showLaunchSplash = false },
@@ -335,7 +329,7 @@ internal fun SheafRoot(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Shell(
     notes: NoteRepository,
@@ -385,6 +379,7 @@ private fun Shell(
             pane.gridState.scrollToItem(Int.MAX_VALUE / 2)
         }
     }
+    val stage = remember { PhoneStage(route.detail) }
     val drawer = rememberDrawerState(if (start.drawerOpen) DrawerValue.Open else DrawerValue.Closed)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -398,6 +393,7 @@ private fun Shell(
     // A closed entry's ViewModels go once its screen has finished leaving.
     LaunchedEffect(route.detail?.key) {
         delay(800)
+        snapshotFlow { stage.leaving }.first { !it }
         stores.retainOnly(setOfNotNull(route.detail?.key))
     }
 
@@ -503,6 +499,7 @@ private fun Shell(
 
         // A new note lands in the list on show (its folder, or pinned in Pinned, or on the calendar's day) and opens; from the trash, in All notes.
         fun startNote(make: suspend () -> NoteId) {
+            stage.cards.held = !layout.twoPane
             scope.launch {
                 val view = route.view.toView()
                 val id = make()
@@ -628,20 +625,18 @@ private fun Shell(
         )
 
         // On a phone, one screen over the other. A Back gesture in a note winds the change back under the finger: the
-        // page shrinks towards the card it came from, and grows again if the finger thinks better of it.
-        val screens = remember { SeekableTransitionState(route.detail) }
+        // page shrinks towards the card it came from, and grows again if the finger thinks better of it. On the way to
+        // another note, whose link led here, there is no card to shrink towards.
         var noteBack by remember { mutableFloatStateOf(0f) }
         PredictiveBackHandler(
             enabled = backStep == BackStep.Navigate && layout == ShellLayout.Compact && route.detail is DetailKey.Note,
             onProgress = { noteBack = it },
             onBack = ::leaveDetail,
         )
-        LaunchedEffect(screens) {
-            snapshotFlow { route to noteBack }.collectLatest { (at, back) ->
-                if (back > 0f) {
-                    screens.seekTo(back * NOTE_BACK_REACH, at.back()?.detail)
-                } else if (screens.currentState != at.detail || screens.targetState != at.detail) {
-                    screens.animateTo(at.detail)
+        if (layout == ShellLayout.Compact) {
+            LaunchedEffect(stage) {
+                snapshotFlow { route to noteBack }.collectLatest { (at, back) ->
+                    if (back == 0f) stage.go(at.detail) else if (at.back()?.detail == null) stage.drag(back)
                 }
             }
         }
@@ -733,7 +728,8 @@ private fun Shell(
                 onSettingsChange = change,
                 state = pane,
                 snackbar = snackbar,
-                openNote = route.openNote,
+                // On a phone the open note covers the list, and the card it goes back into looks as it did.
+                openNote = route.openNote.takeIf { layout.twoPane },
                 onOpen = ::open,
                 onNewNote = ::newNote,
                 onViewChange = ::show,
@@ -840,6 +836,8 @@ private fun Shell(
                         onBackUpNow = slots.backUpNow,
                         onTestSmoothness = frames?.let { watch -> { testSmoothness(watch) } },
                         onShareText = onShare,
+                        figures = slots.figures,
+                        onRebuildSearch = notes::rebuildSearch,
                     )
                 }
             }
@@ -935,45 +933,8 @@ private fun Shell(
                     onClose = { scope.launch { drawer.close() } },
                     content = { drawerContent(false) },
                 ) {
-                    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                    // A note grows out of its row or card and shrinks back into it; settings and folders slide in.
-                    SharedTransitionLayout {
-                    val shared = this
-                    rememberTransition(screens, label = "screens").AnimatedContent(
-                        contentKey = { it?.key },
-                        transitionSpec = {
-                            val forward = targetState != null && initialState == null
-                            val edge = if (rtl) -1 else 1
-                            val spec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 300)
-                            if (targetState is DetailKey.Note || initialState is DetailKey.Note) {
-                                // The list stays in sight behind the page and steps back a little, so the page rises
-                                // from it. What grows is the card itself: see [noteContainer].
-                                val list = spring<Float>(dampingRatio = 0.9f, stiffness = 330f)
-                                when {
-                                    initialState == null -> EnterTransition.None togetherWith (scaleOut(list, targetScale = 0.93f) + fadeOut(tween(260)))
-                                    targetState == null -> (scaleIn(list, initialScale = 0.93f) + fadeIn(tween(200))) togetherWith ExitTransition.None
-                                    // From one note to another, by a link.
-                                    else -> (slideInHorizontally(spec) { edge * it / 5 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
-                                        (slideOutHorizontally(spec) { -edge * it / 8 } + fadeOut(tween(140)))
-                                }
-                            } else if (forward) {
-                                (slideInHorizontally(spec) { edge * it / 4 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
-                                    (slideOutHorizontally(spec) { -edge * it / 8 } + fadeOut(tween(120)))
-                            } else {
-                                (slideInHorizontally(spec) { -edge * it / 8 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
-                                    (slideOutHorizontally(spec) { edge * it / 4 } + fadeOut(tween(120)))
-                            }
-                        },
-                    ) { entry ->
-                        CompositionLocalProvider(LocalNoteTransition provides NoteTransition(shared, this)) {
-                            if (entry == null) {
-                                listPane(Modifier.fillMaxSize())
-                            } else {
-                                val opened = (entry as? DetailKey.Note)?.id?.let(::NoteId)
-                                focusedDetail(entry) { Box(Modifier.fillMaxSize().noteContainer(opened, page = true)) { detail(entry, true) } }
-                            }
-                        }
-                    }
+                    PhoneScreens(stage, list = { listPane(Modifier.fillMaxSize()) }) { entry ->
+                        focusedDetail(entry) { detail(entry, true) }
                     }
                 }
                 ShellLayout.Medium -> ModalNavigationDrawer(
@@ -1056,9 +1017,6 @@ private fun Shell(
         LaunchedEffect(Unit) { runCatching { rootFocus.requestFocus() } }
     }
 }
-
-/** How far a whole Back gesture winds the way into a note back; the rest runs once the finger lets go. */
-private const val NOTE_BACK_REACH = 0.3f
 
 /** How wide the strip at a phone's start edge is that opens the drawer under dragged notes. */
 private val DrawerEdgeWidth = 28.dp

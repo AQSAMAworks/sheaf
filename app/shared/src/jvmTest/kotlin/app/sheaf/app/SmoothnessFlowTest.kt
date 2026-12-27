@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 /** The test of smoothness, started from its page: it goes through the app, comes back, and leaves the notes alone. */
 @OptIn(ExperimentalTestApi::class)
 class SmoothnessFlowTest {
-    private val page = ShellStart(route = ShellRoute(detail = DetailKey.Settings, settingsPage = SettingsPage.Smoothness.name))
+    private val page = ShellStart(route = ShellRoute(detail = DetailKey.Settings, settingsPage = SettingsPage.Developer.name))
 
     private fun app(change: app.sheaf.core.model.AppSettings.() -> app.sheaf.core.model.AppSettings = { this }) = AppHarness(
         frames = {

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.designsystem
 
+import app.sheaf.core.model.DockItem
+
 /** A change on trial: its name, what it changes, and where to try it. */
 data class ExperimentWords(val name: String, val change: String, val tryIt: String)
 
@@ -50,6 +52,11 @@ interface SettingsStrings {
     val sampleTitle: String
     val sampleDate: String
     val sampleTodo: String
+    val sampleDone: String
+    val sampleFolder: String
+    val sampleTag: String
+    val showSample: String
+    val foldSample: String
     val fontSetting: String
     val fontSettingHint: String
     val arabicFont: String
@@ -131,13 +138,25 @@ interface SettingsStrings {
     /** What clicking a reminder does, where the system wants a name for it. */
     val reminderOpen: String
 
+    // The bar at the bottom of a phone
+    val dockBar: String
+
+    /** [most] is how many places it can hold. */
+    fun dockHint(most: Int): String
+    val addToDock: String
+    fun dockIsFull(most: Int): String
+
+    /** For a screen reader, on the button that takes [place] out. */
+    fun removeFromDock(place: String): String
+    fun dockItemHint(item: DockItem): String
+
     // Experiments
+    val groupTrials: String
     val experimentsIntro: String
     val experimentsBack: String
 
     /** Before where to try an experiment. */
     val experimentTry: String
-    val experimentCalendar: ExperimentWords
     val experimentColor: ExperimentWords
     val experimentPaint: ExperimentWords
     val liquidGlass: String
@@ -157,7 +176,7 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val pageSaving = "Saving and backup"
     override val pageSync = "Sync"
     override val pagePrivacy = "Privacy"
-    override val pageExperiments = "Experiments"
+    override val pageExperiments = "Experimental"
     override fun listed(parts: List<String>) = parts.joinToString(", ")
     override val wallpaperColors = "Wallpaper colours"
     override val byEdited = "by last edit"
@@ -183,6 +202,11 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val sampleTitle = "At the book market"
     override val sampleDate = "Friday, 9 October"
     override val sampleTodo = "Return the poems"
+    override val sampleDone = "Ask about the atlas"
+    override val sampleFolder = "Reading"
+    override val sampleTag = "books"
+    override val showSample = "Show the whole sample"
+    override val foldSample = "Make the sample small"
     override val fontSetting = "Typeface"
     override val arabicFont = "Arabic font"
     override val latinFont = "English font"
@@ -243,14 +267,25 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val reminderBody = "Reminder"
     override val reminderOpen = "Open"
 
-    override val experimentsIntro = "Changes we are trying out. Each is off until you turn it on, and it may change or go away."
-    override val experimentsBack = "To go back, turn it off. It takes effect at once, and your notes stay as they are."
+    override val dockBar = "Bottom bar"
+    override fun dockHint(most: Int) = "This is the bar at the bottom of a phone. Drag to put it in your own order, take out what you don’t use, and add what you do: up to $most places. Holding a place looks inside it without leaving the list."
+    override val addToDock = "Add to the bar"
+    override fun dockIsFull(most: Int) = "The bar holds $most. Take one out to add another."
+    override fun removeFromDock(place: String) = "Take $place out of the bar"
+    override fun dockItemHint(item: DockItem) = when (item) {
+        DockItem.Notes -> "Your way back, so it always stays"
+        DockItem.Todos -> "What is left to do in every note"
+        DockItem.Calendar -> "Your notes by day"
+        DockItem.Pinned -> "The notes you keep at hand"
+        DockItem.Pictures -> "Notes with pictures and recordings"
+        DockItem.Unfiled -> "Notes waiting for a folder"
+        DockItem.Search -> "Find a note by its words"
+    }
+
+    override val groupTrials = "On trial"
+    override val experimentsIntro = "Parts of Sheaf you can change, and changes we are trying out. They may change or go away."
+    override val experimentsBack = "To go back from a trial, turn it off. It takes effect at once, and your notes stay as they are."
     override val experimentTry = "Try it"
-    override val experimentCalendar = ExperimentWords(
-        "Calendar in the dock",
-        "Adds a calendar to the bar at the bottom, beside Notes and To-dos.",
-        "On a phone, in the bar under your list of notes.",
-    )
     override val experimentColor = ExperimentWords(
         "Colour from a picture",
         "A note without a colour takes one from its first picture.",
@@ -278,7 +313,7 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val pageSaving = "الحفظ والنسخ الاحتياطي"
     override val pageSync = "المزامنة"
     override val pagePrivacy = "الخصوصية"
-    override val pageExperiments = "تجارب"
+    override val pageExperiments = "تجريبي"
     override fun listed(parts: List<String>) = parts.joinToString("، ")
     override val wallpaperColors = "ألوان الخلفية"
     override val byEdited = "حسب آخر تعديل"
@@ -308,7 +343,12 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val samplePage = "ملاحظة نموذجية بالشكل الذي اخترته"
     override val sampleTitle = "صباح في شارع المتنبي"
     override val sampleDate = "الجمعة، 9 تشرين الأول"
-    override val sampleTodo = "إعادة ديوان الشعر المستعار"
+    override val sampleTodo = "إعادة ديوان الشعر"
+    override val sampleDone = "السؤال عن الأطلس"
+    override val sampleFolder = "قراءة"
+    override val sampleTag = "كتب"
+    override val showSample = "إظهار النموذج كاملًا"
+    override val foldSample = "تصغير النموذج"
     override val fontSetting = "الخط"
     override val arabicFont = "الخط العربي"
     override val latinFont = "الخط الإنجليزي"
@@ -369,14 +409,25 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val reminderBody = "تذكير"
     override val reminderOpen = "فتح"
 
-    override val experimentsIntro = "تغييرات نجرّبها. كل واحد منها متوقف حتى تفعّله، وقد يتغير أو يُزال."
+    override val dockBar = "الشريط السفلي"
+    override fun dockHint(most: Int) = "هذا هو الشريط أسفل الشاشة في الهاتف. اسحب لترتيبه كما تريد، وأزل ما لا تستخدمه وأضف ما تحتاجه، حتى $most أماكن. والضغط المطوّل على أي مكان يريك ما فيه من دون مغادرة القائمة."
+    override val addToDock = "إضافة إلى الشريط"
+    override fun dockIsFull(most: Int) = "يتسع الشريط لـ $most أماكن. أزل واحدًا لتضيف غيره."
+    override fun removeFromDock(place: String) = "إزالة $place من الشريط"
+    override fun dockItemHint(item: DockItem) = when (item) {
+        DockItem.Notes -> "طريق عودتك، لذلك يبقى دائمًا"
+        DockItem.Todos -> "ما بقي من مهام في كل الملاحظات"
+        DockItem.Calendar -> "ملاحظاتك بحسب الأيام"
+        DockItem.Pinned -> "ملاحظاتك التي تريدها قريبة"
+        DockItem.Pictures -> "ملاحظات فيها صور وتسجيلات"
+        DockItem.Unfiled -> "ملاحظات تنتظر مجلدًا"
+        DockItem.Search -> "ابحث عن ملاحظة بكلماتها"
+    }
+
+    override val groupTrials = "قيد التجربة"
+    override val experimentsIntro = "أجزاء من التطبيق يمكنك تغييرها، وتغييرات نجرّبها. قد تتغير أو تُزال."
     override val experimentsBack = "للرجوع أوقف التجربة. يعود كل شيء فورًا، وتبقى ملاحظاتك كما هي."
     override val experimentTry = "أين تجرّبها"
-    override val experimentCalendar = ExperimentWords(
-        "التقويم في الشريط السفلي",
-        "يضيف تقويمًا إلى الشريط أسفل الشاشة، بجانب الملاحظات والمهام.",
-        "على الهاتف، في الشريط تحت قائمة الملاحظات.",
-    )
     override val experimentColor = ExperimentWords(
         "لون من الصورة",
         "الملاحظة التي لا لون لها تأخذ لونها من أول صورة فيها.",

@@ -16,6 +16,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.LayoutDirection
 import app.sheaf.core.model.GlassLook
+import app.sheaf.core.model.MotionPace
+import app.sheaf.core.designsystem.motion.PACE
+import app.sheaf.core.designsystem.motion.pace
 import app.sheaf.core.designsystem.motion.PacedMotionScheme
 import androidx.compose.ui.text.font.FontFamily
 
@@ -55,6 +58,8 @@ fun SheafTheme(
     noteFont: FontFamily? = null,
     /** What the app itself is written in. */
     appFont: FontFamily? = null,
+    /** How quickly everything moves, as a share of [PACE]. */
+    motion: MotionPace = MotionPace.Usual,
     content: @Composable () -> Unit,
 ) {
     val wallpaper = if (dynamicColor) platformDynamicColorScheme(darkTheme) else null
@@ -66,6 +71,8 @@ fun SheafTheme(
     val extras = remember(scheme) { scheme.sheafExtras() }
     val legacyColors = remember(scheme, darkTheme) { scheme.toSheafColors(darkTheme) }
     val legacyType = remember(typography) { typography.toSheafTypography() }
+    // Set before anything below composes, which is where movements are begun with it.
+    pace = PACE * motion.times
     val device = crispHaptics(LocalHapticFeedback.current)
     val look = glass?.takeIf { glassAvailable }
     CompositionLocalProvider(

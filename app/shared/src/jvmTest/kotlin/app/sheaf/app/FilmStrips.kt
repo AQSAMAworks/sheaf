@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -16,6 +17,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.ThemeMode
@@ -94,10 +97,35 @@ class FilmStrips {
         }
     }
 
+    /** What has no card to come from (a new note), and what comes from the side (settings); a pinned card; the drawer. */
+    @Test
+    fun arrivals() {
+        if (!asked("film-arrive")) return
+        library { look().copy(theme = ThemeMode.Light) }.run {
+            film("film-arrive-new") { onAllNodes(hasContentDescription(s.newNote)).onFirst().performClick() }
+            settleUi()
+            film("film-arrive-new-back") { onAllNodes(hasContentDescription(s.backToNotes)).onFirst().performClick() }
+            settleUi()
+            film("film-arrive-drawer") { onAllNodes(hasContentDescription(s.openMenu)).onFirst().performClick() }
+            settleUi()
+            film("film-arrive-settings") { onAllNodes(hasText(s.settings) or hasContentDescription(s.settings)).onFirst().performClick() }
+        }
+        val app = library { copy(theme = ThemeMode.Light, defaultView = LibraryLayout.List) }
+        runBlocking { app.notes.setPinned(listOf(app.note("# Shopping\n\n- [ ] Milk\n- [ ] Honey")), true) }
+        app.run {
+            // By its title: its to-dos are ticked where they are touched.
+            film("film-arrive-pinned") { onAllNodes(hasText("Shopping")).onFirst().performTouchInput { click(Offset(60f, 40f)) } }
+            settleUi()
+            film("film-arrive-pinned-back") { onAllNodes(hasContentDescription(s.backToNotes)).onFirst().performClick() }
+            settleUi()
+            film("film-arrive-row") { click("Bike") }
+        }
+    }
+
     @Test
     fun openGlass() {
         if (!asked("film-glass")) return
-        library { look().copy(experiments = setOf(Experiment.LiquidGlass, Experiment.CalendarInDock)) }.run {
+        library { look().copy(experiments = setOf(Experiment.LiquidGlass), dock = DockLayout.Default.show(DockItem.Calendar, true)) }.run {
             film("film-glass") { click("Weekend") }
         }
     }

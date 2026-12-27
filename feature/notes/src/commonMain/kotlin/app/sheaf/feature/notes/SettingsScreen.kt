@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -92,7 +93,6 @@ import app.sheaf.core.designsystem.NoDeviceLock
 import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.glassAvailable
-import app.sheaf.core.designsystem.glassChosen
 import app.sheaf.core.designsystem.systemWeekStart
 import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.AppIcon
@@ -102,8 +102,9 @@ import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.SaveTo
 import kotlinx.coroutines.launch
 import app.sheaf.core.designsystem.motion.squish
+import app.sheaf.core.designsystem.frames.AppFigures
 import app.sheaf.core.designsystem.frames.LocalFrameWatch
-import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.DeveloperMode
 
 /**
  * Settings: a hub with a search over every setting and a row for each page with its present state, and the pages
@@ -144,6 +145,8 @@ fun SettingsScreen(
     onBackUpNow: (suspend () -> Unit)? = null,
     onTestSmoothness: (() -> Unit)? = null,
     onShareText: ((title: String, text: String) -> Unit)? = null,
+    figures: AppFigures = AppFigures(),
+    onRebuildSearch: (suspend () -> Int)? = null,
 ) {
     val reminders = LocalReminders.current
     // What the system says about notifications can change while the app is away, or from the row that asks.
@@ -170,9 +173,13 @@ fun SettingsScreen(
         fontChosen = settings.fontChosen,
         frames = frames != null && onTestSmoothness != null,
         fullRate = frames?.canAskForFastest == true,
+        opening = figures.opening() != null,
+        space = figures.space != null,
+        cache = figures.clearCache != null,
+        searchIndex = onRebuildSearch != null,
     )
     var launching by remember { mutableStateOf<AppIcon?>(null) }
-    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, autoBackupPlace, onBackUpNow, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onTestSmoothness, onShareText, onPreviewLaunch = { launching = it })
+    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, autoBackupPlace, onBackUpNow, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onTestSmoothness, onShareText, figures, onRebuildSearch, onPreviewLaunch = { launching = it })
     var query by rememberSaveable { mutableStateOf("") }
     var marked by remember { mutableStateOf<Setting?>(null) }
     // A page saved by a version, or on a device, that had it.
@@ -337,10 +344,10 @@ private fun HitRow(index: Int, count: Int, hit: SettingHit, settings: AppSetting
 private val HubCards = listOf(
     listOf(SettingsPage.Appearance, SettingsPage.Icon, SettingsPage.Sidebar, SettingsPage.Notes, SettingsPage.Time),
     listOf(SettingsPage.Sync, SettingsPage.Saving, SettingsPage.Privacy),
-    listOf(SettingsPage.Experiments, SettingsPage.Smoothness, SettingsPage.About),
+    listOf(SettingsPage.Experiments, SettingsPage.Developer, SettingsPage.About),
 )
 
-private val SettingsPage.icon: ImageVector
+internal val SettingsPage.icon: ImageVector
     get() = when (this) {
         SettingsPage.Appearance -> Icons.Outlined.Palette
         SettingsPage.Icon -> Icons.Outlined.Apps
@@ -351,7 +358,7 @@ private val SettingsPage.icon: ImageVector
         SettingsPage.Saving -> Icons.Outlined.SaveAlt
         SettingsPage.Privacy -> Icons.Outlined.Shield
         SettingsPage.Experiments -> Icons.Outlined.Science
-        SettingsPage.Smoothness -> Icons.Outlined.Speed
+        SettingsPage.Developer -> Icons.Outlined.DeveloperMode
         SettingsPage.About -> Icons.Outlined.Info
     }
 
@@ -379,7 +386,7 @@ private fun Hub(
         onBack,
         position = scroll,
         above = {
-            GlassSurface(CircleShape, SheafTheme.extras.searchBar, Modifier.fillMaxWidth().padding(vertical = if (glassChosen) 0.dp else 4.dp), elevation = 0.dp) {
+            GlassSurface(CircleShape, SheafTheme.extras.searchBar, Modifier.fillMaxWidth(), elevation = 0.dp) {
                 SearchBarDefaults.InputField(
                     query = query,
                     onQueryChange = onQuery,
@@ -480,16 +487,14 @@ private fun WantsDot() = Box(Modifier.size(8.dp).background(MaterialTheme.colorS
 @Composable
 private fun Page(page: SettingsPage, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, library: LibraryGlance?, marked: Setting?, onMarkShown: () -> Unit, onBack: (() -> Unit)?) {
     val content: @Composable ColumnScope.() -> Unit = { SettingsPageContent(page, settings, offer, actions, library, marked, onMarkShown) }
-    if (page != SettingsPage.Appearance) return BarredPage(page.title(SheafTheme.strings), onBack, content = content)
+    val title = page.title(SheafTheme.strings)
+    if (page != SettingsPage.Appearance) return BarredPage(title, onBack, icon = page.icon, content = content)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // The sample stays in sight while the settings under it are changed; a short window can't spare the height.
-        val stays = maxHeight >= 520.dp * LocalDensity.current.fontScale
-        BarredPage(
-            page.title(SheafTheme.strings),
-            onBack,
-            above = if (stays) ({ LookSample(settings, Modifier.padding(top = 4.dp, bottom = 8.dp)) }) else null,
-        ) {
-            if (!stays) LookSample(settings, Modifier.padding(top = 4.dp))
+        // The sample stays in sight, small, while the settings under it are changed; a short window can't spare even that.
+        val stays = maxHeight >= 420.dp * LocalDensity.current.fontScale
+        val look = SampleLook(settings, wallpaper = offer.dynamicColor && settings.dynamicColor)
+        BarredPage(title, onBack, icon = page.icon, sample = look.takeIf { stays }) {
+            if (!stays) Box(Modifier.fillMaxWidth().height(SampleHeight)) { LookSample(look) }
             content()
         }
     }
