@@ -47,6 +47,7 @@ interface MapStrings {
     val colourTodosHint: String
     val backInTime: String
     val timeNow: String
+    val backToNow: String
     val offerLinks: String
     val offerLinksHint: String
 
@@ -103,6 +104,7 @@ internal object EnglishMapStrings : MapStrings {
     override val colourTodosHint = "Notes with something left to do stay lit"
     override val backInTime = "Back in time"
     override val timeNow = "Now"
+    override val backToNow = "Back to now"
     override val offerLinks = "Suggest missing links"
     override val offerLinksHint = "Found on this device, never sent anywhere"
 
@@ -160,6 +162,7 @@ internal object ArabicMapStrings : MapStrings {
     override val colourTodosHint = "تبقى مضاءة كل ملاحظة فيها مهام لم تُنجز"
     override val backInTime = "ارجع بالزمن"
     override val timeNow = "الآن"
+    override val backToNow = "العودة إلى الآن"
     override val offerLinks = "اقترح روابط ناقصة"
     override val offerLinksHint = "تُكتشف على هذا الجهاز ولا يُرسل منها شيء"
 

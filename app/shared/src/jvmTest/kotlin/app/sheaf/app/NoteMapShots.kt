@@ -2,10 +2,13 @@
 package app.sheaf.app
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
@@ -63,10 +66,10 @@ internal abstract class NoteMapShots {
         rest()
     }
 
-    internal fun walk(name: String, rtl: Boolean, width: Int = 390, height: Int = 844, seed: () -> MapLibrary) {
+    internal fun walk(name: String, rtl: Boolean, width: Int = 390, height: Int = 844, fontScale: Float = 1f, seed: () -> MapLibrary) {
         if (!asked(name)) return
         val library = seed()
-        library.app.run(width, height, density = 2f) {
+        library.app.run(width, height, density = 2f, fontScale = fontScale) {
             keepShot("$name-0-list")
             openMap()
             keepShot("$name-1-home")
@@ -107,17 +110,50 @@ internal abstract class NoteMapShots {
 
 internal class NoteMapShotsArabic : NoteMapShots() {
     @Test
-    fun shots() = walk("map-ar", rtl = true) { MapLibrary.of(arabic = true) { arabic() } }
+    fun shots() = walk("map-ar", rtl = true) { MapLibrary.of(months = 14, arabic = true) { arabic() } }
 }
 
 internal class NoteMapShotsDark : NoteMapShots() {
     @Test
-    fun shots() = walk("map-en-dark", rtl = false) { MapLibrary.of { copy(theme = ThemeMode.Dark) } }
+    fun shots() = walk("map-en-dark", rtl = false) { MapLibrary.of(months = 14) { copy(theme = ThemeMode.Dark) } }
 }
 
 internal class NoteMapShotsSmall : NoteMapShots() {
     @Test
-    fun shots() = walk("map-small", rtl = false, width = 320, height = 640) { MapLibrary.of { copy(theme = ThemeMode.Light) } }
+    fun shots() = walk("map-small", rtl = false, width = 320, height = 640) { MapLibrary.of(months = 14) { copy(theme = ThemeMode.Light) } }
+}
+
+/** With the system's letters a third larger. */
+internal class NoteMapShotsLarge : NoteMapShots() {
+    @Test
+    fun shots() = walk("map-font130", rtl = true, fontScale = 1.3f) { MapLibrary.of(months = 14, arabic = true) { arabic() } }
+}
+
+/** What the options do, and where the map is switched on. */
+internal class NoteMapShotsLens : NoteMapShots() {
+    @Test
+    fun shots() {
+        if (!asked("map-lens")) return
+        MapLibrary.of(months = 14) { copy(theme = ThemeMode.Light) }.app.run(density = 2f) {
+            val s = EnglishStrings
+            openMap()
+            onNodeWithTag("map-options").performClick()
+            rest()
+            onNode(hasText(s.colourRecent) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).performClick()
+            rest()
+            keepShot("map-lens-1-recent")
+            onNode(hasText(s.colourTodos) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).performClick()
+            rest()
+            keepShot("map-lens-2-todos")
+            onNode(hasText(s.colourFolder) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).performClick()
+            onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+            rest()
+            keepShot("map-lens-3-past")
+            onNodeWithTag("map-options").performClick()
+            rest()
+            keepShot("map-lens-4-past-closed")
+        }
+    }
 }
 
 /** Beside a rail and beside a drawer, with a note opened from the map lying over its end. */
@@ -140,10 +176,10 @@ internal class NoteMapShotsWide : NoteMapShots() {
     }
 
     @Test
-    fun tablet() = wide("map-tablet", 840, 1100, rtl = true) { MapLibrary.of(arabic = true) { arabic() } }
+    fun tablet() = wide("map-tablet", 840, 1100, rtl = true) { MapLibrary.of(months = 14, arabic = true) { arabic() } }
 
     @Test
-    fun desktop() = wide("map-desktop", 1280, 800, rtl = false) { MapLibrary.of { copy(theme = ThemeMode.Light) } }
+    fun desktop() = wide("map-desktop", 1280, 800, rtl = false) { MapLibrary.of(months = 14) { copy(theme = ThemeMode.Light) } }
 }
 
 /** Libraries a map could be made for badly: none, a handful, one island, locked notes, thousands. */
@@ -176,13 +212,13 @@ internal class NoteMapShotsOdd : NoteMapShots() {
 
     /** Someone who has never made a folder. */
     @Test
-    fun unfiled() = MapLibrary.of(folders = false) { copy(theme = ThemeMode.Dark, pureBlack = true) }.let { home("map-odd-unfiled", it.app, it.ids[7]) }
+    fun unfiled() = MapLibrary.of(months = 14, folders = false) { copy(theme = ThemeMode.Dark, pureBlack = true) }.let { home("map-odd-unfiled", it.app, it.ids[7]) }
 
     @Test
-    fun large() = MapLibrary.of(fill = 1200) { copy(theme = ThemeMode.Light) }.let { home("map-odd-large", it.app, it.ids[7]) }
+    fun large() = MapLibrary.of(months = 14, fill = 1200) { copy(theme = ThemeMode.Light) }.let { home("map-odd-large", it.app, it.ids[7]) }
 
     @Test
-    fun locked() = MapLibrary.of { copy(theme = ThemeMode.Light) }.let { library ->
+    fun locked() = MapLibrary.of(months = 14) { copy(theme = ThemeMode.Light) }.let { library ->
         runBlocking {
             for (note in listOf(7, 24)) library.app.notes.changeDetails(library.ids[note]) { it.copy(locked = true) }
         }

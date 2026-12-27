@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +57,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -100,12 +103,14 @@ import app.sheaf.core.designsystem.motion.slideInVertically
 import app.sheaf.core.designsystem.motion.slideOutVertically
 import app.sheaf.core.designsystem.rememberGlassScene
 import app.sheaf.core.designsystem.threshold
+import app.sheaf.core.designsystem.tick
 import app.sheaf.core.model.NoteId
 import app.sheaf.feature.notes.DockMargin
 import app.sheaf.feature.notes.EmptyState
 import app.sheaf.feature.notes.Gutter
 import app.sheaf.feature.notes.LocalNoteCards
 import app.sheaf.feature.notes.RoundButton
+import app.sheaf.feature.notes.monthTitle
 import app.sheaf.feature.notes.noteContainer
 import app.sheaf.feature.notes.noteName
 import kotlinx.coroutines.delay
@@ -422,7 +427,11 @@ private fun MapTopBar(state: NoteMapState, look: MapLook, onClose: () -> Unit, o
         val island = state.island
         val name = if (island == null) strings.allNotes else look.islandNames.getOrElse(island) { "" }
         val count = if (island == null) state.map.sheets.indices.count(state::there) else state.map.islands[island].sheets.count(state::there)
-        BoxWithConstraints(Modifier.weight(1f)) {
+        val until = state.until
+        if (until != null && !state.choosing) Box(Modifier.weight(1f)) {
+            // A map of the past says so for as long as it is one, and one tap brings it back to now.
+            PastPill(monthTitle(monthOf(until), strings), count) { state.until = null }
+        } else BoxWithConstraints(Modifier.weight(1f)) {
             // In a narrow window the name is worth more than the number.
             val narrow = maxWidth < 160.dp
             GlassSurface(CircleShape, SheafTheme.extras.searchBar, depth = GlassDepth.Button) {
@@ -442,7 +451,37 @@ private fun MapTopBar(state: NoteMapState, look: MapLook, onClose: () -> Unit, o
         AnimatedVisibility(!state.atHome, enter = fadeIn() + scaleIn(initialScale = 0.8f), exit = fadeOut() + scaleOut(targetScale = 0.8f)) {
             RoundButton(Icons.Rounded.CropFree, strings.wholeMap, onHome, Modifier.testTag("map-home"))
         }
-        RoundButton(if (state.choosing) Icons.Rounded.Close else Icons.Rounded.Tune, if (state.choosing) strings.close else strings.mapOptions, state::options, Modifier.testTag("map-options"))
+        Box {
+            RoundButton(if (state.choosing) Icons.Rounded.Close else Icons.Rounded.Tune, if (state.choosing) strings.close else strings.mapOptions, state::options, Modifier.testTag("map-options"))
+            // Its colours say something else than usual.
+            if (state.lens != MapLens.Folder && !state.choosing) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+        }
+    }
+}
+
+@Composable
+private fun PastPill(month: String, count: Int, onNow: () -> Unit) {
+    val strings = SheafTheme.strings
+    val scheme = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
+    Row(
+        Modifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(scheme.tertiaryContainer)
+            .clickable(onClickLabel = strings.backToNow, role = Role.Button) {
+                haptics.tick()
+                onNow()
+            }
+            .testTag("map-past")
+            .padding(start = 14.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Rounded.History, contentDescription = null, tint = scheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
+        Text(month, style = MaterialTheme.typography.titleSmall, color = scheme.onTertiaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(count.toString(), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal), color = scheme.onTertiaryContainer, maxLines = 1)
+        Icon(Icons.Rounded.Close, contentDescription = null, tint = scheme.onTertiaryContainer, modifier = Modifier.size(18.dp))
     }
 }
 

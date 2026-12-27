@@ -46,6 +46,9 @@ import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.yearMonth
 
+/** The month whose end [until] is. */
+internal fun monthOf(until: Long): YearMonth = Instant.fromEpochMilliseconds(until).toLocalDateTime(TimeZone.currentSystemDefault()).date.yearMonth
+
 /** The ends of the months from the first note to now, each as the last moment in it; the last one is null, for now. */
 internal fun mapMonths(first: Long, now: Long, zone: TimeZone): List<Pair<YearMonth, Long?>> {
     fun month(at: Long) = Instant.fromEpochMilliseconds(at).toLocalDateTime(zone).date.yearMonth

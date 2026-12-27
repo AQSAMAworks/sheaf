@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -33,12 +34,14 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -51,8 +54,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafTheme
@@ -189,7 +190,7 @@ private fun MapCard(state: NoteMapState, look: MapLook, centre: Int, other: Neig
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 2.dp),
             )
             if (hint != null) {
-                FilledTonalButton(onClick = link, contentPadding = ButtonDefaults.ButtonWithIconContentPadding, modifier = Modifier.align(Alignment.End).height(36.dp)) {
+                FilledTonalButton(onClick = link, contentPadding = PaddingValues(start = 14.dp, end = 18.dp), modifier = Modifier.align(Alignment.End).heightIn(min = 36.dp)) {
                     Icon(Icons.Rounded.AddLink, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                     Text(strings.linkThem, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
                 }

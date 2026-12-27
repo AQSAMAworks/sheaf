@@ -12,8 +12,11 @@ internal class MapLibrary(val app: AppHarness, val ids: List<NoteId>, private va
     fun title(note: Int): String = SEEDS[note].let { if (arabic) it.titleAr else it.title }
 
     companion object {
-        /** [fill] more notes than the 37 that are written out, spread over the six folders and outside them. */
-        fun of(arabic: Boolean = false, fill: Int = 60, folders: Boolean = true, links: Boolean = true, change: AppSettings.() -> AppSettings = { this }): MapLibrary {
+        /**
+         * [fill] more notes than the 37 that are written out, spread over the six folders and outside them. With [months] they
+         * were written over that long and not just now.
+         */
+        fun of(arabic: Boolean = false, fill: Int = 60, folders: Boolean = true, links: Boolean = true, months: Int = 0, change: AppSettings.() -> AppSettings = { this }): MapLibrary {
             val app = AppHarness { copy(defaultView = LibraryLayout.List).trying(Experiment.NoteMap, true).change() }
             val notes = app.notes
             val ids = arrayOfNulls<NoteId>(SEEDS.size)
@@ -44,8 +47,23 @@ internal class MapLibrary(val app: AppHarness, val ids: List<NoteId>, private va
                 }
                 SEEDS.indices.reversed().forEach { write(it) }
             }
-            return MapLibrary(app, ids.map { it!! }, arabic)
+            if (months == 0) return MapLibrary(app, ids.map { it!! }, arabic)
+            // Only another device's notes come with dates of their own.
+            val dated = AppHarness { copy(defaultView = LibraryLayout.List).trying(Experiment.NoteMap, true).change() }
+            runBlocking {
+                dated.notes.mergeLibrary(notes.syncing { it.libraryState() })
+                val now = System.currentTimeMillis()
+                val every = app.all().map { it.id }.let { all -> all.sortedBy { note -> (note.value.hashCode() * 31).mod(all.size) } }
+                every.forEachIndexed { i, id ->
+                    val created = now - (months * 30L * DAY * (every.size - i) / every.size) + DAY / 3
+                    val edited = created + (now - created) * (i * 7 % 10) / 11
+                    dated.notes.receiveNote("elsewhere", id, notes.syncing { it.exportNote(id) }, created, edited)
+                }
+            }
+            return MapLibrary(dated, ids.map { it!! }, arabic)
         }
+
+        private const val DAY = 86_400_000L
 
         private val FOLDERS = listOf(
             Triple("Work", "العمل", "indigo"),

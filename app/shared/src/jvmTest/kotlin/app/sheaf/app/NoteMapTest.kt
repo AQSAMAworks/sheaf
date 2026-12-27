@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -214,6 +215,23 @@ internal class NoteMapTest : MapWalk() {
 /** Ways to the map and out of it that aren't the dock, and what it says to a screen reader. */
 @OptIn(ExperimentalTestApi::class)
 internal class NoteMapWaysTest : MapWalk() {
+    @Test
+    fun aMapOfThePastSaysSoAndComesBackInOneTap() = MapLibrary.of(months = 14).app.run {
+        openMap()
+        onNodeWithTag("map-options").performClick()
+        rest()
+        onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+        rest()
+        assertFalse(there("map-past"), "the options say it themselves")
+        onNodeWithTag("map-options").performClick()
+        rest()
+        assertTrue(there("map-past"))
+        onNodeWithTag("map-past").performClick()
+        rest()
+        assertFalse(there("map-past"))
+        onNodeWithText("97").assertExists()
+    }
+
     /** Everything a finger does on the map has a name for a screen reader, and only what is in sight is read out. */
     @Test
     fun aScreenReaderFindsIslandsAndNotes() = MapLibrary.of(fill = 0).let { library ->
