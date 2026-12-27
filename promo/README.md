@@ -65,7 +65,7 @@ card. The type, voice and instruments are the first part's.
 | `two/clips/`, `footage/FootageTwo.kt` | The app itself, recorded and graded as for part one. |
 
 On GitHub, the label `render-promo-2` on a pull request renders all of it on some seventy machines without a graphics card,
-and links `sheaf-promo-2.mp4` from the run's page; `render-promo-2:tree,open` only draws the pictures of those scenes. On
+and links `sheaf-promo-2.mp4` from the run's page; `render-promo-2:tree+open` only draws the pictures of those scenes. On
 a machine with a card that Cycles can use through OptiX (a free T4 on Google Colab takes over an hour):
 
 ```sh

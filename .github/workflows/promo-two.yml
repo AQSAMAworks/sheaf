@@ -1,7 +1,7 @@
 name: Promo film, part two
 
 # Renders promo/two without a graphics card, in many short pieces. Nothing asks for it but a label on a pull request:
-# `render-promo-2` for the whole film, or `render-promo-2:tree,open` for the pictures of some scenes.
+# `render-promo-2` for the whole film, or `render-promo-2:tree+open` for the pictures of some scenes.
 
 on:
   workflow_dispatch:
@@ -31,7 +31,7 @@ jobs:
         env:
           LABEL: ${{ github.event.label.name }}
         run: |
-          case "$LABEL" in *:*) scenes=${LABEL#*:}; whole=false ;; *) scenes=; whole=true ;; esac
+          case "$LABEL" in *:*) scenes=${LABEL#*:}; scenes=${scenes//+/,}; whole=false ;; *) scenes=; whole=true ;; esac
           [[ "$scenes" =~ ^[a-z,]*$ ]] || { echo "::error::Not a list of scenes"; exit 1; }
           echo "pieces=$(cd promo/two && python3 pieces.py "$scenes")" >> "$GITHUB_OUTPUT"
           echo "whole=$whole" >> "$GITHUB_OUTPUT"
