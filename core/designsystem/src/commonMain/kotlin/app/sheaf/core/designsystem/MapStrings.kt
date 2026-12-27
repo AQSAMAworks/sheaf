@@ -43,8 +43,15 @@ interface MapStrings {
     val linkThem: String
     val notRelated: String
 
-    /** After a link was made: on words [title] had already, or on a line at its end. */
-    fun linkedIn(title: String, atEnd: Boolean): String
+    /** On a note without links: what else lies on its island. */
+    val othersNearby: String
+
+    /** Begins a link from the chosen note to the next one touched. */
+    val linkTo: String
+    fun tapToLink(title: String): String
+
+    /** After a link was made in the note [from]: on words it had already, or on a line at its end. */
+    fun linkedTo(from: String, to: String, atEnd: Boolean): String
     val couldNotLink: String
     val linkStays: String
     val keptApart: String
@@ -118,7 +125,10 @@ internal object EnglishMapStrings : MapStrings {
     ).joinToString(" ")
     override val linkThem = "Link them"
     override val notRelated = "Not related"
-    override fun linkedIn(title: String, atEnd: Boolean) = if (atEnd) "Link added at the end of “$title”" else "Linked where “$title” mentions it"
+    override val othersNearby = "Others nearby"
+    override val linkTo = "Link to…"
+    override fun tapToLink(title: String) = "Tap the note to link “$title” to"
+    override fun linkedTo(from: String, to: String, atEnd: Boolean) = if (atEnd) "Link to “$to” added at the end of “$from”" else "“$from” now links to “$to”"
     override val couldNotLink = "These notes couldn’t be linked"
     override val linkStays = "Something was written there since, so the link stays"
     override val keptApart = "Won’t suggest these two again"
@@ -164,7 +174,7 @@ internal object ArabicMapStrings : MapStrings {
     override val wholeMap = "عرض الخريطة كلها"
     override val mapOptions = "خيارات الخريطة"
     override val showOnNoteMap = "عرض على الخريطة"
-    override val aroundThisNote = "حولها على الخريطة"
+    override val aroundThisNote = "جاراتها على الخريطة"
 
     override fun around(links: Int, suggestions: Int) = listOfNotNull(
         when (arabicPlural(links.toLong())) {
@@ -190,50 +200,53 @@ internal object ArabicMapStrings : MapStrings {
     override val noNeighbours = "لا روابط بعد"
     override fun mentionedIn(title: String) = "مذكورة في «$title»"
     override fun mentions(title: String) = "تذكر «$title»"
-    override fun linkedBothWays(title: String) = "مرتبطة في الاتجاهين مع «$title»"
-    override fun mayBelongWith(title: String) = "قد تكون لها صلة بـ «$title»"
-    override fun alsoOn(island: String?) = if (island == null) "أيضًا بلا مجلد" else "أيضًا في $island"
+    override fun linkedBothWays(title: String) = "كل منهما تذكر الأخرى: «$title»"
+    override fun mayBelongWith(title: String) = "ربما ترتبط بـ «$title»"
+    override fun alsoOn(island: String?) = if (island == null) "بلا مجلد أيضًا" else "معها في $island"
     override fun quoted(from: Boolean) = if (from) "«" else "»"
     override fun relatedBecause(by: RelatedBy.Shared) = listOfNotNull(
-        by.tags.takeIf { it.isNotEmpty() }?.let { tags -> "في كلتيهما " + tags.joinToString(" ") { "#$it" } + "." },
-        by.words.takeIf { it.isNotEmpty() }?.let { words -> "كلتاهما تذكر: " + words.joinToString("، ") + "." },
+        by.tags.takeIf { it.isNotEmpty() }?.let { tags -> "تشتركان في الوسم " + tags.joinToString(" ") { "#$it" } + "." },
+        by.words.takeIf { it.isNotEmpty() }?.let { words -> "تشتركان في كلمات: " + words.joinToString("، ") + "." },
     ).joinToString(" ")
     override val linkThem = "اربطهما"
-    override val notRelated = "لا صلة"
-    override fun linkedIn(title: String, atEnd: Boolean) = if (atEnd) "أُضيف الرابط في آخر «$title»" else "رُبطت حيث تذكرها «$title»"
+    override val notRelated = "لا علاقة"
+    override val othersNearby = "ملاحظات مجاورة"
+    override val linkTo = "ربط بملاحظة…"
+    override fun tapToLink(title: String) = "المس الملاحظة التي تريد ربط «$title» بها"
+    override fun linkedTo(from: String, to: String, atEnd: Boolean) = if (atEnd) "أُضيف في آخر «$from» رابط إلى «$to»" else "في «$from» الآن رابط إلى «$to»"
     override val couldNotLink = "تعذّر ربط الملاحظتين"
-    override val linkStays = "كُتب شيء هناك بعد الربط، فبقي الرابط"
-    override val keptApart = "لن تُقترح هاتان معًا مرة أخرى"
+    override val linkStays = "تغيّر النص بعد الربط، فبقي الرابط"
+    override val keptApart = "لن يُقترح ربطهما مرة أخرى"
     override fun linksOffered(count: Int) = when (arabicPlural(count.toLong())) {
-        ArabicPlural.Zero, ArabicPlural.One -> "رابط محتمل"
-        ArabicPlural.Two -> "رابطان محتملان"
-        ArabicPlural.Few -> "$count روابط محتملة"
-        ArabicPlural.Many -> "$count رابطًا محتملًا"
-        ArabicPlural.Other -> "$count رابط محتمل"
+        ArabicPlural.Zero, ArabicPlural.One -> "اقتراح للربط"
+        ArabicPlural.Two -> "اقتراحان للربط"
+        ArabicPlural.Few -> "$count اقتراحات للربط"
+        ArabicPlural.Many -> "$count اقتراحًا للربط"
+        ArabicPlural.Other -> "$count اقتراح للربط"
     }
     override fun dropOn(island: String) = "نقل إلى $island"
     override val dropSomewhere = "أفلتها على جزيرة"
     override val chooseOnMap = "عرض ما يرتبط بها"
 
-    override val mapColour = "اللون يدل على"
+    override val mapColour = "التلوين حسب"
     override val colourFolder = "المجلد"
-    override val colourRecent = "الأحدث"
+    override val colourRecent = "آخر تعديل"
     override val colourTodos = "المهام"
     override val colourFolderHint = "لكل جزيرة لون مجلدها"
-    override val colourRecentHint = "كلما قوي اللون كان آخر تعديل أقرب"
+    override val colourRecentHint = "اللون الأقوى للأحدث تعديلًا"
     override val colourTodosHint = "تبقى مضاءة كل ملاحظة فيها مهام لم تُنجز"
-    override val backInTime = "ارجع بالزمن"
+    override val backInTime = "الخريطة في تاريخ سابق"
     override val timeNow = "الآن"
     override val backToNow = "العودة إلى الآن"
     override val offerLinks = "اقترح روابط محتملة"
-    override val offerLinksHint = "تُكتشف على هذا الجهاز ولا يُرسل منها شيء"
+    override val offerLinksHint = "تُستخرج على جهازك، ولا تغادره ملاحظاتك"
 
     override val searchNoteMap = "كلمة أو #وسم"
     override val nothingLit = "لا نتيجة"
 
     override val mapTip = "قرّب بإصبعين، والمس ملاحظة لترى ما يرتبط بها"
     override val emptyMap = "تبدأ خريطتك بملاحظة"
-    override val emptyMapHint = "تصير كل ملاحظة ورقة هنا، على جزيرة مجلدها."
+    override val emptyMapHint = "تظهر كل ملاحظة هنا كورقة، على جزيرة مجلدها."
     override fun islandWithNotes(name: String, count: Int) = when (arabicPlural(count.toLong())) {
         ArabicPlural.Zero -> name
         ArabicPlural.One -> "$name، ملاحظة واحدة"

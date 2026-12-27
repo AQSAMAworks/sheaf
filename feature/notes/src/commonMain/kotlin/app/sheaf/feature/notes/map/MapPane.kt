@@ -2,6 +2,9 @@
 package app.sheaf.feature.notes.map
 
 import androidx.compose.animation.AnimatedContent
+import app.sheaf.core.designsystem.confirm
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -155,6 +158,8 @@ fun NoteMapPane(
     side: Dp = 0.dp,
     /** Whether a note is open beside the map; then a tap opens the next one there. */
     beside: Boolean = false,
+    /** Whether the map has a button for its search, where there is none in a dock under it. */
+    searches: Boolean = !enters,
 ) {
     val density = LocalDensity.current
     val look = rememberMapLook(state.map)
@@ -191,10 +196,17 @@ fun NoteMapPane(
     }
     val choose: (Int) -> Unit = { sheet ->
         val id = state.map.sheets[sheet].note.id
+        val waits = state.joining
+        state.tip = false
         state.chosenAt = nowMs()
-        state.choose(id)
+        state.choose(waits ?: id)
+        if (waits != null && waits != id) {
+            haptics.confirm()
+            state.linking = id
+            if (state.near.none { it.thread != null && state.map.sheets[it.sheet].note.id == id }) latest.actions.link(waits, id)
+        }
         scope.launch { state.aroundChosen()?.let { state.fly(it) } }
-        if (isBeside) latest.onOpen(id)
+        if (isBeside && waits == null) latest.onOpen(id)
     }
     val touch = remember(state, enters) {
         MapTouch(state, scope, enters, onChoose = { choose(it) }, onOpen = { openSheet(it) }, onMove = { note, folder -> latest.actions.move(note, folder) }, haptics)
@@ -251,10 +263,12 @@ fun NoteMapPane(
             state.map.bounds(sheets)?.let { state.fly(state.window.fit(it, most = 0.9f, least = state.home.scale), 420) }
         }
     }
+    // What was said of a note is over once something else is looked for.
+    LaunchedEffect(state) { snapshotFlow { state.searching || state.choosing }.collect { if (it) latest.actions.hush() } }
     val focus = remember { FocusRequester() }
     // The map has the keys, but for the search's field and a note beside it or over it.
     val covered = cards?.covered == true
-    LaunchedEffect(open, state.searching, beside, covered) { if (open && !state.searching && !beside && !covered) runCatching { focus.requestFocus() } }
+    LaunchedEffect(open, state.searching, state.joining != null, beside, covered) { if (open && !state.searching && !beside && !covered) runCatching { focus.requestFocus() } }
 
     Box(modifier.fillMaxSize().onSizeChanged { size = it }.testTag("note-map")) {
         Box(
@@ -275,7 +289,7 @@ fun NoteMapPane(
         CompositionLocalProvider(LocalGlassScene provides scene) {
             // They come with the map and go with it, so they aren't left over the list.
             Box(Modifier.matchParentSize().graphicsLayer { alpha = step(0.45f, 1f, state.door.value) }.then(if (open) Modifier else Modifier.clearAndSetSemantics { })) {
-                if (open || state.inSight) Controls(state, look, scope, latest, choose, openSheet, bottom, side, peek = if (enters) 22.dp else 0.dp)
+                if (open || state.inSight) Controls(state, look, scope, latest, choose, openSheet, bottom, side, peek = if (enters) 22.dp else 0.dp, searches = searches)
             }
         }
     }
@@ -292,9 +306,10 @@ private fun BoxScope.Controls(
     bottom: Dp,
     side: Dp,
     peek: Dp,
+    searches: Boolean,
 ) {
     val strings = SheafTheme.strings
-    MapTopBar(state, look, onClose = asks.onClose, onHome = { state.forget(); scope.launch { state.flyHome() } }, Modifier.align(Alignment.TopCenter).padding(end = side))
+    MapTopBar(state, look, searches = searches, onClose = asks.onClose, onHome = { if (state.joining == null) state.forget(); scope.launch { state.flyHome() } }, Modifier.align(Alignment.TopCenter).padding(end = side))
     val lead = Modifier.align(if (side > 0.dp) Alignment.BottomStart else Alignment.BottomCenter).padding(bottom = bottom)
     // Kept while they go, when nothing is chosen any more.
     var centre by remember { mutableStateOf(state.chosen) }
@@ -329,19 +344,32 @@ private fun BoxScope.Controls(
         exit = fadeOut() + scaleOut(targetScale = 0.96f) + slideOutVertically { it / 6 },
         modifier = lead,
     ) { MapOptions(state, tallest = 420.dp, Modifier.padding(horizontal = Gutter).widthIn(max = 420.dp).fillMaxWidth()) }
-    // Over the whole map, what it noticed: no more than a line, and only when there is something.
+    AnimatedVisibility(
+        state.joining != null && !state.searching,
+        enter = fadeIn() + slideInVertically { it / 2 },
+        exit = fadeOut() + slideOutVertically { it / 2 },
+        modifier = lead.padding(horizontal = Gutter),
+    ) { Joining(state, look) }
+    val untouched = state.atHome && state.chosenSheet == null && !state.busy && state.carried == null && state.hits == null && side == 0.dp
+    // The first time, how to use it, and afterwards what it noticed: no more than a line, and only when there is something.
+    AnimatedVisibility(
+        state.tip && untouched && state.map.sheets.isNotEmpty(),
+        enter = fadeIn() + slideInVertically { it / 2 },
+        exit = fadeOut() + slideOutVertically { it / 2 },
+        modifier = lead.padding(horizontal = Gutter),
+    ) { Tip { state.tip = false } }
     val offered = state.offered.size
     var many by remember { mutableIntStateOf(offered) }
     if (offered > 0) many = offered
     val room = 48.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
-    val under by animateFloatAsState(if (offered > 0 && side == 0.dp) room.value + 8f else 0f)
+    val under by animateFloatAsState(if (side != 0.dp) 0f else if (state.tip) TIP_ROOM * LocalDensity.current.fontScale else if (offered > 0) room.value + 8f else 0f)
     val speaking = asks.actions.speaking
     SideEffect {
         state.offerRoom = under
         state.saidRoom = if (speaking) SAID_ROOM else 0f
     }
     AnimatedVisibility(
-        offered > 0 && state.atHome && state.chosenSheet == null && !state.busy && state.carried == null && state.hits == null && side == 0.dp,
+        offered > 0 && !state.tip && untouched,
         enter = fadeIn() + slideInVertically { it / 2 },
         exit = fadeOut() + slideOutVertically { it / 2 },
         modifier = lead.padding(horizontal = Gutter),
@@ -366,6 +394,34 @@ private fun BoxScope.Controls(
         }
     }
     MapSearch(state, onChoose)
+}
+
+/** That the next note touched is the one to link with, and the way out of that. */
+@Composable
+private fun Joining(state: NoteMapState, look: MapLook) {
+    val strings = SheafTheme.strings
+    var last by remember { mutableStateOf(state.joining) }
+    state.joining?.let { last = it }
+    val name = last?.let(state.map::find)?.let { look.names.getOrNull(it) }.orEmpty()
+    Hint(Icons.Rounded.AddLink, strings.tapToLink(name), strings.cancel, Modifier.testTag("map-joining")) { state.choose(state.joining) }
+}
+
+@Composable
+private fun Tip(onSeen: () -> Unit) {
+    val strings = SheafTheme.strings
+    Hint(Icons.Rounded.TouchApp, strings.mapTip, strings.close, Modifier.testTag("map-tip"), onSeen)
+}
+
+/** A line over the bottom of the map that says what a finger does now, with a way to be rid of it. */
+@Composable
+private fun Hint(icon: ImageVector, says: String, end: String, modifier: Modifier, onEnd: () -> Unit) {
+    GlassSurface(RoundedCornerShape(24.dp), SheafTheme.extras.searchBar, modifier.widthIn(max = 480.dp), elevation = 3.dp) {
+        Row(Modifier.padding(start = 18.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Text(says, style = MaterialTheme.typography.labelLarge, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite })
+            IconButton(onClick = onEnd) { Icon(Icons.Rounded.Close, contentDescription = end) }
+        }
+    }
 }
 
 /** Says how large the map's window is, and how much of it lies under other things, the keyboard included once it is up. */
@@ -453,6 +509,7 @@ private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Int
                         onClick(strings.chooseOnMap) { onChoose(i); true }
                         customActions = listOfNotNull(
                             CustomAccessibilityAction(strings.openNote) { onOpen(i); true },
+                            CustomAccessibilityAction(strings.linkTo) { state.join(sheet.note.id); true }.takeIf { state.joins(sheet) },
                             onMoveTo?.let { CustomAccessibilityAction(strings.moveToFolder) { it(sheet.note.id); true } },
                         )
                         // Island by island, whatever lies above what.
@@ -489,7 +546,7 @@ private fun marksOf(state: NoteMapState, density: Float): Marks {
 
 /** The way back at the start, where someone is on the map beside it, and at the end the whole map and what it shows. */
 @Composable
-private fun MapTopBar(state: NoteMapState, look: MapLook, onClose: () -> Unit, onHome: () -> Unit, modifier: Modifier) {
+private fun MapTopBar(state: NoteMapState, look: MapLook, searches: Boolean, onClose: () -> Unit, onHome: () -> Unit, modifier: Modifier) {
     val strings = SheafTheme.strings
     Row(
         modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Gutter, vertical = 8.dp),
@@ -500,7 +557,7 @@ private fun MapTopBar(state: NoteMapState, look: MapLook, onClose: () -> Unit, o
         val island = state.island
         val hand = state.carried
         val called = if (island == null) strings.allNotes else look.islandNames.getOrElse(island) { "" }
-        val name = if (hand == null || hand.landing) called else if (hand.over == null) strings.dropSomewhere else strings.dropOn(called)
+        val name = if (hand == null || hand.landing) called else if (island == null) strings.dropSomewhere else strings.dropOn(called)
         val count = if (island == null) state.map.sheets.indices.count(state::there) else state.map.islands[island].sheets.count(state::there)
         val until = state.until
         if (until != null && !state.choosing) Box(Modifier.weight(1f)) {
@@ -508,7 +565,7 @@ private fun MapTopBar(state: NoteMapState, look: MapLook, onClose: () -> Unit, o
             PastPill(monthTitle(monthOf(until), strings), count) { state.until = null }
         } else BoxWithConstraints(Modifier.weight(1f)) {
             // In a narrow window the name is worth more than the number.
-            val narrow = maxWidth < 160.dp
+            val narrow = maxWidth / LocalDensity.current.fontScale < 160.dp
             GlassSurface(CircleShape, SheafTheme.extras.searchBar, depth = GlassDepth.Button) {
                 AnimatedContent(Triple(name, island?.let { look.islands.getOrNull(it)?.dot }, count), contentKey = { it.first }, transitionSpec = { fadeIn() togetherWith fadeOut() }) { (name, dot, count) ->
                     Row(
@@ -523,9 +580,10 @@ private fun MapTopBar(state: NoteMapState, look: MapLook, onClose: () -> Unit, o
                 }
             }
         }
-        AnimatedVisibility(!state.atHome, enter = fadeIn() + scaleIn(initialScale = 0.8f), exit = fadeOut() + scaleOut(targetScale = 0.8f)) {
+        AnimatedVisibility(!state.atHome || state.chosenSheet != null && state.joining == null, enter = fadeIn() + scaleIn(initialScale = 0.8f), exit = fadeOut() + scaleOut(targetScale = 0.8f)) {
             RoundButton(Icons.Rounded.CropFree, strings.wholeMap, onHome, Modifier.testTag("map-home"))
         }
+        if (searches) RoundButton(Icons.Rounded.Search, strings.searchNoteMap, state::search, Modifier.testTag("map-find"))
         Box {
             RoundButton(if (state.choosing) Icons.Rounded.Close else Icons.Rounded.Tune, if (state.choosing) strings.close else strings.mapOptions, state::options, Modifier.testTag("map-options"))
             // Its colours say something else than usual.
@@ -620,6 +678,9 @@ private const val MARKS_MOST = 60
 
 /** How tall a snackbar is over the cards, in dp, with two lines in it. */
 private const val SAID_ROOM = 84f
+
+/** The room the first words about the map take over the bottom of it, in dp. */
+private const val TIP_ROOM = 72f
 
 /** A sheet that was put down is given up on after this, should its note not have moved. */
 private const val LANDING_MS = 1_500L

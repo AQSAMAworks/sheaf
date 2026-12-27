@@ -85,23 +85,27 @@ internal fun rememberMapLook(map: NoteMap): MapLook {
     return remember(map, scheme, extras, strings, label, rtl, lock, pin, washed) {
         val dark = scheme.surface.luminance() < 0.5f
         val plain = IslandLook(
-            ground = scheme.onSurface.copy(alpha = if (dark) 0.24f else 0.09f).compositeOver(extras.ground),
+            ground = scheme.onSurface.copy(alpha = if (dark) 0.14f else 0.09f).compositeOver(extras.ground),
             ink = scheme.onSurfaceVariant,
             dot = scheme.outline,
         )
+        // Paper lies on the islands, so in the dark too it is lighter than they are.
+        val paper = if (dark) lerp(extras.listContainer, scheme.onSurface, 0.2f) else extras.listContainer
         fun lookOf(map: NoteMap): MapLook = MapLook(
             map = map,
             ground = extras.ground,
-            paper = extras.listContainer,
+            paper = paper,
             ink = scheme.onSurface,
             quietInk = scheme.onSurfaceVariant,
-            line = scheme.onSurface.copy(alpha = if (dark) 0.22f else 0.14f).compositeOver(extras.listContainer),
+            line = scheme.onSurface.copy(alpha = if (dark) 0.22f else 0.14f).compositeOver(paper),
             accent = scheme.primary,
             onAccent = scheme.onPrimary,
             fresh = if (dark) scheme.primary else scheme.primary.copy(alpha = 0.72f).compositeOver(Color.White),
-            stale = lerp(plain.ground, extras.listContainer, if (dark) 0.3f else 0.45f),
+            stale = lerp(plain.ground, paper, if (dark) 0.3f else 0.45f),
             plain = plain,
-            islands = islandColors(map.islands.map { it.kind }).map { scheme.look(it, plain) },
+            islands = islandColors(map.islands.map { it.kind }).map { color ->
+                scheme.look(color, plain).let { if (dark && color != null) it.copy(ground = lerp(it.ground, extras.ground, 0.38f)) else it }
+            },
             papers = map.sheets.map { sheet -> washColor(sheet.note)?.let(washed::get) },
             islandNames = map.islands.map { it.kind.title(map, strings) },
             names = Asked(map.sheets.size) { noteName(map.sheets[it].note, strings) },

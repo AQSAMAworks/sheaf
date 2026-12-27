@@ -340,8 +340,8 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
     override fun removeStyle(id: BlockId, start: Int, end: Int, style: TextStyle) =
         ffi { doc.removeStyle(id.value, start.u(), end.u(), style.toFfi()) }
 
-    override fun linkNote(target: NoteId, title: String): PlacedLink =
-        ffi { doc.linkNote(target.value, title).let { PlacedLink(BlockId(it.block), it.start.toInt(), it.end.toInt(), it.added) } }
+    override fun linkNote(target: NoteId, title: String): PlacedLink? =
+        ffi { doc.linkNote(target.value, title)?.let { PlacedLink(BlockId(it.block), it.start.toInt(), it.end.toInt(), it.added) } }
 
     override fun unlinkNote(target: NoteId, placed: PlacedLink): Boolean =
         ffi { doc.unlinkNote(target.value, FfiPlacedLink(placed.block.value, placed.start.u(), placed.end.u(), placed.added)) }

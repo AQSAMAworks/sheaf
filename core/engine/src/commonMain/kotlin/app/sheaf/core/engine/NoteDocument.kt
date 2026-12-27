@@ -140,9 +140,9 @@ interface NoteDocument : AutoCloseable {
 
     /**
      * Links this note to [target], called [title]: on the first words here that say it and aren't linked yet, or else on
-     * a line of its own at the end. One undo step.
+     * a line of its own at the end. One undo step. Null where it links there already.
      */
-    fun linkNote(target: NoteId, title: String): PlacedLink
+    fun linkNote(target: NoteId, title: String): PlacedLink?
 
     /** Takes back what [linkNote] placed. False when something was written over it since, and it stays. */
     fun unlinkNote(target: NoteId, placed: PlacedLink): Boolean

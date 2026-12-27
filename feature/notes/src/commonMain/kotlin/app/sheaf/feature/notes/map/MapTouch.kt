@@ -61,6 +61,13 @@ internal class MapTouch(
         val again = time - tappedAt < DOUBLE_TAP_MS && (at - tapped).getDistance() < 48 * density
         tappedAt = time
         tapped = at
+        if (state.joining != null) {
+            // From afar only a sheet with its name on can be meant; anywhere else on an island goes there.
+            val far = state.camera.scale < ISLAND_FROM
+            val other = state.sheetAt(x, y, density)?.takeIf { sheet -> !far || state.papers.any { it.sheet == sheet } }
+            if (other != null) onChoose(other) else if (far) state.islandAt(x, y)?.let(::go)
+            return
+        }
         val sheet = if (again) state.chosenSheet ?: state.sheetAt(x, y, density) else state.sheetAt(x, y, density)
         if (sheet != null) return if (sheet == state.chosenSheet && (again || state.chosenInSight)) onOpen(sheet) else onChoose(sheet)
         if (state.chosen != null || state.choosing) {
@@ -103,7 +110,7 @@ internal class MapTouch(
     fun carry(at: Offset) {
         val hand = state.carried ?: return
         val sheet = state.map.find(hand.note) ?: return
-        val over = state.islandAt(at.x, at.y)?.takeIf { state.takes(it, sheet) }
+        val over = state.islandAt(at.x, at.y)?.takeIf { state.takes(it, sheet) }?.let { state.map.islands[it].kind.key }
         if (over != null && over != hand.over) haptics.tick()
         state.carried = hand.copy(at = at, over = over)
     }
@@ -111,13 +118,14 @@ internal class MapTouch(
     /** Puts the sheet down where it is; [away] when the touch was taken away, which moves nothing. */
     fun release(away: Boolean) {
         val hand = state.carried ?: return
-        val over = hand.over?.takeUnless { away }
+        val over = state.landing?.takeUnless { away }
         if (over == null) {
             state.putDown(hand)
             cameFrom?.let { scope.launch { state.fly(it, 360) } }
             return
         }
         haptics.confirm()
+        state.landed = hand.note
         state.carried = hand.copy(landing = true)
         onMove(hand.note, (state.map.islands[over].kind as? IslandKind.InFolder)?.folder?.id)
     }
@@ -149,6 +157,7 @@ internal class MapTouch(
             Key.Plus, Key.Equals, Key.NumPadAdd -> zoomBy(1.3f)
             Key.Minus, Key.NumPadSubtract -> zoomBy(1 / 1.3f)
             Key.Zero, Key.MoveHome -> scope.launch { state.flyHome() }
+            Key.L -> if (chosen != null && state.joins(state.map.sheets[chosen])) state.join(state.map.sheets[chosen].note.id) else return false
             Key.Enter, Key.NumPadEnter -> if (chosen != null) onOpen(chosen) else return false
             else -> return false
         }
@@ -163,6 +172,7 @@ internal class MapTouch(
 
     /** The next note that way from the chosen one, or from the middle of the window: near, and not far off to the side. */
     private fun toward(dx: Float, dy: Float) {
+        if (state.joining != null) return
         val sheets = state.map.sheets
         val from = state.chosenSheet ?: return state.middleSheet()?.let(onChoose) ?: Unit
         val next = sheets.indices.filter { it != from && state.there(it) }.mapNotNull { i ->
@@ -276,7 +286,8 @@ private suspend fun AwaitPointerEventScope.carry(touch: MapTouch, id: PointerId)
         while (true) {
             val change = awaitPointerEvent().changes.firstOrNull { it.id == id } ?: break
             if (!change.pressed) {
-                away = false
+                // What the system takes away, for a call or the home screen, ends as a finger that somebody else has had.
+                away = change.isConsumed
                 break
             }
             // A second finger, or anyone else who takes the touch, changes nothing about whose it is.
@@ -341,8 +352,10 @@ fun Modifier.pinchOut(enabled: Boolean, first: Boolean, onBegin: () -> Unit, onM
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val down = event.changes.count { it.pressed }
-                    if (down == 0) break
                     if (down < 2) {
+                        // Taken away by the system, which tells it as a touch someone else has had: nobody let go.
+                        if (event.changes.any { !it.pressed && it.isConsumed }) progress = 0f
+                        if (down == 0) break
                         // One finger gone: that is letting go.
                         if (begun) break
                         from = 0f

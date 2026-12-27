@@ -38,6 +38,9 @@ data class NotePair private constructor(val one: NoteId, val other: NoteId) {
 /** Where a link made from outside its note was put, for taking it back: on words that were there, or on a line [added] for it. */
 data class PlacedLink(val block: BlockId, val start: Int, val end: Int, val added: Boolean)
 
+/** Two notes are linked now: by the link just [placed], or by one that was there already when it is null. */
+class Linked(val placed: PlacedLink?)
+
 /**
  * Where each note lies on this device's map, so that it lies there again next time: a map whose notes move is no map.
  * Nothing here is part of a note, and nothing of it is synced.

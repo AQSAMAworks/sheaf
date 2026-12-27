@@ -22,14 +22,24 @@ class MapActions(private val notes: NoteRepository, private val snackbar: Snackb
     /** Whether something is being said over the bottom of the map. */
     internal val speaking: Boolean get() = snackbar.currentSnackbarData != null
 
+    /** Takes back what is being said, once something else begins. */
+    internal fun hush() {
+        snackbar.currentSnackbarData?.dismiss()
+    }
+
     /** Links the two notes of [pair], in the one that speaks of the other. */
-    fun link(pair: RelatedNotes): Job = scope.launch {
-        val from = notes.summary(pair.from).first()
-        val to = notes.summary(pair.to).first()
+    fun link(pair: RelatedNotes): Job = link(pair.from, pair.to)
+
+    /** Links [one] to [other], in [one]. */
+    fun link(one: NoteId, other: NoteId): Job = scope.launch {
+        val from = notes.summary(one).first()
+        val to = notes.summary(other).first()
         // By the title alone: the emoji a note goes by in a list is nowhere in a sentence about it.
-        val placed = if (from == null || to == null) null else notes.linkNotes(pair.from, pair.to, to.headline.ifBlank { noteName(to, strings) })
-        if (placed == null) return@launch say(strings.couldNotLink)
-        if (undone(strings.linkedIn(noteName(from!!, strings), placed.added)) && !notes.unlinkNotes(pair.from, pair.to, placed)) say(strings.linkStays)
+        val linked = if (from == null || to == null) null else notes.linkNotes(from.id, to.id, to.headline.ifBlank { noteName(to, strings) })
+        if (linked == null) return@launch say(strings.couldNotLink)
+        // A second tap, or a link the note got elsewhere meanwhile: there is nothing to tell, and nothing to undo.
+        val placed = linked.placed ?: return@launch
+        if (undone(strings.linkedTo(noteName(from!!, strings), noteName(to!!, strings), placed.added)) && !notes.unlinkNotes(from.id, to.id, placed)) say(strings.linkStays)
     }
 
     /** Never offers to link the two of [pair] again. */

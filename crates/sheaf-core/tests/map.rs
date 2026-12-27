@@ -181,6 +181,24 @@ fn everyday_words_relate_nothing() {
     assert_eq!(words, &["Kitchen", "lamps"]);
 }
 
+/// Two notes that name a third say nothing about each other in its words.
+#[test]
+fn the_name_of_a_link_is_no_reason_of_its_own() {
+    let (_dir, store) = store();
+    others(&store);
+    let laws = note(&store, "# Laws of Simplicity\n\nTake away.");
+    let talk = note(&store, "# Tuesday talk\n\nBegin with Laws of Simplicity.");
+    let shelf = note(&store, "# Shelf\n\nWhere is Laws of Simplicity?");
+    for from in [&talk, &shelf] {
+        let doc = store.load_note(from.clone(), 9).unwrap();
+        doc.link_note(laws.clone(), "Laws of Simplicity".into())
+            .unwrap();
+        store.save_note(from.clone(), doc).unwrap();
+    }
+    let related = store.related_notes(3).unwrap();
+    assert!(between(&related, &talk, &shelf).is_none(), "{related:#?}");
+}
+
 /// Notes made to one pattern, and a title so short that everyone says it.
 #[test]
 fn a_series_and_a_word_of_a_title_are_not_offered() {
@@ -206,7 +224,8 @@ fn linking_uses_the_words_that_are_there_and_can_be_taken_back() {
     );
     let before = store.export_markdown(plan.clone()).unwrap();
     let doc = store.load_note(plan.clone(), 9).unwrap();
-    let placed = doc.link_note(trip.clone(), "Trip v2 👋".into()).unwrap();
+    let link = |to: &str, title: &str| doc.link_note(to.into(), title.into()).unwrap();
+    let placed = link(&trip, "Trip v2 👋").unwrap();
     assert!(!placed.added);
     let url = format!("sheaf://note/{trip}");
     let linked = |doc: &sheaf_core::NoteDoc| -> Vec<String> {
@@ -218,29 +237,27 @@ fn linking_uses_the_words_that_are_there_and_can_be_taken_back() {
             .collect()
     };
     assert_eq!(linked(&doc), ["trip V2 👋"]);
-    // The next one takes the words after it, and then there are none left to take.
-    let second = doc.link_note(trip.clone(), "Trip v2 👋".into()).unwrap();
-    assert_eq!((second.added, linked(&doc).len()), (false, 2));
-    let third = doc.link_note(trip.clone(), "Trip v2 👋".into()).unwrap();
-    assert!(third.added);
-    assert_eq!(doc.blocks().last().unwrap().spans[0].text, "Trip v2 👋");
-    for placed in [third.clone(), second, placed.clone()] {
-        assert!(doc.unlink_note(trip.clone(), placed).unwrap());
-    }
+    // Asked for twice, as by a finger that taps twice, it is there once.
+    assert_eq!(link(&trip, "Trip v2 👋"), None);
+    assert_eq!(linked(&doc).len(), 1);
+    assert!(doc.unlink_note(trip.clone(), placed.clone()).unwrap());
     assert!(
-        !doc.unlink_note(trip.clone(), third).unwrap(),
+        !doc.unlink_note(trip.clone(), placed).unwrap(),
         "it has gone already"
     );
     store.save_note(plan.clone(), doc.clone()).unwrap();
     assert_eq!(store.export_markdown(plan).unwrap(), before);
 
     // Written over since, a line that was added stays.
-    let added = doc.link_note(trip.clone(), "Not said here".into()).unwrap();
+    let one = note(&store, "# Not said here");
+    let added = link(&one, "Not said here").unwrap();
+    assert!(added.added);
     doc.insert_text(added.block.clone(), 0, "See ".into())
         .unwrap();
-    assert!(!doc.unlink_note(trip.clone(), added).unwrap());
+    assert!(!doc.unlink_note(one, added).unwrap());
     // As does one that something was put under.
-    let added = doc.link_note(trip.clone(), "Nor here".into()).unwrap();
+    let two = note(&store, "# Nor here");
+    let added = link(&two, "Nor here").unwrap();
     doc.insert_block(
         Some(added.block.clone()),
         0,
@@ -248,12 +265,11 @@ fn linking_uses_the_words_that_are_there_and_can_be_taken_back() {
         "Kept".into(),
     )
     .unwrap();
-    assert!(!doc.unlink_note(trip.clone(), added).unwrap());
+    assert!(!doc.unlink_note(two, added).unwrap());
     // And one undo takes a link back as a whole.
-    assert_eq!(linked(&doc).len(), 2);
-    doc.link_note(trip.clone(), "Trip v2 👋".into()).unwrap();
+    assert!(link(&trip, "Trip v2 👋").is_some());
     assert!(doc.undo().unwrap());
-    assert_eq!(linked(&doc).len(), 2);
+    assert!(linked(&doc).is_empty());
 }
 
 #[test]

@@ -2046,9 +2046,9 @@ public interface NoteDocInterface {
     
     /**
      * Links this note to `target`, whose title is `title`: on the first words here that say it and aren't linked, or
-     * else on a line of its own at the end. One undo step.
+     * else on a line of its own at the end. One undo step. Nothing, and `None`, where it links there already.
      */
-    fun `linkNote`(`target`: kotlin.String, `title`: kotlin.String): PlacedLink
+    fun `linkNote`(`target`: kotlin.String, `title`: kotlin.String): PlacedLink?
     
     /**
      * Takes back what [`NoteDoc::link_note`] placed, wherever nothing has been written over it since: the line it added
@@ -2892,10 +2892,10 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
     
     /**
      * Links this note to `target`, whose title is `title`: on the first words here that say it and aren't linked, or
-     * else on a line of its own at the end. One undo step.
+     * else on a line of its own at the end. One undo step. Nothing, and `None`, where it links there already.
      */
-    @Throws(SheafException::class)override fun `linkNote`(`target`: kotlin.String, `title`: kotlin.String): PlacedLink {
-            return FfiConverterTypePlacedLink.lift(
+    @Throws(SheafException::class)override fun `linkNote`(`target`: kotlin.String, `title`: kotlin.String): PlacedLink? {
+            return FfiConverterOptionalTypePlacedLink.lift(
     callWithHandle {
     uniffiRustCallWithError(SheafException) { _status ->
     UniffiLib.uniffi_sheaf_core_fn_method_notedoc_link_note(
@@ -7787,6 +7787,38 @@ public object FfiConverterOptionalTypeOutgoingNote: FfiConverterRustBuffer<Outgo
         } else {
             buf.put(1)
             FfiConverterTypeOutgoingNote.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePlacedLink: FfiConverterRustBuffer<PlacedLink?> {
+    override fun read(buf: ByteBuffer): PlacedLink? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePlacedLink.read(buf)
+    }
+
+    override fun allocationSize(value: PlacedLink?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePlacedLink.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PlacedLink?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePlacedLink.write(value, buf)
         }
     }
 }

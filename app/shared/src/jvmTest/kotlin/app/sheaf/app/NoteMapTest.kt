@@ -403,6 +403,103 @@ internal class NoteMapWaysTest : MapWalk() {
         }
     }
 
+    /** Two notes someone knows belong together: one is chosen, the other touched, and what was done can be taken back. */
+    @Test
+    fun aLinkIsMadeByHand() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            fun links() = runBlocking { library.app.notes.links.first() }.map { it.from to it.to }
+            val (plumber, simplicity) = library.ids[9] to library.ids[24]
+            val were = links()
+            openMap()
+            choose(plumber)
+            onAllNodesWithTag("map-link").onFirst().performClick()
+            rest()
+            assertTrue(there("map-joining") && !there("map-cards"))
+            // Back only ends the waiting.
+            escape()
+            assertTrue(!there("map-joining") && there("map-cards"))
+            onAllNodesWithTag("map-link").onFirst().performClick()
+            rest()
+            // It may have to be looked for, as anything on the map.
+            onNodeWithTag("dock:search").performClick()
+            rest()
+            onNodeWithTag("map-search").performTextInput(library.title(24))
+            rest()
+            choose(simplicity)
+            rest()
+            keepShot("walk-by-hand")
+            assertEquals(were + (plumber to simplicity), links().sortedBy { it !in were })
+            onAllNodes(hasText(s.mentionedIn(library.title(9)))).onFirst().assertExists()
+            onNodeWithText(s.undoAction).performClick()
+            rest()
+            assertEquals(were.toSet(), links().toSet())
+        }
+    }
+
+    /** What the system takes out of the hand, for a call or the home screen, was not put down anywhere. */
+    @Test
+    fun aCarryThatIsTakenAwayMovesNothing() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            openMap()
+            val at = placeOf(library.ids[9]).center
+            val flat = library.app.folders().single { it.name == "Flat" }.id
+            onNodeWithTag("note-map").performTouchInput { down(at) }
+            mainClock.advanceTimeBy(800)
+            rest()
+            val to = onNodeWithTag("map-island:folder:${flat.value}").fetchSemanticsNode().boundsInRoot.let { Offset(it.center.x, it.bottom + 60f) }
+            onNodeWithTag("note-map").performTouchInput { repeat(6) { i -> moveTo(at + (to - at) * ((i + 1) / 6f)) } }
+            rest()
+            onAllNodes(hasText(s.dropOn("Flat"))).onFirst().assertExists()
+            onNodeWithTag("note-map").performTouchInput { cancel() }
+            rest()
+            assertEquals(null, library.app.all().single { it.id == library.ids[9] }.folder)
+        }
+    }
+
+    /** The cards stay under a note that is opened from them, and it may be gone when they are seen again. */
+    @Test
+    fun aNoteThrownAwayFromItsCardLeavesTheMapWhole() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            // The one that was written in the longest ago is the last of the map's.
+            val last = library.app.all().minBy { it.updatedAt }.id
+            openMap()
+            onNodeWithTag("dock:search").performClick()
+            rest()
+            onNodeWithTag("map-search").performTextInput(library.app.all().single { it.id == last }.title)
+            rest()
+            choose(last)
+            val open = onNodeWithTag(sheet(last)).fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == s.openNote }
+            runOnUiThread { open.action() }
+            rest()
+            assertTrue(inNote())
+            runBlocking { library.app.notes.trash(last) }
+            rest()
+            if (inNote()) leaveNote()
+            assertTrue(there("map-close") && !there("map-cards"))
+            // And with several at once, whichever is chosen.
+            if (there("map-home")) onNodeWithTag("map-home").performClick()
+            rest()
+            choose(library.ids[7])
+            runBlocking { library.app.all().filter { it.id != library.ids[7] }.drop(3).forEach { library.app.notes.trash(it.id) } }
+            rest()
+            assertTrue(there("map-cards"))
+        }
+    }
+
+    /** The first time it says how it is used, and never again. */
+    @Test
+    fun theMapSaysOnceHowItIsUsed() = MapLibrary.of(fill = 0, known = false).let { library ->
+        library.app.run {
+            openMap()
+            assertTrue(there("map-tip") && !there("map-offers"))
+            choose(library.ids[7])
+            onNodeWithTag("map-home").performClick()
+            rest()
+            assertTrue(!there("map-tip") && there("map-offers"))
+            assertTrue(runBlocking { library.app.notes.knowsNoteMap() })
+        }
+    }
+
     /** Without the switch nothing of the map is there, and turning it off while it is open leads back to the list. */
     @Test
     fun onlyWithItsSwitch() = MapLibrary.of(fill = 0).let { library ->

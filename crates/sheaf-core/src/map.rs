@@ -132,15 +132,25 @@ impl NoteStore {
 #[uniffi::export]
 impl NoteDoc {
     /// Links this note to `target`, whose title is `title`: on the first words here that say it and aren't linked, or
-    /// else on a line of its own at the end. One undo step.
-    pub fn link_note(&self, target: String, title: String) -> Result<PlacedLink, SheafError> {
+    /// else on a line of its own at the end. One undo step. Nothing, and `None`, where it links there already.
+    pub fn link_note(
+        &self,
+        target: String,
+        title: String,
+    ) -> Result<Option<PlacedLink>, SheafError> {
         let _turn = self.turn();
         let title = title.trim();
         let style = Style::Link {
             url: links::note_url(&target),
         };
-        self.new_undo_step()?;
         let blocks = self.blocks();
+        if blocks
+            .iter()
+            .any(|b| b.spans.iter().any(|s| s.styles.contains(&style)))
+        {
+            return Ok(None);
+        }
+        self.new_undo_step()?;
         // Words in the note itself: not the name of a file or a place, and not code, which shows no links.
         let written = |kind: &BlockKind| {
             matches!(
@@ -173,12 +183,12 @@ impl NoteDoc {
             if let Some(at) = mentions(&text, title).into_iter().find(free) {
                 self.add_style(block.id.clone(), at.start, at.end, style)?;
                 self.new_undo_step()?;
-                return Ok(PlacedLink {
+                return Ok(Some(PlacedLink {
                     block: block.id.clone(),
                     start: at.start,
                     end: at.end,
                     added: false,
-                });
+                }));
             }
         }
         let top = blocks.iter().filter(|b| b.parent.is_none()).count() as u32;
@@ -186,12 +196,12 @@ impl NoteDoc {
         let block = self.insert_block(None, top, BlockKind::Paragraph, title.to_string())?;
         self.add_style(block.clone(), 0, end, style)?;
         self.new_undo_step()?;
-        Ok(PlacedLink {
+        Ok(Some(PlacedLink {
             block,
             start: 0,
             end,
             added: true,
-        })
+        }))
     }
 
     /// Takes back what [`NoteDoc::link_note`] placed, wherever nothing has been written over it since: the line it added
@@ -355,11 +365,25 @@ fn related(notes: &[Read], linked: &[(String, String)], per_note: usize) -> Vec<
         .map(|(i, n)| (n.id.as_str(), i))
         .collect();
     let pair = |a: usize, b: usize| (a.min(b), a.max(b));
-    let linked: HashSet<(usize, usize)> = linked
+    let between: HashSet<(usize, usize)> = linked
         .iter()
         .filter_map(|(a, b)| Some(pair(*index.get(a.as_str())?, *index.get(b.as_str())?)))
         .collect();
-    let says: Vec<Says> = notes.iter().map(Says::of).collect();
+    let mut says: Vec<Says> = notes.iter().map(Says::of).collect();
+    // The words of a link are the name of the note it leads to, and not what the note around it is about.
+    for (a, b) in linked {
+        let (Some(&a), Some(&b)) = (index.get(a.as_str()), index.get(b.as_str())) else {
+            continue;
+        };
+        if a == b {
+            continue;
+        }
+        for key in words(&notes[b].title).filter_map(key) {
+            if says[a].words.get(&key).is_some_and(|w| !w.titled) {
+                says[a].words.remove(&key);
+            }
+        }
+    }
     let mut by_word: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut by_tag: HashMap<&str, Vec<usize>> = HashMap::new();
     for (i, s) in says.iter().enumerate() {
@@ -439,7 +463,7 @@ fn related(notes: &[Read], linked: &[(String, String)], per_note: usize) -> Vec<
             continue;
         }
         for &from in held {
-            if from == to || linked.contains(&pair(from, to)) || !says_it(from) {
+            if from == to || between.contains(&pair(from, to)) || !says_it(from) {
                 continue;
             }
             let Some((snippet, at)) = sentence_naming(&notes[from].body, note.title.trim()) else {
@@ -467,7 +491,7 @@ fn related(notes: &[Read], linked: &[(String, String)], per_note: usize) -> Vec<
             || k.words.is_empty() && k.tags.len() < 2
             // Without a hashtag, what they share has to be what one of them is about, or a good deal.
             || k.tags.is_empty() && k.titled == 0 && k.words.len() < TELLING
-            || linked.contains(&(a, b))
+            || between.contains(&(a, b))
             || named.contains(&(a, b))
             // "Meeting 7" and "Meeting 8" are alike and not related: whoever numbers notes knows where the others are.
             || series[a].is_some() && series[a] == series[b]

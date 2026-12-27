@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocusable
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
@@ -186,6 +187,32 @@ internal class NoteMapShotsMore : NoteMapShots() {
             onNodeWithTag("map-search").performTextInput("zebra")
             rest()
             keepShot("map-more-7-nothing")
+        }
+    }
+
+    @Test
+    fun byHand() {
+        if (!asked("map-hand")) return
+        val library = MapLibrary.of(months = 14, known = false) { copy(theme = ThemeMode.Light) }
+        library.app.run(density = 2f) {
+            openMap()
+            keepShot("map-hand-1-first")
+            onNodeWithTag("map-island:loose").performSemanticsAction(SemanticsActions.OnClick)
+            rest()
+            choose(library, 9)
+            onAllNodesWithTag("map-link").onFirst().tap()
+            rest()
+            keepShot("map-hand-2-asks")
+            onNodeWithTag("note-map").performTouchInput { click(onNodeWithTag("map-island:folder:${library.app.folders().first { it.name == "Flat" }.id.value}").fetchSemanticsNode().boundsInRoot.let { Offset(it.center.x + 40f, it.bottom + 40f) }) }
+            rest()
+            keepShot("map-hand-3-island")
+            onNodeWithTag("dock:search").tap()
+            rest()
+            onNodeWithTag("map-search").performTextInput("Flat")
+            rest()
+            keepShot("map-hand-4-looked")
+            choose(library, 2)
+            keepShot("map-hand-5-linked")
         }
     }
 

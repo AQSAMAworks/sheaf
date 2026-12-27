@@ -194,6 +194,8 @@ internal class Islands(val kinds: List<IslandKind>, val of: IntArray)
 private const val LOOSE_MANY = 9
 private const val TAG_LEAST = 3
 private const val AROUND_LEAST = 4
+private const val TAGS_MOST = 5
+private const val AROUND_MOST = 3
 
 /** So many in no folder and with nothing to hold them together are one grey heap, and are laid out by when they were written. */
 private const val HEAP = 24
@@ -227,7 +229,9 @@ internal fun islandsOf(notes: List<NoteSummary>, folders: List<Folder>, links: L
             val was = before.notes[notes[i].id]?.island?.removePrefix("tag:")
             return its.firstOrNull { it == was } ?: its.maxWithOrNull(compareBy<String> { counts.getValue(it) }.thenByDescending { it })
         }
-        val tagged = loose.mapNotNull { i -> tagOf(i)?.let { i to it } }.groupBy({ it.second }, { it.first }).filterValues { it.size >= TAG_LEAST }
+        val tagged = loose.mapNotNull { i -> tagOf(i)?.let { i to it } }.groupBy({ it.second }, { it.first }).entries.filter { it.value.size >= TAG_LEAST }
+            // The islands there were stay, and then the largest come: many small ones are no map.
+            .sortedWith(compareByDescending<Map.Entry<String, List<Int>>> { "tag:${it.key}" in before.islands }.thenByDescending { it.value.size }.thenBy { it.key }).take(TAGS_MOST)
         for ((tag, held) in tagged) for (i in held) of[i] = IslandKind.Tagged(written.getValue(tag))
         around(notes, loose.filter { of[it] == null }, links, before).forEach { (i, note) -> of[i] = IslandKind.Around(note) }
         val heap = loose.filter { of[it] == null }
@@ -240,6 +244,8 @@ internal fun islandsOf(notes: List<NoteSummary>, folders: List<Folder>, links: L
         when (kind) {
             is IslandKind.InFolder -> order.indexOf(kind.key)
             IslandKind.Loose -> Int.MAX_VALUE
+            // Those of a time follow one another, the latest first.
+            is IslandKind.Written -> Int.MAX_VALUE / 2 - kind.to
             else -> order.size
         }
     }
@@ -309,8 +315,9 @@ private fun around(notes: List<NoteSummary>, loose: List<Int>, links: List<NoteL
         if (!moved) return@repeat
     }
     val result = HashMap<Int, NoteId>()
-    for ((was, held) in group.entries.groupBy({ it.value }, { it.key })) {
-        if (held.size < AROUND_LEAST) continue
+    val groups = group.entries.groupBy({ it.value }, { it.key }).entries.filter { it.value.size >= AROUND_LEAST }
+        .sortedWith(compareByDescending<Map.Entry<Int, List<Int>>> { (was, held) -> held.any { it == was && it in kept } }.thenByDescending { it.value.size }.thenBy { notes[it.key].id.value })
+    for ((was, held) in groups.take(AROUND_MOST)) {
         val hub = held.firstOrNull { it == was && it in kept } ?: held.maxWith(compareBy<Int> { near.getValue(it).size }.thenByDescending { notes[it].id.value })
         for (i in held) result[i] = notes[hub].id
     }

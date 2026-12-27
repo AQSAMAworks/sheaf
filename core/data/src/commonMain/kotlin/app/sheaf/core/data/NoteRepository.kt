@@ -19,6 +19,7 @@ import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteLink
 import app.sheaf.core.model.NoteOrder
 import app.sheaf.core.model.NotePair
+import app.sheaf.core.model.Linked
 import app.sheaf.core.model.PlacedLink
 import app.sheaf.core.model.RelatedNotes
 import app.sheaf.core.model.Restored
@@ -246,9 +247,9 @@ class NoteRepository(
      * Links [from] to [to], called [name], from outside the note, and saves at once; an open editor shows it too. The first
      * words that say the name take the link, or else a line at the note's end. Null when one of them has gone.
      */
-    suspend fun linkNotes(from: NoteId, to: NoteId, name: String): PlacedLink? {
+    suspend fun linkNotes(from: NoteId, to: NoteId, name: String): Linked? {
         if (name.isBlank() || withContext(io) { listOf(from, to).any { id -> store.note(id)?.trashed != false } }) return null
-        return fromOutside(from) { linkNote(to, name) }
+        return Linked(fromOutside(from) { linkNote(to, name) })
     }
 
     /** Undoes [linkNotes]. False when something was written over the link since, or the note has gone; then it stays. */
@@ -271,6 +272,11 @@ class NoteRepository(
     suspend fun mapPlaces(): MapPlaces = withContext(io) { MapPlaces.decode(store.setting(MAP_PLACES)) }
 
     suspend fun keepMapPlaces(places: MapPlaces) = withContext(io) { store.setSetting(MAP_PLACES, places.encode()) }
+
+    /** Whether the map of the notes was used on this device, so it needn't say how. */
+    suspend fun knowsNoteMap(): Boolean = withContext(io) { store.setting(MAP_KNOWN) != null }
+
+    suspend fun knowNoteMap() = withContext(io) { store.setSetting(MAP_KNOWN, "1") }
 
     suspend fun createNote(): NoteId =
         withContext(io) { store.createNote() }.also { id -> registry.withLock { createdHere += id }; changed() }
@@ -1074,6 +1080,7 @@ class NoteRepository(
 
         /** Where this device's map of the notes is kept, among its settings. */
         const val MAP_PLACES = "map_places"
+        const val MAP_KNOWN = "map_known"
         const val MAP_APART = "map_apart"
 
         /** The oldest go first when there are more; a pair is a few dozen letters. */

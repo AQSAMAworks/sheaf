@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes.map
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,7 +80,7 @@ import kotlinx.datetime.TimeZone
 
 /** How tall the cards are, so that turning from one to the next moves nothing under them. */
 @Composable
-fun mapCardHeight(): Dp = 166.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+fun mapCardHeight(): Dp = (if (SheafTheme.strings.rightToLeft) 184.dp else 170.dp) * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
 
 /**
  * The chosen note as a card, and behind it one for each note around it, saying why it is there. A swipe goes round them
@@ -99,7 +101,7 @@ internal fun MapCards(
     val strings = SheafTheme.strings
     val centre = state.map.find(id) ?: return
     // Of its own note and not of the chosen one, which is another already while these go.
-    val deck by remember(state, centre) { derivedStateOf { state.deckOf(centre) } }
+    val deck by remember(state, id) { derivedStateOf { state.map.find(id)?.let(state::deckOf).orEmpty() } }
     val scope = rememberCoroutineScope()
     key(id) {
         val pages = rememberPagerState(initialPage = if (id == state.chosen) state.card.coerceIn(0, deck.size) else 0) { deck.size + 1 }
@@ -118,7 +120,7 @@ internal fun MapCards(
             val hints = deck.count { it.hint != null }
             // Links and suggestions are counted apart, as they are two different things.
             val its = deck.filter { (it.hint != null) == (other?.hint != null) }
-            val said = if (other == null) strings.around(links, hints) else strings.neighbourAt(its.indexOf(other) + 1, its.size)
+            val said = if (other == null) if (links + hints == 0 && deck.isNotEmpty()) strings.othersNearby else strings.around(links, hints) else strings.neighbourAt(its.indexOf(other) + 1, its.size)
             MapCard(state, look, centre, other, page, deck.size + 1, said, onOpen, actions, onMoveTo, peeks = side > 0.dp) { to -> scope.launch { pages.animateScrollToPage(to) } }
         }
     }
@@ -171,6 +173,14 @@ internal fun OfferCards(state: NoteMapState, look: MapLook, onOpen: (sheet: Int)
 @Composable
 private fun FollowCards(state: NoteMapState, pages: PagerState, id: NoteId) {
     val haptics = LocalHapticFeedback.current
+    LaunchedEffect(pages, id) {
+        // The one it was just linked with comes to the front as soon as it is there.
+        snapshotFlow { state.linking?.let { to -> state.near.indexOfFirst { it.thread != null && state.map.sheets[it.sheet].note.id == to } } ?: -1 }.collect { at ->
+            if (at < 0 || state.chosen != id) return@collect
+            state.linking = null
+            pages.animateScrollToPage(at + 1)
+        }
+    }
     LaunchedEffect(pages, id) {
         snapshotFlow { pages.currentPage }.drop(1).collect { page ->
             if (state.chosen != id || page == state.card) return@collect
@@ -235,6 +245,8 @@ private fun MapCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                // Beside two buttons there is no room for it.
+                if (hint != null) Text(count, style = type.labelLarge, color = scheme.onSurfaceVariant, maxLines = 1)
             }
             Text(
                 look.names.getOrElse(i) { "" },
@@ -251,6 +263,9 @@ private fun MapCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 2.dp, end = 8.dp),
             )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // On a narrow card with large letters the words come first; both are to be had in other ways too.
+            val roomy = maxWidth / LocalDensity.current.fontScale > 260.dp
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (!peeks && pages > 1) {
                     TurnButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, strings.previousNeighbour, page > 0) { onTurn(page - 1) }
@@ -266,7 +281,17 @@ private fun MapCard(
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     }
                 } else {
-                    Text(count, style = type.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(if (hint == null) count else "", style = type.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+                if (other == null) {
+                    if (roomy && onMoveTo != null) CardButton(Icons.AutoMirrored.Outlined.DriveFileMove, strings.moveToFolder) { onMoveTo(sheet.note.id) }
+                    if (state.joins(sheet)) CardButton(Icons.Rounded.AddLink, strings.linkTo, Modifier.testTag("map-link")) { state.join(sheet.note.id) }
+                } else if (other.thread == null && hint == null && state.round.isEmpty() && state.map.sheets.getOrNull(centre)?.let(state::joins) == true) {
+                    val to = state.map.sheets[centre].note.id
+                    CardButton(Icons.Rounded.AddLink, strings.linkThem) {
+                        state.linking = sheet.note.id
+                        actions.link(to, sheet.note.id)
+                    }
                 }
                 if (hint != null) {
                     TextButton(onClick = { actions.keepApart(hint.related) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(strings.notRelated, maxLines = 1) }
@@ -278,8 +303,15 @@ private fun MapCard(
                     FilledTonalButton(onClick = { if (nowMs() - state.chosenAt > GHOST_TAP_MS) open(i) }, contentPadding = PaddingValues(horizontal = 20.dp)) { Text(strings.openNote, maxLines = 1) }
                 }
             }
+            }
         }
     }
+}
+
+/** What else can be done with the note of a card, beside opening it. */
+@Composable
+private fun CardButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = modifier.size(44.dp)) { Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
 @Composable

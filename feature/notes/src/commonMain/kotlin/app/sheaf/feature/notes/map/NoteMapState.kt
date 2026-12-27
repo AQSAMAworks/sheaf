@@ -69,9 +69,9 @@ internal data class HeldPaper(val tag: Size, val grown: Float, val off: Offset)
 @Immutable
 internal class Neighbour(val sheet: Int, val thread: MapThread?, val hint: MapHint?)
 
-/** A sheet in the hand, [at] in dp in the window, over the island [over] where it may be put down. [landing] once it was. */
+/** A sheet in the hand, [at] in dp in the window, over the island by the key [over] where it may be put down. [landing] once it was. */
 @Immutable
-internal data class Carried(val note: NoteId, val from: String, val at: Offset, val over: Int? = null, val landing: Boolean = false)
+internal data class Carried(val note: NoteId, val from: String, val at: Offset, val over: String? = null, val landing: Boolean = false)
 
 /**
  * The map of the notes as someone uses it: where they look from, the note they chose and which of its neighbours is on show,
@@ -255,8 +255,33 @@ class NoteMapState internal constructor(
         card = 1
     }
 
+    /** The note that waits for the one it is to be linked with: the next that is chosen. */
+    internal var joining by mutableStateOf<NoteId?>(null)
+
+    /** The note the chosen one is being linked with, whose card comes to the front once it is. */
+    internal var linking by mutableStateOf<NoteId?>(null)
+
+    /** Has the chosen note wait for the one to link it with, and shows where that may be. */
+    internal fun join(id: NoteId) {
+        choose(id)
+        joining = id
+        wanted = home
+    }
+
+    /** Whether a link may be written into [sheet]'s note from here: not into one that is locked, or in a picture of the past. */
+    internal fun joins(sheet: MapSheet): Boolean = until == null && !sheet.note.details.locked
+
+    /** Nobody has used the map yet, so it says how. */
+    internal var tip by mutableStateOf(false)
+
+    /** The note that was just put on another island, named there until something else is done. */
+    internal var landed by mutableStateOf<NoteId?>(null)
+
     /** The sheet someone is moving from one island to another. */
     internal var carried by mutableStateOf<Carried?>(null)
+
+    /** The island under the sheet in the hand, on the map as it is by now. */
+    internal val landing: Int? by derivedStateOf { carried?.over?.let { key -> map.islands.indexOfFirst { it.kind.key == key }.takeIf { it >= 0 } } }
 
     /** Whether [sheet] may be put on [island]: into its folder, or out of the one it is in. */
     internal fun takes(island: Int, sheet: Int): Boolean {
@@ -297,6 +322,7 @@ class NoteMapState internal constructor(
         FloatArray(map.sheets.size) { i ->
             when {
                 found != null -> if (map.sheets[i].note.id in found) 1f else DIM
+                joining != null -> 1f
                 centre != null -> if (i == centre || i == front || around.any { it.sheet == i }) 1f else DIM
                 lens == MapLens.Todos -> if (map.sheets[i].note.openTodos > 0) 1f else DIM
                 else -> 1f
@@ -305,19 +331,22 @@ class NoteMapState internal constructor(
     }
 
     /** Something is chosen or searched for, so the rest keeps quiet. */
-    internal val quiet: Boolean get() = hits != null || chosenSheet != null
+    internal val quiet: Boolean get() = hits != null || chosenSheet != null && joining == null
 
     /** Something lies open over the map that Back closes first. */
-    val busy: Boolean get() = choosing || searching
+    val busy: Boolean get() = choosing || searching || joining != null
 
     fun closeTop() {
-        if (choosing) choosing = false else leaveSearch()
+        if (choosing) choosing = false else if (searching) leaveSearch() else choose(joining)
     }
 
     /** Opens the search of the map, with the words it was last given while the map stays open. */
     fun search() {
         choosing = false
+        // What waits to be linked can be looked for too.
+        val waits = joining
         forget()
+        joining = waits
         // It stays where it is while the keyboard takes its room.
         place = camera
         searchedFrom = camera
@@ -338,6 +367,7 @@ class NoteMapState internal constructor(
     /** Closes the search and goes back to where it began. */
     internal fun leaveSearch() {
         endSearch()
+        joining?.let { chosen = it }
         wanted = searchedFrom
     }
 
@@ -356,6 +386,9 @@ class NoteMapState internal constructor(
         if (id != chosen) card = 0
         chosen = id
         round = emptyList()
+        joining = null
+        linking = null
+        landed = null
         opened = null
         entering = null
     }
@@ -450,8 +483,8 @@ class NoteMapState internal constructor(
 
     /** Which island someone is looking at, or that of the card in front; null when it is the whole map, or the sea between them. */
     internal val island: Int? by derivedStateOf {
-        carried?.let { return@derivedStateOf it.over }
-        (pointed?.sheet ?: chosenSheet)?.let { return@derivedStateOf map.sheets[it].island.takeIf { map.islands.size > 1 } }
+        if (carried != null) return@derivedStateOf landing
+        if (joining == null) (pointed?.sheet ?: chosenSheet)?.let { return@derivedStateOf map.sheets[it].island.takeIf { map.islands.size > 1 } }
         val at = camera
         if (map.islands.size < 2 || at.scale <= home.scale * 1.5f) return@derivedStateOf null
         val room = clear
@@ -557,6 +590,8 @@ class NoteMapState internal constructor(
         val right = room.width - room.right - 8f
         val top = room.top + 4f
         val foot = room.height - room.bottom - 6f
+        // While another is looked for to link it with, it stays on its island and out of the way.
+        if (joining != null && (own.center.x !in left..right || own.center.y !in top..foot)) return own
         fun out(at: Float, from: Float, to: Float, half: Float) = 1f - minOf(at - from, to - at) / half
         val out = maxOf(out(own.center.x, left, right, own.width / 2), out(own.center.y, top, foot, own.height / 2)).coerceIn(0f, 1f)
         val wide = lerp(maxOf(own.width, lerp(own.width, tag.width, much)), tag.width, out)
@@ -646,6 +681,12 @@ fun rememberNoteMapState(start: () -> NoteMapState = { NoteMapState() }): NoteMa
 @Composable
 fun NoteMapReader(notes: NoteRepository, state: NoteMapState, wanted: Boolean, shape: Float, covered: () -> Boolean = { false }) {
     val hurry = rememberUpdatedState(wanted || state.ajar)
+    LaunchedEffect(notes, state) {
+        if (notes.knowsNoteMap()) return@LaunchedEffect
+        state.tip = true
+        snapshotFlow { state.tip }.first { !it }
+        notes.knowNoteMap()
+    }
     LaunchedEffect(notes, state) {
         if (!hurry.value) withTimeoutOrNull(WARM_AFTER_MS) { snapshotFlow { hurry.value }.first { it } }
         var places = notes.mapPlaces()
