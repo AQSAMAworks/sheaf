@@ -35,6 +35,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import app.sheaf.core.model.ArabicFont
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
+import app.sheaf.core.model.MotionPace
 import app.sheaf.core.model.LatinFont
 
 /**
@@ -81,7 +84,10 @@ class SettingsRepository(
             if (next == before) return
             state.value = next
             val old = SettingsCodec.encode(before)
-            val changed = SettingsCodec.encode(next).filter { (key, value) -> old[key] != value }
+            val new = SettingsCodec.encode(next)
+            // A place in the dock was once one of the experiments ([SettingsCodec.decode]). Storing these anew forgets
+            // that, so the dock is stored beside them; not on a guess, though.
+            val changed = new.filter { (key, value) -> old[key] != value || (key == "dock" && loaded && next.experiments != before.experiments) }
             withContext(io) { store.setSettings(changed) }
         }
     }
@@ -115,8 +121,11 @@ internal object SettingsCodec {
             "recentSearches" to recentSearches.joinToString(SEARCH_SEPARATOR),
             "foldedFolders" to foldedFolders.joinToString(" ") { it.value },
             "sidebar" to sidebar.toString(),
+            "dock" to dock.toString(),
             "haptics" to haptics.toString(),
             "fullRate" to fullRate.toString(),
+            "motionPace" to motionPace.name,
+            "lighterEffects" to lighterEffects.toString(),
             "frameMeter" to frameMeter.toString(),
             "weekStart" to weekStart.name,
             "timeFormat" to timeFormat.name,
@@ -155,6 +164,7 @@ internal object SettingsCodec {
     fun decode(stored: Map<String, String>): AppSettings {
         val defaults = AppSettings()
         fun flag(key: String, default: Boolean) = stored[key]?.toBooleanStrictOrNull() ?: default
+        val trials = stored["experiments"]?.split(' ')
         return AppSettings(
             theme = stored.enum("theme", ThemeMode.entries) ?: defaults.theme,
             language = stored.enum("language", AppLanguage.entries) ?: defaults.language,
@@ -182,8 +192,12 @@ internal object SettingsCodec {
                 ?: defaults.recentSearches,
             foldedFolders = stored["foldedFolders"]?.split(' ')?.filter { it.isNotEmpty() }?.mapTo(LinkedHashSet(), ::FolderId) ?: defaults.foldedFolders,
             sidebar = stored["sidebar"]?.let(SidebarLayout::parse) ?: defaults.sidebar,
+            // The calendar was on trial in the dock before the dock could be changed; whoever had it there keeps it.
+            dock = stored["dock"]?.let(DockLayout::parse) ?: defaults.dock.let { if ("CalendarInDock" in trials.orEmpty()) it.show(DockItem.Calendar, true) else it },
             haptics = flag("haptics", defaults.haptics),
             fullRate = flag("fullRate", defaults.fullRate),
+            motionPace = stored.enum("motionPace", MotionPace.entries) ?: defaults.motionPace,
+            lighterEffects = flag("lighterEffects", defaults.lighterEffects),
             frameMeter = flag("frameMeter", defaults.frameMeter),
             weekStart = stored.enum("weekStart", WeekStart.entries) ?: defaults.weekStart,
             timeFormat = stored.enum("timeFormat", TimeFormat.entries) ?: defaults.timeFormat,
@@ -196,7 +210,7 @@ internal object SettingsCodec {
             saveFolder = stored["saveFolder"]?.ifEmpty { null },
             appLock = flag("appLock", defaults.appLock),
             // A trial that has ended is no longer a name this version knows.
-            experiments = stored["experiments"]?.split(' ')?.mapNotNullTo(LinkedHashSet()) { name -> Experiment.entries.firstOrNull { it.name == name } }
+            experiments = trials?.mapNotNullTo(LinkedHashSet()) { name -> Experiment.entries.firstOrNull { it.name == name } }
                 ?: defaults.experiments,
             sync = SyncSettings(
                 provider = stored.enum("syncProvider", SyncProvider.entries) ?: defaults.sync.provider,

@@ -93,6 +93,7 @@ private fun RisingSheet(
         )
         return
     }
+    LookThrough(window)
     val insets = BottomSheetDefaults.modalWindowInsets
     val shape = MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp))
     ModalBottomSheet(

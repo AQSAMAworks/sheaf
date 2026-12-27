@@ -43,10 +43,16 @@ data class AppSettings(
     val foldedFolders: Set<FolderId> = emptySet(),
     /** What the drawer shows, and in which order. */
     val sidebar: SidebarLayout = SidebarLayout.Default,
+    /** What the bar at the bottom of a phone holds, and in which order. */
+    val dock: DockLayout = DockLayout.Default,
     /** Small vibrations as the finger moves over choices, holds and swipes. */
     val haptics: Boolean = true,
     /** Ask the display for as many frames a second as it can show. */
     val fullRate: Boolean = true,
+    /** How quickly everything moves. */
+    val motionPace: MotionPace = MotionPace.Usual,
+    /** Draw plain surfaces for glass and play no opening, as Sheaf does by itself while the device saves its battery. */
+    val lighterEffects: Boolean = false,
     /** A small gauge floats over the app and counts its frames. */
     val frameMeter: Boolean = false,
     /** The first day of a week in the calendar and the drawer. */
@@ -94,6 +100,9 @@ data class AppSettings(
     }
 }
 
+/** How quickly everything moves, as a share of the app's usual pace. Nothing plays at all at 0. */
+enum class MotionPace(val times: Float) { Slow(0.4f), Usual(1f), Quick(1.5f), Still(0f) }
+
 enum class WeekStart { System, Saturday, Sunday, Monday }
 
 enum class TimeFormat { System, Hours12, Hours24 }
@@ -135,9 +144,6 @@ data class BackupPlan(
 
 /** A change being tried beside the present design. Each is one whole idea, off until someone turns it on. */
 enum class Experiment {
-    /** A calendar in the phone's dock beside Notes and To-dos. */
-    CalendarInDock,
-
     /** A note without a colour takes one from its first picture. */
     ColorFromPicture,
 

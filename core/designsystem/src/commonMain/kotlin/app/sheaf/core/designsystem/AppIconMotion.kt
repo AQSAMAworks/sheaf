@@ -111,11 +111,100 @@ fun AnimatedAppIcon(
         sJob.join()
     }
 
-    val p = progress.value
-    val s = sheen.value
-    val inv = (1f - p).coerceAtLeast(0f)
+    // Read where it is drawn, so a frame of it moves two layers and composes nothing.
+    val pose = { icon.animation.pose(progress.value, sheen.value) }
 
-    // Independent tile + foreground art transforms per signature animation style
+    Box(
+        modifier
+            .graphicsLayer {
+                val now = pose()
+                scaleX = now.tileScaleX
+                scaleY = now.tileScaleY
+                rotationY = now.tileRotY
+                cameraDistance = cameraDistancePx
+            }
+            .clip(shape)
+            .background(if (mask == AppIconMask.Monochrome) monoGround else Color.Transparent),
+    ) {
+        // Layer 1: Adaptive background ground (moves inversely with parallax)
+        if (mask != AppIconMask.Monochrome) {
+            Canvas(Modifier.fillMaxSize()) {
+                val fullSize = size * 1.5f
+                translate(-size.width / 4f - parallax.x * 0.35f, -size.height / 4f - parallax.y * 0.35f) {
+                    with(layers.ground) { draw(fullSize) }
+                }
+            }
+        }
+
+        // Layer 2: Foreground art or monochrome silhouette with independent motion
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val now = pose()
+                    scaleX = now.artScaleX
+                    scaleY = now.artScaleY
+                    rotationZ = now.artRotZ
+                    translationX = now.artShiftX
+                    translationY = now.artShiftY
+                },
+        ) {
+            val fullSize = size * 1.5f
+            translate(-size.width / 4f + parallax.x, -size.height / 4f + parallax.y) {
+                if (mask == AppIconMask.Monochrome) {
+                    with(layers.mono) { draw(fullSize, colorFilter = ColorFilter.tint(monoInk)) }
+                } else {
+                    with(layers.art) { draw(fullSize) }
+                }
+            }
+        }
+
+        // Layer 3: Signature kinetic light effect (only active while animating)
+        Canvas(Modifier.fillMaxSize()) {
+            val s = sheen.value
+            if (s <= 0.01f || s >= 0.99f) return@Canvas
+            val fade = sin(s * PI).toFloat()
+            when (icon.animation) {
+                AppIconAnimation.InkRipple, AppIconAnimation.WaxStamp -> {
+                    val r = size.minDimension * (0.18f + 0.58f * s)
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.42f * (1f - s)),
+                        radius = r,
+                        style = Stroke(width = size.minDimension * 0.045f * (1f - s * 0.5f)),
+                    )
+                }
+                AppIconAnimation.LanternGlow -> {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFFFFF3B0).copy(alpha = 0.45f * fade), Color.Transparent),
+                            center = center,
+                            radius = size.minDimension * (0.35f + 0.45f * s),
+                        ),
+                    )
+                }
+                else -> {
+                    // Diagonal specular sheen sweep across the tile
+                    val travel = (s * 2.2f - 0.6f) * size.width
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.30f * fade),
+                                accent.copy(alpha = 0.14f * fade),
+                                Color.Transparent,
+                            ),
+                            start = Offset(travel - size.width * 0.35f, 0f),
+                            end = Offset(travel + size.width * 0.35f, size.height),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Where the tile and the art on it are at one moment of the opening. */
+private class IconPose {
     var tileScaleX = 1f
     var tileScaleY = 1f
     var tileRotY = 0f
@@ -124,8 +213,12 @@ fun AnimatedAppIcon(
     var artRotZ = 0f
     var artShiftY = 0f
     var artShiftX = 0f
+}
 
-    when (icon.animation) {
+/** The pose [p] of the way through its movement and [s] through its light; both end at 1, where everything lies still. */
+private fun AppIconAnimation.pose(p: Float, s: Float): IconPose = IconPose().apply {
+    val inv = (1f - p).coerceAtLeast(0f)
+    when (this@pose) {
         AppIconAnimation.FanBloom -> {
             tileScaleX = 0.88f + 0.12f * p
             tileScaleY = tileScaleX
@@ -203,92 +296,6 @@ fun AnimatedAppIcon(
             artRotZ = -8f * inv
         }
     }
-
-    Box(
-        modifier
-            .graphicsLayer {
-                scaleX = tileScaleX
-                scaleY = tileScaleY
-                rotationY = tileRotY
-                cameraDistance = cameraDistancePx
-            }
-            .clip(shape)
-            .background(if (mask == AppIconMask.Monochrome) monoGround else Color.Transparent),
-    ) {
-        // Layer 1: Adaptive background ground (moves inversely with parallax)
-        if (mask != AppIconMask.Monochrome) {
-            Canvas(Modifier.fillMaxSize()) {
-                val fullSize = size * 1.5f
-                translate(-size.width / 4f - parallax.x * 0.35f, -size.height / 4f - parallax.y * 0.35f) {
-                    with(layers.ground) { draw(fullSize) }
-                }
-            }
-        }
-
-        // Layer 2: Foreground art or monochrome silhouette with independent motion
-        Canvas(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = artScaleX
-                    scaleY = artScaleY
-                    rotationZ = artRotZ
-                    translationX = artShiftX
-                    translationY = artShiftY
-                },
-        ) {
-            val fullSize = size * 1.5f
-            translate(-size.width / 4f + parallax.x, -size.height / 4f + parallax.y) {
-                if (mask == AppIconMask.Monochrome) {
-                    with(layers.mono) { draw(fullSize, colorFilter = ColorFilter.tint(monoInk)) }
-                } else {
-                    with(layers.art) { draw(fullSize) }
-                }
-            }
-        }
-
-        // Layer 3: Signature kinetic light effect (only active while animating)
-        if (s > 0.01f && s < 0.99f) {
-            Canvas(Modifier.fillMaxSize()) {
-                val fade = sin(s * PI).toFloat()
-                when (icon.animation) {
-                    AppIconAnimation.InkRipple, AppIconAnimation.WaxStamp -> {
-                        val r = size.minDimension * (0.18f + 0.58f * s)
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.42f * (1f - s)),
-                            radius = r,
-                            style = Stroke(width = size.minDimension * 0.045f * (1f - s * 0.5f)),
-                        )
-                    }
-                    AppIconAnimation.LanternGlow -> {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFFFFF3B0).copy(alpha = 0.45f * fade), Color.Transparent),
-                                center = center,
-                                radius = size.minDimension * (0.35f + 0.45f * s),
-                            ),
-                        )
-                    }
-                    else -> {
-                        // Diagonal specular sheen sweep across the tile
-                        val travel = (s * 2.2f - 0.6f) * size.width
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.30f * fade),
-                                    accent.copy(alpha = 0.14f * fade),
-                                    Color.Transparent,
-                                ),
-                                start = Offset(travel - size.width * 0.35f, 0f),
-                                end = Offset(travel + size.width * 0.35f, size.height),
-                            ),
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
 /**
@@ -310,10 +317,10 @@ fun AppIconLaunchSplash(
     val ring = remember { Animatable(0f) }
 
     LaunchedEffect(icon) {
-        launch { ring.animateTo(1f, tween(durationMillis = 680, easing = FastOutSlowInEasing)) }
-        launch { labelAlpha.animateTo(1f, tween(durationMillis = 220)) }
+        launch { ring.animateTo(1f, tween(durationMillis = 420, easing = FastOutSlowInEasing)) }
+        launch { labelAlpha.animateTo(1f, tween(durationMillis = 120)) }
         delay(LaunchHold)
-        exit.animateTo(1f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
+        exit.animateTo(1f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
         onFinished()
     }
 
@@ -364,4 +371,4 @@ fun AppIconLaunchSplash(
 }
 
 /** How long the reveal holds before it fades. The icon goes on moving as it does. */
-private const val LaunchHold = 40L
+private const val LaunchHold = 16L

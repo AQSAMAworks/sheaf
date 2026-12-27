@@ -159,11 +159,4 @@ class CalendarDaysTest {
         state.reset()
         assertEquals(YearMonth(2026, 12), state.month(today))
     }
-
-    @Test
-    fun theDockHasTheCalendarOnlyWhileItIsTried() {
-        assertEquals(listOf(DockPlace.Notes, DockPlace.Todos, DockPlace.Search, DockPlace.Create), dockPlaces(calendar = false))
-        assertEquals(DOCK_CREATE, dockPlaces(calendar = false).indexOf(DockPlace.Create))
-        assertEquals(DockPlace.Calendar, dockPlaces(calendar = true)[2])
-    }
 }

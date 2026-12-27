@@ -73,6 +73,8 @@ import app.sheaf.core.model.NoteSummary
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.sign
 
 /** Where a note of the list is on screen, in the list's own box. */
 internal class NoteSlot(val note: NoteId, val at: Rect)
@@ -280,6 +282,8 @@ internal class HoldToCarry(
     val onPlaced: () -> Unit,
     /** The finger takes the note out of the list, at this place in the list's box: to a folder, or out of the app. */
     val onTakenOut: (NoteId, Offset) -> Unit,
+    /** The finger is here in the list's box, this near to taking the note out at the edge the folders are behind, 0 to 1. */
+    val onNearing: (Offset, Float) -> Unit = { _, _ -> },
 )
 
 /**
@@ -301,7 +305,7 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
         snapshotFlow { carrying.at }.collectLatest { at ->
             // A note held near the top of the page isn't on its way anywhere yet.
             while (carrying.travelled) {
-                val speed = arrangeSpeed(at, here.height)
+                val speed = edgeSpeed(at.center.y, here.height)
                 if (speed == 0f) break
                 withFrameNanos { }
                 if (here.scrollBy(speed) == 0f) break
@@ -328,6 +332,7 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
             var kept = false
             var moved = byHold == null
             var gone = Offset.Zero
+            val wayOut = WayOut(down.position, slot.at, size.width, here.rtl, density)
             try {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -350,7 +355,9 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
                         break
                     }
                     carrying.carry(by)
-                    if (byHold != null && leavesList(down.position, change.position, size.width, here.rtl)) {
+                    val out = if (byHold == null) 0f else wayOut.to(change.position)
+                    byHold?.onNearing?.invoke(change.position, out)
+                    if (byHold != null && out >= 1f) {
                         carrying.cancel()
                         byHold.onTakenOut(note, change.position)
                         return@awaitEachGesture
@@ -376,18 +383,43 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
     }
 }
 
+/** How far in from the edge a finger is close enough to the folders. */
+internal val FolderReach = 96.dp
+
 /**
- * Whether a finger that went down at [from] and is [now] here takes the note out of a list [width] wide: over its side,
- * or to its start edge, where a phone keeps its folders. A note lifted at that edge has to be brought there on purpose.
+ * How near a finger is to taking a note out of its list, over the start edge that the folders are behind. The whole height
+ * of the edge will do, [FolderReach] deep: the note is on its way out once it has gone far enough sideways and its card
+ * hangs over the edge. Only going sideways counts, not what a thumb drifts while it carries a note up or down the list.
  */
-private fun Density.leavesList(from: Offset, now: Offset, width: Int, rtl: Boolean): Boolean {
-    if (now.x < 0f || now.x > width) return true
-    val left = if (rtl) width - now.x else now.x
-    val towards = if (rtl) now.x - from.x else from.x - now.x
-    return left < TakeOutEdge.toPx() && towards > TakeOutEdge.toPx()
+internal class WayOut(from: Offset, card: Rect, private val width: Int, private val rtl: Boolean, private val density: Float) {
+    private val reach = FolderReach.value * density
+    private val inCard = if (rtl) card.right - from.x else from.x - card.left
+
+    /** Where the finger last began to go sideways. */
+    private var mark = Offset(fromEdge(from), from.y)
+
+    private fun fromEdge(at: Offset) = if (rtl) width - at.x else at.x
+
+    /** The finger is [now] here: 1 when the note is out, and less the further it has to go. */
+    fun to(now: Offset): Float {
+        if (now.x < 0f || now.x > width) return 1f
+        val left = fromEdge(now)
+        // What it goes up or down past the band takes its share of the way sideways with it.
+        val band = SidewaysBand * density
+        val stray = abs(now.y - mark.y) - band
+        if (stray > 0f) mark = Offset(mark.x - (mark.x - left) * (stray / band).coerceAtMost(1f), mark.y + stray * sign(now.y - mark.y))
+        if (left > mark.x) mark = Offset(left, mark.y)
+        val enough = minOf(FarEnough * density, mark.x * 0.4f)
+        val sideways = if (enough <= 0f) 0f else ((mark.x - left) / enough).coerceIn(0f, 1f)
+        val over = left < reach && (left - inCard < 0f || left < reach / 2)
+        if (over && sideways >= 1f) return 1f
+        return (minOf(sideways, ((width / 2f - left) / (width / 2f - reach)).coerceIn(0f, 1f)) * 0.99f)
+    }
 }
 
-private val TakeOutEdge = 24.dp
+/** How far sideways a finger takes a note before it is meant, and how far up or down it may stray on the way, in dp. */
+private const val FarEnough = 40f
+private const val SidewaysBand = 56f
 
 /** Waits for the finger that went [down] to take hold: by moving, [atOnce], or by staying where it is. */
 private suspend fun AwaitPointerEventScope.lifts(down: PointerInputChange, atOnce: Boolean): Boolean {
@@ -413,10 +445,9 @@ private suspend fun AwaitPointerEventScope.leaves(down: PointerInputChange): Poi
     }
 }
 
-/** How far the list scrolls in a frame with the carried note at [at] in a page [height] tall. */
-private fun arrangeSpeed(at: Rect, height: Float): Float {
+/** How far a page [height] tall scrolls in a frame while what is carried has its [middle] here on it. */
+internal fun edgeSpeed(middle: Float, height: Float): Float {
     val edge = height * 0.12f
-    val middle = at.center.y
     val speed = when {
         middle < edge -> -((edge - middle) / edge).coerceIn(SlowestScroll, 1f)
         middle > height - edge -> ((middle - (height - edge)) / edge).coerceIn(SlowestScroll, 1f)

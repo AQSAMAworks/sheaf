@@ -2,7 +2,7 @@
 
 The app's brief for the `app-craft` skill. Correct it when the code or the owner says otherwise.
 
-Updated 24 December 2026, when the owner found the app fast but lifeless; see Life and feel. Before that, 23 December 2026 after the owner's first days with PR #22 on their phone. PR #19 rebuilt the phone's structure on top of PR #15, and #22 added sync, the calendar, a note's own look and ink over it. Notes app, Compose Multiplatform for Android and desktop.
+Updated 27 December 2026 for the frame rate, the opening and the bar someone can change; see Smooth at 120. Before that, 24 December 2026, when the owner found the app fast but lifeless; see Life and feel. Before that, 23 December 2026 after the owner's first days with PR #22 on their phone. PR #19 rebuilt the phone's structure on top of PR #15, and #22 added sync, the calendar, a note's own look and ink over it. Notes app, Compose Multiplatform for Android and desktop.
 
 **Job:** catch a thought in seconds, find it again without filing it.
 
@@ -15,7 +15,7 @@ Updated 24 December 2026, when the owner found the app fast but lifeless; see Li
 **On a phone (structure B, accepted 22 December 2026).** Why it is so is under Decisions.
 
 - The list runs edge to edge under two round buttons: the menu, and the view's options. The view's name is a large title that moves up between them once it scrolls away; tapping it goes back to the top.
-- **The dock**, under the thumb, holds what is done daily: Notes, To-dos, Search, and create apart from them. It changes the kind of thing. Its first item is also where you are: in a folder it takes that folder's icon and name, and tapping it goes back to all notes.
+- **The dock**, under the thumb, holds what is done daily: Notes, To-dos, Search, and create apart from them. Which places it has can be changed in Experimental (`DockLayout`). It changes the kind of thing. Its first item is also where you are: in a folder it takes that folder's icon and name, and tapping it goes back to all notes.
 - **The drawer** changes the scope, and answers questions before it is a menu: the week as bars (slide along the days for what was written on each), live tiles (to-dos left, what is pinned, what has no folder, the last picture), folders in their colours, tags. Settings, Trash and New note stay at its foot. It pushes the page aside as a card and follows the finger.
 - Picking notes and searching take the dock's place, so their buttons are under the thumb too. Search has its field over the keyboard and its filters over the field.
 - "Jump back in" is no longer a row of chips over the list; it is behind a hold on Notes.
@@ -68,7 +68,9 @@ The owner asked for these in December 2026, with June's settings, calendar and n
 
 ### Liquid glass, an experiment
 
-The owner asked for liquid glass across the app in December 2026, left every choice open, and then asked for big new looks to go into the experiments. It is off until turned on, and the plain look stays the default. Built and rendered, not yet seen on a phone.
+The owner asked for liquid glass across the app in December 2026, left every choice open, and then asked for big new looks to go into the experiments. It is off until turned on, and the plain look stays the default.
+
+**It stays an experiment until the owner says otherwise.** On 27 December 2026, with it on their phone: "put liquid glass back in the experiments, and don't take it out before you have my approval, because I don't like it yet". Its switch and "Kind of glass" had moved to Appearance in #27; both are on the Experimental page again. Don't move them, turn it on for anyone or build a feature on it without the owner's word, whatever the date below says.
 
 | Decision | Why | Instead of |
 | --- | --- | --- |
@@ -121,6 +123,9 @@ On 24 December 2026 the owner sent a recording from their phone: "excellent, but
 | "Many things have a handle but stop at half the screen" | Sheets with more to show (`SheafSheet(tall = true)`: emoji, fonts) open half-way and go up to the top; the others, a note's look among them, open as tall as what they hold. A sheet waits for the keyboard to leave | A handle promises that it can be pulled | |
 | "Adding a folder, or a note to a folder, is still not pretty" | One sheet of cards in the folders' own colours. "New folder" turns the same sheet into the form, with the folder drawn as it is made. The pick is marked before the sheet leaves | Choosing and making are one errand | A list of rows, and a dialog over the sheet |
 | "Reordering must work with a long press too" | Holding a note and carrying it puts it where it is let go. That starts "My order" from what was on screen, with Undo. Carried to the edge it opens the drawer, to go into a folder | The hold was already there, and led only to folders | Only the sort menu |
+| "Dragging a note into a folder: the folder, or where it takes, is far too small" | The whole height of the start edge takes it, 96 dp deep, as soon as the note has gone 40 dp sideways and its card hangs over the edge (`WayOut`). The edge lights up, and the tab goes up and down beside the finger and comes out to meet it, 46 to 76 dp wide and 160 tall | A finger holds a card by its middle, and can't reach the last 24 dp without its hand leaving the phone. Only going sideways counts, so a thumb that drifts while it puts notes in order takes nothing out | A larger tab in one place, which still has to be aimed at |
+| "Taking the note back doesn't shut the folders, and after shutting them it won't open again" | A note held over the page beside the open drawer for 0.3 s shuts it, and the edge opens it again, as often as wanted in one drag. The edge's target lies on the page and goes aside with it (`DrawerEdge`) | A drag is told only to the targets there when it began, so the edge's target, taken away while the drawer was open, never heard of it again | Targets that come and go with the drawer |
+| "Dragging folders doesn't show the new order clearly, in the drawer or on their page" | The other folders slide aside at once and the open place is drawn, set in as deep as the folder would be. The carried one is lifted in another colour with the folders inside it, and lands there. Over the middle of a row it draws back to the end, that row lights up, and its name reads "Work › Books". Held near the top or foot, the page scrolls (`FolderReorderState`) | The result is on screen before the finger lifts | A line between two rows, which the carried row covered |
 | "Add debugging and performance tests in the app" | A Smoothness page: a test that uses the app by itself on the person's own notes for some 15 seconds and says in words which place stutters and what held it, with a report to share; and a gauge that floats over the app | Only the phone itself can say it, and a number alone helps nobody | A developer's overlay |
 | | The app asks for the display's full speed, with a switch | Frames in the recording were 33 ms apart in slow movements, which may be the display and not the app. The test tells the two apart ("ready in time, shown slowly") | |
 | The eighteen fonts | An Arabic and a Latin font, chosen apart, for notes in the default typeface, and with a switch for the whole app | An Arabic note has English words in it | One list of eighteen |
@@ -129,6 +134,25 @@ On 24 December 2026 the owner sent a recording from their phone: "excellent, but
 Mixing two fonts in one text needs Android 10. On older phones and on the desktop a chosen Arabic font writes the Latin letters too, and the settings say so.
 
 *To ask on the phone:* is 1.2 right, or still too quick? Does the stretch ever fight a pull? What does the smoothness test say with glass on and with glass off?
+
+### Smooth at 120, and what it costs
+
+On 25 December 2026 the owner sent a second recording: "find what causes these performance problems and the strange stutter when a note opens and closes", with a condition: Sheaf must be able to run locked at 120 frames a second in any circumstances, on the least power. The gauge in the recording said 54 to 56 with glass on, with frames of 40 to 80 ms, and a note closed in four frames. Built, tested and rendered here; **the rate has not been measured on a phone since**.
+
+| Asked | Decision | Why | Instead of |
+| --- | --- | --- | --- |
+| The stutter of a note opening and closing | `PhoneStage`: the list stays composed under a note, undrawn. The note is composed, laid out and drawn once before it moves (`PageMoment.ready`), and from then on a frame only places three pictures: list, page and card | Three things fell on the first frames: the whole editor was built while it already moved, the list was built anew on the way back, and the shared elements measured both screens and drew their letters again at every size. At 120 a frame has 8 ms | `SharedTransitionLayout`; or moving less, which only hides it |
+| | A note that is slow to open holds the movement for 260 ms at most | A tap must be answered | Waiting for as long as it takes |
+| | A new note comes up from the bottom as a sheet of paper | It has no card to grow from | Growing out of the middle |
+| Glass while something moves | A pane's blur and lens are worked out again only when what is under it changed, not when the pane or its page moved. The light on its rim follows the hand in steps of 1.5° | The same picture was made again up to 120 times a second | Glass that switches itself off as things move, which is seen |
+| The least power | Nothing is drawn while nothing moves, so the display's full speed costs only during a movement. Under Android's battery saver glass is plain and the opening animation is skipped; "Lighter effects" does the same by hand | What draws battery is frames nobody asked for | Lowering the display's rate when still: the first frame of the next touch would be a slow one |
+| "Improve the opening speed a lot" | The notes begin to open with the process (`SheafApplication`), not with the screen. Sync, reminders, the backup plan, the launcher's icon and the map's client wait until the first screen is up (`Open.shown`). The opening animation is computed as it is drawn and holds no touch | On the first screen only what it shows may take time | A longer splash |
+| "Smoothness" becomes "Developer", with more in it | How fast things move, down to none; lighter effects; how long the last opening took; space and memory used; a new search index; clearing what is temporary; and the app's details to copy into a report | Each answers a question someone asks when something is wrong. Nothing on the page can lose a note | Switches that only the one who wrote them understands |
+| "Editing the bottom bar" | An editor in Experimental with the bar drawn above it: drag, take out, add, five places at most. Notes always stays. Every place has a card behind a hold, like the first three. The trial of the calendar in the dock ended with it: it is one of the places to add | Five still fit a phone 320 dp wide beside the create button. Notes says where you are and is the way back | Any number of places, or a second row |
+| "The preview covers the screen while I scroll" | The sample shows the app in small (list, dock, an open note), so every setting of the page is seen on it. It folds with the scroll into one line that keeps the paper, the font and the colours, and a tap opens it over the page, wherever that is. Scrolling on folds it again | Folded it takes 60 dp and still answers "how does it look now?" | A sample that scrolls away, so each change means going back up |
+| "The icon at the top must not stay while scrolling" | On every page of the settings the icon shrinks away and the title gets smaller as the page moves, 72 to 52 dp | Once the page is known, its name is enough | |
+
+*To ask on the phone:* what does the smoothness test on the Developer page say now, with glass and without? Is 5 the right most for the bar?
 
 ### Pace
 
@@ -190,10 +214,9 @@ Built, and accepted by the owner on a phone:
 2. **Hold and slide a line** (Sheaf's own). The typing row's arrows move the line the caret is in, a step per row's height, so the thumb stays by the keyboard. The handle in the margin is a pill a thumb can hit: drag to move, tap for move, duplicate and delete. It only takes a finger that sets off up or down, so a swipe from the edge that starts on it is still Android's Back. (It used to keep Back off its bit of the edge; the owner felt that as a buzz on the way out of a note, 23 December 2026.)
 3. **Slide along the week** in the drawer.
 
-On trial, off until turned on in the settings' experiments. Decide each by 31 January 2027: keep it for everyone or take it out.
-- **Liquid glass** (`LiquidGlass`): what floats over a page is glass, over notes that stay paper. See its decisions above. *Question: after a week, is it still a pleasure and as easy to read in the sun, and does the list scroll as smoothly as without it?*
+On trial, off until turned on in the settings' Experimental page. Decide each by 31 January 2027: keep it for everyone or take it out. Liquid glass has no date: only the owner takes it out of here.
+- **Liquid glass** (`LiquidGlass`): what floats over a page is glass, over notes that stay paper. The owner doesn't like it yet. See its decisions above. *Question: after a week, is it still a pleasure and as easy to read in the sun, and does the list scroll as smoothly as without it?*
 - **Paint the checkboxes** (`PaintTicks`): rest on a box, slide along the others, and they all take the state the first one got; one tick of haptic each, one undo for all. Nothing changes until the finger lifts. A finger that moves at once is scrolling: it has to rest 90 ms on the box first. Works in a note and in To-dos. *Question: does ticking by sliding ever happen when you meant to scroll?*
-- **The calendar in the dock** (`CalendarInDock`): a third place beside Notes and To-dos; holding it shows today and next. *Question: do you go to a day often enough for it to earn a place under the thumb?*
 - **Colour from the picture** (`ColorFromPicture`): the first picture put into a note without a colour lends it one. *Question: does it feel like the note dressing itself, or like something changed without asking?*
 
 Next, best first:

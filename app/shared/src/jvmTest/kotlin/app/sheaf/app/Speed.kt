@@ -32,6 +32,7 @@ import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AppLanguage
+import app.sheaf.core.model.Experiment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -62,6 +63,7 @@ class Speed {
             openAndSearch(store)
             write(store, "Short note", "Short line 3")
             write(store, "Long note", "Long line 3")
+            for (glass in listOf(false, true)) inAndOut(store, glass)
             // The first rounds warm the JVM up.
             if (round < WARM_UP) results.clear()
         }
@@ -148,6 +150,46 @@ class Speed {
         val left = System.nanoTime()
         onNode(hasContentDescription(EnglishStrings.backToNotes)).performClick()
         waitUntil("$title: back until only the list shows", since = left) { shows(hasTestTag("dock:search")) && shows(hasText(title)) && !shows(hasContentDescription(EnglishStrings.backToNotes)) }
+    }
+
+    /** Into a note and back, frame by frame: what each frame of the movement had to do, which decides whether it is on time. */
+    private fun inAndOut(store: NoteStore, glass: Boolean) {
+        runBlocking { SettingsRepository(store, this, Dispatchers.IO).update { it.copy(experiments = if (glass) setOf(Experiment.LiquidGlass) else emptySet()) } }
+        app(store, splash = false) {
+            settleUi()
+            for (count in listOf(false, true)) {
+                mainClock.autoAdvance = false
+                movement("open a note" + if (glass) " under glass" else "", count) { onNode(hasText("Short note")).performClick() }
+                mainClock.autoAdvance = true
+                settleUi()
+                mainClock.autoAdvance = false
+                movement("close a note" + if (glass) " under glass" else "", count) { onNode(hasContentDescription(EnglishStrings.backToNotes)).performClick() }
+                mainClock.autoAdvance = true
+                settleUi()
+            }
+        }
+        runBlocking { SettingsRepository(store, this, Dispatchers.IO).update { it.copy(experiments = emptySet()) } }
+    }
+
+    /** Counting composables slows a frame down, so a movement is timed once and counted another time. */
+    private fun ComposeUiTest.movement(name: String, count: Boolean, start: () -> Unit) {
+        start()
+        // Two thirds of a second at a phone's pace, so that what loads beside the frames comes as early as it does there.
+        val frames = List(80) {
+            val from = System.nanoTime()
+            val seen = if (count) composablesRun { mainClock.advanceTimeByFrame() }.toDouble() else work { mainClock.advanceTimeByFrame() }
+            val left = 8_333_333 - (System.nanoTime() - from)
+            if (left > 0) Thread.sleep(left / 1_000_000, (left % 1_000_000).toInt())
+            seen
+        }
+        if (count) {
+            note("$name: composables run, all frames", frames.sum())
+            note("$name: frames that ran more than 20", frames.count { it > 20 }.toDouble())
+        } else {
+            note("$name: work, average frame", frames.average())
+            note("$name: work, 4th slowest frame", frames.sorted()[frames.size - 4])
+            note("$name: work, slowest frame", frames.max())
+        }
     }
 
     /** The app on a phone over [store], as a new process would find it; [block] gets when it was started. */

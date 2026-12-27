@@ -193,6 +193,8 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun catchUpSearch(): Int = ffi { store.catchUpSearch().toInt() }
 
+    override fun rebuildSearch(): Int = ffi { store.rebuildSearch().toInt() }
+
     override fun search(query: String, limit: Int): List<SearchHit> =
         ffi { store.search(query, limit.coerceAtLeast(1).u()).map { it.toModel() } }
 

@@ -150,6 +150,10 @@ class NoteRepository(
         return seen.value.firstOrNull { it.view == shown && it.sort == sort && it.revision == revision.value }?.notes
     }
 
+    /** Note [id] as a list last showed it, if nothing has changed since: a note opened from there needn't wait for it. */
+    fun seenSummary(id: NoteId): NoteSummary? =
+        seen.value.firstNotNullOfOrNull { list -> list.notes.takeIf { list.revision == revision.value }?.firstOrNull { it.id == id } }
+
     /** What [folders] last gave, for a screen to draw in its first frame. */
     @Volatile
     var lastFolders: List<Folder> = emptyList()
@@ -1001,6 +1005,9 @@ class NoteRepository(
         removeUnusedAttachments()
         withContext(io) { store.catchUpSearch() }
     }
+
+    /** Reads every note into the search index anew, for when it doesn't find what it should. Returns how many there are. */
+    suspend fun rebuildSearch(): Int = withContext(io) { store.rebuildSearch() }.also { changed() }
 
     private companion object {
         /** Where this device's own order of its notes is kept, among its settings. */

@@ -17,6 +17,17 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
+import app.sheaf.core.designsystem.frames.AppFigures
+import app.sheaf.core.designsystem.frames.AppSpace
+import app.sheaf.core.designsystem.frames.Frame
+import app.sheaf.core.designsystem.frames.FrameSource
+import app.sheaf.core.designsystem.frames.LocalFrameSource
+import app.sheaf.core.designsystem.frames.OpeningTimes
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import app.sheaf.core.data.AutoBackupPlace
@@ -36,6 +47,8 @@ import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BackupPlan
 import app.sheaf.core.model.BackupRhythm
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.PaperStyle
@@ -73,6 +86,10 @@ abstract class SettingsShots(private val shard: Int) {
         val query: String? = null,
         /** The answer to tap; the shot is taken as its row glows. */
         val tap: String? = null,
+        /** How far down the page is, in dp. */
+        val down: Int = 0,
+        /** The sample, small by then, is opened again over the page. */
+        val opened: Boolean = false,
         val change: AppSettings.() -> AppSettings = { this },
     )
 
@@ -93,6 +110,15 @@ abstract class SettingsShots(private val shard: Int) {
             add(Shot("desktop-hub-$lang", null, width = 1280, height = 800, arabic = arabic, dark = arabic))
             add(Shot("wide-appearance-$lang", SettingsPage.Appearance, width = 1720, height = 960, arabic = arabic, dark = !arabic))
             val glass: AppSettings.() -> AppSettings = { copy(experiments = experiments + Experiment.LiquidGlass) }
+            for (down in listOf(90, 420)) {
+                add(Shot("down$down-appearance-$lang", SettingsPage.Appearance, arabic = arabic, dark = arabic, down = down))
+                add(Shot("down$down-appearance-$lang-glass", SettingsPage.Appearance, arabic = arabic, dark = !arabic, down = down, change = glass))
+            }
+            add(Shot("down420-appearance-$lang-opened", SettingsPage.Appearance, arabic = arabic, down = 420, opened = true, change = glass))
+            add(Shot("down300-notes-$lang", SettingsPage.Notes, arabic = arabic, down = 300))
+            add(Shot("down300-notes-$lang-glass", SettingsPage.Notes, arabic = arabic, dark = arabic, down = 300, change = glass))
+            add(Shot("down300-developer-$lang", SettingsPage.Developer, arabic = arabic, dark = arabic, down = 300, change = glass))
+            add(Shot("full-bar-$lang", SettingsPage.Experiments, height = 1300, arabic = arabic, dark = arabic) { copy(dock = DockLayout.Default.show(DockItem.Calendar, true).show(DockItem.Pinned, true)) })
             for (dark in listOf(false, true)) {
                 val tone = "$lang-glass-${if (dark) "dark" else "light"}"
                 add(Shot("hub-$tone", null, arabic = arabic, dark = dark, change = glass))
@@ -152,7 +178,7 @@ abstract class SettingsShots(private val shard: Int) {
                 // Only the frame that is kept is drawn, as in [Screenshots].
                 var drawn by mutableStateOf(false)
                 setContent {
-                    CompositionLocalProvider(LocalDeviceLock provides ShotLock) {
+                    CompositionLocalProvider(LocalDeviceLock provides ShotLock, LocalFrameSource provides ShotFrames) {
                         Box(Modifier.fillMaxSize().drawWithContent { if (drawn) drawContent() }) {
                             SheafRoot(
                                 notes,
@@ -160,7 +186,7 @@ abstract class SettingsShots(private val shard: Int) {
                                 saveExport = { true },
                                 version = "0.1.0",
                                 start = ShellStart(ShellRoute(detail = DetailKey.Settings, settingsPage = shot.page?.name)),
-                                slots = SettingsSlots(pickSaveFolder = { null }, backups = NoBackups, autoBackups = AutoBackupPlace.Downloads, backUpNow = {}),
+                                slots = SettingsSlots(pickSaveFolder = { null }, backups = NoBackups, autoBackups = AutoBackupPlace.Downloads, backUpNow = {}, figures = ShotFigures),
                                 sync = ShotSync,
                                 lock = lock,
                             )
@@ -175,6 +201,22 @@ abstract class SettingsShots(private val shard: Int) {
                 if (shot.tap != null) {
                     onNode(hasText(shot.tap) and hasClickAction()).performClick()
                     mainClock.advanceTimeBy(700)
+                }
+                if (shot.down > 0) {
+                    onAllNodes(isRoot()).onFirst().performTouchInput {
+                        down(Offset(width / 2f, height * 0.8f))
+                        // The first of it only says that this is a drag.
+                        moveBy(Offset(0f, -viewConfiguration.touchSlop - 1f))
+                        repeat(10) { moveBy(Offset(0f, -shot.down * 2f / 10), delayMillis = 60) }
+                        // Held still at the end, so nothing is thrown.
+                        repeat(5) { moveBy(Offset.Zero, delayMillis = 60) }
+                        up()
+                    }
+                    settle()
+                }
+                if (shot.opened) {
+                    onNodeWithTag("look-sample").performClick()
+                    settle()
                 }
                 drawn = true
                 mainClock.advanceTimeByFrame()
@@ -197,6 +239,17 @@ class SettingsShotsA : SettingsShots(0)
 class SettingsShotsB : SettingsShots(1)
 
 class SettingsShotsC : SettingsShots(2)
+
+private val ShotFigures = AppFigures(opening = { OpeningTimes(notes = 212, screen = 418) }, space = { AppSpace(3_400_000, 48_200_000, 6_100_000, 71_000_000, 512_000_000) }, clearCache = { 0 })
+
+private object ShotFrames : FrameSource {
+    override val rate = 120f
+    override val fastest = 120f
+    override val canAskForFastest = true
+    override val device = listOf("device" to "Test")
+
+    override fun listen(onFrame: (Frame) -> Unit): () -> Unit = {}
+}
 
 private object ShotSync : SyncControls {
     override val state = MutableStateFlow<SyncState>(SyncState.Off)

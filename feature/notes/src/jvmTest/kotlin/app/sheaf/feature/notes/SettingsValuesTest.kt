@@ -29,10 +29,13 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import app.sheaf.core.model.ArabicFont
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
+import app.sheaf.core.model.MotionPace
 import app.sheaf.core.model.LatinFont
 
 class SettingsValuesTest {
-    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, autoBackups = true, autoBackupsOn = true, backupClock = true, frames = true, fullRate = true, fontChosen = true)
+    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, autoBackups = true, autoBackupsOn = true, backupClock = true, frames = true, fullRate = true, fontChosen = true, opening = true, space = true, cache = true, searchIndex = true)
 
     /** Every setting away from where it starts. */
     private val changed = AppSettings().let { start ->
@@ -46,6 +49,7 @@ class SettingsValuesTest {
             arabicFont = ArabicFont.Amiri, latinFont = LatinFont.Lora, fontEverywhere = true, fullRate = !start.fullRate, frameMeter = !start.frameMeter,
             language = AppLanguage.Arabic, weekStart = WeekStart.Monday, timeFormat = TimeFormat.Hours24,
             saveTo = SaveTo.Ask, backups = BackupPlan(BackupRhythm.Weekly, at = 22 * 60, afterChanges = 25, keep = 0, folder = "/home/sara/Copies/"), appLock = true, experiments = Experiment.entries.toSet(), glass = GlassLook.Frosted,
+            dock = DockLayout.Default.show(DockItem.Pinned, true), motionPace = MotionPace.Quick, lighterEffects = true,
         )
     }
 
@@ -53,8 +57,8 @@ class SettingsValuesTest {
     fun aPagePutBackIsAsItStartedAndTouchesNoOtherPage() {
         val back = SettingsPage.entries.associateWith { pageTaken(it, AppSettings(), changed, everything) }
         val start = AppSettings()
-        assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, font = start.font, arabicFont = null, latinFont = null, fontEverywhere = false, textSize = start.textSize, paper = start.paper, haptics = start.haptics, experiments = start.experiments + (changed.experiments - Experiment.LiquidGlass), glass = start.glass), back[SettingsPage.Appearance])
-        assertEquals(changed.copy(experiments = setOf(Experiment.LiquidGlass)), back[SettingsPage.Experiments])
+        assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, font = start.font, arabicFont = null, latinFont = null, fontEverywhere = false, textSize = start.textSize, paper = start.paper, haptics = start.haptics), back[SettingsPage.Appearance])
+        assertEquals(changed.copy(experiments = emptySet(), glass = start.glass, dock = start.dock), back[SettingsPage.Experiments])
         // The language someone reads, and a lock or backups someone set, are not swept along.
         assertEquals(changed.copy(saveTo = start.saveTo), back[SettingsPage.Saving])
         assertEquals(changed.copy(weekStart = start.weekStart, timeFormat = start.timeFormat), back[SettingsPage.Time])
@@ -74,11 +78,11 @@ class SettingsValuesTest {
     /** The switch that shows which glass is on the page it is put back with. */
     @Test
     fun theKindOfGlassGoesAndComesBackWithTheGlass() {
-        val reset = pageTaken(SettingsPage.Appearance, AppSettings(), changed, everything)
-        assertEquals(changed, pageTaken(SettingsPage.Appearance, changed, reset, everything))
+        val reset = pageTaken(SettingsPage.Experiments, AppSettings(), changed, everything)
+        assertEquals(changed, pageTaken(SettingsPage.Experiments, changed, reset, everything))
         // With glass off again, a kind chosen before isn't something to put back.
         val off = AppSettings(glass = GlassLook.Frosted)
-        assertEquals(off, pageTaken(SettingsPage.Appearance, AppSettings(), off, everything))
+        assertEquals(off, pageTaken(SettingsPage.Experiments, AppSettings(), off, everything))
     }
 
     @Test
@@ -91,7 +95,7 @@ class SettingsValuesTest {
 
     @Test
     fun eachSettingIsASwitchOrSaysItsValueOrDoesSomething() {
-        val does = setOf(Setting.SidebarParts, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.TestSmoothness, Setting.Version, Setting.Licence)
+        val does = setOf(Setting.SidebarParts, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.TestSmoothness, Setting.OpeningTime, Setting.SpaceUsed, Setting.RebuildSearch, Setting.ClearCache, Setting.CopyDetails, Setting.Version, Setting.Licence)
         val settings = changed.copy(saveFolder = "/home/sara/Papers/")
         for (s in listOf(EnglishStrings, ArabicStrings)) {
             for (setting in Setting.entries - does) {

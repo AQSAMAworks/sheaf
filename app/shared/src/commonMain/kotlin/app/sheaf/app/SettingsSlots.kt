@@ -3,6 +3,7 @@ package app.sheaf.app
 
 import app.sheaf.core.data.AutoBackupPlace
 import app.sheaf.core.data.BackupFiles
+import app.sheaf.core.designsystem.frames.AppFigures
 
 /** The parts of the settings that come from the platform. */
 class SettingsSlots(
@@ -16,4 +17,6 @@ class SettingsSlots(
     val autoBackups: AutoBackupPlace? = null,
     /** Makes one of those now, for when the last didn't work. How it went is in the settings. */
     val backUpNow: (suspend () -> Unit)? = null,
+    /** What the platform can say of the app itself, for the Developer page. */
+    val figures: AppFigures = AppFigures(),
 )

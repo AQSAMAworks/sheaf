@@ -7,6 +7,8 @@ import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteFont
@@ -21,7 +23,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SettingsCatalogTest {
-    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, glassOn = true, autoBackups = true, autoBackupsOn = true, backupClock = true, frames = true, fullRate = true, fontChosen = true)
+    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, glassOn = true, autoBackups = true, autoBackupsOn = true, backupClock = true, frames = true, fullRate = true, fontChosen = true, opening = true, space = true, cache = true, searchIndex = true)
 
     private fun first(query: String, s: SheafStrings, offer: SettingsOffer = everything) = searchSettings(query, s, offer).firstOrNull()
 
@@ -58,6 +60,12 @@ class SettingsCatalogTest {
         assertFinds(Setting.BackUp, "zip", e)
         assertFinds(Setting.BackupEvery, "automatic backup", e)
         assertFinds(Setting.BackupEvery, "schedule", e)
+        assertFinds(Setting.DockParts, "bottom navigation", e)
+        assertFinds(Setting.MotionPace, "animation speed", e)
+        assertFinds(Setting.ClearCache, "cache", e)
+        assertEquals(SettingHit(SettingsPage.Developer, null), first("developer options", e))
+        // What the pages were called before.
+        assertTrue(searchSettings("smoothness", e, everything).any { it.page == SettingsPage.Developer })
         assertFinds(Setting.LiquidGlass, "glass", e)
         assertFinds(Setting.Export, "markdown", e)
         assertFinds(Setting.TimeFormat, "24", e)
@@ -120,7 +128,7 @@ class SettingsCatalogTest {
         val chosen = AppSettings(
             theme = ThemeMode.Dark, accent = AccentSeed.Verdigris, language = AppLanguage.English, weekStart = WeekStart.Monday, timeFormat = TimeFormat.Hours24,
             defaultView = LibraryLayout.Gallery, sort = NoteSort.Title, saveTo = SaveTo.Folder, saveFolder = "/home/sara/Papers/",
-            appLock = true, experiments = setOf(Experiment.CalendarInDock, Experiment.PaintTicks, Experiment.LiquidGlass), font = NoteFont.Serif,
+            appLock = true, experiments = setOf(Experiment.PaintTicks, Experiment.LiquidGlass), dock = DockLayout.Default.show(DockItem.Calendar, true), font = NoteFont.Serif,
         )
         assertEquals("Dark, Verdigris, Serif", summary(SettingsPage.Appearance, chosen, e))
         assertEquals("داكنة، زنجاري، نسخي", summary(SettingsPage.Appearance, chosen, a))
@@ -135,8 +143,8 @@ class SettingsCatalogTest {
         // Whether the notes are kept anywhere but here matters more than where a picture goes.
         assertEquals("No backup yet", pageSummary(SettingsPage.Saving, chosen, e, false, 6, "0.1.0", ::lastFolder, null, kept = "No backup yet"))
         assertEquals("App lock on", summary(SettingsPage.Privacy, chosen, e))
-        assertEquals("2 on", summary(SettingsPage.Experiments, chosen, e))
-        assertEquals("اثنتان مفعّلتان", summary(SettingsPage.Experiments, chosen, a))
+        assertEquals("3 on", summary(SettingsPage.Experiments, chosen, e))
+        assertEquals("3 مفعّلة", summary(SettingsPage.Experiments, chosen, a))
         assertEquals("All off", summary(SettingsPage.Experiments, AppSettings(), e))
         assertEquals("Version 0.1.0", summary(SettingsPage.About, chosen, e))
         assertNull(summary(SettingsPage.Sync, chosen, e))

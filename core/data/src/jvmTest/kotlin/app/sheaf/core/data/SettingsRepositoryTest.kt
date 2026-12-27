@@ -9,10 +9,13 @@ import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BackupPlan
 import app.sheaf.core.model.BackupRhythm
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.GlassLook
 import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.MotionPace
 import app.sheaf.core.model.NewNoteStyle
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
@@ -76,7 +79,10 @@ class SettingsRepositoryTest {
         saveTo = SaveTo.Folder,
         saveFolder = "/home/me/Papers",
         appLock = true,
-        experiments = setOf(Experiment.CalendarInDock, Experiment.PaintTicks),
+        experiments = setOf(Experiment.ColorFromPicture, Experiment.PaintTicks),
+        dock = DockLayout.Default.show(DockItem.Pinned, true).show(DockItem.Search, false),
+        motionPace = MotionPace.Quick,
+        lighterEffects = true,
         sync = SyncSettings(
             provider = SyncProvider.WebDav,
             automatic = false,
@@ -183,6 +189,26 @@ class SettingsRepositoryTest {
         assertEquals("true", stored["pureBlack"])
         for (seed in AccentSeed.entries) {
             assertEquals(seed, SettingsCodec.decode(mapOf("accent" to seed.name)).accent)
+        }
+    }
+
+    /** The calendar was a trial of its own before the bar could be changed. */
+    @Test
+    fun whoeverTriedTheCalendarInTheBarStillHasItThere() {
+        val tried = SettingsCodec.decode(mapOf("experiments" to "CalendarInDock PaintTicks"))
+        assertEquals(DockLayout.Default.show(DockItem.Calendar, true), tried.dock)
+        assertEquals(setOf(Experiment.PaintTicks), tried.experiments)
+        // Once the bar was changed by hand, that is what counts.
+        val since = tried.copy(dock = DockLayout.Default)
+        assertEquals(DockLayout.Default, SettingsCodec.decode(SettingsCodec.encode(since) + ("experiments" to "CalendarInDock")).dock)
+    }
+
+    @Test
+    fun tryingSomethingElseDoesNotTakeTheCalendarOutOfTheBar() = runTest {
+        noteEngine().openStore(dir).use { store ->
+            store.setSettings(mapOf("experiments" to "CalendarInDock"))
+            settings(store).update { it.copy(experiments = setOf(Experiment.PaintTicks)) }
+            assertEquals(DockLayout.Default.show(DockItem.Calendar, true), settings(store).settings.value.dock)
         }
     }
 

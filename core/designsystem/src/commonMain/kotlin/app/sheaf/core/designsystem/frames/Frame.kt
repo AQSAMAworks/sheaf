@@ -33,7 +33,7 @@ interface FrameSource {
     /** The device in the words of whoever reads a report: names and figures, nothing that says whose it is. */
     val device: List<Pair<String, String>> get() = emptyList()
 
-    /** Hands every frame to [onFrame], on the interface's own thread, until what is returned is run. */
+    /** Hands every frame to [onFrame], on whichever thread the platform counts them, until what is returned is run. */
     fun listen(onFrame: (Frame) -> Unit): () -> Unit
 }
 

@@ -35,6 +35,8 @@ they report changes and redraw from the engine. The README has the full picture.
   `MapSource`; `OpenStreetMap` (`:core:sync`) keeps to the rules of the volunteers who run them (says which app asks, keeps
   what it was given, searches only when asked, one name a second), so keep those when changing it. Tests and captures use
   `SampleMedia.kt`, never the real map.
+- The phone's dock is `AppSettings.dock` (`DockLayout`): its places, their order and at most five; Notes always stays. A new
+  place is an entry of `DockItem` with its words, icon and card in `PhoneChrome.kt`.
 - What belongs to this device alone and is no `AppSettings` field (the order of notes someone arranged, `NoteOrder`) is a
   setting of the store, never part of a note.
 - A setting is one entry of `Setting` (`SettingsCatalog.kt`); its switch or value (`SettingsValues.kt`) serves its page, the
@@ -43,8 +45,12 @@ they report changes and redraw from the engine. The README has the full picture.
   each row reads its own block, and what isn't drawn from the whole note takes its part with `collectPart` or
   `derivedStateOf`. Compose compares the model's classes by contents (`compose-stability.conf`), so keep them immutable.
   The benchmarks are in the README.
-  On a phone, `FrameWatch` (`:core:designsystem`, `frames`) counts frames for the Smoothness page and its gauge, from the
+  On a phone, `FrameWatch` (`:core:designsystem`, `frames`) counts frames for the Developer page's test and its gauge, from the
   platform's `FrameSource`. To see a movement frame by frame, use `FilmStrips.kt`.
+  A frame of a movement places pictures and composes nothing: `PhoneStage` keeps the list composed under a note, waits for
+  the note to be drawn once, then moves both as `GraphicsLayer`s. What is slow in a page (keyboard, toolbars) waits for
+  `LocalPageMoment`'s `arrived`. On Android the notes open with the process (`SheafApplication`); whatever the first screen
+  doesn't show waits for `Notes.Open.shown`.
 - Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
 - Build and test everything: `./gradlew build`. CI runs `scripts/ci.sh`, one Gradle run on one machine, so a new
   module's tests need `jvmTest` to run there. The Rust core alone:
@@ -61,10 +67,11 @@ they report changes and redraw from the engine. The README has the full picture.
   `:core:designsystem`) and a drawer that pushes the page aside (`PushDrawer`); 600 to 1200dp a
   navigation rail | list | editor; from 1200dp a permanent drawer | list | editor.
   What scrolls gets `Modifier.elastic()` and what is pressed `Modifier.squish()`, before its clickable.
-  Everything moves at one pace (`PACE`): take `tween`, `spring`, `fadeIn`, `animateFloatAsState` and the like from
+  Everything moves at one pace (`PACE`, or the share of it chosen on the Developer page): take `tween`, `spring`, `fadeIn`, `animateFloatAsState` and the like from
   `app.sheaf.core.designsystem.motion`, not from Compose, and write Material's own times.
   Vibrate through the helpers in `Haptics.kt`, by meaning; put what is drawn on a selected fill inside `SelectedInk`.
-  Liquid glass is an experiment (`Experiment.LiquidGlass`): make what floats over a page with `GlassSurface` or
+  Liquid glass is an experiment (`Experiment.LiquidGlass`), off by default, and its settings stay on the Experimental page
+  until the owner approves otherwise in words: they don't like it yet. Make what floats over a page with `GlassSurface` or
   `Modifier.glass`, bottom sheets with `SheafSheet` and menus with `SheafMenu`, which are plain surfaces while it is off,
   and lay a screen on `Modifier.windowGround()`. The page under the glass is recorded with `glassScene`; never put glass
   inside the scene it looks through to, on other glass, or on a note.

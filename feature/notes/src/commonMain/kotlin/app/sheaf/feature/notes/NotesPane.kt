@@ -102,6 +102,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -144,8 +147,10 @@ import app.sheaf.core.designsystem.DateGroup
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.noteWash
 import app.sheaf.core.designsystem.hold
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.DockItem
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryLayout
@@ -258,10 +263,12 @@ fun NotesPane(
     // What was last read of this list shows in the first frame: the app's first, and the one that comes back from a note.
     // Another view starts anew: its first frame is never the notes of the one before it. In another order it is the same
     // notes, which stay until they are sorted.
+    val cards = LocalNoteCards.current
+    val covered = remember(cards) { { cards?.waits == true } }
     val loaded by key(view) {
-        remember(settings.sort) { notes.view(view, settings.sort) }.collectAsState(initial = remember { notes.lastSeen(view, settings.sort) })
+        remember(settings.sort) { notes.view(view, settings.sort).settlingWhile(covered) }.collectAsState(initial = remember { notes.lastSeen(view, settings.sort) })
     }
-    val folders by notes.folders.collectAsState(initial = remember { notes.lastFolders })
+    val folders by remember(notes) { notes.folders.settlingWhile(covered) }.collectAsState(initial = remember { notes.lastFolders })
     val folderMap = remember(folders) { folders.associateBy { it.id } }
     val now by rememberNow()
     val zone = remember { TimeZone.currentSystemDefault() }
@@ -328,7 +335,8 @@ fun NotesPane(
     val folderWrites = rememberFolderWrites(notes, snackbar, scope)
     // On a phone: what the dock needs to know, and whether it is there.
     val docked = phone && !state.selecting && !state.searching && !arranging
-    val everything by remember(phone) { if (phone) notes.notes else flowOf(emptyList()) }.collectAsState(initial = emptyList())
+    val everything by remember(phone) { if (phone) notes.notes.settlingWhile(covered) else flowOf(emptyList()) }
+        .collectAsState(initial = remember { if (phone) notes.lastSeen(NoteView.All).orEmpty() else emptyList() })
     // In a long library, notes the eye wouldn't land on anyway; elsewhere simply the ones edited last.
     val resume = remember(everything, view, settings.sort) {
         if (view == NoteView.All && everything.size > JUMP_BACK_MIN) {
@@ -337,11 +345,11 @@ fun NotesPane(
             everything.sortedByDescending { it.updatedAt }.take(PEEK_ROWS)
         }
     }
-    val calendarPlace = phone && Experiment.CalendarInDock in settings.experiments
+    val calendarPlace = phone && DockItem.Calendar in settings.dock.shown
     val ahead = remember(everything, calendarPlace, today, strings) {
         if (calendarPlace) todayAndNext(everything, now, zone, PEEK_ROWS).map { it to dayName(dayOf(it.date, zone), today, strings) } else emptyList()
     }
-    val nextTodos = if (phone) rememberNextTodos(notes, everything) else emptyList()
+    val nextTodos = if (phone && DockItem.Todos in settings.dock.shown) rememberNextTodos(notes, everything) else emptyList()
     // While searching, every note in the library, so a result shows its folder, checklist and picture like a row.
     val library by remember(state.searching, trash) { if (state.searching && !trash) notes.notes else flowOf(emptyList()) }
         .collectAsState(initial = emptyList())
@@ -583,9 +591,21 @@ fun NotesPane(
             }
             val dragOut = remember { NoteDragOut() }
             val library = LocalLibraryDrag.current
+            var listTop by remember { mutableFloatStateOf(0f) }
             val hold = HoldToCarry(
                 lifts = liftsNote,
-                onLifted = { library?.lifted = it && phone },
+                onLifted = {
+                    library?.lifted = it && phone
+                    // Taken out, it goes on to the folders from where it was.
+                    if (it || library?.payload == null) {
+                        library?.nearing = 0f
+                        library?.fingerY = Float.NaN
+                    }
+                },
+                onNearing = { at, near ->
+                    library?.nearing = near
+                    library?.fingerY = listTop + at.y
+                },
                 // The hold picked the note, as it does when it is let go where it is.
                 onCarried = state::clearSelection,
                 onPlaced = {
@@ -597,7 +617,7 @@ fun NotesPane(
                 },
             ).takeIf { movable }
             BoxWithConstraints(
-                Modifier.fillMaxSize().padding(padding).then(keys).then(importTarget).noteDragOut(dragOut).arrangesNotes(room, arranging, hold),
+                Modifier.fillMaxSize().padding(padding).then(keys).then(importTarget).onGloballyPositioned { listTop = it.positionInRoot().y }.noteDragOut(dragOut).arrangesNotes(room, arranging, hold),
             ) {
                 // A narrow pane at a large font size: rows keep their title to a line and put a picture under the text.
                 val tight = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f) < 300.dp
@@ -646,7 +666,7 @@ fun NotesPane(
                 val carry: @Composable (NoteSummary) -> Modifier = { note ->
                     Modifier
                         .then(noteDrag?.let { Modifier.noteDragSource(enabled = true, callbacks = it(note)) } ?: Modifier)
-                        .noteContainer(note.id.takeIf { phone && !state.searching })
+                        .noteContainer(note.id.takeIf { phone && !state.searching }, noteWash(washColor(note)), if (gallery || todos) 16.dp else 6.dp)
                 }
                 val rowFor: @Composable (NoteSummary, Int, Int, Modifier, Modifier) -> Unit = { note, index, count, still, mod ->
                     val time = if (calendar) timeOfDay(note, zone, strings) else noteTime(note, settings.sort == NoteSort.Created, now, zone, strings)
@@ -897,23 +917,21 @@ fun NotesPane(
             SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = phoneBottomRoom()))
             PhoneDock(
                 state = state,
+                layout = settings.dock,
                 view = view,
                 title = title,
                 folder = folder,
                 library = everything,
                 resume = resume,
                 nextTodos = nextTodos,
+                next = ahead,
                 recentSearches = settings.recentSearches,
                 visible = docked,
-                onHome = { if (view == NoteView.All) toTop() else onViewChange(NoteView.All) },
-                onTodos = { if (todos) toTop() else onViewChange(NoteView.Todos) },
+                onView = { if (it == view) toTop() else onViewChange(it) },
                 onOpen = onOpen,
                 onTick = { note, item -> actions.tick(note.id, item, checkedToBottom) },
                 onNewNote = onNewNote,
                 onTemplates = { state.choosingTemplate = true },
-                calendarPlace = calendarPlace,
-                next = ahead,
-                onCalendar = { if (calendar) toTop() else onViewChange(NoteView.Calendar) },
             )
         }
     }

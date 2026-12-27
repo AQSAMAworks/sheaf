@@ -98,7 +98,7 @@ internal fun PinnedCarousel(
             selected = note.id in selection,
             onClick = { if (selecting) onToggle(note.id) else onOpen(note.id) },
             onLongClick = { onToggle(note.id) },
-            modifier = mod,
+            modifier = Modifier.noteContainer(note.id, pinnedWash(note, note.folder?.let(folders::get)), 28.dp).then(mod),
         )
     }
     // One note takes the whole width and two share it, with nothing to scroll; from three on, two show whole and the
@@ -132,6 +132,13 @@ internal fun PinnedCarousel(
     }
 }
 
+/** A pinned card's colour: the note's own before its folder's; one that asked for the app's own keeps a plain card. */
+@Composable
+private fun pinnedWash(note: NoteSummary, folder: Folder?): Color = when {
+    note.details.color != null -> noteWash(washColor(note))
+    else -> FolderColor.of(folder?.color)?.let { MaterialTheme.colorScheme.folderWash(it) } ?: SheafTheme.extras.listContainer
+}
+
 /**
  * A pinned note on a card in its folder's colour, showing what it is pinned for: a checklist's next to-dos, ticked
  * right on the card; a picture, filling it; or the start of its text.
@@ -154,11 +161,7 @@ private fun PinnedCard(
         val strings = SheafTheme.strings
         val colors = MaterialTheme.colorScheme
         val picture = note.thumbnail
-        // Its own colour before its folder's; one that asked for the app's own keeps a plain card.
-        val wash = when {
-            note.details.color != null -> noteWash(washColor(note))
-            else -> FolderColor.of(folder?.color)?.let { colors.folderWash(it) } ?: SheafTheme.extras.listContainer
-        }
+        val wash = pinnedWash(note, folder)
         Box(
             modifier
                 .squish()

@@ -23,6 +23,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -78,6 +79,9 @@ sealed interface DropKey {
     /** The start edge of a phone's list: opens the drawer, so the folders are in reach. */
     data object DrawerEdge : DropKey
 
+    /** The rest of the page beside the drawer: shuts it again. */
+    data object Page : DropKey
+
     /** The rail's Folders & tags: opens the drawer over the rail. */
     data object RailFolders : DropKey
 }
@@ -98,6 +102,10 @@ class LibraryDragState {
     /** A note is being carried about in its list, and could be taken out of it. */
     var lifted by mutableStateOf(false)
 
+    /** How near a carried note is to the edge the folders are behind, 0 to 1, and how far down the window its finger is. */
+    var nearing by mutableFloatStateOf(0f)
+    var fingerY by mutableFloatStateOf(Float.NaN)
+
     /** Files or text from another app are over the list. */
     var externalOver by mutableStateOf(false)
 
@@ -115,6 +123,8 @@ class LibraryDragState {
 
     fun end() {
         lifted = false
+        nearing = 0f
+        fingerY = Float.NaN
         payload = null
         hovered = null
         externalOver = false
@@ -127,10 +137,11 @@ val LocalLibraryDrag = compositionLocalOf<LibraryDragState?> { null }
 /**
  * Makes this a place notes can be dropped on: it lights up while they are over it ([LibraryDragState.hovered]
  * equals [key]) and hands them to [LibraryDragState.onDrop]. [onHover] runs as they arrive (to open the drawer).
- * Only notes dragged from the library count; text from other apps passes by.
+ * Only notes dragged from the library count; text from other apps passes by. It must be on the page before a drag begins and
+ * stay there: the platform tells a drag only to the targets it found at its start.
  */
 @Composable
-fun Modifier.noteDropTarget(key: DropKey, enabled: Boolean = true, onHover: () -> Unit = {}): Modifier {
+fun Modifier.noteDropTarget(key: DropKey, onHover: () -> Unit = {}): Modifier {
     val drag = LocalLibraryDrag.current ?: return this
     val hover by rememberUpdatedState(onHover)
     val target = remember(drag, key) {
@@ -141,13 +152,18 @@ fun Modifier.noteDropTarget(key: DropKey, enabled: Boolean = true, onHover: () -
                 hover()
             }
 
+            // Something may have moved under the finger, or away from it, since it came.
+            override fun onMoved(event: DragAndDropEvent) {
+                if (drag.hovered != key) drag.hovered = key
+            }
+
             override fun onExited(event: DragAndDropEvent) {
                 if (drag.hovered == key) drag.hovered = null
             }
 
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 val payload = drag.payload ?: return false
-                if (key == DropKey.DrawerEdge || key == DropKey.RailFolders) return false
+                if (key == DropKey.DrawerEdge || key == DropKey.Page || key == DropKey.RailFolders) return false
                 drag.haptics?.confirm()
                 drag.onDrop(payload, key)
                 drag.end()
@@ -159,7 +175,6 @@ fun Modifier.noteDropTarget(key: DropKey, enabled: Boolean = true, onHover: () -
             }
         }
     }
-    if (!enabled) return this
     return dragAndDropTarget(shouldStartDragAndDrop = { drag.payload != null }, target = target)
 }
 

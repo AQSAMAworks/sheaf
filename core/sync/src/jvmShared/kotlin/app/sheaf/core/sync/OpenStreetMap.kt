@@ -34,10 +34,18 @@ import kotlin.time.TimeSource
 class OpenStreetMap internal constructor(cacheDir: File?, private val tiles: HttpUrl, private val names: HttpUrl, private val pause: Long) : MapSource {
     constructor(cacheDir: File) : this(cacheDir, "https://tile.openstreetmap.org/".toHttpUrl(), "https://nominatim.openstreetmap.org/".toHttpUrl(), 1_000)
 
-    private val http = syncHttpClient().newBuilder()
-        .apply { if (cacheDir != null) cache(Cache(cacheDir, CacheBytes)) }
-        .callTimeout(20, TimeUnit.SECONDS)
-        .build()
+    // Made when a map is first looked at: most times the app opens, none is.
+    private val http by lazy {
+        syncHttpClient().newBuilder()
+            .apply { if (cacheDir != null) cache(Cache(cacheDir, CacheBytes)) }
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** Deletes every square of the map that was kept. It touches the disk, so not on the main thread. */
+    fun forget() {
+        runCatching { http.cache?.evictAll() }
+    }
 
     private val turn = Mutex()
     private var asked: TimeMark? = null

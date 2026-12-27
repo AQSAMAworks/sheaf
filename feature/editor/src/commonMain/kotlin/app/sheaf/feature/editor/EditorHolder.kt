@@ -58,10 +58,11 @@ internal class EditorHolder(private val notes: NoteRepository, id: NoteId, newNo
     /** The note was moved to the trash from this editor, which has let it go. */
     val trashed: StateFlow<Boolean> = _trashed.asStateFlow()
 
-    private val _summary = MutableStateFlow<NoteSummary?>(null)
+    private val _summary = MutableStateFlow(notes.seenSummary(id))
 
     /**
-     * The note's summary (whether it is in the trash, its tags, when it was edited), null until it has loaded. Kept
+     * The note's summary (whether it is in the trash, its tags, when it was edited): at once if a list has just shown
+     * it, otherwise null until it has loaded. Kept
      * here rather than in the screen, so a screen made again (rotation) has it at once.
      */
     val summary: StateFlow<NoteSummary?> = _summary.asStateFlow()

@@ -2,8 +2,6 @@
 package app.sheaf.app
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.DrawerDefaults
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
@@ -101,6 +102,7 @@ import app.sheaf.core.designsystem.motion.slideInHorizontally
 import app.sheaf.core.designsystem.motion.slideOutHorizontally
 import app.sheaf.core.designsystem.motion.tween
 import app.sheaf.core.designsystem.onWindowGround
+import app.sheaf.core.designsystem.glassRests
 import app.sheaf.core.designsystem.sheafStrings
 import app.sheaf.core.designsystem.systemHours24
 import app.sheaf.core.designsystem.windowGround
@@ -127,12 +129,10 @@ import app.sheaf.feature.notes.LibraryGlance
 import app.sheaf.feature.notes.LibraryRail
 import app.sheaf.feature.notes.LocalFolderBackup
 import app.sheaf.feature.notes.LocalLibraryDrag
-import app.sheaf.feature.notes.LocalNoteTransition
 import app.sheaf.feature.notes.ManageFoldersScreen
 import app.sheaf.feature.notes.NewNoteKind
 import app.sheaf.feature.notes.NoteDragPayload
 import app.sheaf.feature.notes.NoteTemplateKind
-import app.sheaf.feature.notes.NoteTransition
 import app.sheaf.feature.notes.NotesPane
 import app.sheaf.feature.notes.NotesPaneState
 import app.sheaf.feature.notes.QuickStart
@@ -140,29 +140,34 @@ import app.sheaf.feature.notes.SettingsPage
 import app.sheaf.feature.notes.SettingsScreen
 import app.sheaf.feature.notes.SyncPage
 import app.sheaf.feature.notes.TemplateSheet
-import app.sheaf.feature.notes.noteContainer
 import app.sheaf.feature.notes.noteDropTarget
 import app.sheaf.feature.notes.noteTemplate
 import app.sheaf.feature.notes.rememberNotesPaneState
 import app.sheaf.feature.notes.syncSummary
 import kotlin.time.Clock
 import kotlinx.coroutines.delay
+import app.sheaf.core.designsystem.motion.animateFloatAsState
+import app.sheaf.core.designsystem.FittedLabel
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Brush
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.rememberTransition
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Icon
 import app.sheaf.core.designsystem.motion.animateColorAsState
-import app.sheaf.core.designsystem.motion.animateDpAsState
 import app.sheaf.core.designsystem.motion.scaleIn
 import app.sheaf.core.designsystem.motion.scaleOut
 import app.sheaf.core.designsystem.motion.spring
@@ -298,6 +303,7 @@ internal fun SheafRoot(
     val strings = appStrings(current.language, Locale.current.toLanguageTag())
     val family = remember(current.arabicFont, current.latinFont) { bundledFamily(current.arabicFont, current.latinFont) }
     val frames = LocalFrameSource.current.let { source -> remember(source) { source?.let(::FrameWatch) } }
+    val light = glassRests(current)
     SheafTheme(
         darkTheme = current.isDark(isSystemInDarkTheme()),
         dynamicColor = current.dynamicColor,
@@ -310,7 +316,8 @@ internal fun SheafRoot(
             TimeFormat.Hours12 -> false
             TimeFormat.Hours24 -> true
         },
-        glass = current.glass.takeIf { Experiment.LiquidGlass in current.experiments },
+        glass = current.glass.takeIf { Experiment.LiquidGlass in current.experiments && !light },
+        motion = current.motionPace,
         noteFont = family,
         appFont = family.takeIf { current.fontEverywhere },
     ) {
@@ -322,7 +329,7 @@ internal fun SheafRoot(
                         Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, media, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
                     }
                 }
-                if (showLaunchSplash && current.launchAnimation) {
+                if (showLaunchSplash && current.launchAnimation && !light) {
                     AppIconLaunchSplash(
                         icon = current.appIcon,
                         onFinished = { showLaunchSplash = false },
@@ -335,7 +342,7 @@ internal fun SheafRoot(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Shell(
     notes: NoteRepository,
@@ -385,6 +392,7 @@ private fun Shell(
             pane.gridState.scrollToItem(Int.MAX_VALUE / 2)
         }
     }
+    val stage = remember { PhoneStage(route.detail) }
     val drawer = rememberDrawerState(if (start.drawerOpen) DrawerValue.Open else DrawerValue.Closed)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -398,6 +406,7 @@ private fun Shell(
     // A closed entry's ViewModels go once its screen has finished leaving.
     LaunchedEffect(route.detail?.key) {
         delay(800)
+        snapshotFlow { stage.leaving }.first { !it }
         stores.retainOnly(setOfNotNull(route.detail?.key))
     }
 
@@ -458,7 +467,7 @@ private fun Shell(
                         val result = snackbar.showSnackbar(strings.movedToTrash(ids.size), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
                         if (result == SnackbarResult.ActionPerformed) ids.forEach { notes.restore(it) }
                     }
-                    DropKey.DrawerEdge, DropKey.RailFolders -> Unit
+                    DropKey.DrawerEdge, DropKey.Page, DropKey.RailFolders -> Unit
                 }
             }
         }
@@ -503,6 +512,7 @@ private fun Shell(
 
         // A new note lands in the list on show (its folder, or pinned in Pinned, or on the calendar's day) and opens; from the trash, in All notes.
         fun startNote(make: suspend () -> NoteId) {
+            stage.cards.held = !layout.twoPane
             scope.launch {
                 val view = route.view.toView()
                 val id = make()
@@ -628,20 +638,18 @@ private fun Shell(
         )
 
         // On a phone, one screen over the other. A Back gesture in a note winds the change back under the finger: the
-        // page shrinks towards the card it came from, and grows again if the finger thinks better of it.
-        val screens = remember { SeekableTransitionState(route.detail) }
+        // page shrinks towards the card it came from, and grows again if the finger thinks better of it. On the way to
+        // another note, whose link led here, there is no card to shrink towards.
         var noteBack by remember { mutableFloatStateOf(0f) }
         PredictiveBackHandler(
             enabled = backStep == BackStep.Navigate && layout == ShellLayout.Compact && route.detail is DetailKey.Note,
             onProgress = { noteBack = it },
             onBack = ::leaveDetail,
         )
-        LaunchedEffect(screens) {
-            snapshotFlow { route to noteBack }.collectLatest { (at, back) ->
-                if (back > 0f) {
-                    screens.seekTo(back * NOTE_BACK_REACH, at.back()?.detail)
-                } else if (screens.currentState != at.detail || screens.targetState != at.detail) {
-                    screens.animateTo(at.detail)
+        if (layout == ShellLayout.Compact) {
+            LaunchedEffect(stage) {
+                snapshotFlow { route to noteBack }.collectLatest { (at, back) ->
+                    if (back == 0f) stage.go(at.detail) else if (at.back()?.detail == null) stage.drag(back)
                 }
             }
         }
@@ -733,7 +741,8 @@ private fun Shell(
                 onSettingsChange = change,
                 state = pane,
                 snackbar = snackbar,
-                openNote = route.openNote,
+                // On a phone the open note covers the list, and the card it goes back into looks as it did.
+                openNote = route.openNote.takeIf { layout.twoPane },
                 onOpen = ::open,
                 onNewNote = ::newNote,
                 onViewChange = ::show,
@@ -840,6 +849,8 @@ private fun Shell(
                         onBackUpNow = slots.backUpNow,
                         onTestSmoothness = frames?.let { watch -> { testSmoothness(watch) } },
                         onShareText = onShare,
+                        figures = slots.figures,
+                        onRebuildSearch = notes::rebuildSearch,
                     )
                 }
             }
@@ -934,46 +945,10 @@ private fun Shell(
                     gesturesEnabled = route.detail == null || drawer.isOpen,
                     onClose = { scope.launch { drawer.close() } },
                     content = { drawerContent(false) },
+                    overPage = { DrawerEdge(drag, drawer, modalDrawerWidth(width)) { open -> scope.launch { if (open) drawer.open() else drawer.close() } } },
                 ) {
-                    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                    // A note grows out of its row or card and shrinks back into it; settings and folders slide in.
-                    SharedTransitionLayout {
-                    val shared = this
-                    rememberTransition(screens, label = "screens").AnimatedContent(
-                        contentKey = { it?.key },
-                        transitionSpec = {
-                            val forward = targetState != null && initialState == null
-                            val edge = if (rtl) -1 else 1
-                            val spec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 300)
-                            if (targetState is DetailKey.Note || initialState is DetailKey.Note) {
-                                // The list stays in sight behind the page and steps back a little, so the page rises
-                                // from it. What grows is the card itself: see [noteContainer].
-                                val list = spring<Float>(dampingRatio = 0.9f, stiffness = 330f)
-                                when {
-                                    initialState == null -> EnterTransition.None togetherWith (scaleOut(list, targetScale = 0.93f) + fadeOut(tween(260)))
-                                    targetState == null -> (scaleIn(list, initialScale = 0.93f) + fadeIn(tween(200))) togetherWith ExitTransition.None
-                                    // From one note to another, by a link.
-                                    else -> (slideInHorizontally(spec) { edge * it / 5 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
-                                        (slideOutHorizontally(spec) { -edge * it / 8 } + fadeOut(tween(140)))
-                                }
-                            } else if (forward) {
-                                (slideInHorizontally(spec) { edge * it / 4 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
-                                    (slideOutHorizontally(spec) { -edge * it / 8 } + fadeOut(tween(120)))
-                            } else {
-                                (slideInHorizontally(spec) { -edge * it / 8 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
-                                    (slideOutHorizontally(spec) { edge * it / 4 } + fadeOut(tween(120)))
-                            }
-                        },
-                    ) { entry ->
-                        CompositionLocalProvider(LocalNoteTransition provides NoteTransition(shared, this)) {
-                            if (entry == null) {
-                                listPane(Modifier.fillMaxSize())
-                            } else {
-                                val opened = (entry as? DetailKey.Note)?.id?.let(::NoteId)
-                                focusedDetail(entry) { Box(Modifier.fillMaxSize().noteContainer(opened, page = true)) { detail(entry, true) } }
-                            }
-                        }
-                    }
+                    PhoneScreens(stage, list = { listPane(Modifier.fillMaxSize()) }) { entry ->
+                        focusedDetail(entry) { detail(entry, true) }
                     }
                 }
                 ShellLayout.Medium -> ModalNavigationDrawer(
@@ -1031,7 +1006,6 @@ private fun Shell(
                     Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = if (route.detail is DetailKey.Note) NoteToolbarRoom else 0.dp),
                 )
             }
-            if (layout == ShellLayout.Compact) DrawerEdge(drag, drawerOpen = drawer.isOpen, onOpen = { scope.launch { drawer.open() } }, Modifier.align(Alignment.CenterStart))
             DragPreviewLayer()
             if (walking != null) SmoothnessCover(onStop = { walking?.cancel() })
         }
@@ -1057,35 +1031,125 @@ private fun Shell(
     }
 }
 
-/** How far a whole Back gesture winds the way into a note back; the rest runs once the finger lets go. */
-private const val NOTE_BACK_REACH = 0.3f
-
 /** How wide the strip at a phone's start edge is that opens the drawer under dragged notes. */
-private val DrawerEdgeWidth = 28.dp
+private val DrawerEdgeWidth = 96.dp
+private val EdgeTabHeight = 160.dp
+
+/** How far onto the drawer's own margin the page reaches, for notes on their way back to it. */
+private val PageMargin = 24.dp
 
 /**
- * The start edge of a phone's list. Notes brought to it open the drawer, so the folders come into reach; as soon as a
- * note is lifted, a tab with a folder on it slides out of the edge to say so.
+ * The start edge of a phone's list. Notes brought to it open the drawer, so the folders come into reach. As soon as a
+ * note is lifted, a tab says so: it slides out of the edge beside the finger, goes up and down with it, and comes out to
+ * meet it, while the whole edge lights up. Notes carried to it go in at once; others that only pass over it (a drag begun
+ * on a row beside it) have to stay a moment. Taken back over the page, beside the drawer, they shut it again, as often as
+ * someone changes their mind.
+ *
+ * It lies on the page and goes aside with it, so it is never over the drawer. [onMove] opens the drawer or shuts it.
  */
 @Composable
-private fun DrawerEdge(drag: LibraryDragState, drawerOpen: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+private fun DrawerEdge(drag: LibraryDragState, drawer: DrawerState, drawerWidth: Dp, onMove: (Boolean) -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val edge = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1 else -1
-    // Always there: a target that comes after a drag has begun isn't told of it.
-    Box(modifier.fillMaxHeight().width(DrawerEdgeWidth).noteDropTarget(DropKey.DrawerEdge, enabled = !drawerOpen, onHover = onOpen), contentAlignment = Alignment.CenterStart) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val edge = if (rtl) 1 else -1
+    val move by rememberUpdatedState(onMove)
+    val far = with(LocalDensity.current) { drawerWidth.toPx() }
+    // Whether the drawer lies open or shut; null on its way.
+    val open by remember(drawer, far) {
+        derivedStateOf {
+            val at = drawer.currentOffset
+            if (at.isNaN()) drawer.isOpen else if (drawer.isAnimationRunning) null else if (at > -1f) true else if (at < 1f - far) false else null
+        }
+    }
+    val over = drag.hovered == DropKey.DrawerEdge
+    val beside = over || drag.hovered == DropKey.Page
+    // The note has been away from the edge, so coming there is on purpose.
+    var away by remember { mutableStateOf(false) }
+    // The drawer has been open under this note already.
+    var again by remember(drag.payload) { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        // What was under the finger has gone from there. Its next step says what is under it now.
+        if (drag.hovered == DropKey.DrawerEdge || drag.hovered == DropKey.Page) drag.hovered = null
+        if (open == true) {
+            drag.nearing = 0f
+            again = drag.payload != null
+        }
+    }
+    LaunchedEffect(drag.payload, open, over) {
+        if (drag.payload == null || open != false) {
+            away = false
+        } else if (!over) {
+            delay(400)
+            away = true
+            drag.nearing = 0f
+        }
+    }
+    LaunchedEffect(open, over, beside) {
+        when {
+            open == true && beside -> delay(300)
+            // Shut by another finger while the note stays at the edge, it doesn't spring open at once.
+            open == false && over -> if (!away && drag.nearing < 1f) delay(if (again) 900 else 300)
+            else -> return@LaunchedEffect
+        }
+        move(open == false)
+    }
+    val shuts by animateFloatAsState(if (open == true && beside) 1f else 0f, label = "page takes it back")
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            if (shuts == 0f) return@drawBehind
+            val from = if (rtl) size.width else 0f
+            val to = if (rtl) from - DrawerEdgeWidth.toPx() else DrawerEdgeWidth.toPx()
+            val light = Brush.horizontalGradient(0f to scheme.primary.copy(alpha = 0.4f * shuts), 1f to Color.Transparent, startX = from, endX = to)
+            scale(ASIDE_SCALE) { drawRoundRect(light, cornerRadius = CornerRadius(AsideCorner.toPx())) }
+        },
+    ) {
+        Box(Modifier.offset(x = -PageMargin).fillMaxHeight().width(DrawerEdgeWidth + PageMargin).noteDropTarget(DropKey.DrawerEdge))
+        Box(Modifier.padding(start = DrawerEdgeWidth).fillMaxSize().noteDropTarget(DropKey.Page))
+        EdgeTab(drag, shown = (drag.lifted || drag.payload != null) && (open == false || drawer.targetValue == DrawerValue.Closed), over, edge)
+    }
+}
+
+/** The tab that comes out of the [edge] to meet a carried note, and the light along the whole of it. */
+@Composable
+private fun EdgeTab(drag: LibraryDragState, shown: Boolean, over: Boolean, edge: Int) {
+    val scheme = MaterialTheme.colorScheme
+    val rtl = edge > 0
+    BoxWithConstraints(Modifier.fillMaxHeight().width(DrawerEdgeWidth)) {
+        val tall = constraints.maxHeight.toFloat()
         AnimatedVisibility(
-            (drag.lifted || drag.payload != null) && !drawerOpen,
+            shown,
             enter = slideInHorizontally(spring(dampingRatio = 0.6f, stiffness = 380f)) { edge * it } + fadeIn(tween(120)),
             exit = slideOutHorizontally(tween(180)) { edge * it } + fadeOut(tween(160)),
-            modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true),
         ) {
-            val over = drag.hovered == DropKey.DrawerEdge
-            val wide by animateDpAsState(if (over) 64.dp else 44.dp, spring(dampingRatio = 0.55f, stiffness = 500f), label = "edge")
-            val fill by animateColorAsState(if (over) scheme.primary else scheme.primaryContainer, label = "edge fill")
+            val near by animateFloatAsState(if (over) 1f else drag.nearing, spring(dampingRatio = 0.6f, stiffness = 500f), label = "edge")
+            val ready = over || drag.nearing >= 1f
+            val fill by animateColorAsState(if (ready) scheme.primary else scheme.primaryContainer, label = "edge fill")
+            val ink = if (ready) scheme.onPrimary else scheme.onPrimaryContainer
+            // Beside the finger, and in the middle until there is one to follow.
+            val height = with(LocalDensity.current) { EdgeTabHeight.toPx() }
+            val at by animateFloatAsState((drag.fingerY.takeUnless { it.isNaN() } ?: (tall / 2)).coerceIn(height / 2, maxOf(height / 2, tall - height / 2)), spring(dampingRatio = 0.85f, stiffness = 420f), label = "edge place")
+            val glow = scheme.primary
             Box(
-                Modifier.size(wide, 72.dp).background(fill, RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 24.dp, bottomEnd = 24.dp)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Folder, contentDescription = null, tint = if (over) scheme.onPrimary else scheme.onPrimaryContainer) }
+                Modifier.fillMaxSize().drawBehind {
+                    val from = if (rtl) size.width else 0f
+                    drawRect(Brush.horizontalGradient(0f to glow.copy(alpha = 0.12f + 0.3f * near.coerceIn(0f, 1f)), 1f to Color.Transparent, startX = from, endX = size.width - from))
+                },
+            ) {
+                // Narrow while the note may only be changing places in its column, so that it can still be read.
+                Column(
+                    Modifier
+                        .offset { IntOffset(0, (at - height / 2).roundToInt()) }
+                        .size(46.dp + 30.dp * near, EdgeTabHeight)
+                        .graphicsLayer { scaleY = 0.88f + 0.12f * near }
+                        .background(fill, RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 28.dp, bottomEnd = 28.dp))
+                        .padding(horizontal = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(Icons.Rounded.Folder, contentDescription = null, tint = ink, modifier = Modifier.graphicsLayer { translationY = 11.dp.toPx() * (1f - near) }.size(26.dp + 6.dp * near))
+                    FittedLabel(SheafTheme.strings.folders, MaterialTheme.typography.labelMedium, ink, Modifier.graphicsLayer { alpha = (near * 1.6f - 0.4f).coerceIn(0f, 1f) }, smallest = 8.sp)
+                }
+            }
         }
     }
 }

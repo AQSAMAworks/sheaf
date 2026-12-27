@@ -2,6 +2,7 @@
 package app.sheaf.feature.editor
 
 import androidx.compose.animation.AnimatedVisibility
+import app.sheaf.core.designsystem.motion.LocalPageMoment
 import app.sheaf.core.designsystem.motion.expandVertically
 import app.sheaf.core.designsystem.motion.fadeIn
 import app.sheaf.core.designsystem.motion.fadeOut
@@ -105,6 +106,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
@@ -258,6 +260,16 @@ fun NoteEditorScreen(
         }
         lifecycle.addObserver(watch)
         onDispose { lifecycle.removeObserver(watch) }
+    }
+    // The page that is about to move waits for this: the note's own look, its lines laid out.
+    val moment = LocalPageMoment.current
+    val missing by holder.missing.collectAsState()
+    if (missing || (open != null && summary != null)) LaunchedEffect(moment) { moment.ready() }
+    // Saved as the way back begins, so that the list comes back with what was just written.
+    LaunchedEffect(moment, open) {
+        if (open == null) return@LaunchedEffect
+        snapshotFlow { moment.leaving }.first { it }
+        open.flush()
     }
     NoteTheme(noteColor(details.color, folder?.color)) {
         if (details.locked && !holder.unlocked) {
@@ -1278,7 +1290,7 @@ private val CanvasToolsRoom = 88.dp
 @Composable
 private fun folderOf(notes: NoteRepository, folder: FolderId?): Folder? {
     if (folder == null) return null
-    val folders by notes.folders.collectAsState(initial = emptyList())
+    val folders by notes.folders.collectAsState(initial = notes.lastFolders)
     return folders.firstOrNull { it.id == folder }
 }
 

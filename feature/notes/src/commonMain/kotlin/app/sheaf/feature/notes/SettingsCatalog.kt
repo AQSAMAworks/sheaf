@@ -6,6 +6,8 @@ import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.DockItem
+import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteFont
@@ -28,7 +30,7 @@ enum class SettingsPage(internal val synonyms: String) {
     Saving("backup data files transfer نسخ احتياطي بيانات ملفات نقل"),
     Privacy("security protect safe أمان حماية"),
     Experiments("beta labs try new features trial تجريبي جديد ميزات مختبر"),
-    Smoothness("performance speed fps frames jank lag stutter debug refresh rate hertz 120 أداء سرعة إطارات تقطيع بطء تعليق سلاسة هرتز معدل التحديث"),
+    Developer("smoothness developer options advanced storage memory cache battery power diagnostics log خيارات المطور متقدم تخزين ذاكرة بطارية طاقة تشخيص performance speed fps frames jank lag stutter debug refresh rate hertz 120 أداء سرعة إطارات تقطيع بطء تعليق سلاسة هرتز معدل التحديث"),
     About("info app contact معلومات تطبيق"),
     ;
 
@@ -42,7 +44,7 @@ enum class SettingsPage(internal val synonyms: String) {
         Saving -> s.pageSaving
         Privacy -> s.pagePrivacy
         Experiments -> s.pageExperiments
-        Smoothness -> s.pageSmoothness
+        Developer -> s.pageDeveloper
         About -> s.about
     }
 }
@@ -63,8 +65,6 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     FontEverywhere(SettingsPage.Appearance, "font interface ui menus خط خطوط واجهة قوائم"),
     TextSize(SettingsPage.Appearance, "font big bigger small zoom scale accessibility reading خط كبير صغير تكبير تصغير قراءة"),
     Paper(SettingsPage.Appearance, "background ruled lined squares dots خلفية سطور خطوط مسطر"),
-    LiquidGlass(SettingsPage.Appearance, "glass transparent translucent blur material shine light experiment زجاج شفاف شفافية ضبابي لمعان تجربة"),
-    GlassKind(SettingsPage.Appearance, "glass transparent blur opacity زجاج شفافية ضبابي"),
     Haptics(SettingsPage.Appearance, "haptic feedback vibration buzz touch اهتزاز رجاج لمس"),
 
     AppIcon(SettingsPage.Icon, "launcher logo shape themed squircle circle شعار شكل"),
@@ -102,13 +102,22 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
 
     AppLock(SettingsPage.Privacy, "fingerprint face biometric pin password security hide protect بصمة وجه رمز كلمة مرور سر حماية إخفاء أمان"),
 
-    CalendarInDock(SettingsPage.Experiments, "bar bottom navigation month شريط تنقل شهر"),
+    DockParts(SettingsPage.Experiments, "dock bottom navigation tab customise personalize edit add remove hide reorder order calendar pinned شريط سفلي تنقل تخصيص تعديل إضافة إزالة ترتيب تقويم مثبتة"),
+    LiquidGlass(SettingsPage.Experiments, "glass transparent translucent blur material shine light experiment زجاج شفاف شفافية ضبابي لمعان تجربة"),
+    GlassKind(SettingsPage.Experiments, "glass transparent blur opacity زجاج شفافية ضبابي"),
     ColorFromPicture(SettingsPage.Experiments, "image photo cover palette صورة غلاف ألوان"),
     PaintTicks(SettingsPage.Experiments, "swipe checklist todo several gesture قائمة مهام عدة إيماءة تحديد"),
 
-    FullRate(SettingsPage.Smoothness, "refresh rate hertz 60 90 120 144 display screen fast smooth battery معدل التحديث هرتز شاشة سريع سلس بطارية"),
-    TestSmoothness(SettingsPage.Smoothness, "performance benchmark fps frames jank lag stutter slow report debug أداء قياس إطارات تقطيع بطء تقرير"),
-    FrameMeter(SettingsPage.Smoothness, "fps frames counter overlay performance jank debug عداد إطارات أداء تقطيع"),
+    FullRate(SettingsPage.Developer, "refresh rate hertz 60 90 120 144 display screen fast smooth battery معدل التحديث هرتز شاشة سريع سلس بطارية"),
+    MotionPace(SettingsPage.Developer, "animation speed duration scale transitions slow fast off reduce motion حركة رسوم متحركة انتقالات سرعة بطيء تقليل"),
+    LighterEffects(SettingsPage.Developer, "battery power saver blur glass reduce transparency performance energy بطارية طاقة توفير ضبابي شفافية تقليل أداء"),
+    TestSmoothness(SettingsPage.Developer, "performance benchmark fps frames jank lag stutter slow report debug أداء قياس إطارات تقطيع بطء تقرير"),
+    FrameMeter(SettingsPage.Developer, "fps frames counter overlay performance jank debug عداد إطارات أداء تقطيع"),
+    OpeningTime(SettingsPage.Developer, "startup start launch cold open time slow speed بدء تشغيل إقلاع وقت سرعة"),
+    SpaceUsed(SettingsPage.Developer, "storage size disk memory ram database تخزين حجم مساحة ذاكرة قرص"),
+    RebuildSearch(SettingsPage.Developer, "search index repair fix missing results بحث إصلاح نتائج ناقصة"),
+    ClearCache(SettingsPage.Developer, "cache free space delete temp storage map ذاكرة مؤقتة تفريغ مساحة حذف خريطة"),
+    CopyDetails(SettingsPage.Developer, "diagnostics report bug log support device info تشخيص تقرير خطأ دعم جهاز معلومات"),
 
     Version(SettingsPage.About, "version update release number إصدار تحديث رقم"),
     Licence(SettingsPage.About, "license open source free gpl legal رخصة مصدر مفتوح مجاني قانوني"),
@@ -157,10 +166,17 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         AppLock -> s.appLock
         LiquidGlass -> s.liquidGlass
         GlassKind -> s.glassLook
-        CalendarInDock -> s.experimentCalendar.name
+        DockParts -> s.dockBar
         ColorFromPicture -> s.experimentColor.name
         PaintTicks -> s.experimentPaint.name
         FullRate -> s.fullRate
+        MotionPace -> s.motionPace
+        LighterEffects -> s.lighterEffects
+        OpeningTime -> s.openingTime
+        SpaceUsed -> s.spaceUsed
+        RebuildSearch -> s.rebuildSearch
+        ClearCache -> s.clearCache
+        CopyDetails -> s.copyDetails
         TestSmoothness -> s.testSmoothness
         FrameMeter -> s.frameMeter
         Version -> s.appName
@@ -189,9 +205,13 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         AppLock -> s.appLockHint
         LiquidGlass -> s.liquidGlassHint
         GlassKind -> s.glassLookHint
-        CalendarInDock -> s.experimentCalendar.change
         ColorFromPicture -> s.experimentColor.change
         PaintTicks -> s.experimentPaint.change
+        MotionPace -> s.motionPaceHint
+        LighterEffects -> s.lighterEffectsHint
+        RebuildSearch -> s.rebuildSearchHint
+        ClearCache -> s.clearCacheHint
+        CopyDetails -> s.copyDetailsHint
         TestSmoothness -> s.testSmoothnessHint
         FrameMeter -> s.frameMeterHint
         Version -> s.aboutTagline
@@ -209,6 +229,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         Paper -> listOf(s.paperPlain, s.paperLines, s.paperGrid)
         AppIcon -> s.appIconNames
         SidebarParts -> SidebarItem.entries.map { it.title(s) }
+        DockParts -> DockItem.entries.map { it.title(s) }
+        MotionPace -> s.motionPaceNames
         DefaultView -> listOf(s.layoutList, s.layoutGallery)
         Sort -> listOf(s.sortEdited, s.sortCreated, s.sortTitle)
         SaveTo -> listOf(s.saveToDownloads, s.saveToFolder, s.saveToAsk)
@@ -247,6 +269,14 @@ internal data class SettingsOffer(
     val frames: Boolean = false,
     /** The display can show more than it does unasked. */
     val fullRate: Boolean = false,
+    /** It is known how long the app took to open. */
+    val opening: Boolean = false,
+    /** The platform says what the app takes up. */
+    val space: Boolean = false,
+    /** What can be made again can be deleted from here. */
+    val cache: Boolean = false,
+    /** The search index can be made anew from here. */
+    val searchIndex: Boolean = false,
 ) {
     fun has(setting: Setting): Boolean = when (setting) {
         Setting.DynamicColor -> dynamicColor
@@ -263,6 +293,10 @@ internal data class SettingsOffer(
         Setting.FontEverywhere -> fontChosen
         Setting.FullRate -> fullRate
         Setting.TestSmoothness, Setting.FrameMeter -> frames
+        Setting.OpeningTime -> opening
+        Setting.SpaceUsed -> space
+        Setting.ClearCache -> cache
+        Setting.RebuildSearch -> searchIndex
         else -> true
     }
 
@@ -396,10 +430,9 @@ internal fun pageSummary(
         SaveTo.Ask -> s.saveToAsk
     }
     SettingsPage.Privacy -> if (settings.appLock) s.lockOn else s.lockOff
-    // The glass is on its own page, among the looks.
-    SettingsPage.Experiments -> s.experimentsOn((settings.experiments - Experiment.LiquidGlass).size)
-    // How it went is measured, not set; the page says it.
-    SettingsPage.Smoothness -> null
+    SettingsPage.Experiments -> s.experimentsOn(settings.experiments.size + if (settings.dock != DockLayout.Default) 1 else 0)
+    // Mostly measured, not set; the page says it.
+    SettingsPage.Developer -> null
     SettingsPage.About -> if (version.isBlank()) null else s.version(version)
 }
 
@@ -414,7 +447,6 @@ internal fun WeekStart.day(system: Int): Int = when (this) {
 internal val Setting.experiment: Experiment?
     get() = when (this) {
         Setting.LiquidGlass -> Experiment.LiquidGlass
-        Setting.CalendarInDock -> Experiment.CalendarInDock
         Setting.ColorFromPicture -> Experiment.ColorFromPicture
         Setting.PaintTicks -> Experiment.PaintTicks
         else -> null
