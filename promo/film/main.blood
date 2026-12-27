@@ -1,0 +1,825 @@
+/// Sheaf: a promo film. Canvas 960 x 540 points. Every cue sits on a spoken word.
+namespace bloodshot.sheaf
+
+priv const FPS: f32 = 60.0
+priv const END_S: f32 = 67.6
+priv const PALE: ui.Color = ui.Color.srgb(255u8, 226u8, 214u8, 1.0)
+priv const RED: ui.Color = ui.Color.srgb(246u8, 34u8, 34u8, 1.0)
+priv const DEEP: ui.Color = ui.Color.srgb(120u8, 10u8, 14u8, 1.0)
+priv const DIM: ui.Color = ui.Color.srgb(214u8, 112u8, 104u8, 1.0)
+priv const NIGHT: ui.Color = ui.Color.srgb(8u8, 1u8, 2u8, 1.0)
+priv const GOLD: ui.Color = ui.Color.srgb(255u8, 190u8, 72u8, 1.0)
+priv const GOLD2: ui.Color = ui.Color.srgb(217u8, 143u8, 38u8, 1.0)
+priv const MONO: u8 = 30u8
+
+
+pub struct Film { pub w: Vec<bloodshot.DisplayLine>, pub p: Vec<bloodshot.VideoPlate> }
+
+// ── small maths ─────────────────────────────────────────────
+priv fn sm(t: f32, a: f32, b: f32) -> f32 { let u = ui.clamp01((t - a) / (b - a)); u * u * (3.0 - 2.0 * u) }
+priv fn out3(t: f32, a: f32, d: f32) -> f32 { let u = 1.0 - ui.clamp01((t - a) / d); 1.0 - u * u * u }
+priv fn in3(t: f32, a: f32, d: f32) -> f32 { let u = ui.clamp01((t - a) / d); u * u * u }
+priv fn spr(t: f32, a: f32, resp: f32, damp: f32) -> f32 { if t <= a { 0.0 } else { bloodshot.type_spring(t - a, resp, damp) } }
+priv fn lerp(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+priv fn during(t: f32, a: f32, b: f32) -> bool { t >= a && t < b }
+priv fn hash(n: f32) -> f32 { let x = std.f32.sin(n * 127.1 + 11.7) * 43758.547; x - std.f32.floor(x) }
+priv fn rgba(c: ui.Color, a: f32) -> ui.Color { ui.Color { r: c.r, g: c.g, b: c.b, a: c.a * a } }
+priv fn cool(since: f32) -> ui.Color { bloodshot.mix_color(PALE, RED, ui.clamp01(since / 0.55)) }
+
+// ── type ────────────────────────────────────────────────────
+priv struct Cue { x: f32, y: f32, at: f32, off: f32 = 999.0, scale: f32 = 1.0, align: f32 = 0.5, gold: bool = false, gap: f32 = 0.022, halo: f32 = 1.0 }
+
+/// A word that rises out of its own baseline, flashes pale and cools to red.
+priv fn word(mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, line: bloodshot.DisplayLine, em: f32, q: Cue, t: f32) {
+    if t < q.at || t > q.off + 0.45 { return }
+    let ink = if q.gold { bloodshot.mix_color(PALE, GOLD, ui.clamp01((t - q.at) / 0.5)) } else { cool(t - q.at) }
+    let rise = bloodshot.MaskedRise { since_s: t - q.at + 0.05, exit_s: if t > q.off { .Some(t - q.off) } else { .None }, gap_s: q.gap, response_s: 0.30 }
+    let spot = bloodshot.DisplaySpot { x: q.x, y: q.y, align: q.align, scale: q.scale, ink, seat_sole: true }
+    let tint = if q.gold { ui.Color { r: 0.95, g: 0.42, b: 0.04, a: 1.0 } } else { ui.Color { r: 0.98, g: 0.012, b: 0.018, a: 1.0 } }
+    let halo = bloodshot.HalationPass { tint, flare: 0.9 * (1.0 - ui.clamp01((t - q.at) / 0.4)), wide_intensity: 0.42 * q.halo, tight_intensity: 0.34 * q.halo }
+    bloodshot.draw_halated(mut st, v, halo, 1.0) { mut s => line.draw_with(mut s, spot) { k, n => rise.pose(k, n, em) } }
+}
+
+/// A word that slams in and shakes the frame.
+priv fn slam(mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, line: bloodshot.DisplayLine, em: f32, q: Cue, t: f32) {
+    if t < q.at || t > q.off + 0.3 { return }
+    let land = bloodshot.WordLanding { since_s: t - q.at + 0.03, gap_s: 0.012, from_scale: 1.5, response_s: 0.28, damping: 0.72 }
+    let sh = 7.0 * (1.0 - ui.clamp01((t - q.at) / 0.35))
+    let spot = bloodshot.DisplaySpot { x: q.x + sh * std.f32.sin(t * 91.0), y: q.y + sh * 0.6 * std.f32.cos(t * 77.0), align: q.align, scale: q.scale, ink: cool((t - q.at) * 0.8), seat_sole: true }
+    let halo = bloodshot.HalationPass { flare: 1.4 * (1.0 - ui.clamp01((t - q.at) / 0.5)), ambient_radius_px: 160.0, ambient_intensity: 0.25 }
+    bloodshot.draw_halated(mut st, v, halo, 1.0 - sm(t, q.off, q.off + 0.2)) { mut s => line.draw_with(mut s, spot) { k, n => land.pose(k, n, em) } }
+}
+
+priv fn mono(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, text: str, x: f32, y: f32, size: f32, ink: ui.Color) {
+    bloodshot.draw_text_spec(mut v, mut st, key, text, bloodshot.TextSpec { x, y, size_pt: size, face: MONO, ink })
+}
+priv fn mono_mid(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, text: str, x: f32, y: f32, size: f32, ink: ui.Color) {
+    mono(mut st, mut v, key, text, x - text.len.to_f32() * size * 0.3, y, size, ink)
+}
+
+// ── light and objects ───────────────────────────────────────
+priv fn glow_fx(mut st: bloodshot.Stage, c: ui.Color, k: f32) {
+    st.layer_effect(bloodshot.gpu.LayerEffect.glow(bloodshot.gpu.Glow { threshold: 0.05, knee: 0.04, tint: rgba(c, 1.0), radius_px: 34.0, intensity: k }))
+}
+
+/// The gold caret: the one thing in the film that is not red.
+priv fn caret(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, h: f32, a: f32, rot: f32) {
+    if a <= 0.01 { return }
+    let w = std.num.max<f32>(3.0, h * 0.055)
+    st.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: a, rotate_deg: rot, anchor_x: x, anchor_y: y - h * 0.5 })
+    glow_fx(mut st, GOLD, 0.9)
+    let _ = bloodshot.draw_panel_spec(mut v, key, ui.Rect.new(x - w * 0.5, y - h, w, h), bloodshot.PanelSpec { radius: w * 0.35, fill: GOLD })
+    st.layer_end(v)
+}
+priv fn blink(t: f32) -> f32 { let p = t * 1.05 - std.f32.floor(t * 1.05); if p < 0.55 { 1.0 } else { 0.0 } }
+
+priv fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+
+priv fn corner(r: ui.Rect, yaw: f32, pitch: f32, roll: f32, cx: f32, cy: f32, k: f32, sx: f32, sy: f32) -> ui.canvas.Pt {
+    let x = sx * r.w * 0.5
+    let y = sy * r.h * 0.5
+    let x1 = x * std.f32.cos(roll) - y * std.f32.sin(roll)
+    let y1 = x * std.f32.sin(roll) + y * std.f32.cos(roll)
+    let x2 = x1 * std.f32.cos(yaw)
+    let z2 = x1 * std.f32.sin(yaw)
+    let y3 = y1 * std.f32.cos(pitch) - z2 * std.f32.sin(pitch)
+    let z3 = y1 * std.f32.sin(pitch) + z2 * std.f32.cos(pitch)
+    let d = 2300.0 / (2300.0 + z3)
+    pt(cx + x2 * d * k, cy + y3 * d * k)
+}
+/// Four corners of `r` turned in space about its middle, moved to (cx, cy) and scaled.
+priv fn turned(r: ui.Rect, yaw: f32, pitch: f32, roll: f32, cx: f32, cy: f32, k: f32) -> [ui.canvas.Pt; 4] {
+    [corner(r, yaw, pitch, roll, cx, cy, k, -1.0, -1.0), corner(r, yaw, pitch, roll, cx, cy, k, 1.0, -1.0), corner(r, yaw, pitch, roll, cx, cy, k, 1.0, 1.0), corner(r, yaw, pitch, roll, cx, cy, k, -1.0, 1.0)]
+}
+
+priv struct Pose { cx: f32, cy: f32, k: f32 = 1.0, yaw: f32 = 0.0, pitch: f32 = 0.0, roll: f32 = 0.0, a: f32 = 1.0, blur: f32 = 0.0, zoom: f32 = 1.0, px: f32 = 0.0 }
+
+/// A device wearing the recorded app. `w` is its width; what falls below the canvas is cropped, so keep the foot off frame.
+priv fn device(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, plate: bloodshot.VideoPlate, frame: f32, w: f32, ratio: f32, h: f32, pan: f32, corner: f32, p: Pose) {
+    if p.a <= 0.01 { return }
+    let pad: f32 = 30.0
+    let src = ui.Rect.new(480.0 - w * 0.5 - pad, 0.0, w + 2.0 * pad, h + 2.0 * pad)
+    let scr = ui.Rect.new(src.x + pad, src.y + pad, w, h)
+    let f = std.num.max<f32>(0.0, std.f32.floor(frame + 0.001))
+    let ns = ((f + 0.5) * 1.0e9 / FPS).to_u64()
+    st.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: p.a, blur_px: p.blur })
+    st.layer_effect(bloodshot.gpu.LayerEffect.corner_pin(ui.Rect.new(src.x * 2.0, src.y * 2.0, src.w * 2.0, src.h * 2.0), turned(ui.Rect.new(0.0, 0.0, src.w * 2.0, src.h * 2.0), p.yaw, p.pitch, p.roll, p.cx * 2.0, p.cy * 2.0, p.k)))
+    st.video_clipped(plate, ns, ui.Rect.new(scr.x - p.px, scr.y - pan, w * p.zoom, w * p.zoom * ratio), scr, 1.0, false)
+    // The rim, its red line and their glow are one baked picture a size.
+    let slot = if w > 500.0 { 15u32 } else if w > 390.0 { 11u32 } else if w > 370.0 { 12u32 } else if w > 340.0 { 13u32 } else if w > 300.0 { 14u32 } else { 10u32 }
+    st.image(slot, src, 1.0)
+    st.layer_end(v)
+}
+priv fn ink(mut v: ui.View<bloodshot.PreviewMsg>, key: str, move sk: bloodshot.Sketch) {
+    v.canvas(key, ui.Size { w: 960.0, h: 540.0 }) { mut c, _ => let _ = bloodshot.paint_sketch(sk, mut c) }
+}
+priv const PHONE: f32 = 2.168
+
+/// Where the point (x, y) of a device's screen lands on the canvas.
+priv fn on_glass(w: f32, h: f32, p: Pose, x: f32, y: f32) -> ui.canvas.Pt {
+    let q = corner(ui.Rect.new(0.0, 0.0, 2.0 * w + 120.0, 2.0 * h + 120.0), p.yaw, p.pitch, p.roll, p.cx * 2.0, p.cy * 2.0, p.k, (x + 30.0) / (w + 60.0) * 2.0 - 1.0, (y + 30.0) / (h + 60.0) * 2.0 - 1.0)
+    pt(q.x * 0.5, q.y * 0.5)
+}
+
+/// Frame of a clip at film time `t`, when its frame `f0` must land on `t0`.
+priv fn clip(t: f32, t0: f32, f0: f32, speed: f32) -> f32 { std.num.max<f32>(0.0, f0 + (std.f32.floor(t * FPS + 0.5) / FPS - t0) * FPS * speed) }
+
+// ── act one: the search ─────────────────────────────────────
+priv fn act_one(r: Film, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    // 01  I just wanted a notes app.
+    let typing = t < 3.358 || t >= 31.4162
+    let t = if typing { std.f32.floor(t * FPS + 0.5) / FPS } else { t }
+    if t < 3.36617 {
+        let line = r.w[0]
+        let n = line.len()
+        let at = bloodshot.DisplaySpot { x: 480.0, y: 300.0, ink: RED, seat_sole: true }
+        // I | just | wanted | a | notes | app.
+        let starts = [1.56f32, 1.77, 1.97, 2.31, 2.48, 2.73]
+        let firsts = [0u64, 2u64, 7u64, 14u64, 16u64, 22u64, 27u64]
+        let shown = 0u64
+        for k in 0..6 { if t >= starts[k] {
+            let span = (firsts[k + 1] - firsts[k]).to_f32()
+            shown = firsts[k] + (std.num.min<f32>(span, (t - starts[k]) / 0.032 + 1.0)).to_u64()
+        } }
+        if shown > n { shown = n }
+        bloodshot.draw_halated(mut st, v, bloodshot.HalationPass {}, 1.0) { mut s =>
+            line.draw_with(mut s, at) { k, _ => bloodshot.GlyphPose { alpha: if k < shown { 1.0 } else { 0.0 } } }
+        }
+        let x = if shown == 0 { line.left_x(at) } else { let left = line.left_x(at)
+            left + line.width_pt * 0.0 + edge(line, shown) }
+        let b = if t < 1.5 { blink(t + 0.1) } else if t > 2.95 { blink(t - 2.95) } else { 1.0 }
+        caret(mut st, mut v, "c0", x + 6.0, 306.0, 62.0, b, 0.0)
+        return
+    }
+    // 02, 03  Two phones that close around a name.
+    if t < 5.51617 { locked(mut st, mut v, r.w[1], 120.0, r.w[2], "runs on: their phone. only.", t, 3.44, 4.62); return }
+    if t < 7.63283 { locked(mut st, mut v, r.w[3], 108.0, r.w[4], "runs on: the other one. only.", t, 5.62, 6.82); return }
+    // 04  A sticky note.
+    if t < 9.99950 {
+        let u = sm(t, 9.10, 9.3)
+        let fall = in3(t, 9.32, 0.62)
+        let pop = spr(t, 7.92, 0.34, 0.66)
+        if pop > 0.0 {
+            st.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: 330.0, anchor_y: 92.0, sx: 0.6 + 0.4 * pop, sy: 0.6 + 0.4 * pop
+                rotate_deg: -3.0 + 9.0 * u + 38.0 * fall, ty: 640.0 * fall, tx: -60.0 * fall, opacity: ui.clamp01(pop * 2.0) })
+            glow_fx(mut st, RED, 0.55)
+            let _ = bloodshot.draw_panel_spec(mut v, "note", ui.Rect.new(310.0, 92.0, 340.0, 330.0), bloodshot.PanelSpec { radius: 3.0, fill: RED })
+            let _ = bloodshot.draw_panel_spec(mut v, "tape", ui.Rect.new(310.0, 92.0, 340.0, 44.0), bloodshot.PanelSpec { radius: 3.0, fill: ui.Color.srgb(196u8, 18u8, 20u8, 1.0) })
+            let rise = bloodshot.MaskedRise { since_s: t - 7.96, gap_s: 0.02 }
+            r.w[5].draw_with(mut st, bloodshot.DisplaySpot { x: 480.0, y: 322.0, scale: 0.84, ink: NIGHT, seat_sole: true }) { k, n => rise.pose(k, n, 150.0) }
+            mono(mut st, mut v, "todo", "todo: find a real one", 336.0, 366.0, 15.0, NIGHT)
+            st.layer_end(v)
+        }
+        if t > 8.9 { note_text(mut st, mut v, "k1", "a sticky note.", 480.0, 474.0, t - 8.95) }
+        let hop = std.f32.sin(ui.clamp01((t - 9.3) / 0.5) * 3.14159)
+        caret(mut st, mut v, "c4", 742.0 - 90.0 * sm(t, 9.3, 9.8), 330.0 - 60.0 * hop, 60.0, blink(t - 7.9), 0.0)
+        return
+    }
+    // 05  Notion, and a folder that isn't there.
+    if t < 11.71617 {
+        word(mut st, v, r.w[6], 150.0, Cue { x: 480.0, y: 200.0, at: 10.08 }, t)
+        word(mut st, v, r.w[7], 60.0, Cue { x: 480.0, y: 272.0, at: 10.46 }, t)
+        let on = out3(t, 10.84, 0.4)
+        if on > 0.0 {
+            st.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: 0.35 + 0.65 * (1.0 - sm(t, 11.2, 11.6)) })
+            glow_fx(mut st, RED, 0.8)
+            folder(mut v, "f5", 480.0, 400.0, 1.0, on, true, RED)
+            st.layer_end(v)
+        }
+        let line = r.w[8]
+        let sc = bloodshot.GlyphScatter { amount: ui.clamp01((t - 11.02) / 0.62), gravity_pt: 330.0, spread_x_pt: 240.0, spread_y_pt: 40.0, seed: 7u32 }
+        if t > 10.86 {
+            bloodshot.draw_halated(mut st, v, bloodshot.HalationPass {}, 1.0) { mut s =>
+                line.draw_with(mut s, bloodshot.DisplaySpot { x: 480.0, y: 432.0, scale: 0.42, ink: cool(t - 10.86), seat_sole: true }) { k, n => sc.pose(k, n) }
+            }
+        }
+        if t > 11.05 { note_text(mut st, mut v, "k5", "pages inside pages inside pages, though.", 480.0, 512.0, t - 11.05) }
+        return
+    }
+    // 06  It crawls: the word climbs four pictures a second.
+    if t < 13.89950 {
+        let q = std.f32.floor(t * 5.0) / 5.0
+        let u = ui.clamp01((q - 12.9) / 0.75)
+        st.layer_begin(v, bloodshot.gpu.LayerTransform {})
+        glow_fx(mut st, RED, 0.8)
+        let sk = bloodshot.Sketch.new()
+        let a0 = q * 5.4
+        sk.arc(pt(480.0, 150.0), 34.0, a0, a0 + 4.2, ui.canvas.StrokeStyle { width: 6.0, ink: RED, caps: 1u32 })
+        ink(mut v, "ring", move sk)
+        st.layer_end(v)
+        if t > 11.9 { mono_mid(mut st, mut v, "load", "opening note", 480.0, 206.0, 16.0, DIM) }
+        let _ = bloodshot.draw_panel_spec(mut v, "bar0", ui.Rect.new(300.0, 244.0, 360.0, 4.0), bloodshot.PanelSpec { radius: 2.0, fill: DEEP })
+        let _ = bloodshot.draw_panel_spec(mut v, "bar1", ui.Rect.new(300.0, 244.0, 360.0 * std.num.min<f32>(0.62, 0.1 + 0.22 * std.f32.floor((t - 11.8) * 2.0) * 0.6), 4.0), bloodshot.PanelSpec { radius: 2.0, fill: RED })
+        if t > 12.9 {
+            let line = r.w[9]
+            bloodshot.draw_halated(mut st, v, bloodshot.HalationPass {}, 1.0) { mut s =>
+                line.draw_with(mut s, bloodshot.DisplaySpot { x: 480.0, y: 446.0, ink: RED, seat_sole: true }) { k, n =>
+                    let kk = ui.clamp01(u * 2.2 - k.to_f32() * 0.17)
+                    bloodshot.GlyphPose { dy: (1.0 - kk) * 120.0, alpha: if kk > 0.02 { 0.25 + 0.75 * kk } else { 0.0 } }
+                }
+            }
+        }
+        note_text(mut st, mut v, "k6", "how it feels. not a benchmark.", 480.0, 500.0, t - 12.5)
+        return
+    }
+    // 07  The second job.
+    if t < 15.91617 { graph(r, mut st, mut v, t); return }
+    // 08  Open source! ...and then 2009.
+    if t < 18.88283 {
+        word(mut st, v, r.w[12], 130.0, Cue { x: 480.0, y: 250.0, at: 15.97, off: 18.6 }, t)
+        word(mut st, v, r.w[13], 90.0, Cue { x: 480.0, y: 350.0, at: 16.55, off: 18.6, gold: true }, t)
+        tick(mut st, mut v, "t8", 480.0, 424.0, 1.3, out3(t, 17.0, 0.3), 1.0 - sm(t, 18.5, 18.7))
+        note_text(mut st, mut v, "k8", "finally.", 480.0, 480.0, t - 17.1)
+        return
+    }
+    if t < 20.36617 { old_window(mut st, mut v, t); return }
+    // 09  Looking, for a very long time.
+    if t < 24.19950 { looking(r, mut st, mut v, t); return }
+    // 10  What it had to be.
+    if t < 28.49950 {
+        let ats = [24.28f32, 25.14, 25.94, 27.26]
+        for k in 0..4 { let y = 128.0 + k.to_f32() * 104.0
+            word(mut st, v, r.w[16 + k], 84.0, Cue { x: 236.0, y, at: ats[k], align: 0.0, off: 28.2 }, t)
+            let on = out3(t, ats[k] - 0.12, 0.35) * (1.0 - sm(t, 28.2, 28.45))
+            box(mut st, mut v, "b$k", 172.0, y - 27.0, 54.0, on)
+        }
+        caret(mut st, mut v, "c10", 112.0, lerp(150.0, 462.0, spr(t, 25.0, 0.3, 0.9) * 0.333 + spr(t, 25.84, 0.3, 0.9) * 0.333 + spr(t, 27.1, 0.3, 0.9) * 0.334), 54.0, blink(t - 24.2) * (1.0 - sm(t, 28.2, 28.4)), 0.0)
+        return
+    }
+    // 11  Ridiculous.
+    if t < 31.41617 {
+        word(mut st, v, r.w[20], 78.0, Cue { x: 480.0, y: 296.0, at: 28.78, off: 30.3, gap: 0.035 }, t)
+        slam(mut st, v, r.w[21], 170.0, Cue { x: 480.0, y: 330.0, at: 30.48, off: 31.25 }, t)
+        return
+    }
+    // 12  So. I made it.
+    if t < 34.19950 {
+        let line = r.w[22]
+        let at = bloodshot.DisplaySpot { x: 480.0, y: 296.0, ink: PALE, seat_sole: true }
+        // S o . _ I _ m a d e _ i t .
+        let shown = 0u64
+        if t >= 32.16 { shown = std.num.min<f32>(3.0, (t - 32.16) / 0.05 + 1.0).to_u64() }
+        if t >= 32.88 { shown = 5u64 }
+        if t >= 33.06 { shown = 6 + std.num.min<f32>(4.0, (t - 33.06) / 0.04 + 1.0).to_u64() }
+        if t >= 33.25 { shown = 11 + std.num.min<f32>(3.0, (t - 33.25) / 0.04 + 1.0).to_u64() }
+        if shown > line.len() { shown = line.len() }
+        bloodshot.draw_halated(mut st, v, bloodshot.HalationPass { tint: ui.Color { r: 0.95, g: 0.42, b: 0.04, a: 1.0 } }, 1.0 - sm(t, 33.95, 34.15)) { mut s =>
+            line.draw_with(mut s, at) { k, _ => bloodshot.GlyphPose { alpha: if k < shown { 1.0 } else { 0.0 } } }
+        }
+        let x = if shown == 0 { line.left_x(at) } else { line.left_x(at) + edge(line, shown) }
+        caret(mut st, mut v, "c12", x + 6.0, 303.0, 64.0, if t < 32.1 { blink(t - 31.42) } else { 1.0 }, 0.0)
+    }
+}
+
+/// Right edge of glyph `n - 1`, from the line's left.
+priv fn edge(line: bloodshot.DisplayLine, n: u64) -> f32 {
+    if n >= line.len() { return line.width_pt }
+    if line.cluster_ink(n - 1) is .Some(_) {
+        let mid = line.cluster_mid_x(n - 1)
+        let next = line.cluster_mid_x(n)
+        return (mid + next) * 0.5
+    }
+    line.cluster_mid_x(n - 1) + 5.0
+}
+
+priv fn note_text(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, text: str, x: f32, y: f32, since: f32) {
+    let a = ui.clamp01(since / 0.18)
+    if a <= 0.01 { return }
+    mono_mid(mut st, mut v, key, text, x, y + 5.0 * (1.0 - a), 15.0, rgba(DIM, a))
+}
+
+priv fn folder(mut v: ui.View<bloodshot.PreviewMsg>, key: str, cx: f32, cy: f32, k: f32, on: f32, dashed: bool, c: ui.Color) {
+    let w = 340.0 * k
+    let h = 130.0 * k
+    let l = cx - w * 0.5
+    let r = cx + w * 0.5
+    let top = cy - h * 0.5
+    let tab = 24.0 * k
+    let pts = [pt(l, top - tab), pt(l + 96.0 * k, top - tab), pt(l + 120.0 * k, top), pt(r, top), pt(r, top + h), pt(l, top + h)]
+    let sk = bloodshot.Sketch.new()
+    if dashed {
+        for i in 0..26 {
+            let s = i.to_f32() / 26.0
+            if s < on { sk.path(pts, true, 10.0 * k, s, s + 0.022, ui.canvas.StrokeStyle { width: 3.4, ink: c }) }
+        }
+    } else {
+        sk.path(pts, true, 10.0 * k, 0.0, on, ui.canvas.StrokeStyle { width: 3.0, ink: c })
+    }
+    ink(mut v, key, move sk)
+}
+
+priv fn tick(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, k: f32, on: f32, a: f32) {
+    if on <= 0.01 || a <= 0.01 { return }
+    st.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: a })
+    glow_fx(mut st, GOLD, 0.9)
+    let sk = bloodshot.Sketch.new()
+    sk.path([pt(x - 18.0 * k, y), pt(x - 5.0 * k, y + 13.0 * k), pt(x + 20.0 * k, y - 16.0 * k)], false, 2.0, 0.0, on, ui.canvas.StrokeStyle { width: 6.5 * k, ink: GOLD, caps: 1u32 })
+    ink(mut v, key, move sk)
+    st.layer_end(v)
+}
+priv fn box(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, s: f32, on: f32) {
+    if on <= 0.01 { return }
+    st.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: ui.clamp01(on * 1.5) })
+    glow_fx(mut st, RED, 0.6)
+    let sk = bloodshot.Sketch.new()
+    sk.round_rect(ui.Rect.new(x - s * 0.5, y - s * 0.5, s, s), 9.0, 0.0, on, ui.canvas.StrokeStyle { width: 3.6, ink: RED })
+    ink(mut v, key, move sk)
+    st.layer_end(v)
+}
+
+/// A name, and the phone that shuts on it. The caret does not get in.
+priv fn locked(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, name: bloodshot.DisplayLine, em: f32, sub: bloodshot.DisplayLine, small: str, t: f32, at: f32, hit: f32) {
+    let shut = spr(t, hit, 0.26, 0.66)
+    let k = 1.0 - 0.745 * shut
+    let rise = bloodshot.MaskedRise { since_s: t - at + 0.05, gap_s: 0.02, response_s: 0.3 }
+    let shake = 5.0 * (1.0 - ui.clamp01((t - hit) / 0.3)) * (if t > hit { 1.0 } else { 0.0 })
+    let dx = shake * std.f32.sin(t * 88.0)
+    bloodshot.draw_halated(mut st, v, bloodshot.HalationPass {}, 1.0) { mut s =>
+        name.draw_with(mut s, bloodshot.DisplaySpot { x: 480.0 + dx, y: lerp(300.0, 262.0, shut), scale: k, ink: cool(t - at), seat_sole: true }) { i, n => rise.pose(i, n, em) }
+    }
+    if t > hit - 0.05 {
+        let grow = 1.0 + 1.3 * (1.0 - ui.clamp01(shut))
+        let w = 236.0 * grow
+        let h = 420.0 * grow
+        st.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: ui.clamp01(shut * 1.6) })
+        glow_fx(mut st, RED, 0.9)
+        let sk = bloodshot.Sketch.new()
+        sk.round_rect(ui.Rect.new(480.0 - w * 0.5 + dx, 262.0 - h * 0.5, w, h), 34.0, 0.0, 1.0, ui.canvas.StrokeStyle { width: 5.0, ink: RED })
+        sk.line(pt(456.0 + dx, 262.0 - h * 0.5 + 18.0), pt(504.0 + dx, 262.0 - h * 0.5 + 18.0), ui.canvas.StrokeStyle { width: 4.0, ink: RED, caps: 1u32 })
+        ink(mut v, "ph", move sk)
+        st.layer_end(v)
+    }
+    word(mut st, v, sub, 44.0, Cue { x: 480.0, y: 330.0, at: hit + 0.02, scale: 0.62 }, t)
+    // The caret runs at the door and is thrown back.
+    let run = in3(t, hit - 0.32, 0.32)
+    let back = out3(t, hit, 0.55)
+    let cx = lerp(lerp(900.0, 628.0, run), 800.0, back)
+    let hop = std.f32.sin(back * 3.14159) * 46.0
+    caret(mut st, mut v, "cl", cx, 300.0 - hop, 58.0, sm(t, at, at + 0.1), 0.0 + 200.0 * back * (1.0 - back) * 0.55 + 14.0 * back)
+    note_text(mut st, mut v, "kl", small, 480.0, 500.0, t - hit - 0.12)
+}
+
+priv fn node(i: u64, t: f32) -> ui.canvas.Pt {
+    let f = i.to_f32()
+    let a = f * 2.39996 + 0.12 * std.f32.sin(t * 0.9 + f)
+    let d = 34.0 * std.f32.sqrt(f + 0.4) + 6.0 * std.f32.sin(t * 1.3 + f * 1.7)
+    pt(480.0 + d * 1.62 * std.f32.cos(a), 262.0 + d * 0.92 * std.f32.sin(a))
+}
+priv fn graph(r: Film, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    let g = ui.clamp01((t - 13.95) / 1.5)
+    let n = (3.0 + 61.0 * g * g).to_u64()
+    let sk = bloodshot.Sketch.new()
+    for i in 1..n {
+        let a = node(i, t)
+        let b = node((hash(i.to_f32()) * i.to_f32()).to_u64(), t)
+        sk.line(a, b, ui.canvas.StrokeStyle { width: 1.1, ink: rgba(RED, 0.42) })
+        if i > 9 && i % 3 == 0 { sk.line(a, node(i - 7, t), ui.canvas.StrokeStyle { width: 0.9, ink: rgba(RED, 0.25) }) }
+    }
+    for i in 0..n {
+        let c = node(i, t)
+        let rad = 2.6 + 3.4 * hash(i.to_f32() + 40.0)
+        sk.arc(c, rad * 0.5, 0.0, 6.2832, ui.canvas.StrokeStyle { width: rad, ink: RED })
+    }
+    let dim = 1.0 - 0.72 * sm(t, 14.8, 15.1)
+    st.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: dim })
+    glow_fx(mut st, RED, 0.7)
+    ink(mut v, "net", move sk)
+    st.layer_end(v)
+    let labels = ["install a plugin", "configure the plugin", "a plugin for the plugin", "theme broke", "read the forum", "sync costs extra", "watch a 40 minute setup video"]
+    let xs = [120.0f32, 610.0, 90.0, 720.0, 640.0, 150.0, 560.0]
+    let ys = [120.0f32, 96.0, 420.0, 392.0, 462.0, 474.0, 150.0]
+    for k in 0..7 {
+        let since = t - 14.12 - 0.13 * k.to_f32()
+        if since > 0.0 { mono(mut st, mut v, "lb$k", labels[k], xs[k], ys[k], 14.0, rgba(PALE, 0.75 * ui.clamp01(since / 0.1) * (if t > 14.85 { 0.7 } else { 1.0 }))) }
+    }
+    word(mut st, v, r.w[10], 130.0, Cue { x: 480.0, y: 296.0, at: 13.95, off: 14.72 }, t)
+    word(mut st, v, r.w[11], 130.0, Cue { x: 480.0, y: 304.0, at: 14.92 }, t)
+}
+
+priv fn rect(mut v: ui.View<bloodshot.PreviewMsg>, key: str, a: f32, b: f32, w: f32, h: f32, c: ui.Color) {
+    let _ = bloodshot.draw_panel_spec(mut v, key, ui.Rect.new(a, b, w, h), bloodshot.PanelSpec { fill: c })
+}
+
+/// 2009, in pixels, in a window with a bevel.
+priv fn old_window(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    let pop = if t < 18.96 { 0.86 } else { 1.0 }
+    st.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: 480.0, anchor_y: 270.0, sx: pop, sy: pop })
+    let grey = ui.Color.srgb(184u8, 150u8, 146u8, 1.0)
+    let lite = ui.Color.srgb(244u8, 222u8, 216u8, 1.0)
+    let dark = ui.Color.srgb(84u8, 40u8, 40u8, 1.0)
+    let x: f32 = 190.0
+    let y: f32 = 80.0
+    rect(mut v, "w0", x + 8.0, y + 8.0, 580.0, 370.0, ui.Color.srgb(0u8, 0u8, 0u8, 0.7))
+    rect(mut v, "w1", x, y, 580.0, 370.0, lite)
+    rect(mut v, "w2", x + 2.0, y + 2.0, 578.0, 368.0, dark)
+    rect(mut v, "w3", x + 2.0, y + 2.0, 576.0, 366.0, grey)
+    for k in 0..12 { let u = k.to_f32() / 11.0
+        rect(mut v, "g$k", x + 5.0 + k.to_f32() * 47.5, y + 5.0, 47.6, 26.0, bloodshot.mix_color(ui.Color.srgb(110u8, 4u8, 8u8, 1.0), ui.Color.srgb(226u8, 60u8, 52u8, 1.0), u)) }
+    for k in 0..3 { let bx = x + 506.0 + k.to_f32() * 23.0
+        rect(mut v, "ba$k", bx, y + 8.0, 20.0, 20.0, lite)
+        rect(mut v, "bb$k", bx + 1.5, y + 9.5, 18.5, 18.5, dark)
+        rect(mut v, "bc$k", bx + 1.5, y + 9.5, 17.0, 17.0, grey) }
+    mono(mut st, mut v, "x9", "x", x + 558.0, y + 9.0, 14.0, dark)
+    mono(mut st, mut v, "ttl", "Notebook - [Untitled]", x + 14.0, y + 9.0, 15.0, lite)
+    let menus = ["File", "Edit", "View", "Note", "Tools", "Help"]
+    for k in 0..6 { mono(mut st, mut v, "m$k", menus[k], x + 14.0 + k.to_f32() * 58.0, y + 38.0, 14.0, dark) }
+    for k in 0..14 { let bx = x + 10.0 + k.to_f32() * 26.0
+        rect(mut v, "ta$k", bx, y + 62.0, 22.0, 22.0, lite)
+        rect(mut v, "tb$k", bx + 1.5, y + 63.5, 20.5, 20.5, dark)
+        rect(mut v, "tc$k", bx + 1.5, y + 63.5, 19.0, 19.0, grey)
+        rect(mut v, "td$k", bx + 6.0, y + 68.0, 10.0, 3.0 + 7.0 * hash(k.to_f32()), ui.Color.srgb(170u8, 20u8, 22u8, 1.0)) }
+    rect(mut v, "p0", x + 8.0, y + 94.0, 564.0, 246.0, dark)
+    rect(mut v, "p1", x + 10.0, y + 96.0, 562.0, 244.0, ui.Color.srgb(255u8, 244u8, 238u8, 1.0))
+    // 5 x 7 digits, one bit a cell.
+    let digits = [[14u32, 17, 1, 2, 4, 8, 31], [14, 17, 19, 21, 25, 17, 14], [14, 17, 19, 21, 25, 17, 14], [14, 17, 17, 15, 1, 2, 12]]
+    let cell: f32 = 22.0
+    let shown = ((t - 18.9) / 0.09).to_u64()
+    for d in 0..4 { if d <= shown { for row in 0..7 { for col in 0..5 {
+        let bits = digits[d][row]
+        if (bits >> (4 - col).to_u32()) & 1 == 1 {
+            rect(mut v, "d$d.$row.$col", x + 60.0 + (d * 6 + col).to_f32() * (cell - 2.2), y + 142.0 + row.to_f32() * cell, cell - 2.4, cell - 0.4, ui.Color.srgb(196u8, 10u8, 16u8, 1.0))
+        }
+    } } } }
+    mono(mut st, mut v, "sb", "Ready", x + 14.0, y + 346.0, 13.0, dark)
+    st.layer_end(v)
+    // An hourglass of a caret: it steps, it does not glide.
+    let q = std.f32.floor(t * 6.0) / 6.0
+    caret(mut st, mut v, "c9", 838.0 - 30.0 * (q - 18.9), 330.0, 58.0, 1.0, 0.0)
+}
+
+priv fn looking(r: Film, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    let names = ["notes app", "notes app (2)", "notes app (final)", "notes app (final 2)", "almost", "no folders", "not on my phone", "wants an account", "wants a subscription", "wants my contacts", "slow", "ugly", "slow and ugly", "abandoned", "beta since forever", "the text file on my desktop"]
+    let u = t - 20.4
+    let scroll = 70.0 * u + 150.0 * u * u
+    st.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: 0.42 - 0.26 * sm(t, 22.2, 22.6), ty: (scroll / 34.0).floor() * 34.0 - scroll })
+    st.layer_effect(bloodshot.gpu.LayerEffect.directional_blur(bloodshot.gpu.DirectionalBlur.bridge_taps(0.0, std.num.min<f32>(36.0, (70.0 + 300.0 * u) / 60.0 * 1.6), 8)))
+    let first = (scroll / 34.0).to_u64()
+    let sk = bloodshot.Sketch.new()
+    for k in 0..18 {
+        let i = first + k
+        let y = 34.0 * k.to_f32() + 2.0
+        for c in 0..3 {
+            let name = names[((i * 7 + c * 5) % 16)]
+            let x = 40.0 + c.to_f32() * 310.0
+            mono(mut st, mut v, "r$k.$c", name, x, y, 17.0, RED)
+            sk.line(pt(x - 4.0, y + 11.0), pt(x + name.len.to_f32() * 10.2 + 4.0, y + 11.0 + 3.0 * (hash(i.to_f32() + c.to_f32()) - 0.5)), ui.canvas.StrokeStyle { width: 1.8, ink: PALE })
+        }
+    }
+    ink(mut v, "strikes", move sk)
+    st.layer_end(v)
+    word(mut st, v, r.w[14], 80.0, Cue { x: 480.0, y: 296.0, at: 20.66, off: 22.25 }, t)
+    word(mut st, v, r.w[42], 50.0, Cue { x: 480.0, y: 178.0, at: 22.42, off: 24.0 }, t)
+    // LONG, and it means it.
+    if t > 22.84 {
+        let s = 1.0 + 3.6 * out3(t, 22.9, 1.0)
+        let line = r.w[15]
+        let mid = line.cluster_mid_x(1)
+        let grow = (s - 1.0) * 62.0
+        let rise = bloodshot.MaskedRise { since_s: t - 22.8, gap_s: 0.02 }
+        bloodshot.draw_halated(mut st, v, bloodshot.HalationPass {}, 1.0 - sm(t, 24.0, 24.15)) { mut s2 =>
+            line.draw_with(mut s2, bloodshot.DisplaySpot { x: 480.0, y: 390.0, ink: cool(t - 22.84), seat_sole: true }) { k, n =>
+                let p = rise.pose(k, n, 190.0)
+                let push = if k == 0 { 0.0 - grow } else if k == 1 { (240.0 - mid) * 0.0 } else { grow }
+                bloodshot.GlyphPose { dx: push * 0.86, sx: if k == 1 { s } else { 1.0 }, ..p }
+            }
+        }
+        word(mut st, v, r.w[43], 50.0, Cue { x: 480.0, y: 456.0, at: 23.19, off: 24.0 }, t)
+    }
+    caret(mut st, mut v, "c91", 480.0 + 300.0 * std.f32.sin(u * 1.4), 520.0, 34.0, 1.0, 0.0)
+}
+
+// ── act two: Sheaf ──────────────────────────────────────────
+priv fn label(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, text: str, a: f32) {
+    mono(mut st, mut v, "rec", text, 36.0, 506.0, 13.0, rgba(DIM, a))
+}
+
+priv fn act_two(r: Film, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    // 13  This is Sheaf.
+    if t < 35.86617 {
+        let drift = (t - 34.26) * 5.0
+        let away = in3(t, 35.6, 0.26)
+        device(mut st, mut v, "h1", r.p[4], 70.0, 236.0, PHONE, 508.0, 0.0, 22.0, Pose { cx: 208.0 - drift, cy: lerp(900.0, 330.0, spr(t, 34.36, 0.55, 0.82)) + 600.0 * away, k: 0.92, yaw: 0.5, roll: -0.10, a: 0.95 })
+        device(mut st, mut v, "h2", r.p[3], 100.0, 236.0, PHONE, 508.0, 0.0, 22.0, Pose { cx: 752.0 + drift, cy: lerp(900.0, 330.0, spr(t, 34.36, 0.55, 0.82)) + 600.0 * away, k: 0.92, yaw: -0.5, roll: 0.10, a: 0.95 })
+        device(mut st, mut v, "h0", r.p[1], 2.0, 236.0, PHONE, 508.0, 0.0, 22.0, Pose { cx: 480.0, cy: lerp(880.0, 300.0, spr(t, 34.26, 0.55, 0.82)) + 600.0 * away, k: 1.04 })
+        shade(mut st, mut v, 0.72 * spr(t, 34.26, 0.55, 0.82) * (1.0 - away))
+        slam(mut st, v, r.w[23], 230.0, Cue { x: 480.0, y: 352.0, at: 34.24, off: 35.66 }, t)
+        gold_rule(mut st, mut v, "gr", 480.0, 386.0, 560.0, out3(t, 34.5, 0.4) * (1.0 - away))
+        return
+    }
+    // 14  You type, and it's there.
+    if t < 37.89950 {
+        let u = t - 35.86
+        let f = clip(t, 36.1, 66.0, 1.3)
+        device(mut st, mut v, "d14", r.p[0], f, 400.0, 2.163, 505.0, 62.0, 30.0, Pose { cx: 648.0 - 6.0 * u, cy: lerp(700.0, 336.0, spr(t, 35.86, 0.42, 0.86)), k: 1.12 + 0.02 * u, yaw: -0.36 + 0.05 * u, pitch: 0.10, roll: 0.045 })
+        word(mut st, v, r.w[24], 84.0, Cue { x: 54.0, y: 236.0, at: 35.9, align: 0.0 }, t)
+        word(mut st, v, r.w[25], 84.0, Cue { x: 54.0, y: 330.0, at: 36.93, align: 0.0 }, t)
+        label(mut st, mut v, "the app, recorded", sm(t, 36.0, 36.2))
+        return
+    }
+    // 15  Five things, a cut each.
+    if t < 43.09950 {
+        let at = [37.9f32, 38.9995, 39.6828, 40.3661, 41.2828, 43.1]
+        let k = 0u64
+        for i in 0..5 { if t >= at[i] { k = i } }
+        let u = t - at[k]
+        let side: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+        let frame = if k == 0 { clip(t, at[0], 16.0, 1.2) } else if k == 1 { clip(t, at[1], 34.0, 1.5) } else if k == 2 { clip(t, at[2], 84.0, 3.3) } else if k == 3 { clip(t, at[3], 40.0, 1.0) } else { clip(t, 42.18, 94.0, 1.0) }
+        let which = [2u64, 5u64, 6u64, 7u64, 3u64]
+        let pan = [150.0f32, 170.0, 116.0, 0.0, 150.0]
+        let foot = k == 3
+        let ratio: f32 = if k == 4 { 2.163 } else { PHONE }
+        let w: f32 = 380.0
+        let pn = if foot { w * ratio - 505.0 } else { pan[k] }
+        let slide = out3(t, at[k], 0.32)
+        device(mut st, mut v, "d15", r.p[which[k]], frame, w, ratio, 505.0, pn, 28.0, Pose { cx: 480.0 + side * (190.0 + 120.0 * (1.0 - slide)), cy: 276.0, k: 1.10 + 0.03 * u, yaw: side * -0.34 + side * 0.06 * u, pitch: 0.05, roll: side * 0.04 })
+        let x: f32 = if side > 0.0 { 46.0 } else { 914.0 }
+        let big: f32 = if k == 2 { 0.78 } else { 1.0 }
+        word(mut st, v, r.w[26 + k], 130.0, Cue { x, y: 322.0, at: if k == 4 { 42.12 } else { at[k] }, align: if side > 0.0 { 0.0 } else { 1.0 }, scale: big, gap: 0.012 }, t)
+        if k == 4 { mono(mut st, mut v, "even", "it even does the", 50.0, 178.0, 20.0, rgba(DIM, ui.clamp01(u * 5.0))) }
+        return
+    }
+    // 16  And yes. FOLDERS.
+    if t < 45.71617 {
+        word(mut st, v, r.w[31], 70.0, Cue { x: 480.0, y: 290.0, at: 43.26, off: 44.15 }, t)
+        if t > 44.3 {
+            let z = spr(t, 44.36, 0.5, 0.8)
+            device(mut st, mut v, "d16", r.p[4], clip(t, 44.33, 24.0, 1.0), 380.0, PHONE, 505.0, lerp(0.0, 318.0, sm(t, 44.62, 45.25)), 28.0, Pose { cx: 480.0, cy: lerp(800.0, 452.0, z), k: 1.10, pitch: -0.30 })
+            shade(mut st, mut v, 0.35)
+            slam(mut st, v, r.w[8], 150.0, Cue { x: 480.0, y: 190.0, at: 44.42, scale: 1.46 }, t)
+            tick(mut st, mut v, "tf", 868.0, 282.0, 1.9, out3(t, 44.95, 0.3), 1.0)
+        }
+        return
+    }
+    // 17  Two thousand notes.
+    if t < 49.29950 {
+        let u = t - 45.72
+        let f = if t < 46.9 { clip(t, 46.7, 20.0, 1.0) } else { clip(t, 47.1, 44.0, 0.72) }
+        device(mut st, mut v, "d17", r.p[1], f, 350.0, PHONE, 505.0, if t < 46.9 { 0.0 } else { lerp(0.0, 350.0 * PHONE - 505.0, 0.0) }, 28.0, Pose { cx: 716.0, cy: lerp(760.0, 290.0, spr(t, 45.74, 0.42, 0.85)), k: 1.10 + 0.012 * u, yaw: -0.30 + 0.03 * u, pitch: 0.04, roll: 0.03 })
+        word(mut st, v, r.w[32], 96.0, Cue { x: 48.0, y: 190.0, at: 45.86, align: 0.0 }, t)
+        if t > 47.05 { typed(mut st, mut v, t) }
+        slam(mut st, v, r.w[33], 170.0, Cue { x: 50.0, y: 408.0, at: 48.24, align: 0.0 }, t)
+        note_l(mut st, mut v, "src", "one search in 2,000 notes", 54.0, 436.0, t - 48.4)
+        note_l(mut st, mut v, "src2", "project benchmark, 2.3 GHz server CPU", 54.0, 456.0, t - 48.4)
+        label(mut st, mut v, "the app, recorded", 1.0)
+        return
+    }
+    // 18  No signal.
+    if t < 51.69950 {
+        let f = clip(t, 49.4, 130.0, 0.95)
+        device(mut st, mut v, "d18", r.p[0], f, 380.0, 2.163, 505.0, 130.0, 28.0, Pose { cx: 262.0, cy: lerp(740.0, 320.0, spr(t, 49.32, 0.42, 0.85)), k: 1.10, yaw: 0.32, pitch: 0.06, roll: -0.03 })
+        word(mut st, v, r.w[34], 104.0, Cue { x: 914.0, y: 216.0, at: 49.4, align: 1.0 }, t)
+        word(mut st, v, r.w[35], 78.0, Cue { x: 914.0, y: 420.0, at: 50.56, align: 1.0, gold: true }, t)
+        // Four bars, going out one at a time.
+        st.layer_begin(v, bloodshot.gpu.LayerTransform {})
+        glow_fx(mut st, RED, 0.8)
+        for k in 0..4 {
+            let kk = 3 - k
+            let g = in3(t, 49.72 + 0.13 * k.to_f32(), 0.45)
+            let h = 22.0 + 20.0 * kk.to_f32()
+            let c = if g > 0.0 { bloodshot.mix_color(RED, DEEP, g) } else { RED }
+            let _ = bloodshot.draw_panel_spec(mut v, "sg$kk", ui.Rect.new(740.0 + kk.to_f32() * 44.0, 334.0 - h + 300.0 * g, 30.0, h), bloodshot.PanelSpec { radius: 5.0, fill: rgba(c, 1.0 - g) })
+        }
+        st.layer_end(v)
+        return
+    }
+    // 19  Two devices, one line.
+    if t < 56.01617 {
+        let f = clip(t, 54.42, 130.0, 1.0)
+        let inn = spr(t, 51.72, 0.45, 0.85)
+        let close = sm(t, 52.0, 54.2)
+        let pl = Pose { cx: lerp(1400.0, 652.0, inn) - 14.0 * close, cy: 232.0, k: 0.96 + 0.05 * close, yaw: -0.24 + 0.06 * close, pitch: 0.05, zoom: 1.66, px: 370.0 }
+        let pp = Pose { cx: lerp(-300.0, 206.0, inn), cy: 312.0, k: 1.0 + 0.05 * close, yaw: 0.26 - 0.06 * close, pitch: 0.04, roll: -0.02 }
+        device(mut st, mut v, "lap", r.p[9], f, 560.0, 0.625, 400.0, 0.0, 14.0, pl)
+        device(mut st, mut v, "pho", r.p[8], f, 330.0, PHONE, 505.0, 40.0, 26.0, pp)
+        if t < 54.4 {
+            st.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: sm(t, 52.0, 52.3) * (0.55 + 0.45 * blink(t)) })
+            mono_mid(mut st, mut v, "off1", "offline", 206.0, 440.0, 16.0, RED)
+            mono_mid(mut st, mut v, "off2", "offline", 652.0, 372.0, 16.0, RED)
+            st.layer_end(v)
+        }
+        // The thread that joins them, one line under both sentences.
+        let th = sm(t, 54.0, 54.5)
+        if th > 0.0 {
+            st.layer_begin(v, bloodshot.gpu.LayerTransform {})
+            glow_fx(mut st, GOLD, 1.0)
+            let sk = bloodshot.Sketch.new()
+            let a0 = on_glass(330.0, 505.0, pp, 16.0, 213.0)
+            let a1 = on_glass(330.0, 505.0, pp, 198.0, 213.0)
+            let b0 = on_glass(560.0, 400.0, pl, 42.0, 217.0)
+            let b1 = on_glass(560.0, 400.0, pl, 220.0, 217.0)
+            let gold = ui.canvas.StrokeStyle { width: 3.2, ink: GOLD, caps: 1u32 }
+            sk.line(a0, a1, ui.canvas.StrokeStyle { s1: ui.clamp01(th * 3.0), ..gold })
+            if th > 0.333 { sk.cubic(a1, pt(a1.x + 70.0, a1.y + 2.0), pt(b0.x - 70.0, b0.y - 2.0), b0, ui.canvas.StrokeStyle { s1: ui.clamp01(th * 3.0 - 1.0), ..gold }) }
+            if th > 0.666 { sk.line(b0, b1, ui.canvas.StrokeStyle { s1: ui.clamp01(th * 3.0 - 2.0), ..gold }) }
+            ink(mut v, "thr", move sk)
+            st.layer_end(v)
+        }
+        word(mut st, v, r.w[36], 96.0, Cue { x: 640.0, y: 516.0, at: 54.42, gold: true }, t)
+        return
+    }
+    // 20  Struck out, one by one.
+    if t < 60.19950 {
+        let at = [56.12f32, 57.22, 58.68]
+        let ys = [168.0f32, 288.0, 408.0]
+        let ks = [1.0f32, 1.0, 0.9]
+        let hits = [56.72f32, 57.92, 59.5]
+        for k in 0..3 {
+            word(mut st, v, r.w[37 + k], 92.0, Cue { x: 480.0, y: ys[k], at: at[k], off: 60.0, scale: ks[k] }, t)
+            let on = out3(t, hits[k], 0.22)
+            if on > 0.0 {
+                let hw = r.w[37 + k].width_pt * 0.5 * ks[k] + 22.0
+                st.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: 1.0 - sm(t, 60.0, 60.2) })
+                glow_fx(mut st, GOLD, 1.0)
+                let sk = bloodshot.Sketch.new()
+                sk.bezier(pt(480.0 - hw, ys[k] - 22.0), pt(480.0, ys[k] - 44.0), pt(480.0 + hw, ys[k] - 32.0), ui.canvas.StrokeStyle { width: 7.0, ink: GOLD, s0: 0.0, s1: on, caps: 1u32 })
+                ink(mut v, "st$k", move sk)
+                st.layer_end(v)
+            }
+        }
+        return
+    }
+    finale(r, mut st, mut v, t)
+}
+
+priv fn note_l(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, text: str, x: f32, y: f32, since: f32) {
+    let a = ui.clamp01(since / 0.18)
+    if a > 0.01 { mono(mut st, mut v, key, text, x, y, 14.0, rgba(DIM, a)) }
+}
+
+priv fn typed(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    let s = "searched before you finish the wo"
+    let n = std.num.min<f32>(s.len.to_f32(), (t - 47.05) / 0.036).to_u64()
+    mono(mut st, mut v, "ty", s[0..n], 54.0, 224.0, 20.0, PALE)
+    caret(mut st, mut v, "cty", 54.0 + n.to_f32() * 12.0 + 4.0, 247.0, 24.0, 1.0, 0.0)
+}
+
+priv fn shade(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, a: f32) {
+    if a <= 0.01 { return }
+    st.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: a })
+    let _ = bloodshot.draw_panel_spec(mut v, "shade", ui.Rect.new(0.0, 0.0, 960.0, 540.0), bloodshot.PanelSpec { fill: NIGHT })
+    st.layer_end(v)
+}
+priv fn gold_rule(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, w: f32, on: f32) {
+    if on <= 0.01 { return }
+    st.layer_begin(v, bloodshot.gpu.LayerTransform {})
+    glow_fx(mut st, GOLD, 1.0)
+    let _ = bloodshot.draw_panel_spec(mut v, key, ui.Rect.new(x - w * 0.5 * on, y, w * on, 6.0), bloodshot.PanelSpec { radius: 3.0, fill: GOLD })
+    st.layer_end(v)
+}
+
+/// Loose pages, gathered and tied.
+priv fn finale(r: Film, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    let settle = sm(t, 63.3, 64.0)
+    let wx = lerp(480.0, 268.0, settle)
+    let wy = lerp(346.0, 336.0, settle)
+    let k = lerp(1.0, 0.86, settle)
+    let pull = in3(t, 61.7, 0.72)
+    let snap = spr(t, 62.42, 0.32, 0.55)
+    let order = [0u64, 4u64, 1u64, 3u64, 2u64]
+    for j in 0..5 {
+        let i = order[j]
+        let s = i.to_f32() - 2.0
+        let inn = spr(t, 60.25 + 0.09 * j.to_f32(), 0.6, 0.86)
+        // Loose first: adrift, each its own way. Then the thread pulls them to one waist.
+        let lx = 480.0 + s * 178.0 + 6.0 * std.f32.sin(t * 1.4 + s)
+        let ly = 268.0 + 26.0 * std.f32.sin(s * 2.1 + 1.0) + 7.0 * std.f32.sin(t * 1.7 + s * 2.0)
+        let lr = s * 7.0 + 12.0 * std.f32.sin(s * 3.3) + 2.0 * std.f32.sin(t + s)
+        let fan = s * 25.0 * (1.0 + 0.16 * (1.0 - snap) * pull)
+        let w: f32 = 168.0
+        let h: f32 = 319.0
+        // The page is drawn upright with its waist on the canvas middle.
+        let ax: f32 = 480.0
+        let ay: f32 = 346.0
+        let gx = lerp(lx - 480.0, wx - 480.0, pull)
+        let gy = lerp(ly - 236.0, wy - 346.0, pull)
+        let size = lerp(0.92, 1.0, pull) * k
+        st.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: ax, anchor_y: lerp(236.0, ay, pull), rotate_deg: lerp(lr, fan, pull), sx: size, sy: size
+            tx: gx, ty: gy + 620.0 * (1.0 - inn), opacity: ui.clamp01(inn * 1.4) })
+        let top: f32 = ay - 219.0
+        st.image((i + 2).to_u32(), ui.Rect.new(ax - w * 0.5 - 30.0, top - 30.0, w + 60.0, h + 60.0), 1.0)
+        st.layer_end(v)
+    }
+    // The thread: it runs in, goes round, and becomes the band.
+    let run = sm(t, 61.35, 62.1)
+    if run > 0.0 && snap < 0.98 {
+        st.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: 1.0 - ui.clamp01(snap) })
+        glow_fx(mut st, GOLD, 1.1)
+        let sk = bloodshot.Sketch.new()
+        let squeeze = lerp(420.0, 100.0, pull)
+        sk.bezier(pt(-20.0, 420.0), pt(20.0, 356.0), pt(480.0 - squeeze, 346.0), ui.canvas.StrokeStyle { width: 5.0, ink: GOLD, s0: pull, s1: ui.clamp01(run * 2.0) })
+        sk.bezier(pt(480.0 - squeeze, 346.0), pt(480.0, 346.0 + 80.0 * (1.0 - pull)), pt(480.0 + squeeze, 346.0), ui.canvas.StrokeStyle { width: 5.0 + 9.0 * pull, ink: GOLD, s0: 0.0, s1: ui.clamp01(run * 2.0 - 1.0) })
+        ink(mut v, "wrap", move sk)
+        st.layer_end(v)
+    }
+    if t > 62.42 {
+        let bw = (214.0 + 60.0 * (1.0 - snap)) * k
+        let bh = 40.0 * k * ui.clamp01(snap * 1.2)
+        st.layer_begin(v, bloodshot.gpu.LayerTransform {})
+        glow_fx(mut st, GOLD, 0.35 + 0.9 * (1.0 - ui.clamp01((t - 62.42) / 0.6)))
+        let _ = bloodshot.draw_panel_spec(mut v, "band", ui.Rect.new(wx - bw * 0.5, wy - bh * 0.5, bw, bh), bloodshot.PanelSpec { radius: 9.0 * k, fill: GOLD })
+        let _ = bloodshot.draw_panel_spec(mut v, "band2", ui.Rect.new(wx - bw * 0.5 + 2.0, wy + bh * 0.14, bw - 4.0, bh * 0.34), bloodshot.PanelSpec { radius: 6.0 * k, fill: GOLD2 })
+        st.layer_end(v)
+    }
+    if t < 63.6 { word(mut st, v, r.w[40], 56.0, Cue { x: 480.0, y: 516.0, at: 61.93, off: 63.2 }, t) }
+    // End card.
+    word(mut st, v, r.w[23], 230.0, Cue { x: 510.0, y: 256.0, at: 63.62, align: 0.0, scale: 0.62 }, t)
+    let ex = 512.0
+    note_l2(mut st, mut v, "e1", "/ʃiːf/  noun. a bundle of pages.", ex, 292.0, 17.0, PALE, t - 63.75)
+    note_l2(mut st, mut v, "e1b", "(i had to look it up too.)", ex, 316.0, 13.0, DIM, t - 63.95)
+    note_l2(mut st, mut v, "e2", "free. open source. no account.", ex, 346.0, 15.0, DIM, t - 64.75)
+    note_l2(mut st, mut v, "e3", "Android  Linux  Windows  macOS", ex, 370.0, 15.0, DIM, t - 64.9)
+    note_l2(mut st, mut v, "e4", "github.com/AQSAMAworks/sheaf", ex, 408.0, 18.0, GOLD, t - 65.1)
+    if t > 65.3 { caret(mut st, mut v, "ce", ex + 28.0 * 10.8 + 8.0, 430.0, 22.0, blink(t - 65.3), 0.0) }
+}
+priv fn note_l2(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, text: str, x: f32, y: f32, size: f32, c: ui.Color, since: f32) {
+    let a = ui.clamp01(since / 0.25)
+    if a > 0.01 { mono(mut st, mut v, key, text, x, y + 6.0 * (1.0 - a), size, rgba(c, a)) }
+}
+
+impl bloodshot.Painter for Film {
+    fn draw(r: Film, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = bloodshot.secs(sample.t_ns)
+        let root = v.style(ui.Style { bg: .Some(NIGHT) })
+        v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            // The room breathes like a pulse.
+            let beat = t * 1.2 - std.f32.floor(t * 1.2)
+            let lub = std.f32.exp(0.0 - beat * 7.0) + 0.6 * (if beat > 0.28 { std.f32.exp(0.0 - (beat - 0.28) * 8.0) } else { 0.0 })
+            let hush = if during(t, 31.42, 34.24) { 0.25 } else { 1.0 }
+            stage.image(1u32, ui.Rect.new(0.0, 0.0, 960.0, 540.0), hush * (0.62 + 0.30 * ui.clamp01(lub)) * sm(t, 0.0, 0.5))
+            if t < 34.19950 { act_one(r, mut stage, mut v, t) } else { act_two(r, mut stage, mut v, t) }
+            let end = sm(t, END_S - 0.5, END_S - 0.05)
+            if end > 0.0 { shade(mut stage, mut v, end) }
+        }
+    }
+}
+
+pub fn film(move p: Vec<bloodshot.VideoPlate>) -> bloodshot.Scene<Film> needs { std.sys.Fs, std.sys.Stdio, bloodshot.TextHost, bloodshot.Host } fails { bloodshot.Error } {
+    if !bloodshot.register_font_file("assets/sheaf/newsreader_bold.ttf", 16u8) || !bloodshot.register_font_file("assets/fonts/ibm-plex-mono-400.ttf", MONO) {
+        fail bloodshot.err(bloodshot.ErrorKind.Host, "fonts")
+    }
+    let texts = ["I just wanted a notes app.", "APPLE NOTES", "wants an iPhone", "SAMSUNG NOTES", "wants a Galaxy", "KEEP", "NOTION", "has no", "FOLDERS", "CRAWLS."
+        "OBSIDIAN", "SECOND JOB", "JOPLIN", "Open source.", "So I kept looking.", "LONG", "Fast", "Native", "Open source", "Everything, in one app", "Nobody had made it?", "Ridiculous.", "So. I made it.", "SHEAF"
+        "You type,", "it’s there.", "Lists", "Tables", "Drawings", "Voice", "maths.", "And yes.", "2,000 notes", "2.1 ms", "No signal?", "It doesn’t care.", "It keeps both.", "Account", "Subscription", "Somebody else’s computer", "a bundle of pages.", "I had to look it up, too.", "for a very", "time."]
+    let sizes = [74.0f32, 120.0, 44.0, 108.0, 44.0, 150.0, 150.0, 60.0, 150.0, 190.0
+        130.0, 130.0, 130.0, 90.0, 80.0, 190.0, 84.0, 84.0, 84.0, 84.0, 84.0, 170.0, 74.0, 230.0
+        96.0, 96.0, 150.0, 150.0, 140.0, 150.0, 140.0, 84.0, 100.0, 170.0, 108.0, 78.0, 82.0, 96.0, 96.0, 96.0, 56.0, 44.0, 50.0, 50.0]
+    let w: Vec<bloodshot.DisplayLine> = []
+    for i in 0..texts.len {
+        let ln = bloodshot.DisplayLine.shape(texts[i], bloodshot.DisplayFace { slot: 16u8, size_pt: sizes[i], squeeze: 0.8 })?
+        std.sys.Stdio.eprintln("$i ${texts[i]} tris ${ln.layout.triangles.len()} w ${ln.width_pt}")
+        w.push(move ln)
+    }
+    let images: Vec<bloodshot.ImageSpec> = [bloodshot.ImageSpec { slot: 1u32, path: "assets/sheaf/bg.png" }]
+    let pages = ["p2", "p4", "p1", "p6", "p3"]
+    for i in 0..5 { images.push(bloodshot.ImageSpec { slot: (i + 2).to_u32(), path: "assets/sheaf/${pages[i]}g.png" }) }
+    for i in 0..6 { images.push(bloodshot.ImageSpec { slot: (i + 10).to_u32(), path: "assets/sheaf/f$i.png" }) }
+    let cuts: Vec<u64> = []
+    for c in [3.36f32, 5.52, 7.64, 10.0, 11.72, 13.9, 15.92, 18.88, 20.36, 24.2, 28.5, 31.42, 34.2, 35.86, 37.9, 39.0, 39.68, 40.36, 41.28, 43.1, 45.72, 49.3, 51.7, 56.02, 60.2] { cuts.push((c * 60.0 + 0.5).to_u64() * 1000000000 / 60) }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Search")
+    seq.seek(bloodshot.ms(34200))
+    let _ = seq.beat("Sheaf")
+    let dur = (END_S * 1000.0).to_u64()
+    seq.seek(bloodshot.ms(dur))
+    bloodshot.Scene<Film> {
+        title: "Sheaf", duration_ns: bloodshot.ms(dur), tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec { shutter_samples: bloodshot.SubSamples(8u8), ..bloodshot.CanvasSpec.hd1080p60() }
+        rig: Film { w: move w, p: move p }
+        images: move images, cuts: move cuts, auto_glide: true
+        fonts: [bloodshot.FontSpec { slot: MONO, spec: "assets/fonts/ibm-plex-mono-400.ttf" }]
+        audio: []
+    }
+}
+
+priv fn go() -> u8 needs { std.sys.Fs, std.sys.Stdio, bloodshot.TextHost, bloodshot.Host, bloodshot.FilmHost } fails { bloodshot.Error } {
+    let s0 = bloodshot.VideoSource.open("assets/sheaf/v/type.mp4")?
+    defer s0.close()
+    let s1 = bloodshot.VideoSource.open("assets/sheaf/v/search.mp4")?
+    defer s1.close()
+    let s2 = bloodshot.VideoSource.open("assets/sheaf/v/list.mp4")?
+    defer s2.close()
+    let s3 = bloodshot.VideoSource.open("assets/sheaf/v/sums.mp4")?
+    defer s3.close()
+    let s4 = bloodshot.VideoSource.open("assets/sheaf/v/folders.mp4")?
+    defer s4.close()
+    let s5 = bloodshot.VideoSource.open("assets/sheaf/v/table.mp4")?
+    defer s5.close()
+    let s6 = bloodshot.VideoSource.open("assets/sheaf/v/draw.mp4")?
+    defer s6.close()
+    let s7 = bloodshot.VideoSource.open("assets/sheaf/v/voice.mp4")?
+    defer s7.close()
+    let s8 = bloodshot.VideoSource.open("assets/sheaf/v/merge_phone.mp4")?
+    defer s8.close()
+    let s9 = bloodshot.VideoSource.open("assets/sheaf/v/merge_laptop.mp4")?
+    defer s9.close()
+    let p: Vec<bloodshot.VideoPlate> = [s0.plate(), s1.plate(), s2.plate(), s3.plate(), s4.plate(), s5.plate(), s6.plate(), s7.plate(), s8.plate(), s9.plate()]
+    bloodshot.run_cli(film(move p)?)
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { go()? } catch {
+            e => { std.sys.Stdio.eprintln("sheaf: ${e.detail}"); 1u8 }
+        }
+    }
+}
