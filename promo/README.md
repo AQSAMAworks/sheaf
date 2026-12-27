@@ -14,7 +14,7 @@ written in `sound/music.py`.
 | `sound/narration.flac`, `timeline.json` | The voice, and when each word is said. |
 | `sound/music.py` | Score, effects and mix. The film's words get the room: everything else ducks under them. |
 | `footage/Footage.kt`, `blood_lut.py` | How the clips were made. |
-| `notes/` | What went wrong while making it, and what to draw the next one with. |
+| `notes/` | What went wrong while making each part, and what to draw the next one with. |
 | `segments.txt` | How the film is cut up to render, and how many shutter samples each piece gets. |
 
 ## Rendering
@@ -86,6 +86,7 @@ What it claims:
 - Joplin's conflict copy is from [its own help](https://joplinapp.org/help/apps/conflict). Obsidian's 10,683 plugins are
   [a count of 21 November 2026](https://forum.obsidian.md/t/there-are-10-683-plugins-as-of-2026-11-21-feeling-sad-and-overwhelmed/118891).
 - What Sheaf lacks is said as it is: no iPhone app, no encryption of its own in sync, no writing together live, no plugins.
-- The tangled graph is drawn for the film, not taken from Obsidian. The tidy one is a sketch and says so: only "Linked
-  from" is in the app today.
+- The tangled graph is drawn for the film, not taken from Obsidian. The tidy one is a sketch and says so. It was drawn before
+  the Map (`Experiment.NoteMap`) came into the app, an experiment that is off by default: the Map gathers what a note goes
+  with and says why, as the sketch does, but it is paper on islands and not points on lines.
 - IBM Plex Mono is by IBM (OFL), unchanged.

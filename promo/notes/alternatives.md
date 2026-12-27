@@ -1,7 +1,8 @@
 # Instead of Bloodshot
 
 Looked up and tried on 27 December 2026. The question: what should draw the next film like this one, with glowing type, the
-app's screens in perspective, a voice, and usually no graphics card?
+app's screens in perspective, a voice, and usually no graphics card? For a film in three dimensions like part two, see
+[alternatives-3d.md](alternatives-3d.md).
 
 ## In short
 
@@ -41,7 +42,7 @@ the other two include starting up and encoding. With a graphics card the order c
 | [Revideo](https://github.com/midrender/revideo) | MIT | TypeScript, made to render without a window; still updated (0.11.0, July 2026) | Small; tied to Midrender's product; telemetry on by default |
 | [Motion Canvas](https://github.com/motion-canvas/motion-canvas) | MIT | Pleasant to time to a voice, good editor | Last full release December 2024 |
 | [Manim](https://pypi.org/project/manim/) | MIT | Explaining mathematics | Wrong look and tools for a product film |
-| [Blender](https://pypi.org/project/bpy/) | GPL-3.0 | Real 3D, scripted in Python, mature | EEVEE is reported to need a graphics card and Cycles is slow without one; much work for flat type |
+| [Blender](https://pypi.org/project/bpy/) | GPL-3.0 | Real 3D, scripted in Python, mature | Slow without a graphics card, in EEVEE as in Cycles ([measured](alternatives-3d.md)); much work for flat type |
 | [Cavalry](https://cavalry.studio/) | Closed, [free since April 2026](https://www.cgchannel.com/2026/04/canva-makes-motion-graphics-and-animation-app-cavalry-free/) | The best of these for a person designing by hand | macOS and Windows only; an app, not code |
 
 Young engines without a browser, worth another look in half a year; none was tried:

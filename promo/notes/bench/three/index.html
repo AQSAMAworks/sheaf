@@ -1,0 +1,34 @@
+<!doctype html>
+<style>body { margin: 0; background: #000 }</style>
+<script type="importmap">{"imports": {"three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// A frame of a part-two scene (export.py) drawn by three.js: lamps, bloom, and a mirror for the floor.
+import * as T from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+RectAreaLightUniformsLib.init();
+const W = 1600, H = 900, parts = await (await fetch(new URLSearchParams(location.search).get('scene') + '.json')).json();
+const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }), scene = new T.Scene();
+renderer.setSize(W, H); renderer.toneMapping = T.ACESFilmicToneMapping; document.body.append(renderer.domElement); scene.background = new T.Color(0);
+let camera;
+// Place things by position and rotation: Reflector clones the camera, and one with matrixAutoUpdate off mirrors nothing.
+const place = (o, m) => { new T.Matrix4().set(...m.flat()).decompose(o.position, o.quaternion, o.scale); scene.add(o) };
+for (const p of parts) {
+  if (p.kind == 'camera') place(camera = new T.PerspectiveCamera(2 * Math.atan(Math.tan(p.fov / 2) * H / W) * 180 / Math.PI, W / H, .1, 200), p.m);
+  else if (p.kind == 'light') place(new T.RectAreaLight(new T.Color(...p.color), p.energy / (p.w * p.h * Math.PI), p.w, p.h), p.m);
+  else if (p.t.length == 2) { const floor = new Reflector(new T.PlaneGeometry(60, 60), { textureWidth: W / 2, textureHeight: H / 2, color: 0xbcbcbc }); floor.position.z = p.v[0][2]; scene.add(floor) }
+  else {
+    let g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p.v.flat(), 3)); g.setIndex(p.t.flat()); g = g.toNonIndexed(); g.computeVertexNormals();
+    scene.add(new T.Mesh(g, p.glow ? new T.MeshBasicMaterial({ color: new T.Color(...p.glow) }) : new T.MeshStandardMaterial({ color: new T.Color(...p.color), metalness: p.metal, roughness: p.rough, side: T.DoubleSide })));
+  }
+}
+const all = new EffectComposer(renderer);
+all.addPass(new RenderPass(scene, camera)); all.addPass(new UnrealBloomPass(new T.Vector2(W, H), .35, .6, .6)); all.addPass(new OutputPass());
+// Reading a pixel back makes the clock wait for the picture.
+window.draw = () => { all.render(); renderer.getContext().readPixels(0, 0, 1, 1, 6408, 5121, new Uint8Array(4)) };
+window.ready = true;
+</script>
