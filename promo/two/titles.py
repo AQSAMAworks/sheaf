@@ -83,7 +83,7 @@ def words(text, times, x, y, size, off, align=0., gold=(), face=BOLD, gap=.016, 
     """One line whose words come at `times`. x and y (its baseline) may move: give functions of time as `at`."""
     toks = text.split(" "); assert len(toks) == len(times), (text, times); g, w = shape(face, size, text); starts = np.cumsum([0] + [len(k) + 1 for k in toks]); at = x if callable(x) else (lambda t: (x, y))
     def draw(pg, t):
-        cx, cy = at(t); cx -= w * align; seen = {}
+        cx, cy = at(t); cx -= w * align; cx = min(cx, WIDE - 36 - w) if 0 < cx < WIDE else cx; seen = {}
         for gid, gx, gy, cl in g:
             i = int(np.searchsorted(starts, cl, "right") - 1); n = seen.get(i, 0); seen[i] = n + 1; s = t - times[i] - gap * n + .05
             if s <= 0: continue
@@ -120,8 +120,8 @@ def sheet():
     cut = {n: (a / 60, b / 60) for n, (a, b) in CUTS.items()}; e = lambda n: cut[n][1] - .16
     # open: a caret waits, as it did at the end of part one.
     ITEMS.append((0, 1.2, lambda pg, t: bar(pg, 160, 520, 6, 96, 1 if t < .35 or .75 < t < 1.12 else 0)))
-    h = W("02", "open"); say("01", 0, 2, 150, 520, 100, h - .95); say("01", 2, 5, 150, 625, 100, h - .92)
-    say("02", 0, 5, 1240, 470, 84, h + .34); say("02", 5, 9, 1240, 580, 100, h + .42, gold=(1, 2, 3))
+    h = W("02", "open"); say("01", 0, 2, 110, 520, 88, h - .95); say("01", 2, 5, 110, 615, 88, h - .92)
+    say("02", 0, 5, 1240, 470, 84, h + .34, ink=PALE); say("02", 5, 9, 1240, 580, 100, h + .42, gold=(1, 2, 3), ink=PALE)
     off = e("open")
     for k in ("Kotlin", "Rust", "SQLite"):
         t0 = W("04", k); words(k, [t0 - .03], mark("open", k.lower(), 0, -14), 0, 64, off, .5, gold=(0,) if k == "SQLite" else ())
@@ -129,9 +129,9 @@ def sheet():
     # pair
     off = e("pair"); say("05", 0, 2, 960, 160, 120, off, .5); say("05", 2, 7, 960, 245, 60, off, .5, gold=(1, 4)); note("Android and desktop. The app, recorded.", 960, 1020, W("05", "Your", 1), off, align=.5)
     # tree
-    g = W("03", "tree") - .1; say("03", 0, 2, 150, 460, 100, g); say("03", 2, 6, 150, 570, 84, g, gold=(1, 2, 3)); r = W("03", "remembers"); off = e("tree")
-    say("03", 13, 15, 1330, 890, 84, off); say("03", 15, 19, 1330, 972, 66, off, gold=(0, 1, 2, 3)); note("every edit is kept", 1332, 1022, W("03", "how"), off)
-    say("03", 6, 12, 960, 95, 62, r - .15, .5)
+    g = W("03", "tree") - .1; say("03", 0, 2, 110, 460, 100, g); say("03", 2, 6, 110, 570, 84, g, gold=(1, 2, 3)); r = W("03", "remembers"); off = e("tree")
+    say("03", 13, 15, 1330, 130, 84, off); say("03", 15, 19, 1330, 212, 66, off, gold=(0, 1, 2, 3)); note("every edit is kept", 1332, 262, W("03", "how"), off)
+    say("03", 6, 9, 110, 130, 76, r + .25); say("03", 9, 12, 110, 212, 76, r + .25, gold=(1, 2))
     # line
     off = e("line"); say("06", 0, 3, 110, 150, 92, W("06", "Just") - .1); say("06", 3, 7, 110, 250, 92, W("06", "Just") - .1, gold=(1, 2)); say("06", 7, 10, 110, 200, 116, off, gold=(0, 1, 2)); note("lines redrawn: 1. A test fails if it is ever more.", 112, 262, W("06", "Just") + .1, off)
     # tunnel
@@ -149,19 +149,19 @@ def sheet():
     # thumb
     b = W("13", "because") - .1; off = e("thumb"); say("13", 0, 2, 110, 420, 92, off); say("13", 2, 6, 110, 520, 66, off, gold=(2, 3)); say("13", 6, 8, 110, 690, 60, off); say("13", 8, 12, 110, 768, 60, off, gold=(1, 2))
     # pace
-    off = e("pace"); say("14", 0, 3, 90, 915, 62, off); say("14", 3, 6, 90, 985, 62, off); say("14", 6, 9, 1390, 900, 50, off); say("14", 9, 10, 1390, 1005, 110, off, gold=(0,)); note("PACE = 1.2f", 92, 1034, W("14", "sets"), off)
+    off = e("pace"); say("14", 0, 3, 90, 915, 56, off, ink=PALE); say("14", 3, 6, 90, 985, 56, off, ink=PALE); say("14", 6, 9, 1390, 900, 50, off, ink=PALE); say("14", 9, 10, 1390, 1005, 110, off, gold=(0,)); note("PACE = 1.2f", 92, 1034, W("14", "sets"), off)
     # better
     off = e("better"); say("15", 0, 3, 210, 330, 100, off)
     # yes
     off = e("yes"); t1 = W("16", "Yes"); capt = [("No account", W("16", "account") - .22), ("No lock-in", W("16", "lock-in") - .24), ("Both edits kept", W("16", "Both"))]
-    for i, (c, t0) in enumerate(capt): k = len(c.split(" ")); words(c, [t0 - .03 + .16 * q for q in range(k)], mark("yes", f"yes{i}", 0, 84), 0, 58, off, .5)
+    for i, (c, t0) in enumerate(capt): k = len(c.split(" ")); words(c, [t0 - .03 + .16 * q for q in range(k)], mark("yes", f"yes{i}", 0, 84), 0, 58, off, .5, ink=PALE)
     note("Markdown out, any time", mark("yes", "yes1", 0, 128), 0, t1 - .3, off, align=.5, size=24, color=PALE); say("16", 7, 10, 960, 210, 140, off, .5, gold=(0, 1, 2))
     # no
     f = W("18", "There's") - .1; off = e("no"); say("17", 0, 4, 960, 230, 116, f, .5, gold=(2,)); capt = [("No iPhone app", W("18", "iPhone") - .1), ("Not encrypted by Sheaf", W("18", "encrypted") - .1), ("No writing together, live", W("18", "write") - .1)]
-    for i, (c, t0) in enumerate(capt): k = len(c.split(" ")); words(c, [t0 + .15 * q for q in range(k)], mark("no", f"no{i}", 0, 84), 0, 50, off, .5)
+    for i, (c, t0) in enumerate(capt): k = len(c.split(" ")); words(c, [t0 + .15 * q for q in range(k)], mark("no", f"no{i}", 0, 84), 0, 50, off, .5, ink=PALE)
     note("your folder is only as private as where it lives", mark("no", "no1", 0, 126), 0, W("18", "Sheef") + .1, off, align=.5, size=19, color=PALE)
     # plugins
-    off = e("plugins"); say("19", 0, 3, 640, 120, 72, off, .5); say("19", 3, 6, 640, 210, 84, off, .5); note("10,683 on 21 November 2026", 640, 256, W("19", "plugins"), off, align=.5); say("19", 6, 9, mark("plugins", "zero", 0, 130), 0, 72, off, .5, gold=(2,))
+    off = e("plugins"); say("19", 0, 3, 640, 120, 72, off, .5); say("19", 3, 6, 640, 210, 84, off, .5); note("10,683 on 21 November 2026", 700, 256, W("19", "plugins"), off); say("19", 6, 9, mark("plugins", "zero", 0, 130), 0, 72, off, .5, gold=(2,))
     # wool
     q = W("21", "It's") - .12; off = e("wool"); say("20", 0, 5, 960, 965, 84, q, .5); say("20", 5, 9, 960, 1040, 56, q, .5); v = W("21", "I") - .1; say("21", 0, 2, 960, 985, 110, v, .5, gold=(1,)); say("21", 2, 6, 960, 510, 120, off, .5, ink=PALE); say("21", 6, 10, 960, 640, 120, off, .5, ink=PALE); DIMS.append((v, cut["wool"][1], .62)); note("a sketch of the idea, not Obsidian's own picture", 1880, 1050, S("20") + .3, v, align=1., size=20)
     # linked
@@ -171,7 +171,7 @@ def sheet():
     say("24", 0, 3, 345, 74, 54, S("25") - .15, .5); say("24", 3, 6, 1560, 74, 54, S("25") - .15, .5); say("24", 6, 11, 960, 1050, 54, S("25") - .15, .5, gold=(3,))
     note("a sketch of what is next: not in the app yet", 960, 42, W("23", "pull"), S("25") - .2, align=.5, size=20)
     # end
-    x = W("26", "next") - .35; say("25", 0, 6, 960, 985, 84, x, .5, gold=(5,)); say("25", 6, 7, 960, 1062, 72, x, .5, gold=(0,)); off = TOTAL - .8
+    x = W("26", "next") - .35; say("25", 0, 6, 960, 1000, 74, x, .5, gold=(5,)); say("25", 6, 7, 960, 1062, 64, x, .5, gold=(0,)); off = TOTAL - .8
     t0 = W("26", "next") + .55; words("That's next.", [W("26", "That's"), W("26", "next.")], 70, 850, 64, off, gold=(1,)); note("a sketch. not in the app yet.", 72, 900, t0 + .2, off, size=22); note("github.com/AQSAMAworks/sheaf", 1870, 850, t0 + .7, off, size=22, align=1., color=GOLD, caret=True); note("free and open source, GPL-3.0", 1870, 900, t0 + 1.3, off, size=20, align=1.)
 sheet()
 

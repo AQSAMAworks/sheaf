@@ -2,7 +2,7 @@
 # Makes the film from its pieces: join.sh <folder of scene-step-first.mp4> <bloodshot checkout, for its samples> <out.mp4>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); plates=$(cd "$1" && pwd); samples=$(cd "$2" && pwd); out=$3; python=${PYTHON:-python3}
-for first in "$plates"/*-*-00000.mp4 "$plates"/*-*-?????.mp4; do
+for first in "$plates"/*-*-?????.mp4; do
   [ -e "$first" ] || continue
   whole=${first%-?????.mp4}; [ -e "$whole.mp4" ] && continue
   printf "file '%s'\n" "$whole"-?????.mp4 > "$whole.txt"; ffmpeg -v error -y -f concat -safe 0 -i "$whole.txt" -c copy "$whole.mp4"
