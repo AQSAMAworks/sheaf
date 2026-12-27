@@ -23,6 +23,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -98,6 +99,10 @@ class LibraryDragState {
     /** A note is being carried about in its list, and could be taken out of it. */
     var lifted by mutableStateOf(false)
 
+    /** How near a carried note is to the edge the folders are behind, 0 to 1, and how far down the window its finger is. */
+    var nearing by mutableFloatStateOf(0f)
+    var fingerY by mutableFloatStateOf(Float.NaN)
+
     /** Files or text from another app are over the list. */
     var externalOver by mutableStateOf(false)
 
@@ -115,6 +120,8 @@ class LibraryDragState {
 
     fun end() {
         lifted = false
+        nearing = 0f
+        fingerY = Float.NaN
         payload = null
         hovered = null
         externalOver = false

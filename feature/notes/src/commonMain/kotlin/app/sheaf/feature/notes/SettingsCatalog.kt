@@ -65,8 +65,6 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     FontEverywhere(SettingsPage.Appearance, "font interface ui menus خط خطوط واجهة قوائم"),
     TextSize(SettingsPage.Appearance, "font big bigger small zoom scale accessibility reading خط كبير صغير تكبير تصغير قراءة"),
     Paper(SettingsPage.Appearance, "background ruled lined squares dots خلفية سطور خطوط مسطر"),
-    LiquidGlass(SettingsPage.Appearance, "glass transparent translucent blur material shine light experiment زجاج شفاف شفافية ضبابي لمعان تجربة"),
-    GlassKind(SettingsPage.Appearance, "glass transparent blur opacity زجاج شفافية ضبابي"),
     Haptics(SettingsPage.Appearance, "haptic feedback vibration buzz touch اهتزاز رجاج لمس"),
 
     AppIcon(SettingsPage.Icon, "launcher logo shape themed squircle circle شعار شكل"),
@@ -105,6 +103,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     AppLock(SettingsPage.Privacy, "fingerprint face biometric pin password security hide protect بصمة وجه رمز كلمة مرور سر حماية إخفاء أمان"),
 
     DockParts(SettingsPage.Experiments, "dock bottom navigation tab customise personalize edit add remove hide reorder order calendar pinned شريط سفلي تنقل تخصيص تعديل إضافة إزالة ترتيب تقويم مثبتة"),
+    LiquidGlass(SettingsPage.Experiments, "glass transparent translucent blur material shine light experiment زجاج شفاف شفافية ضبابي لمعان تجربة"),
+    GlassKind(SettingsPage.Experiments, "glass transparent blur opacity زجاج شفافية ضبابي"),
     ColorFromPicture(SettingsPage.Experiments, "image photo cover palette صورة غلاف ألوان"),
     PaintTicks(SettingsPage.Experiments, "swipe checklist todo several gesture قائمة مهام عدة إيماءة تحديد"),
 
@@ -430,8 +430,7 @@ internal fun pageSummary(
         SaveTo.Ask -> s.saveToAsk
     }
     SettingsPage.Privacy -> if (settings.appLock) s.lockOn else s.lockOff
-    // The glass is on its own page, among the looks.
-    SettingsPage.Experiments -> s.experimentsOn((settings.experiments - Experiment.LiquidGlass).size + if (settings.dock != DockLayout.Default) 1 else 0)
+    SettingsPage.Experiments -> s.experimentsOn(settings.experiments.size + if (settings.dock != DockLayout.Default) 1 else 0)
     // Mostly measured, not set; the page says it.
     SettingsPage.Developer -> null
     SettingsPage.About -> if (version.isBlank()) null else s.version(version)

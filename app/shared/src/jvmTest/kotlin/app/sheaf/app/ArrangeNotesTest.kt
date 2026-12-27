@@ -22,6 +22,9 @@ import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteView
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import app.sheaf.core.model.ThemeMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -119,6 +122,36 @@ class ArrangeNotesTest {
                 settleUi()
                 assertEquals(NoteSort.Edited, runBlocking { app.settings.settings.first() }.sort, "$layout")
                 assertTrue(placeOf("Aaa").let { it.top <= placeOf("Bbb").top && it.left <= placeOf("Bbb").left }, "$layout")
+            }
+        }
+    }
+
+    /** As a note goes sideways to the edge the folders are behind, the tab there comes out to meet it, beside the finger. */
+    @Test
+    fun theFoldersComeToMeetANoteAtTheEdge() {
+        for (strings in listOf(EnglishStrings, ArabicStrings)) {
+            val app = library(List(8) { "Note ${'a' + it}" }) { copy(defaultView = LibraryLayout.Gallery, theme = if (strings.rightToLeft) ThemeMode.Dark else ThemeMode.Light).let { if (strings.rightToLeft) it.arabic() else it } }
+            app.run {
+                val card = placeOf("Note e")
+                val way = if (strings.rightToLeft) 1f else -1f
+                val tab = hasText(strings.folders) and SemanticsMatcher("not the drawer's heading") { SemanticsProperties.Heading !in it.config }
+                onNode(tab).assertDoesNotExist()
+                onRoot().performTouchInput {
+                    down(card.center)
+                    advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+                    moveBy(Offset(way * 2f, 30f), delayMillis = 30)
+                }
+                settleUi()
+                val rest = onNode(tab).fetchSemanticsNode().boundsInRoot
+                keepShot("edge-lifted-${if (strings.rightToLeft) "ar" else "en"}")
+                assertEquals(card.center.y + 30f, rest.center.y, 40f, "beside the finger")
+                onRoot().performTouchInput { repeat(10) { moveBy(Offset(way * 3f, 0f), delayMillis = 30) } }
+                settleUi()
+                keepShot("edge-near-${if (strings.rightToLeft) "ar" else "en"}")
+                assertTrue(onNode(tab).fetchSemanticsNode().boundsInRoot.height > rest.height, "it grows")
+                onRoot().performTouchInput { up() }
+                settleUi()
+                onNode(tab).assertDoesNotExist()
             }
         }
     }

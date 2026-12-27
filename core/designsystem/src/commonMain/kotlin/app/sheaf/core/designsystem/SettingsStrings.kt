@@ -39,7 +39,6 @@ interface SettingsStrings {
     val groupColors: String
     val groupPage: String
     val groupTouch: String
-    val groupGlass: String
     val groupLists: String
     val groupWriting: String
     val groupCalendar: String
@@ -191,7 +190,6 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val groupColors = "Colours"
     override val groupPage = "The page"
     override val groupTouch = "Touch"
-    override val groupGlass = "Material"
     override val groupLists = "Lists"
     override val groupWriting = "Writing"
     override val groupCalendar = "Calendar and clock"
@@ -333,7 +331,6 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val groupColors = "الألوان"
     override val groupPage = "الصفحة"
     override val groupTouch = "اللمس"
-    override val groupGlass = "الخامة"
     override val groupLists = "القوائم"
     override val groupWriting = "الكتابة"
     override val groupCalendar = "التقويم والساعة"

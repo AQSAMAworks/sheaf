@@ -66,15 +66,15 @@ sealed interface FolderDrop {
 }
 
 /**
- * Where [dragged] lands when it is over [target]'s row at [fraction] of the row's height (0 at its top edge): the top
- * quarter puts it before, the bottom quarter after, the middle inside. Null where it can't go: onto itself or into
+ * Where [dragged] lands when it is over [target]'s row at [fraction] of the row's height (0 at its top edge): near its
+ * top puts it before, near its bottom after, the middle inside. Null where it can't go: onto itself or into
  * any folder within it, so a loop is never offered.
  */
 fun folderDrop(folders: List<Folder>, dragged: FolderId, target: FolderId, fraction: Float): FolderDrop? {
     if (target in folderAndDescendants(folders, dragged)) return null
     return when {
-        fraction < 0.25f -> FolderDrop.Before(target)
-        fraction > 0.75f -> FolderDrop.After(target)
+        fraction < 0.3f -> FolderDrop.Before(target)
+        fraction > 0.7f -> FolderDrop.After(target)
         else -> FolderDrop.Inside(target)
     }
 }

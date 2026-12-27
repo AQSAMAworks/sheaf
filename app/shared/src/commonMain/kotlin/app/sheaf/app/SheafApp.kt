@@ -143,18 +143,26 @@ import app.sheaf.feature.notes.rememberNotesPaneState
 import app.sheaf.feature.notes.syncSummary
 import kotlin.time.Clock
 import kotlinx.coroutines.delay
+import app.sheaf.core.designsystem.motion.animateFloatAsState
+import app.sheaf.core.designsystem.FittedLabel
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Icon
 import app.sheaf.core.designsystem.motion.animateColorAsState
-import app.sheaf.core.designsystem.motion.animateDpAsState
 import app.sheaf.core.designsystem.motion.scaleIn
 import app.sheaf.core.designsystem.motion.scaleOut
 import app.sheaf.core.designsystem.motion.spring
@@ -1019,31 +1027,64 @@ private fun Shell(
 }
 
 /** How wide the strip at a phone's start edge is that opens the drawer under dragged notes. */
-private val DrawerEdgeWidth = 28.dp
+private val DrawerEdgeWidth = 96.dp
+private val EdgeTabHeight = 160.dp
 
 /**
- * The start edge of a phone's list. Notes brought to it open the drawer, so the folders come into reach; as soon as a
- * note is lifted, a tab with a folder on it slides out of the edge to say so.
+ * The start edge of a phone's list. Notes brought to it open the drawer, so the folders come into reach. As soon as a
+ * note is lifted, a tab says so: it slides out of the edge beside the finger, goes up and down with it, and comes out to
+ * meet it, while the whole edge lights up. Notes carried to it go in at once; others that only pass over it (a drag begun
+ * on a row beside it) have to stay a moment.
  */
 @Composable
 private fun DrawerEdge(drag: LibraryDragState, drawerOpen: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val edge = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1 else -1
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val edge = if (rtl) 1 else -1
+    val open by rememberUpdatedState(onOpen)
+    val over = drag.hovered == DropKey.DrawerEdge
+    LaunchedEffect(over) {
+        if (!over) return@LaunchedEffect
+        if (drag.nearing < 1f) delay(300)
+        open()
+    }
     // Always there: a target that comes after a drag has begun isn't told of it.
-    Box(modifier.fillMaxHeight().width(DrawerEdgeWidth).noteDropTarget(DropKey.DrawerEdge, enabled = !drawerOpen, onHover = onOpen), contentAlignment = Alignment.CenterStart) {
+    BoxWithConstraints(modifier.fillMaxHeight().width(DrawerEdgeWidth).noteDropTarget(DropKey.DrawerEdge, enabled = !drawerOpen)) {
+        val tall = constraints.maxHeight.toFloat()
         AnimatedVisibility(
             (drag.lifted || drag.payload != null) && !drawerOpen,
             enter = slideInHorizontally(spring(dampingRatio = 0.6f, stiffness = 380f)) { edge * it } + fadeIn(tween(120)),
             exit = slideOutHorizontally(tween(180)) { edge * it } + fadeOut(tween(160)),
-            modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true),
         ) {
-            val over = drag.hovered == DropKey.DrawerEdge
-            val wide by animateDpAsState(if (over) 64.dp else 44.dp, spring(dampingRatio = 0.55f, stiffness = 500f), label = "edge")
-            val fill by animateColorAsState(if (over) scheme.primary else scheme.primaryContainer, label = "edge fill")
+            val near by animateFloatAsState(if (over) 1f else drag.nearing, spring(dampingRatio = 0.6f, stiffness = 500f), label = "edge")
+            val ready = over || drag.nearing >= 1f
+            val fill by animateColorAsState(if (ready) scheme.primary else scheme.primaryContainer, label = "edge fill")
+            val ink = if (ready) scheme.onPrimary else scheme.onPrimaryContainer
+            // Beside the finger, and in the middle until there is one to follow.
+            val height = with(LocalDensity.current) { EdgeTabHeight.toPx() }
+            val at by animateFloatAsState((drag.fingerY.takeUnless { it.isNaN() } ?: (tall / 2)).coerceIn(height / 2, maxOf(height / 2, tall - height / 2)), spring(dampingRatio = 0.85f, stiffness = 420f), label = "edge place")
+            val glow = scheme.primary
             Box(
-                Modifier.size(wide, 72.dp).background(fill, RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 24.dp, bottomEnd = 24.dp)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Folder, contentDescription = null, tint = if (over) scheme.onPrimary else scheme.onPrimaryContainer) }
+                Modifier.fillMaxSize().drawBehind {
+                    val from = if (rtl) size.width else 0f
+                    drawRect(Brush.horizontalGradient(0f to glow.copy(alpha = 0.12f + 0.3f * near.coerceIn(0f, 1f)), 1f to Color.Transparent, startX = from, endX = size.width - from))
+                },
+            ) {
+                // Narrow while the note may only be changing places in its column, so that it can still be read.
+                Column(
+                    Modifier
+                        .offset { IntOffset(0, (at - height / 2).roundToInt()) }
+                        .size(46.dp + 30.dp * near, EdgeTabHeight)
+                        .graphicsLayer { scaleY = 0.88f + 0.12f * near }
+                        .background(fill, RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 28.dp, bottomEnd = 28.dp))
+                        .padding(horizontal = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(Icons.Rounded.Folder, contentDescription = null, tint = ink, modifier = Modifier.graphicsLayer { translationY = 11.dp.toPx() * (1f - near) }.size(26.dp + 6.dp * near))
+                    FittedLabel(SheafTheme.strings.folders, MaterialTheme.typography.labelMedium, ink, Modifier.graphicsLayer { alpha = (near * 1.6f - 0.4f).coerceIn(0f, 1f) }, smallest = 8.sp)
+                }
+            }
         }
     }
 }

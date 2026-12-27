@@ -102,6 +102,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -588,9 +591,21 @@ fun NotesPane(
             }
             val dragOut = remember { NoteDragOut() }
             val library = LocalLibraryDrag.current
+            var listTop by remember { mutableFloatStateOf(0f) }
             val hold = HoldToCarry(
                 lifts = liftsNote,
-                onLifted = { library?.lifted = it && phone },
+                onLifted = {
+                    library?.lifted = it && phone
+                    // Taken out, it goes on to the folders from where it was.
+                    if (it || library?.payload == null) {
+                        library?.nearing = 0f
+                        library?.fingerY = Float.NaN
+                    }
+                },
+                onNearing = { at, near ->
+                    library?.nearing = near
+                    library?.fingerY = listTop + at.y
+                },
                 // The hold picked the note, as it does when it is let go where it is.
                 onCarried = state::clearSelection,
                 onPlaced = {
@@ -602,7 +617,7 @@ fun NotesPane(
                 },
             ).takeIf { movable }
             BoxWithConstraints(
-                Modifier.fillMaxSize().padding(padding).then(keys).then(importTarget).noteDragOut(dragOut).arrangesNotes(room, arranging, hold),
+                Modifier.fillMaxSize().padding(padding).then(keys).then(importTarget).onGloballyPositioned { listTop = it.positionInRoot().y }.noteDragOut(dragOut).arrangesNotes(room, arranging, hold),
             ) {
                 // A narrow pane at a large font size: rows keep their title to a line and put a picture under the text.
                 val tight = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f) < 300.dp

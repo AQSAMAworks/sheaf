@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import app.sheaf.core.designsystem.motion.animateColorAsState
 import app.sheaf.core.designsystem.motion.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -101,9 +102,11 @@ import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -198,7 +201,7 @@ fun LibraryDrawerContent(
     val strings = SheafTheme.strings
     val drag = LocalLibraryDrag.current
     val dragging = drag?.payload != null
-    val reorder = remember { FolderReorderState() }
+    val reorder = rememberFolderReorder()
     // Without the list's snackbar (a drawer over the list covers it), the drawer shows its own, over its foot.
     val ownSnackbar = remember { SnackbarHostState() }
     val ownScope = rememberCoroutineScope()
@@ -222,6 +225,8 @@ fun LibraryDrawerContent(
     // The foot stays in reach while the rest scrolls under it, fading where it runs on. On a short screen (a phone on
     // its side, large text) a fixed foot would leave the folders a sliver, so it scrolls with the rest.
     val scroll = rememberScrollState()
+    val shown = unfolded(tree, folded)
+    SideEffect { reorder.show(shown) }
     val below = scroll.canScrollForward
     BoxWithConstraints(modifier.fillMaxHeight().onTapOutside({ strip }) { day = null }) {
         // Height counted in lines of text: large text shortens a screen as much as a small one does.
@@ -274,8 +279,8 @@ fun LibraryDrawerContent(
                     modifier = Modifier.padding(horizontal = Gutter + 4.dp, vertical = 8.dp),
                 )
             } else {
-                Column(Modifier.padding(horizontal = Gutter).clip(MaterialTheme.shapes.largeIncreased).background(SheafTheme.extras.listContainer).padding(4.dp)) {
-                    unfolded(tree, folded).forEach { (folder, depth) ->
+                Column(Modifier.padding(horizontal = Gutter).background(SheafTheme.extras.listContainer, MaterialTheme.shapes.largeIncreased).padding(4.dp).folderReorderList(reorder, folders, scroll)) {
+                    shown.forEach { (folder, depth) -> key(folder.id) {
                         val closed = folder.id in parents && folder.id in folded
                         // A folded folder stands for the ones inside it, so the list's place always shows.
                         val within = if (closed) folderAndDescendants(folders, folder.id) else setOf(folder.id)
@@ -285,12 +290,14 @@ fun LibraryDrawerContent(
                             folder = folder,
                             depth = depth,
                             selected = current is NoteView.InFolder && current.id in within,
-                            landing = reorder.landsInside(folder.id),
+                            landing = reorder.into == folder.id,
+                            lifted = reorder.held && reorder.carries(folder.id),
+                            name = reorder.nameOf(folder, folders),
                             fold = if (folder.id in parents) Fold(closed, if (closed) strings.showInside(folder.name) else strings.hideInside(folder.name)) { onFold(folder.id, !closed) } else null,
                             actions = folderAccessibilityActions(folder, folders, strings, LocalFolderBackup.current) { dialog = it },
                             modifier = Modifier.folderReorderRow(reorder, folder, folders, place, gesture = !dragging),
                         ) { onSelect(NoteView.InFolder(folder.id)) }
-                    }
+                    } }
                 }
             }
         }
@@ -305,7 +312,7 @@ fun LibraryDrawerContent(
         }
         Column(Modifier.fillMaxHeight()) {
             val rest = Modifier.weight(1f)
-            Column((if (glass) rest.glassScene(page).windowGround() else rest.fadingBottom(below && footFixed)).elastic().verticalScroll(scroll)) {
+            Column((if (glass) rest.glassScene(page).windowGround() else rest.fadingBottom(below && footFixed)).folderReorderViewport(reorder).elastic().verticalScroll(scroll)) {
                 Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         if (editing) strings.sidebar else strings.appName,
@@ -652,6 +659,8 @@ private fun FolderItem(
     depth: Int,
     selected: Boolean,
     landing: Boolean,
+    lifted: Boolean,
+    name: String,
     fold: Fold?,
     actions: List<CustomAccessibilityAction>,
     modifier: Modifier = Modifier,
@@ -665,8 +674,8 @@ private fun FolderItem(
     val extras = SheafTheme.extras
     val colors = MaterialTheme.colorScheme
     val tones = folderTones(folder)
-    val fill by animateColorAsState(if (over) extras.dropTarget else if (selected) colors.secondaryContainer else extras.listContainer, label = "folder row")
-    val ink = if (over) extras.onDropTarget else if (selected) colors.onSecondaryContainer else colors.onSurface
+    val fill by animateColorAsState(if (over) extras.dropTarget else if (selected || lifted) colors.secondaryContainer else extras.listContainer, label = "folder row")
+    val ink = if (over) extras.onDropTarget else if (selected || lifted) colors.onSecondaryContainer else colors.onSurface
     Row(
         modifier
             .fillMaxWidth()
@@ -675,6 +684,7 @@ private fun FolderItem(
             .graphicsLayer { scaleX = grow; scaleY = grow }
             .clip(MaterialTheme.shapes.large)
             .background(fill)
+            .then(if (over) Modifier.border(2.dp, colors.primary, MaterialTheme.shapes.large) else Modifier)
             .selectable(selected, role = Role.Tab, onClick = onClick)
             .semantics(mergeDescendants = true) { customActions = actions }
             .heightIn(min = 52.dp)
@@ -687,14 +697,14 @@ private fun FolderItem(
             contentAlignment = Alignment.Center,
         ) { FolderGlyph(folder, selected = selected, size = if (depth == 0) 20.dp else 17.dp) }
         // A long name or a large font takes a second line rather than losing its end.
-        Text(folder.name, style = MaterialTheme.typography.titleSmall, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+        Text(name, style = MaterialTheme.typography.titleSmall, color = ink, maxLines = if (lifted) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
         if (fold != null) {
             val turn by animateFloatAsState(if (fold.closed) 0f else 180f, label = "folder arrow")
             IconButton(onClick = fold.toggle) {
                 Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = fold.label, tint = ink, modifier = Modifier.graphicsLayer { rotationZ = turn })
             }
         }
-        Text(folder.noteCount.toString(), style = MaterialTheme.typography.labelLarge, color = if (over || selected) ink else colors.onSurfaceVariant)
+        Text(folder.noteCount.toString(), style = MaterialTheme.typography.labelLarge, color = if (over || selected || lifted) ink else colors.onSurfaceVariant)
     }
 }
 

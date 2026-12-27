@@ -69,7 +69,8 @@ they report changes and redraw from the engine. The README has the full picture.
   Everything moves at one pace (`PACE`, or the share of it chosen on the Developer page): take `tween`, `spring`, `fadeIn`, `animateFloatAsState` and the like from
   `app.sheaf.core.designsystem.motion`, not from Compose, and write Material's own times.
   Vibrate through the helpers in `Haptics.kt`, by meaning; put what is drawn on a selected fill inside `SelectedInk`.
-  Liquid glass is an experiment (`Experiment.LiquidGlass`): make what floats over a page with `GlassSurface` or
+  Liquid glass is an experiment (`Experiment.LiquidGlass`), off by default, and its settings stay on the Experimental page
+  until the owner approves otherwise in words: they don't like it yet. Make what floats over a page with `GlassSurface` or
   `Modifier.glass`, bottom sheets with `SheafSheet` and menus with `SheafMenu`, which are plain surfaces while it is off,
   and lay a screen on `Modifier.windowGround()`. The page under the glass is recorded with `glassScene`; never put glass
   inside the scene it looks through to, on other glass, or on a note.

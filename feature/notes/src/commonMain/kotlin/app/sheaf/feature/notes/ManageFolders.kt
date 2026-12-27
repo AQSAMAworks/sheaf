@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
-import app.sheaf.core.designsystem.motion.animateDpAsState
+import app.sheaf.core.designsystem.motion.animateColorAsState
+import androidx.compose.foundation.border
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,27 +34,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -63,12 +52,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.ui.zIndex
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
-import app.sheaf.core.designsystem.confirm
-import app.sheaf.core.designsystem.threshold
 import app.sheaf.core.designsystem.onWindowGround
 import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.Folder
@@ -77,164 +63,6 @@ import androidx.compose.material3.SnackbarHostState
 import kotlinx.coroutines.CoroutineScope
 import app.sheaf.core.designsystem.motion.squish
 import app.sheaf.core.designsystem.motion.elastic
-
-/**
- * A folder being dragged within the tree (the drawer's or Manage folders'), in the app itself: which one, how far
- * it has moved, and where it would land. Rows report where they are, so the one under the pointer can say whether
- * the folder goes before it, after it or inside it.
- */
-@Stable
-class FolderReorderState {
-    var dragging by mutableStateOf<FolderId?>(null)
-        private set
-
-    /** How far the dragged row has moved, vertically, in pixels. */
-    var dy by mutableFloatStateOf(0f)
-        private set
-
-    var drop by mutableStateOf<FolderDrop?>(null)
-        private set
-
-    private val bounds = HashMap<FolderId, Rect>()
-    private var startY = 0f
-
-    internal fun place(id: FolderId, rect: Rect) {
-        bounds[id] = rect
-    }
-
-    internal fun forget(id: FolderId) {
-        bounds.remove(id)
-    }
-
-    fun start(id: FolderId) {
-        dragging = id
-        dy = 0f
-        drop = null
-        startY = bounds[id]?.center?.y ?: 0f
-    }
-
-    fun move(delta: Float, folders: List<Folder>) {
-        val id = dragging ?: return
-        dy += delta
-        val y = startY + dy
-        val own = bounds[id]
-        val rows = bounds.filterKeys { it != id }
-        val roots = folders.filter { it.id != id && it.parent == null }
-        drop = when {
-            // Not out of its own place yet.
-            own != null && y >= own.top && y < own.bottom -> null
-            // Past either end there is nothing under the finger, but no doubt where the folder should go.
-            rows.values.all { y < it.top } -> roots.firstOrNull()?.let { FolderDrop.Before(it.id) }
-            rows.values.all { y >= it.bottom } -> roots.lastOrNull()?.let { FolderDrop.After(it.id) }
-            // The nearest row, for the finger may be over the gap between two.
-            else -> rows.minByOrNull { (_, rect) -> maxOf(rect.top - y, y - rect.bottom, 0f) }
-                ?.let { (target, rect) -> folderDrop(folders, id, target, ((y - rect.top) / rect.height.coerceAtLeast(1f)).coerceIn(0f, 1f)) }
-        }
-    }
-
-    /** Ends the drag; returns where it landed, if anywhere. */
-    fun finish(folders: List<Folder>): Pair<FolderId, FolderPlace>? {
-        val id = dragging
-        val landed = drop
-        dragging = null
-        dy = 0f
-        drop = null
-        if (id == null || landed == null) return null
-        return folderPlace(folders, id, landed)?.let { id to it }
-    }
-
-    fun cancel() {
-        dragging = null
-        dy = 0f
-        drop = null
-    }
-}
-
-/**
- * A folder row's part in a [reorder]: it reports where it is, follows the pointer while it is the one dragged, and
- * shows where a dragged folder would land on it (a line above or below, or the drop colour for inside). A long press
- * anywhere on it starts the drag, unless [gesture] is off; its [folderReorderGrip], if it has one, does at once.
- */
-@Composable
-internal fun Modifier.folderReorderRow(
-    reorder: FolderReorderState,
-    folder: Folder,
-    folders: List<Folder>,
-    onPlace: (FolderId, FolderPlace) -> Unit,
-    gesture: Boolean = true,
-): Modifier {
-    DisposableEffect(folder.id) { onDispose { reorder.forget(folder.id) } }
-    val line = MaterialTheme.colorScheme.primary
-    val drop = reorder.drop?.takeIf { it.target == folder.id }
-    val lifted = reorder.dragging == folder.id
-    val elevation by animateDpAsState(if (lifted) 8.dp else 0.dp, label = "lift")
-    return this
-        .onGloballyPositioned { if (reorder.dragging != folder.id) reorder.place(folder.id, it.boundsInRoot()) }
-        .zIndex(if (lifted) 1f else 0f)
-        .graphicsLayer {
-            if (lifted) {
-                translationY = reorder.dy
-                shadowElevation = elevation.toPx()
-                scaleX = 1.02f
-                scaleY = 1.02f
-            }
-        }
-        .drawWithContent {
-            drawContent()
-            val stroke = 3.dp.toPx()
-            when (drop) {
-                is FolderDrop.Before -> drawRect(line, Offset(16.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(size.width - 32.dp.toPx(), stroke))
-                is FolderDrop.After -> drawRect(line, Offset(16.dp.toPx(), size.height - stroke), androidx.compose.ui.geometry.Size(size.width - 32.dp.toPx(), stroke))
-                else -> Unit
-            }
-        }
-        .then(if (gesture) Modifier.folderReorderDrag(reorder, folder, folders, onPlace, longPress = true) else Modifier)
-}
-
-/** The handle on a folder's row, which drags it at once. The row does the moving, and the handle goes with it. */
-@Composable
-internal fun Modifier.folderReorderGrip(reorder: FolderReorderState, folder: Folder, folders: List<Folder>, onPlace: (FolderId, FolderPlace) -> Unit): Modifier =
-    folderReorderDrag(reorder, folder, folders, onPlace, longPress = false)
-
-@Composable
-private fun Modifier.folderReorderDrag(
-    reorder: FolderReorderState,
-    folder: Folder,
-    folders: List<Folder>,
-    onPlace: (FolderId, FolderPlace) -> Unit,
-    longPress: Boolean,
-): Modifier {
-    val haptics = LocalHapticFeedback.current
-    val all by rememberUpdatedState(folders)
-    val place by rememberUpdatedState(onPlace)
-    return pointerInput(folder.id, longPress) {
-        val start = { _: Offset ->
-            haptics.threshold()
-            reorder.start(folder.id)
-        }
-        val end = {
-            reorder.finish(all)?.let { (id, at) ->
-                haptics.confirm()
-                place(id, at)
-            }
-            Unit
-        }
-        if (longPress) {
-            detectDragGesturesAfterLongPress(onDragStart = start, onDragEnd = end, onDragCancel = reorder::cancel) { change, amount ->
-                change.consume()
-                reorder.move(amount.y, all)
-            }
-        } else {
-            detectDragGestures(onDragStart = start, onDragEnd = end, onDragCancel = reorder::cancel) { change, amount ->
-                change.consume()
-                reorder.move(amount.y, all)
-            }
-        }
-    }
-}
-
-/** Whether a dragged folder would land inside [folder]: its row then takes the drop colour. */
-internal fun FolderReorderState.landsInside(folder: FolderId): Boolean = (drop as? FolderDrop.Inside)?.target == folder
 
 /**
  * The actions of a folder for screen readers and keyboards, the same as its menu: rename, colour and icon, a new
@@ -271,7 +99,9 @@ fun ManageFoldersScreen(
     val strings = SheafTheme.strings
     val folders by notes.folders.collectAsState(initial = emptyList())
     val tree = remember(folders) { folderTree(folders) }
-    val reorder = remember { FolderReorderState() }
+    val reorder = rememberFolderReorder()
+    SideEffect { reorder.show(tree) }
+    val scroll = rememberScrollState()
     val ownScope = rememberCoroutineScope()
     val writes = rememberFolderWrites(notes, snackbar, actionScope ?: ownScope)
     var dialog by remember { mutableStateOf<FolderDialog?>(null) }
@@ -302,7 +132,7 @@ fun ManageFoldersScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).elastic().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).folderReorderViewport(reorder).elastic().verticalScroll(scroll).navigationBarsPadding().padding(bottom = 24.dp)) {
             if (tree.size != 1) {
                 Text(
                     if (tree.isEmpty()) strings.foldersEmpty else strings.manageFoldersHint,
@@ -311,18 +141,22 @@ fun ManageFoldersScreen(
                     modifier = Modifier.padding(horizontal = Gutter + 8.dp, vertical = 8.dp),
                 )
             }
-            tree.forEachIndexed { index, (folder, depth) ->
-                ManagedFolderRow(
-                    folder = folder,
-                    depth = depth,
-                    index = index,
-                    count = tree.size,
-                    folders = folders,
-                    reorder = reorder,
-                    onPlace = place,
-                    onOpen = { onOpenFolder(folder.id) },
-                    onAction = { dialog = it },
-                )
+            Column(Modifier.folderReorderList(reorder, folders, scroll, side = Gutter)) {
+                tree.forEachIndexed { index, (folder, depth) ->
+                    key(folder.id) {
+                        ManagedFolderRow(
+                            folder = folder,
+                            depth = depth,
+                            index = index,
+                            count = tree.size,
+                            folders = folders,
+                            reorder = reorder,
+                            onPlace = place,
+                            onOpen = { onOpenFolder(folder.id) },
+                            onAction = { dialog = it },
+                        )
+                    }
+                }
             }
         }
     }
@@ -344,17 +178,21 @@ private fun ManagedFolderRow(
     val strings = SheafTheme.strings
     val backUp = LocalFolderBackup.current
     val colors = MaterialTheme.colorScheme
-    val inside = reorder.landsInside(folder.id)
-    val shape = segmentCorners(index, count)
+    val inside = reorder.into == folder.id
+    val lifted = reorder.held && reorder.carries(folder.id)
+    val shape = if (lifted) MaterialTheme.shapes.large else segmentCorners(reorder.indexOf(folder.id) ?: index, count)
+    val fill by animateColorAsState(if (inside) SheafTheme.extras.dropTarget else if (lifted) colors.secondaryContainer else SheafTheme.extras.listContainer, label = "folder row")
+    val ink = if (inside) SheafTheme.extras.onDropTarget else if (lifted) colors.onSecondaryContainer else colors.onSurface
     Row(
         Modifier
             .padding(horizontal = Gutter)
             .padding(bottom = if (index < count - 1) SegmentGap else 0.dp)
             .fillMaxWidth()
-            .folderReorderRow(reorder, folder, folders, onPlace, gesture = count > 1)
+            .folderReorderRow(reorder, folder, folders, onPlace, gesture = count > 1, grip = 52.dp)
             .squish()
             .clip(shape)
-            .background(if (inside) SheafTheme.extras.dropTarget else SheafTheme.extras.listContainer)
+            .background(fill)
+            .then(if (inside) Modifier.border(2.dp, colors.primary, shape) else Modifier)
             .selectable(selected = false, role = Role.Button, onClick = onOpen)
             .heightIn(min = 64.dp)
             .semantics { customActions = folderAccessibilityActions(folder, folders, strings, backUp, onAction) }
@@ -366,7 +204,6 @@ private fun ManagedFolderRow(
             Box(
                 Modifier
                     .size(48.dp)
-                    .folderReorderGrip(reorder, folder, folders, onPlace)
                     .semantics { contentDescription = strings.reorderFolder },
                 contentAlignment = Alignment.Center,
             ) {
@@ -384,14 +221,14 @@ private fun ManagedFolderRow(
             FolderGlyph(folder, size = 22.dp, plain = colors.onSurfaceVariant)
         }
         Text(
-            folder.name,
+            reorder.nameOf(folder, folders),
             style = MaterialTheme.typography.titleMedium,
-            color = if (inside) SheafTheme.extras.onDropTarget else colors.onSurface,
-            maxLines = 2,
+            color = ink,
+            maxLines = if (lifted) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
         )
-        Text(folder.noteCount.toString(), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+        Text(folder.noteCount.toString(), style = MaterialTheme.typography.labelLarge, color = if (inside || lifted) ink else colors.onSurfaceVariant)
         FolderMenuButton(folder, folders, onAction)
     }
 }

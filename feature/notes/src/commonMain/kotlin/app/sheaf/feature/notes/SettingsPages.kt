@@ -157,7 +157,6 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     SettingsPage.Appearance -> listOf(
         s.groupColors to listOf(Setting.Theme, Setting.DynamicColor, Setting.Accent, Setting.PureBlack),
         s.groupPage to listOf(Setting.Font, Setting.ArabicFont, Setting.LatinFont, Setting.FontEverywhere, Setting.TextSize, Setting.Paper),
-        s.groupGlass to listOf(Setting.LiquidGlass, Setting.GlassKind),
         s.groupTouch to listOf(Setting.Haptics),
     )
     SettingsPage.Icon -> listOf(null to listOf(Setting.AppIcon, Setting.LaunchAnimation))
@@ -180,7 +179,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     SettingsPage.Privacy -> listOf(null to listOf(Setting.AppLock))
     SettingsPage.Experiments -> listOf(
         s.dockBar to listOf(Setting.DockParts),
-        s.groupTrials to listOf(Setting.ColorFromPicture, Setting.PaintTicks),
+        s.groupTrials to listOf(Setting.LiquidGlass, Setting.GlassKind, Setting.ColorFromPicture, Setting.PaintTicks),
     )
     SettingsPage.Developer -> listOf(
         s.groupSpeed to listOf(Setting.FullRate, Setting.MotionPace, Setting.LighterEffects),

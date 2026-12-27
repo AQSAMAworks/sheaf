@@ -57,8 +57,8 @@ class SettingsValuesTest {
     fun aPagePutBackIsAsItStartedAndTouchesNoOtherPage() {
         val back = SettingsPage.entries.associateWith { pageTaken(it, AppSettings(), changed, everything) }
         val start = AppSettings()
-        assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, font = start.font, arabicFont = null, latinFont = null, fontEverywhere = false, textSize = start.textSize, paper = start.paper, haptics = start.haptics, experiments = start.experiments + (changed.experiments - Experiment.LiquidGlass), glass = start.glass), back[SettingsPage.Appearance])
-        assertEquals(changed.copy(experiments = setOf(Experiment.LiquidGlass), dock = start.dock), back[SettingsPage.Experiments])
+        assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, font = start.font, arabicFont = null, latinFont = null, fontEverywhere = false, textSize = start.textSize, paper = start.paper, haptics = start.haptics), back[SettingsPage.Appearance])
+        assertEquals(changed.copy(experiments = emptySet(), glass = start.glass, dock = start.dock), back[SettingsPage.Experiments])
         // The language someone reads, and a lock or backups someone set, are not swept along.
         assertEquals(changed.copy(saveTo = start.saveTo), back[SettingsPage.Saving])
         assertEquals(changed.copy(weekStart = start.weekStart, timeFormat = start.timeFormat), back[SettingsPage.Time])
@@ -78,11 +78,11 @@ class SettingsValuesTest {
     /** The switch that shows which glass is on the page it is put back with. */
     @Test
     fun theKindOfGlassGoesAndComesBackWithTheGlass() {
-        val reset = pageTaken(SettingsPage.Appearance, AppSettings(), changed, everything)
-        assertEquals(changed, pageTaken(SettingsPage.Appearance, changed, reset, everything))
+        val reset = pageTaken(SettingsPage.Experiments, AppSettings(), changed, everything)
+        assertEquals(changed, pageTaken(SettingsPage.Experiments, changed, reset, everything))
         // With glass off again, a kind chosen before isn't something to put back.
         val off = AppSettings(glass = GlassLook.Frosted)
-        assertEquals(off, pageTaken(SettingsPage.Appearance, AppSettings(), off, everything))
+        assertEquals(off, pageTaken(SettingsPage.Experiments, AppSettings(), off, everything))
     }
 
     @Test
