@@ -42,7 +42,7 @@ internal val Setting.onOff: OnOff?
         Setting.CheckedToBottom -> OnOff({ it.checkedToBottom }) { copy(checkedToBottom = it) }
         Setting.Sums -> OnOff({ it.workOutSums }) { copy(workOutSums = it) }
         Setting.ConfirmDelete -> OnOff({ it.confirmDelete }) { copy(confirmDelete = it) }
-        else -> experiment?.let { trial -> OnOff({ trial in it.experiments }) { on -> copy(experiments = if (on) experiments + trial else experiments - trial) } }
+        else -> experiment?.let { trial -> OnOff({ trial in it.experiments }) { on -> trying(trial, on) } }
     }
 
 /** What a setting with choices is set to, in words; null for the others. */

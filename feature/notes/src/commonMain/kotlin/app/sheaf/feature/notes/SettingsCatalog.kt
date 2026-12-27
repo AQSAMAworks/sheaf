@@ -107,6 +107,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     GlassKind(SettingsPage.Experiments, "glass transparent blur opacity زجاج شفافية ضبابي"),
     ColorFromPicture(SettingsPage.Experiments, "image photo cover palette صورة غلاف ألوان"),
     PaintTicks(SettingsPage.Experiments, "swipe checklist todo several gesture قائمة مهام عدة إيماءة تحديد"),
+    NoteMap(SettingsPage.Experiments, "graph links connections network mind zoom overview island رسم بياني روابط شبكة علاقات خريطة ذهنية جزر"),
 
     FullRate(SettingsPage.Developer, "refresh rate hertz 60 90 120 144 display screen fast smooth battery معدل التحديث هرتز شاشة سريع سلس بطارية"),
     MotionPace(SettingsPage.Developer, "animation speed duration scale transitions slow fast off reduce motion حركة رسوم متحركة انتقالات سرعة بطيء تقليل"),
@@ -169,6 +170,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         DockParts -> s.dockBar
         ColorFromPicture -> s.experimentColor.name
         PaintTicks -> s.experimentPaint.name
+        NoteMap -> s.experimentMap.name
         FullRate -> s.fullRate
         MotionPace -> s.motionPace
         LighterEffects -> s.lighterEffects
@@ -207,6 +209,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         GlassKind -> s.glassLookHint
         ColorFromPicture -> s.experimentColor.change
         PaintTicks -> s.experimentPaint.change
+        NoteMap -> s.experimentMap.change
         MotionPace -> s.motionPaceHint
         LighterEffects -> s.lighterEffectsHint
         RebuildSearch -> s.rebuildSearchHint
@@ -430,7 +433,7 @@ internal fun pageSummary(
         SaveTo.Ask -> s.saveToAsk
     }
     SettingsPage.Privacy -> if (settings.appLock) s.lockOn else s.lockOff
-    SettingsPage.Experiments -> s.experimentsOn(settings.experiments.size + if (settings.dock != DockLayout.Default) 1 else 0)
+    SettingsPage.Experiments -> s.experimentsOn(settings.experiments.size + if (settings.dock.show(DockItem.Map, false) != DockLayout.Default) 1 else 0)
     // Mostly measured, not set; the page says it.
     SettingsPage.Developer -> null
     SettingsPage.About -> if (version.isBlank()) null else s.version(version)
@@ -449,6 +452,7 @@ internal val Setting.experiment: Experiment?
         Setting.LiquidGlass -> Experiment.LiquidGlass
         Setting.ColorFromPicture -> Experiment.ColorFromPicture
         Setting.PaintTicks -> Experiment.PaintTicks
+        Setting.NoteMap -> Experiment.NoteMap
         else -> null
     }
 

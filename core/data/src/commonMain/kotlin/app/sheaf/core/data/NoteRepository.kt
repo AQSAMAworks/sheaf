@@ -14,8 +14,14 @@ import app.sheaf.core.model.Caret
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryCounts
+import app.sheaf.core.model.MapPlaces
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteLink
 import app.sheaf.core.model.NoteOrder
+import app.sheaf.core.model.NotePair
+import app.sheaf.core.model.Linked
+import app.sheaf.core.model.PlacedLink
+import app.sheaf.core.model.RelatedNotes
 import app.sheaf.core.model.Restored
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
@@ -212,6 +218,65 @@ class NoteRepository(
 
     /** Notes to offer as links in [from] while [query] is typed, closest titles first; the most recent when it is empty. */
     fun linkTargets(query: String, from: NoteId, limit: Int): Flow<List<NoteSummary>> = live { store.linkTargets(query, from, limit) }
+
+    /** Every link between two live notes, for the map, kept fresh as notes change. */
+    val links: Flow<List<NoteLink>> = shared { store.noteLinks() }
+
+    /**
+     * Notes that look related and aren't linked, the surest first, at most [perNote] of them for any one note. It reads the
+     * whole library, so it is asked for when it is wanted and not kept fresh.
+     */
+    suspend fun related(perNote: Int): List<RelatedNotes> = withContext(io) { store.relatedNotes(perNote) }
+
+    /** Pairs someone said have nothing to do with each other. Only this device knows, and it doesn't offer to link them again. */
+    val apart: Flow<Set<NotePair>> = live { NotePair.decode(store.setting(MAP_APART)) }
+
+    /** Says that [a] and [b] have nothing to do with each other, or with [apart] false takes that back. */
+    suspend fun keepApart(a: NoteId, b: NoteId, apart: Boolean = true) {
+        withContext(NonCancellable + io) {
+            arranging.withLock {
+                val pairs = NotePair.decode(store.setting(MAP_APART))
+                val pair = NotePair.of(a, b)
+                store.setSetting(MAP_APART, NotePair.encode(if (apart) (pairs + pair).toList().takeLast(APART_MOST) else pairs - pair))
+            }
+        }
+        changed()
+    }
+
+    /**
+     * Links [from] to [to], called [name], from outside the note, and saves at once; an open editor shows it too. The first
+     * words that say the name take the link, or else a line at the note's end. Null when one of them has gone.
+     */
+    suspend fun linkNotes(from: NoteId, to: NoteId, name: String): Linked? {
+        if (name.isBlank() || withContext(io) { listOf(from, to).any { id -> store.note(id)?.trashed != false } }) return null
+        return Linked(fromOutside(from) { linkNote(to, name) })
+    }
+
+    /** Undoes [linkNotes]. False when something was written over the link since, or the note has gone; then it stays. */
+    suspend fun unlinkNotes(from: NoteId, to: NoteId, placed: PlacedLink): Boolean {
+        if (withContext(io) { store.note(from) } == null) return false
+        return fromOutside(from) { unlinkNote(to, placed) }
+    }
+
+    /** Runs [change] in note [id] and saves it, whether or not an editor has it open. */
+    private suspend fun <R> fromOutside(id: NoteId, change: NoteDocument.() -> R): R {
+        val session = open(id)
+        try {
+            return session.edit(change).also { session.flush() }
+        } finally {
+            session.release()
+        }
+    }
+
+    /** Where the notes lay on this device's map when it was last drawn. */
+    suspend fun mapPlaces(): MapPlaces = withContext(io) { MapPlaces.decode(store.setting(MAP_PLACES)) }
+
+    suspend fun keepMapPlaces(places: MapPlaces) = withContext(io) { store.setSetting(MAP_PLACES, places.encode()) }
+
+    /** Whether the map of the notes was used on this device, so it needn't say how. */
+    suspend fun knowsNoteMap(): Boolean = withContext(io) { store.setting(MAP_KNOWN) != null }
+
+    suspend fun knowNoteMap() = withContext(io) { store.setSetting(MAP_KNOWN, "1") }
 
     suspend fun createNote(): NoteId =
         withContext(io) { store.createNote() }.also { id -> registry.withLock { createdHere += id }; changed() }
@@ -1012,6 +1077,14 @@ class NoteRepository(
     private companion object {
         /** Where this device's own order of its notes is kept, among its settings. */
         const val NOTE_ORDER = "note_order"
+
+        /** Where this device's map of the notes is kept, among its settings. */
+        const val MAP_PLACES = "map_places"
+        const val MAP_KNOWN = "map_known"
+        const val MAP_APART = "map_apart"
+
+        /** The oldest go first when there are more; a pair is a few dozen letters. */
+        const val APART_MOST = 2_000
 
         /** How many lists [lastSeen] keeps: the one a person is in and those they are likely to go back to. */
         const val LISTS_SEEN = 4

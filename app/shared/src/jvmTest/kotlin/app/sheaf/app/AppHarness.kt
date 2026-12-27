@@ -51,10 +51,12 @@ internal class AppHarness(private val backups: BackupFiles? = null, private val 
 
     fun all() = runBlocking { notes.notes.first() }
 
+    fun folders() = runBlocking { notes.folders.first() }
+
     /** Runs [block] on a phone (or a window [width] dp wide) showing the app from [start]. */
     @OptIn(ExperimentalTestApi::class)
-    fun run(width: Int = 390, height: Int = 844, density: Float = 1f, start: ShellStart = ShellStart(), block: suspend ComposeUiTest.() -> Unit) {
-        SkikoComposeUiTest(width = (width * density).toInt(), height = (height * density).toInt(), density = Density(density)).runTest {
+    fun run(width: Int = 390, height: Int = 844, density: Float = 1f, fontScale: Float = 1f, start: ShellStart = ShellStart(), block: suspend ComposeUiTest.() -> Unit) {
+        SkikoComposeUiTest(width = (width * density).toInt(), height = (height * density).toInt(), density = Density(density, fontScale)).runTest {
             setContent {
                 CompositionLocalProvider(LocalDeviceLock provides lock, LocalReminders provides reminders, LocalExportDelivery provides delivery, LocalFrameSource provides frames()) {
                     SheafRoot(notes = notes, settings = settings, start = start, saveExport = { true }, onShare = { _, _ -> }, version = "0.1.0", slots = SettingsSlots(pickSaveFolder = pickFolder, backups = backups, autoBackups = autoBackups, backUpNow = backUpNow))

@@ -58,15 +58,18 @@ import app.sheaf.core.model.DockLayout
 
 /**
  * The phone's bottom bar, to put in order, take from and add to. It is seen as it will be ([DockSample]) above the list
- * of what is in it, and under that waits what isn't. What is taken out keeps its place among the others.
+ * of what is in it, and under that waits what isn't. What is taken out keeps its place among the others. Only what [offers]
+ * allows can be put in.
  */
 @Composable
-internal fun DockEditor(layout: DockLayout, onChange: (DockLayout) -> Unit, modifier: Modifier = Modifier) {
+internal fun DockEditor(layout: DockLayout, onChange: (DockLayout) -> Unit, modifier: Modifier = Modifier, offers: (DockItem) -> Boolean = { true }) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val tall = 60.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val hidden = layout.hidden
+    val hidden = layout.hidden.filter(offers)
+    // A place that belongs to an experiment stays while that is on: putting the bar back isn't giving it up.
+    val initial = DockLayout.Default.show(DockItem.Map, offers(DockItem.Map))
     Column(modifier.fillMaxWidth()) {
         Box(
             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(SheafTheme.extras.ground).background(colors.surfaceContainerHighest.copy(alpha = 0.5f)).padding(16.dp),
@@ -122,8 +125,8 @@ internal fun DockEditor(layout: DockLayout, onChange: (DockLayout) -> Unit, modi
                 }
             }
         }
-        AnimatedVisibility(layout != DockLayout.Default, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            TextButton(onClick = { onChange(DockLayout.Default) }, modifier = Modifier.padding(top = 4.dp)) { Text(strings.putBack) }
+        AnimatedVisibility(layout != initial, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            TextButton(onClick = { onChange(initial) }, modifier = Modifier.padding(top = 4.dp)) { Text(strings.putBack) }
         }
     }
 }

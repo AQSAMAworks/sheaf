@@ -220,6 +220,8 @@ import app.sheaf.core.designsystem.family
  * @param fromNote a link in another note led here, so [onBack] goes back to that note.
  * @param onMapKnown the person has read whose map it is and goes on to it; [settings] say so from then on.
  * @param media what the platform brings into a note besides text: pictures, recordings, places.
+ * @param onShowOnMap shows where the note lies on the map of the notes; null while there is none.
+ * @param surroundings the note's place on that map with what lies around it, at the end of the page.
  * @param wide a large screen or the desktop: the toolbar floats and stays, and the text column is capped.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -243,6 +245,8 @@ fun NoteEditorScreen(
     media: NoteMedia = NoteMedia.None,
     onMapKnown: () -> Unit = {},
     wide: Boolean = false,
+    onShowOnMap: (() -> Unit)? = null,
+    surroundings: (@Composable () -> Unit)? = null,
 ) {
     val holder = rememberEditorHolder(notes, id, newNote = if (isNew) settings.newNoteStartsWith else null)
     val controller by holder.controller.collectAsState()
@@ -284,7 +288,7 @@ fun NoteEditorScreen(
             }
             EditorScreen(
                 notes, id, holder, onBack, modifier, details.over(settings), settings, startDrawing, onDrawingStarted, folderPicker, onShare, onNew, onDuplicated,
-                onTrashed, onOpenNote, fromNote, media, onMapKnown, wide,
+                onTrashed, onOpenNote, fromNote, media, onMapKnown, wide, onShowOnMap, surroundings,
             )
         }
     }
@@ -324,6 +328,8 @@ private fun EditorScreen(
     media: NoteMedia,
     onMapKnown: () -> Unit,
     wide: Boolean,
+    onShowOnMap: (() -> Unit)?,
+    surroundings: (@Composable () -> Unit)?,
 ) {
     val controller by holder.controller.collectAsState()
     val trashedHere by holder.trashed.collectAsState()
@@ -871,6 +877,7 @@ private fun EditorScreen(
                                             goTo = goTo,
                                             onWentTo = { goTo = null },
                                             cover = cover,
+                                            footer = surroundings?.takeIf { !readOnly },
                                         )
                                     }
                                 }
@@ -1083,6 +1090,8 @@ private fun EditorScreen(
                 shares = onShare != null || exportDelivery?.canShare == true,
                 save = if (exportDelivery != null) ({ format -> deliver(null, format, share = false) }) else null,
                 find = openFind,
+                // The trash isn't on the map.
+                map = onShowOnMap?.takeIf { !readOnly },
                 goTo = { goTo = it },
                 move = { picking = true }.takeIf { folderPicker != null && !readOnly },
                 duplicate = {

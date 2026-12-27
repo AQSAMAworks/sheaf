@@ -13,6 +13,9 @@ enum class DockItem {
     Pictures,
     Unfiled,
     Search,
+
+    /** On trial: there only with [Experiment.NoteMap] on, see [AppSettings.trying]. */
+    Map,
     ;
 
     /** Notes always stays in the dock so the person is never stranded. */
