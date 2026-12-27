@@ -105,6 +105,7 @@ import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.motion.fadeIn
 import app.sheaf.core.designsystem.motion.fadeOut
 import app.sheaf.core.designsystem.motion.spring
+import app.sheaf.core.designsystem.keepsPinch
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
@@ -329,6 +330,7 @@ private fun ViewedPicture(
                     }
                 }
             }
+            .keepsPinch()
             .pointerInput(block.id) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)

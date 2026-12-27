@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Language
@@ -97,6 +98,7 @@ import app.sheaf.core.designsystem.systemWeekStart
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BackupPlan
+import app.sheaf.core.model.DockItem
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
@@ -179,7 +181,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     SettingsPage.Privacy -> listOf(null to listOf(Setting.AppLock))
     SettingsPage.Experiments -> listOf(
         s.dockBar to listOf(Setting.DockParts),
-        s.groupTrials to listOf(Setting.LiquidGlass, Setting.GlassKind, Setting.ColorFromPicture, Setting.PaintTicks),
+        s.groupTrials to listOf(Setting.LiquidGlass, Setting.GlassKind, Setting.NoteMap, Setting.ColorFromPicture, Setting.PaintTicks),
     )
     SettingsPage.Developer -> listOf(
         s.groupSpeed to listOf(Setting.FullRate, Setting.MotionPace, Setting.LighterEffects),
@@ -474,9 +476,10 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
 
         Setting.LiquidGlass -> OnOffRow(Icons.Outlined.WaterDrop, if (glassRests(settings) && Experiment.LiquidGlass in settings.experiments) s.glassResting else hint)
         Setting.GlassKind -> ChoiceRow(Icons.Outlined.BlurOn, title, glassOptions(s), settings.glass, hint) { v -> change { it.copy(glass = v) } }
-        Setting.DockParts -> DockEditor(settings.dock, onChange = { layout -> change { it.copy(dock = layout) } })
+        Setting.DockParts -> DockEditor(settings.dock, offers = { it != DockItem.Map || Experiment.NoteMap in settings.experiments }, onChange = { layout -> change { it.copy(dock = layout) } })
         Setting.ColorFromPicture -> ExperimentRow(setting, s.experimentColor, settings, change)
         Setting.PaintTicks -> ExperimentRow(setting, s.experimentPaint, settings, change)
+        Setting.NoteMap -> ExperimentRow(setting, s.experimentMap, settings, change)
 
         Setting.FullRate -> OnOffRow(Icons.Outlined.ShutterSpeed, LocalFrameWatch.current?.source?.fastest?.let { s.fullRateHint((it + 0.5f).toInt()) })
         Setting.TestSmoothness -> ActionRow(Icons.Outlined.Speed, title, hint, actions.onTestSmoothness)
@@ -500,6 +503,7 @@ private fun ExperimentRow(setting: Setting, words: ExperimentWords, settings: Ap
     val experiment = setting.experiment ?: return
     val icon = when (setting) {
         Setting.ColorFromPicture -> Icons.Outlined.Colorize
+        Setting.NoteMap -> Icons.Outlined.Hub
         else -> Icons.Outlined.DoneAll
     }
     val tryIt = SheafTheme.strings.experimentTry
@@ -519,5 +523,5 @@ private fun ExperimentRow(setting: Setting, words: ExperimentWords, settings: Ap
                 )
             }
         },
-    ) { on -> change { it.copy(experiments = if (on) it.experiments + experiment else it.experiments - experiment) } }
+    ) { on -> change { it.trying(experiment, on) } }
 }

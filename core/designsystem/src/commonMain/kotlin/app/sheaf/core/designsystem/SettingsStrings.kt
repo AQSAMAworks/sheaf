@@ -158,6 +158,7 @@ interface SettingsStrings {
     val experimentTry: String
     val experimentColor: ExperimentWords
     val experimentPaint: ExperimentWords
+    val experimentMap: ExperimentWords
     val liquidGlass: String
     val liquidGlassHint: String
     val glassLook: String
@@ -278,6 +279,7 @@ internal object EnglishSettingsStrings : SettingsStrings {
         DockItem.Pictures -> "Notes with pictures and recordings"
         DockItem.Unfiled -> "Notes waiting for a folder"
         DockItem.Search -> "Find a note by its words"
+        DockItem.Map -> "Your notes and what links them"
     }
 
     override val groupTrials = "On trial"
@@ -293,6 +295,11 @@ internal object EnglishSettingsStrings : SettingsStrings {
         "Slide to tick",
         "Slide a finger down the boxes of a checklist to tick several. One undo takes them all back.",
         "In any note with a checklist, start on a box and slide.",
+    )
+    override val experimentMap = ExperimentWords(
+        "Map of your notes",
+        "Zoom out of your notes to see them all: a sheet of paper each, on the island of its folder, with the links between them. Zoom in on one to enter it.",
+        "The Map button appears in the bottom bar. Or pinch two fingers together on the list, or inside a note.",
     )
     override val liquidGlass = "Liquid glass"
     override val liquidGlassHint = "Buttons, bars, menus and these settings turn to glass that bends the page under it and catches the light. Your notes stay paper."
@@ -419,6 +426,7 @@ internal object ArabicSettingsStrings : SettingsStrings {
         DockItem.Pictures -> "ملاحظات فيها صور وتسجيلات"
         DockItem.Unfiled -> "ملاحظات تنتظر مجلدًا"
         DockItem.Search -> "ابحث عن ملاحظة بكلماتها"
+        DockItem.Map -> "ملاحظاتك وما يربط بينها"
     }
 
     override val groupTrials = "قيد التجربة"
@@ -434,6 +442,11 @@ internal object ArabicSettingsStrings : SettingsStrings {
         "الإنجاز بالسحب",
         "مرّر إصبعك على مربعات القائمة لتنجز عدة عناصر. تراجع واحد يعيدها كلها.",
         "في أي ملاحظة فيها قائمة مهام، ابدأ من مربع ثم اسحب.",
+    )
+    override val experimentMap = ExperimentWords(
+        "خريطة الملاحظات",
+        "ابتعد عن ملاحظاتك لتراها كلها: كل ملاحظة ورقة على جزيرة مجلدها، وبينها الروابط. واقترب من إحداها لتدخلها.",
+        "يظهر زر الخريطة في الشريط السفلي. أو ضمّ إصبعين على القائمة أو داخل ملاحظة.",
     )
     override val liquidGlass = "الزجاج السائل"
     override val liquidGlassHint = "تصير الأزرار والأشرطة والقوائم وهذه الإعدادات زجاجًا يثني الصفحة تحته ويلمع مع الضوء. أما ملاحظاتك فتبقى ورقًا."

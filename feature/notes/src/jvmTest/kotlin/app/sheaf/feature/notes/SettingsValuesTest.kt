@@ -49,7 +49,7 @@ class SettingsValuesTest {
             arabicFont = ArabicFont.Amiri, latinFont = LatinFont.Lora, fontEverywhere = true, fullRate = !start.fullRate, frameMeter = !start.frameMeter,
             language = AppLanguage.Arabic, weekStart = WeekStart.Monday, timeFormat = TimeFormat.Hours24,
             saveTo = SaveTo.Ask, backups = BackupPlan(BackupRhythm.Weekly, at = 22 * 60, afterChanges = 25, keep = 0, folder = "/home/sara/Copies/"), appLock = true, experiments = Experiment.entries.toSet(), glass = GlassLook.Frosted,
-            dock = DockLayout.Default.show(DockItem.Pinned, true), motionPace = MotionPace.Quick, lighterEffects = true,
+            dock = DockLayout.Default.show(DockItem.Pinned, true).show(DockItem.Map, true), motionPace = MotionPace.Quick, lighterEffects = true,
         )
     }
 
@@ -83,6 +83,19 @@ class SettingsValuesTest {
         // With glass off again, a kind chosen before isn't something to put back.
         val off = AppSettings(glass = GlassLook.Frosted)
         assertEquals(off, pageTaken(SettingsPage.Experiments, AppSettings(), off, everything))
+    }
+
+    /** Trying the map puts it on the dock, where it is seen, and giving it up takes it off and leaves the rest. */
+    @Test
+    fun theMapComesOntoTheDockWithItsSwitch() {
+        val map = Setting.entries.first { it.experiment == Experiment.NoteMap }.onOff!!
+        val mine = AppSettings(dock = DockLayout.Default.show(DockItem.Calendar, true))
+        val tried = map.turn(mine, true)
+        assertEquals(mine.dock.shown + DockItem.Map, tried.dock.shown)
+        assertEquals(mine, map.turn(tried, false))
+        // There is room for five, so on a full dock it waits to be put there.
+        val full = AppSettings(dock = DockLayout.Default.show(DockItem.Calendar, true).show(DockItem.Pinned, true).show(DockItem.Pictures, true))
+        if (full.dock.shown.size >= 5) assertEquals(full.dock, map.turn(full, true).dock)
     }
 
     @Test

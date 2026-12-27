@@ -21,10 +21,14 @@ import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteLink
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.RestorePlan
+import app.sheaf.core.model.PlacedLink
+import app.sheaf.core.model.RelatedBy
+import app.sheaf.core.model.RelatedNotes
 import app.sheaf.core.model.Restored
 import app.sheaf.core.model.SearchHit
 import app.sheaf.core.model.Tag
@@ -57,6 +61,8 @@ import app.sheaf.core.engine.ffi.NoteView as FfiView
 import app.sheaf.core.engine.ffi.RestorePlan as FfiRestorePlan
 import app.sheaf.core.engine.ffi.Restored as FfiRestored
 import app.sheaf.core.engine.ffi.SearchHit as FfiHit
+import app.sheaf.core.engine.ffi.PlacedLink as FfiPlacedLink
+import app.sheaf.core.engine.ffi.RelatedBy as FfiRelatedBy
 import app.sheaf.core.engine.ffi.Style as FfiStyle
 import app.sheaf.core.engine.ffi.TableRow as FfiTableRow
 
@@ -204,6 +210,19 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
     override fun linkTargets(query: String, exclude: NoteId, limit: Int): List<NoteSummary> =
         ffi { store.linkTargets(query, exclude.value, limit.u()).map { it.toModel() } }
 
+    override fun noteLinks(): List<NoteLink> =
+        ffi { store.mapLinks().map { NoteLink(NoteId(it.from), NoteId(it.to), it.snippet, it.link.toRange()) } }
+
+    override fun relatedNotes(perNote: Int): List<RelatedNotes> = ffi {
+        store.relatedNotes(perNote.coerceAtLeast(0).u()).map { found ->
+            val by = when (val why = found.by) {
+                is FfiRelatedBy.Named -> RelatedBy.Named(why.snippet, why.at.toRange())
+                is FfiRelatedBy.Shared -> RelatedBy.Shared(why.tags, why.words)
+            }
+            RelatedNotes(NoteId(found.from), NoteId(found.to), by, found.score)
+        }
+    }
+
     override fun trashNote(id: NoteId) = ffi { store.trashNote(id.value) }
 
     override fun restoreNote(id: NoteId) = ffi { store.restoreNote(id.value) }
@@ -320,6 +339,12 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
 
     override fun removeStyle(id: BlockId, start: Int, end: Int, style: TextStyle) =
         ffi { doc.removeStyle(id.value, start.u(), end.u(), style.toFfi()) }
+
+    override fun linkNote(target: NoteId, title: String): PlacedLink? =
+        ffi { doc.linkNote(target.value, title)?.let { PlacedLink(BlockId(it.block), it.start.toInt(), it.end.toInt(), it.added) } }
+
+    override fun unlinkNote(target: NoteId, placed: PlacedLink): Boolean =
+        ffi { doc.unlinkNote(target.value, FfiPlacedLink(placed.block.value, placed.start.u(), placed.end.u(), placed.added)) }
 
     override fun splitBlock(id: BlockId, offset: Int): Caret = ffi { doc.splitBlock(id.value, offset.u()).toModel() }
 
