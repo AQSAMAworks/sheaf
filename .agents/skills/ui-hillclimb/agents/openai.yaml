@@ -1,0 +1,5 @@
+interface:
+  display_name: UI Hillclimb
+  short_description: Multi-agent UI/UX hill-climbing overhaul (skin or skeleton)
+policy:
+  allow_implicit_invocation: false

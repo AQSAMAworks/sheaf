@@ -21,8 +21,8 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  actions: read
   contents: read
+  id-token: write # Shows scripts/artifacts.py's store which run this is.
 
 jobs:
   check:
@@ -51,8 +51,6 @@ jobs:
 
       - name: Have these files passed before?
         id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/ship.py plan check ${{ inputs.force && '--force' || '' }}
 
       - uses: ./.github/actions/setup
@@ -85,48 +83,26 @@ jobs:
           rm -rf out && mkdir out
           cp app/android/build/outputs/apk/release/*.apk "out/$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "size=$(du -h "out/$name" | cut -f1)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: steps.plan.outputs.check == 'true'
-        id: upload
-        with:
-          path: out/${{ steps.apk.outputs.name }}
-          archive: false # Downloads as an APK, ready to install.
-          retention-days: 2
-          if-no-files-found: error
 
       - name: Link the APK
         if: steps.plan.outputs.check == 'true'
+        continue-on-error: true # What was built and tested is no worse for it.
         env:
-          URL: ${{ steps.upload.outputs.artifact-url }}
+          APK: ${{ steps.apk.outputs.name }}
         run: |
-          {
-            echo "### [${{ steps.apk.outputs.name }}]($URL) (${{ steps.apk.outputs.size }}, arm64-v8a)"
-            echo
-            echo "Installs over earlier previews and keeps your notes. Kept for 2 days."
-          } >> "$GITHUB_STEP_SUMMARY"
+          python3 -B scripts/artifacts.py put apk "out/$APK"
+          echo "For arm64-v8a. Installs over earlier previews and keeps your notes." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload the reports of what failed
+      - name: Keep the reports of what failed
         if: failure() && steps.plan.outputs.check == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: reports
-          path: |
-            **/build/reports/tests/
-            **/build/reports/lint-results-*.html
-            .ci/rust.log
-          if-no-files-found: ignore
-          retention-days: 3
+        run: >-
+          python3 -B scripts/artifacts.py put reports --zip reports.zip --hours 72 --optional
+          '**/build/reports/tests/' '**/build/reports/lint-results-*.html' .ci/rust.log
 
       - name: Remember that these files passed
         if: steps.plan.outputs.check == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: passed-check-${{ steps.plan.outputs.fingerprint }}
-          path: ship.toml
-          overwrite: true
-          retention-days: 30
+        continue-on-error: true
+        run: python3 -B scripts/artifacts.py pass "check-${{ steps.plan.outputs.fingerprint }}"
 
       # The last step before the action that mounted the disk saves it.
       - name: Let go of the disk
