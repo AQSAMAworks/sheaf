@@ -154,7 +154,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -1097,7 +1099,8 @@ private fun DrawerEdge(drag: LibraryDragState, drawer: DrawerState, drawerWidth:
             if (shuts == 0f) return@drawBehind
             val from = if (rtl) size.width else 0f
             val to = if (rtl) from - DrawerEdgeWidth.toPx() else DrawerEdgeWidth.toPx()
-            drawRect(Brush.horizontalGradient(0f to scheme.primary.copy(alpha = 0.4f * shuts), 1f to Color.Transparent, startX = from, endX = to))
+            val light = Brush.horizontalGradient(0f to scheme.primary.copy(alpha = 0.4f * shuts), 1f to Color.Transparent, startX = from, endX = to)
+            scale(ASIDE_SCALE) { drawRoundRect(light, cornerRadius = CornerRadius(AsideCorner.toPx())) }
         },
     ) {
         Box(Modifier.offset(x = -PageMargin).fillMaxHeight().width(DrawerEdgeWidth + PageMargin).noteDropTarget(DropKey.DrawerEdge))

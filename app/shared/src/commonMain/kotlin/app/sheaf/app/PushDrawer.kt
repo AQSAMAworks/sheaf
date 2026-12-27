@@ -77,8 +77,8 @@ internal fun PushDrawer(
                     .drawWithContent {
                         val open = opened()
                         if (open == 0f) return@drawWithContent drawContent()
-                        scale(1f - 0.06f * open) {
-                            val corner = 32.dp.toPx() * open
+                        scale(1f - (1f - ASIDE_SCALE) * open) {
+                            val corner = AsideCorner.toPx() * open
                             shade(corner, open)
                             outline.rewind()
                             outline.addRoundRect(RoundRect(size.toRect(), CornerRadius(corner)))
@@ -123,3 +123,7 @@ private fun DrawScope.shade(corner: Float, open: Float) {
 }
 
 private const val SHADE_RINGS = 5
+
+/** How large the page is, and how round its corners are, while it lies aside. */
+internal const val ASIDE_SCALE = 0.94f
+internal val AsideCorner = 32.dp
