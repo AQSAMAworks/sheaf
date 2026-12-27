@@ -2,24 +2,16 @@
 package app.sheaf.feature.notes.map
 
 import androidx.compose.animation.AnimatedContent
-import app.sheaf.core.designsystem.confirm
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import app.sheaf.core.designsystem.motion.squish
-import app.sheaf.core.model.NotePair
-import androidx.compose.ui.semantics.traversalIndex
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.material.icons.rounded.AddLink
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,6 +19,7 @@ import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -39,10 +32,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -56,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,9 +68,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -92,6 +89,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -104,6 +102,7 @@ import app.sheaf.core.designsystem.GlassDepth
 import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.LocalGlassScene
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.confirm
 import app.sheaf.core.designsystem.glassChosen
 import app.sheaf.core.designsystem.glassScene
 import app.sheaf.core.designsystem.motion.animateFloatAsState
@@ -113,10 +112,12 @@ import app.sheaf.core.designsystem.motion.scaleIn
 import app.sheaf.core.designsystem.motion.scaleOut
 import app.sheaf.core.designsystem.motion.slideInVertically
 import app.sheaf.core.designsystem.motion.slideOutVertically
+import app.sheaf.core.designsystem.motion.squish
 import app.sheaf.core.designsystem.rememberGlassScene
 import app.sheaf.core.designsystem.threshold
 import app.sheaf.core.designsystem.tick
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NotePair
 import app.sheaf.feature.notes.DockMargin
 import app.sheaf.feature.notes.EmptyState
 import app.sheaf.feature.notes.Gutter
@@ -134,8 +135,6 @@ class MapAsks(
     val onOpen: (NoteId) -> Unit,
     val actions: MapActions,
     val onClose: () -> Unit,
-    /** Asks which folder to move a note to, for whoever can't carry its sheet there. */
-    val onMoveTo: ((NoteId) -> Unit)? = null,
 )
 
 /**
@@ -185,8 +184,7 @@ fun NoteMapPane(
     val isBeside by rememberUpdatedState(beside)
 
     // A note's page grows out of its sheet, so the sheet has to be there as a node before the page is asked for.
-    val openSheet: (Int) -> Unit = { sheet ->
-        val id = state.map.sheets[sheet].note.id
+    val openSheet: (NoteId) -> Unit = { id ->
         state.opened = id
         scope.launch {
             withFrameNanos { }
@@ -194,8 +192,7 @@ fun NoteMapPane(
             latest.onOpen(id)
         }
     }
-    val choose: (Int) -> Unit = { sheet ->
-        val id = state.map.sheets[sheet].note.id
+    val choose: (NoteId) -> Unit = { id ->
         val waits = state.joining
         state.tip = false
         state.chosenAt = nowMs()
@@ -257,14 +254,17 @@ fun NoteMapPane(
     LaunchedEffect(state) {
         snapshotFlow { state.hits }.collectLatest { hits ->
             if (hits == null) return@collectLatest
-            val sheets = state.map.sheets.indices.filter { state.map.sheets[it].note.id in hits }
             // The keyboard comes up meanwhile, and what was found should be over it.
             delay(120)
-            state.map.bounds(sheets)?.let { state.fly(state.window.fit(it, most = 0.9f, least = state.home.scale), 420) }
+            val map = state.map
+            map.bounds(map.sheets.indices.filter { map.sheets[it].note.id in hits })?.let { state.fly(state.window.fit(it, most = 0.9f, least = state.home.scale).legible(), 420) }
         }
     }
     // What was said of a note is over once something else is looked for.
     LaunchedEffect(state) { snapshotFlow { state.searching || state.choosing }.collect { if (it) latest.actions.hush() } }
+    // Which folder to move a note to, for whoever doesn't carry its sheet there.
+    var moving by remember { mutableStateOf<NoteId?>(null) }
+    moving?.let { note -> asks.actions.Folders(note, state.map.find(note)?.let { state.map.sheets[it].note.folder }, onDone = { moving = null }) }
     val focus = remember { FocusRequester() }
     // The map has the keys, but for the search's field and a note beside it or over it.
     val covered = cards?.covered == true
@@ -281,7 +281,7 @@ fun NoteMapPane(
             state.nodes.forEach { sheet -> state.map.sheets.getOrNull(sheet)?.let { key(it.note.id.value) { SheetNode(state, look, measurer, sheet) } } }
         }
         if (open) {
-            MapMarks(state, look, onChoose = choose, onOpen = openSheet, onGo = touch::go, onMoveTo = asks.onMoveTo)
+            MapMarks(state, look, onChoose = choose, onOpen = openSheet, onGo = { key -> state.map.islands.indexOfFirst { it.kind.key == key }.takeIf { it >= 0 }?.let(touch::go) }, onMoveTo = { moving = it })
             if (state.loaded && state.map.sheets.isEmpty()) {
                 EmptyState(Icons.Outlined.Hub, strings.emptyMap, strings.emptyMapHint, Modifier.align(Alignment.Center))
             }
@@ -289,7 +289,7 @@ fun NoteMapPane(
         CompositionLocalProvider(LocalGlassScene provides scene) {
             // They come with the map and go with it, so they aren't left over the list.
             Box(Modifier.matchParentSize().graphicsLayer { alpha = step(0.45f, 1f, state.door.value) }.then(if (open) Modifier else Modifier.clearAndSetSemantics { })) {
-                if (open || state.inSight) Controls(state, look, scope, latest, choose, openSheet, bottom, side, peek = if (enters) 22.dp else 0.dp, searches = searches)
+                if (open || state.inSight) Controls(state, look, scope, latest, choose, openSheet, { moving = it }, bottom, side, peek = if (enters) 22.dp else 0.dp, searches = searches)
             }
         }
     }
@@ -301,8 +301,9 @@ private fun BoxScope.Controls(
     look: MapLook,
     scope: kotlinx.coroutines.CoroutineScope,
     asks: MapAsks,
-    onChoose: (Int) -> Unit,
-    onOpen: (Int) -> Unit,
+    onChoose: (NoteId) -> Unit,
+    onOpen: (NoteId) -> Unit,
+    onMoveTo: (NoteId) -> Unit,
     bottom: Dp,
     side: Dp,
     peek: Dp,
@@ -334,7 +335,7 @@ private fun BoxScope.Controls(
                 onOpen = onOpen,
                 actions = asks.actions,
                 side = peek,
-                onMoveTo = asks.onMoveTo,
+                onMoveTo = onMoveTo,
             )
         }
     }
@@ -393,7 +394,7 @@ private fun BoxScope.Controls(
             }
         }
     }
-    MapSearch(state, onChoose)
+    MapSearch(state, look, onChoose)
 }
 
 /** That the next note touched is the one to link with, and the way out of that. */
@@ -438,7 +439,7 @@ private fun MapRoom(state: NoteMapState, size: IntSize, top: Dp, bottom: Dp, sid
         state.nameRoom = 14f * density.fontScale
         if (state.searching) snapshotFlow { ime.getBottom(density) }.collectLatest { tall ->
             delay(80)
-            state.window = window.copy(bottom = maxOf(window.bottom, with(density) { tall.toDp().value } + SEARCH_ROOM))
+            state.window = window.copy(bottom = maxOf(window.bottom, with(density) { tall.toDp().value } + SEARCH_ROOM + if (state.joining == null) 0f else TIP_ROOM))
         }
     }
 }
@@ -452,7 +453,7 @@ private fun BoxScope.SheetNode(state: NoteMapState, look: MapLook, measurer: Tex
             .align(AbsoluteAlignment.TopLeft)
             // It takes no room of its own, and is laid out anew as the map moves: a frame of that composes nothing.
             .layout { measurable, _ ->
-                val at = state.nodePaper(i)
+                val at = state.nodePaper(sheet.note.id)
                 val paper = measurable.measure(Constraints.fixed(at.width.dp.roundToPx().coerceAtLeast(1), at.height.dp.roundToPx().coerceAtLeast(1)))
                 layout(0, 0) {
                     paper.placeWithLayer(0, 0) {
@@ -471,7 +472,7 @@ private fun BoxScope.SheetNode(state: NoteMapState, look: MapLook, measurer: Tex
  * no touches; those are the map's own.
  */
 @Composable
-private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Int) -> Unit, onOpen: (Int) -> Unit, onGo: (Int) -> Unit, onMoveTo: ((NoteId) -> Unit)?) {
+private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (NoteId) -> Unit, onOpen: (NoteId) -> Unit, onGo: (island: String) -> Unit, onMoveTo: (NoteId) -> Unit) {
     val strings = SheafTheme.strings
     val density = LocalDensity.current.density
     var marks by remember { mutableStateOf<Marks?>(null) }
@@ -487,13 +488,16 @@ private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Int
     Box(Modifier.matchParentSize()) {
         shown.islands.forEach { (i, at) ->
             val island = map.islands[i]
+            // Counted on the map they are of: what is read out may be asked for once the next one is there.
+            val until = state.until
+            val held = island.sheets.count { until == null || map.sheets[it].note.createdAt <= until }
             key(island.kind.key) {
                 Box(
                     Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(at.left.dp, at.top.dp).size(at.width.dp, at.height.dp).testTag("map-island:${island.kind.key}").semantics {
-                        contentDescription = strings.islandWithNotes(look.islandNames.getOrElse(i) { "" }, island.sheets.count(state::there))
+                        contentDescription = strings.islandWithNotes(look.islandNames.getOrElse(i) { "" }, held)
                         heading()
                         traversalIndex = i + 0.5f
-                        onClick { onGo(i); true }
+                        onClick { onGo(island.kind.key); true }
                     },
                 )
             }
@@ -506,11 +510,11 @@ private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Int
                         contentDescription = listOf(look.names.getOrElse(i) { "" }, look.islandNames.getOrElse(sheet.island) { "" }, strings.around(map.threads(i).size, map.hints(i).size.takeIf { state.offers } ?: 0)).joinToString(if (strings.rightToLeft) "، " else ", ")
                         role = Role.Button
                         selected = state.chosen == sheet.note.id
-                        onClick(strings.chooseOnMap) { onChoose(i); true }
+                        onClick(strings.chooseOnMap) { onChoose(sheet.note.id); true }
                         customActions = listOfNotNull(
-                            CustomAccessibilityAction(strings.openNote) { onOpen(i); true },
+                            CustomAccessibilityAction(strings.openNote) { onOpen(sheet.note.id); true },
                             CustomAccessibilityAction(strings.linkTo) { state.join(sheet.note.id); true }.takeIf { state.joins(sheet) },
-                            onMoveTo?.let { CustomAccessibilityAction(strings.moveToFolder) { it(sheet.note.id); true } },
+                            CustomAccessibilityAction(strings.moveToFolder) { onMoveTo(sheet.note.id); true },
                         )
                         // Island by island, whatever lies above what.
                         traversalIndex = sheet.island + 1f
@@ -535,7 +539,7 @@ private fun marksOf(state: NoteMapState, density: Float): Marks {
         (i to place).takeIf { place.overlaps(seen) }
     }
     // Those with their names on lie over the others, and what they cover can't be touched.
-    val papers = state.papers.associate { it.sheet to androidx.compose.ui.geometry.Rect(it.at.left / density, it.at.top / density, it.at.right / density, it.at.bottom / density) }
+    val papers = state.papers.mapNotNull { paper -> map.find(paper.note)?.let { it to paper.at } }.associate { (i, at) -> i to androidx.compose.ui.geometry.Rect(at.left / density, at.top / density, at.right / density, at.bottom / density) }
     val sheets = map.landmarks.asSequence().filter(state::there).mapNotNull { i ->
         val place = papers[i] ?: state.placeOf(map.sheets[i], at)
         (i to place).takeIf { seen.contains(place.center) && (i in papers || papers.values.none { it.contains(place.center) }) }
@@ -622,7 +626,7 @@ private fun PastPill(month: String, count: Int, onNow: () -> Unit) {
 /** The search of the map, where the dock was: what is found stays lit, and the first of it opens with the keyboard's key. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BoxScope.MapSearch(state: NoteMapState, onChoose: (Int) -> Unit) {
+private fun BoxScope.MapSearch(state: NoteMapState, look: MapLook, onChoose: (NoteId) -> Unit) {
     val strings = SheafTheme.strings
     AnimatedVisibility(
         state.searching,
@@ -634,39 +638,43 @@ private fun BoxScope.MapSearch(state: NoteMapState, onChoose: (Int) -> Unit) {
         val focusManager = LocalFocusManager.current
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         val found = state.hits?.let { hits -> state.map.sheets.count { it.note.id in hits } }
-        GlassSurface(
-            CircleShape,
-            SheafTheme.extras.searchBar,
-            Modifier.navigationBarsPadding().padding(start = Gutter, end = Gutter, bottom = DockMargin).widthIn(max = 480.dp).fillMaxWidth(),
-            elevation = 6.dp,
-        ) {
-            SearchBarDefaults.InputField(
-                query = state.query,
-                onQueryChange = { state.query = it },
-                onSearch = {
-                    focusManager.clearFocus()
-                    val hits = state.hits.orEmpty()
-                    if (hits.size == 1) state.map.find(hits.first())?.let(onChoose)
-                },
-                expanded = true,
-                onExpandedChange = { if (!it) state.leaveSearch() },
-                placeholder = { Text(strings.searchNoteMap, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { IconButton(onClick = state::leaveSearch) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.closeSearch) } },
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (found != null) {
-                            Text(
-                                if (found == 0) strings.nothingLit else strings.noteCount(found),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            )
+        Column(Modifier.navigationBarsPadding().padding(start = Gutter, end = Gutter, bottom = DockMargin).widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The next touch still writes a link, so it is still said.
+            if (state.joining != null) Joining(state, look)
+            GlassSurface(
+                CircleShape,
+                SheafTheme.extras.searchBar,
+                Modifier.fillMaxWidth(),
+                elevation = 6.dp,
+            ) {
+                SearchBarDefaults.InputField(
+                    query = state.query,
+                    onQueryChange = { state.query = it },
+                    onSearch = {
+                        focusManager.clearFocus()
+                        val hits = state.hits.orEmpty()
+                        hits.singleOrNull()?.takeIf { state.map.find(it) != null }?.let(onChoose)
+                    },
+                    expanded = true,
+                    onExpandedChange = { if (!it) state.leaveSearch() },
+                    placeholder = { Text(strings.searchNoteMap, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { IconButton(onClick = state::leaveSearch) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.closeSearch) } },
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (found != null) {
+                                Text(
+                                    if (found == 0) strings.nothingLit else strings.noteCount(found),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                            }
+                            if (state.query.isNotEmpty()) IconButton(onClick = { state.query = "" }) { Icon(Icons.Rounded.Close, contentDescription = strings.clear) } else Spacer(Modifier.size(12.dp))
                         }
-                        if (state.query.isNotEmpty()) IconButton(onClick = { state.query = "" }) { Icon(Icons.Rounded.Close, contentDescription = strings.clear) } else Spacer(Modifier.size(12.dp))
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("map-search"),
-            )
+                    },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("map-search"),
+                )
+            }
         }
     }
 }

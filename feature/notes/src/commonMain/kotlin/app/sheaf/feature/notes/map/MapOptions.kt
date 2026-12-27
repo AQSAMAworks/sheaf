@@ -3,6 +3,7 @@ package app.sheaf.feature.notes.map
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -34,8 +35,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafTheme
-import app.sheaf.core.designsystem.tick
 import app.sheaf.core.designsystem.motion.elastic
+import app.sheaf.core.designsystem.tick
 import app.sheaf.core.designsystem.toggle
 import app.sheaf.feature.notes.monthTitle
 import kotlin.math.roundToInt
@@ -119,8 +120,9 @@ internal fun MapOptions(state: NoteMapState, tallest: Dp, modifier: Modifier = M
                 val at = months.indexOfFirst { it.second == state.until }.takeIf { it >= 0 } ?: months.lastIndex
                 val count = state.map.sheets.indices.count(state::there)
                 val said = (if (at == months.lastIndex) strings.timeNow else monthTitle(months[at].first, strings)) + ", ".takeIf { !strings.rightToLeft }.orEmpty() + "، ".takeIf { strings.rightToLeft }.orEmpty() + strings.noteCount(count)
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(strings.backInTime, style = type.titleSmall)
+                // One under the other where they don't fit side by side.
+                FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(strings.backInTime, style = type.titleSmall, modifier = Modifier.padding(end = 12.dp))
                     Text(said, style = type.bodySmall, color = scheme.onSurfaceVariant)
                 }
                 Slider(

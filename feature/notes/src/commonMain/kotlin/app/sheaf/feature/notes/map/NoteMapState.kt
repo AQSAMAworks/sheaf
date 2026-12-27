@@ -58,8 +58,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** What the colours of the map say. */
 internal enum class MapLens { Folder, Recent, Todos }
 
-/** A sheet that shows its name, where it was drawn last, in pixels, and whether that is at the edge of the window because its place is out of sight. */
-internal class NamedPaper(val sheet: Int, val at: Rect, val aside: Boolean)
+/** The sheet of a [note] that shows its name, where it was drawn last, in pixels, and whether that is at the edge of the window because its place is out of sight. */
+internal class NamedPaper(val note: NoteId, val at: Rect, val aside: Boolean)
 
 /** What a sheet that is a node of its own is laid out by: the room its name wants, how far it takes it, and how far it lies from its place, in dp. */
 @Immutable
@@ -401,6 +401,7 @@ class NoteMapState internal constructor(
         loaded = true
         // One that was thrown away meanwhile leaves nothing chosen behind.
         if (chosen != null && awaited != chosen && next.find(chosen) == null) choose(null)
+        if (joining != null && next.find(joining)?.let { joins(next.sheets[it]) } != true) joining = null
     }
 
     // The camera
@@ -478,7 +479,7 @@ class NoteMapState internal constructor(
         val centre = chosenSheet ?: return null
         val other = pointed ?: return aroundChosen()
         val clear = clear.copy(bottom = clear.bottom + saidRoom)
-        return clear.pair(map.sheets[centre], map.sheets[other.sheet], least = home.scale)
+        return clear.pair(map.sheets[centre], map.sheets[other.sheet], least = home.scale).legible()
     }
 
     /** Which island someone is looking at, or that of the card in front; null when it is the whole map, or the sea between them. */
@@ -496,7 +497,7 @@ class NoteMapState internal constructor(
     /** The sheet at a spot of the window, or one so close to it that it was meant. */
     internal fun sheetAt(x: Float, y: Float, density: Float): Int? {
         // The papers with names lie over the others, the first of them on top.
-        papers.firstOrNull { it.at.inflate(3 * density).contains(Offset(x * density, y * density)) }?.let { return it.sheet }
+        papers.firstOrNull { it.at.inflate(3 * density).contains(Offset(x * density, y * density)) }?.let { paper -> map.find(paper.note)?.let { return it } }
         val at = camera
         var best: Int? = null
         var least = NEAR_MISS
@@ -600,10 +601,10 @@ class NoteMapState internal constructor(
         return Rect(Offset(within(own.center.x, left, right, wide / 2) - wide / 2, within(own.center.y, top, foot, tall / 2) - tall / 2), Size(wide, tall))
     }
 
-    /** Where a sheet that is a node of its own is, in dp. */
-    internal fun nodePaper(i: Int): Rect {
+    /** Where the sheet of [id] is, which is a node of its own, in dp. It is laid out before anyone hears that the note has gone. */
+    internal fun nodePaper(id: NoteId): Rect {
+        val i = map.find(id) ?: return Rect.Zero
         val sheet = map.sheets[i]
-        val id = sheet.note.id
         // The first time it is laid out nothing was drawn of it as a node yet, and it stays as it was.
         val paper = held[id] ?: HeldPaper(tags[id] ?: Size.Zero, grown[id] ?: 0f, offs[id] ?: Offset.Zero)
         val much = paper.grown * (1f - reading(camera.scale))

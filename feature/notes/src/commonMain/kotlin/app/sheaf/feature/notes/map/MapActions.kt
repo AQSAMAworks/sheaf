@@ -4,12 +4,14 @@ package app.sheaf.feature.notes.map
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.RelatedNotes
+import app.sheaf.feature.notes.FolderPickerSheet
 import app.sheaf.feature.notes.noteName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -55,6 +57,18 @@ class MapActions(private val notes: NoteRepository, private val snackbar: Snackb
         val name = if (folder == null) strings.noFolder else notes.folders.first().firstOrNull { it.id == folder }?.name ?: strings.folder
         if (undone(strings.movedToFolder(name))) notes.moveNote(note, was.folder)
     }
+
+    /** Asks for the folder to move [note] to from [was]. */
+    @Composable
+    internal fun Folders(note: NoteId, was: FolderId?, onDone: () -> Unit) = FolderPickerSheet(
+        notes = notes,
+        current = was,
+        onPick = { folder ->
+            onDone()
+            if (folder != was) move(note, folder)
+        },
+        onDismiss = onDone,
+    )
 
     private suspend fun undone(done: String): Boolean {
         // What was said of the last one makes room, or a quick hand would read of it long after.

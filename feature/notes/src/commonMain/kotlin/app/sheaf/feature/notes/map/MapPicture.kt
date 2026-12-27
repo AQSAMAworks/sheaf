@@ -146,6 +146,9 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
     /** How far sheets without a paper's room show their names small, instead of lines that stand for words. */
     private var plain = 0f
 
+    /** How many did so in this frame: a wall of a window has room for more of them than are kept measured. */
+    private var smalls = 0
+
     private data class Words(val text: String, val kind: Int, val width: Int)
 
     fun forgetWords() = texts.clear()
@@ -229,6 +232,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         if (window.width <= 0f) return
         restless = false
         short = false
+        smalls = 0
         budget = if (door < 1f) 4 else WORDS_A_FRAME
         if (drawnFor !== map) {
             if (drawnFor == null) ease = 1f
@@ -294,7 +298,6 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         // Who shows a name, and where. Those around the chosen note come to it from wherever they are.
         val near = reading(s)
         val papers = papers(map, camera, near, here, quiet, chosen)
-        if (chosen != null) drawThreads(map, papers, chosen, camera, here)
 
         // The sheets. Those that come out of the list's rows go last, over the others, but for the ones with a name.
         val rows = if (door < 1f) state.rows.entries.mapNotNull { (id, row) -> map.find(id)?.let { it to row } }.toMap() else emptyMap()
@@ -326,6 +329,8 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         }
         for (i in map.sheets.indices) if (i !in rows && i !in papers) sheet(i, null)
         for (i in rows.keys) if (i !in papers) sheet(i, null)
+        // Over what is dimmed: a thread that went under it would look torn, or like a suggestion's dots.
+        if (chosen != null) drawThreads(map, papers, chosen, camera, here)
         drawIslandNames(map, camera, here, quiet, grounds)
         // The ones that matter most last, over the others.
         for ((i, paper) in papers.entries.reversed()) sheet(i, paper)
@@ -385,21 +390,28 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
             val pointed = state.pointed
             var edges = 0
             val around = state.near
+            var missed = 0
             for (other in if (pointed == null) around else listOf(pointed) + around) {
-                if (other.sheet in goals || goals.size > AROUND_MOST) continue
+                if (other.sheet in goals || goals.size > AROUND_MOST || missed > MISSED_MOST) continue
                 val sheet = map.sheets[other.sheet]
                 val own = place(sheet, window, aim)
                 val aside = !clear.contains(own.center)
-                // While two are looked at, the others stay where they are.
-                if (aside && (edges >= EDGES_MOST || pointed != null && other !== pointed)) continue
+                if (aside && edges >= EDGES_MOST) continue
                 val name = nameOf(other.sheet, s) ?: continue
                 val tag = paperSize(name, aside && !state.still) * unit
                 val much = if (aside) tag else Size(max(own.width, lerp(own.width, tag.width, worded)), max(own.height, lerp(own.height, tag.height, worded)))
                 val cx = own.center.x.coerceIn(clear.left + much.width / 2, max(clear.left + much.width / 2, clear.right - much.width / 2))
                 val cy = own.center.y.coerceIn(clear.top + much.height / 2, max(clear.top + much.height / 2, clear.bottom - much.height / 2))
-                val spot = free(Rect(cx - much.width / 2, cy - much.height / 2, cx + much.width / 2, cy + much.height / 2), clear, gap, if (aside || state.joining != null) ASIDE.size else NEAR_ASIDE) ?: free(Rect(cx - tag.width / 2, cy - tag.height / 2, cx + tag.width / 2, cy + tag.height / 2), clear, gap, ASIDE.size) ?: continue
+                val whole = free(Rect(cx - much.width / 2, cy - much.height / 2, cx + much.width / 2, cy + much.height / 2), clear, gap, if (aside) ASIDE.size else NEAR_ASIDE)
+                // Without the room for all of it there still is some for its name, as if its place were out of sight.
+                val slip = paperSize(name, !state.still) * unit
+                val spot = whole ?: free(Rect(cx - slip.width / 2, cy - slip.height / 2, cx + slip.width / 2, cy + slip.height / 2), clear, gap, ASIDE.size)
+                if (spot == null) {
+                    missed++
+                    continue
+                }
                 if (aside) edges++
-                goals[other.sheet] = Goal(spot.center - own.center, aside)
+                goals[other.sheet] = Goal(spot.center - own.center, aside || whole == null)
             }
         }
         if (!quiet || state.hits != null) {
@@ -488,7 +500,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
             }
             if (i in state.nodes) HeldPaper(state.tags[id] ?: Size.Zero, grown, off / unit).let { if (state.held[id] != it) state.held[id] = it }
             result[i] = Paper(name, at, home.center, grown, aside, hint)
-            if (goal != null && here == 1f) state.papers += NamedPaper(i, at, goal.aside)
+            if (goal != null && here == 1f) state.papers += NamedPaper(id, at, goal.aside)
         }
         return result
     }
@@ -522,17 +534,20 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         fun middle(i: Int) = papers[i]?.at?.center ?: place(map.sheets[i], state.window, camera).center
         val from = middle(chosen)
         state.near.forEachIndexed { i, other ->
-            // While two are looked at, a thread to nowhere in sight would only be asked about.
-            if (state.pointed.let { it != null && it.sheet != other.sheet } && other.sheet !in papers) return@forEachIndexed
+            // A thread to nowhere in sight would only be asked about.
+            if (other.sheet !in papers && here == 1f && !state.moving) return@forEachIndexed
             val to = middle(other.sheet)
             // The same bend whichever of the two is chosen, or one that keeps clear of the others' names.
             val usual = if ((other.thread?.a ?: other.hint!!.a) == chosen) 0.1f else -0.1f
-            val best = BENDS.minByOrNull { bend -> crossed(from, to, usual * bend, papers, chosen, other.sheet) } ?: 1f
+            fun met(bend: Float) = crossed(from, to, usual * bend, papers, chosen, other.sheet)
+            val best = if (other.sheet !in papers) 1f else BENDS.firstOrNull { met(it) == 0 } ?: BENDS.minBy(::met)
             val turn = bends.towards(map.sheets[other.sheet].note.id, usual * best)
             thread.rewind()
             thread.moveTo(from.x, from.y)
             thread.quadraticTo((from.x + to.x) / 2 + (to.y - from.y) * turn, (from.y + to.y) / 2 - (to.x - from.x) * turn, to.x, to.y)
-            drawPath(thread, look.accent, here, Stroke((if (i == state.card - 1) 4f else 2f) * unit, cap = StrokeCap.Round, pathEffect = dots.takeIf { other.hint != null }))
+            // While two are looked at, what is between the others is only told of.
+            val lit = if (state.pointed.let { it == null || it.sheet == other.sheet }) 1f else 0.45f
+            drawPath(thread, look.accent, here * lit, Stroke((if (i == state.card - 1) 4f else 2f) * unit, cap = StrokeCap.Round, pathEffect = dots.takeIf { other.hint != null }))
         }
     }
 
@@ -540,8 +555,8 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
     private fun crossed(from: Offset, to: Offset, turn: Float, papers: Map<Int, Paper>, a: Int, b: Int): Int {
         val by = Offset((from.x + to.x) / 2 + (to.y - from.y) * turn, (from.y + to.y) / 2 - (to.x - from.x) * turn)
         return papers.count { (i, paper) ->
-            i != a && i != b && (1..15).any { n ->
-                val t = n / 16f
+            i != a && i != b && (1..31).any { n ->
+                val t = n / 32f
                 paper.at.contains(from * ((1 - t) * (1 - t)) + by * (2 * t * (1 - t)) + to * (t * t))
             }
         }
@@ -552,7 +567,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
 
     private class IslandName(val text: TextLayoutResult, val at: Rect, val large: Float)
 
-    /** Where the name of island [i] stands, over it or [under] it and as large as it can bear; null while it isn't measured. */
+    /** Where the name of island [i] stands, over it or [under] its last sheets, on its own ground, and as large as it can bear; null while it isn't measured. */
     private fun DrawScope.islandName(map: NoteMap, i: Int, camera: MapCamera, under: Boolean = false): IslandName? {
         val island = map.islands[i]
         // A name for all there is stands at the top of the window already.
@@ -571,7 +586,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
             val to = min(size.width - edge, x(island.right)) - wide / 2
             if (from <= to) middle.coerceIn(from, to) else if (x(island.left) >= 0f && x(island.right) <= size.width) middle.coerceIn(edge + wide / 2, max(edge + wide / 2, size.width - edge - wide / 2)) else middle
         }
-        val foot = if (under) window.down(camera, island.bottom).dp.toPx() + 3.dp.toPx() + tall else window.down(camera, island.top).dp.toPx() - 3.dp.toPx()
+        val foot = if (under) window.down(camera, island.bottom).dp.toPx() - 3.dp.toPx() else window.down(camera, island.top).dp.toPx() - 3.dp.toPx()
         return IslandName(name, Rect(cx - wide / 2, foot - tall, cx + wide / 2, foot), large)
     }
 
@@ -584,7 +599,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         map.islands.forEachIndexed { i, island ->
             fun free(name: IslandName) = name.at.deflate(2.dp.toPx()).let { at -> held.none { it.overlaps(at) } }
             val over = islandName(map, i, camera) ?: return@forEachIndexed
-            // Under its island where another is in the way over it, though not while it moves from one place to the other.
+            // At the foot of its island where something is in the way over it: below that it would read as the next one's.
             val name = if (free(over) || over.at.bottom < 0f) over else islandName(map, i, camera, under = true)?.takeIf(::free) ?: over
             val fits = most > 0f && island.sheets.any(state::there) && free(name)
             if (fits) held += name.at.deflate(2.dp.toPx())
@@ -630,7 +645,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
      * the note's own words. As a [paper] it says its name. [row] is how much of a row of the list it still is.
      */
     private fun DrawScope.drawSheet(sheet: MapSheet, i: Int, place: Rect, s: Float, near: Float, lit: Float, alpha: Float, row: Float, card: NoteCard?, pointed: Boolean, paper: Paper?) {
-        val fill = paperColor(look, sheet, i, state).let { if (card != null) lerp(it, card.color, row) else it }
+        val fill = paperColor(look, sheet, i, state).let { if (look.dark && paper != null) lerp(it, look.ink, 0.1f * paper.grown) else it }.let { if (card != null) lerp(it, card.color, row) else it }
         val shows = lit * alpha
         if (place.width < 17.dp.toPx() && row == 0f && i != state.chosenSheet) {
             val k = if (s < state.camera.scale) s / state.camera.scale else 1f
@@ -675,19 +690,19 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         // The ruled lines are gone before the words come, so the two are never read together.
         val worded = step(0.4f, 1f, near) * (1f - named)
         val small = if (named < 0.5f && near < 0.5f && !note.details.locked) plain * (1f - near * 2) * (1f - named * 2) else 0f
-        if (small > 0f) {
+        if (small > 0f && ++smalls < SMALL_MOST) {
             val unit = 1.dp.toPx()
             val wide = (w / unit / 4).toInt() * 4 - 6
             // Smaller where a long word would be cut in two.
             val letters = look.names[i].split(' ').maxOf { it.length }.coerceAtLeast(1)
-            val large = min(10f, wide / (letters * 0.6f * fontScale)).coerceAtLeast(7.5f)
+            val large = min(10f, wide / (letters * 0.68f * fontScale)).coerceAtLeast(7f)
             val name = write(look.names[i], SMALL, wide, look.label.copy(fontSize = large.sp, lineHeight = 12.5.sp), lines = ((h / unit - 6f) / (12.5f * fontScale)).toInt().coerceIn(1, 3))
             if (name != null) clipRect(place.left, place.top, place.right, place.bottom) {
                 drawText(name, look.quietInk, Offset(place.center.x - name.size.width / 2f, place.center.y - name.size.height / 2f), alpha = alpha * small)
             }
         }
-        if (near < 0.5f && named < 0.5f && small < 1f) {
-            val ruled = alpha * (1f - near * 2) * (1f - named * 2) * 0.8f * (1f - small)
+        if (near < 0.5f && named < 0.5f && (small < 1f || smalls >= SMALL_MOST)) {
+            val ruled = alpha * (1f - near * 2) * (1f - named * 2) * 0.8f * if (smalls >= SMALL_MOST) 1f else 1f - small
             val tall = h / 7
             if (note.details.locked) {
                 val side = h * 0.36f
@@ -801,6 +816,9 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         const val WORDS_A_FRAME = 10
         const val NAMES_MOST = 40
         const val EDGES_MOST = 8
+
+        /** After so many found no room, the rest of a much linked note's neighbours don't look for any. */
+        const val MISSED_MOST = 3
         const val COVERED_MOST = 0.3f
         const val AROUND_MOST = 16
 
@@ -814,9 +832,10 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         const val WORDS = 4
         const val COUNT = 5
         const val SMALL = 6
+        const val SMALL_MOST = 500
 
         /** How much a thread may bend, as shares of the usual, the first that is free. */
-        val BENDS = listOf(1f, -1f, 2.2f, -2.2f, 3.4f, -3.4f)
+        val BENDS = listOf(1f, -1f, 2.2f, -2.2f, 3.4f, -3.4f, 5f, -5f)
     }
 }
 

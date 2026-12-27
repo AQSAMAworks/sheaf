@@ -905,7 +905,6 @@ fun NotesPane(
                 asks = MapAsks(
                     onOpen = onOpen,
                     actions = remember(notes, snackbar, strings, scope) { MapActions(notes, snackbar, strings, scope) },
-                    onMoveTo = { moving = setOf(it) },
                     onClose = map.onClose,
                 ),
                 top = phoneTopRoom(),

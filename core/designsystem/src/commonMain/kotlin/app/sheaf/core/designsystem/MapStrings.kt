@@ -230,7 +230,7 @@ internal object ArabicMapStrings : MapStrings {
 
     override val mapColour = "التلوين حسب"
     override val colourFolder = "المجلد"
-    override val colourRecent = "آخر تعديل"
+    override val colourRecent = "التعديل"
     override val colourTodos = "المهام"
     override val colourFolderHint = "لكل جزيرة لون مجلدها"
     override val colourRecentHint = "اللون الأقوى للأحدث تعديلًا"

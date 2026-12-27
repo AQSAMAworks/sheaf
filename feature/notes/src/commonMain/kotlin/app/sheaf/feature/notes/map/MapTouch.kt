@@ -43,8 +43,8 @@ internal class MapTouch(
     val scope: CoroutineScope,
     /** Zooming in on a note enters it. Beside a note's own pane it only brings it nearer. */
     val enters: Boolean,
-    val onChoose: (sheet: Int) -> Unit,
-    val onOpen: (sheet: Int) -> Unit,
+    val onChoose: (NoteId) -> Unit,
+    val onOpen: (NoteId) -> Unit,
     /** A sheet was carried to an island: its note goes into that folder, or out of the one it was in. */
     val onMove: (NoteId, FolderId?) -> Unit,
     val haptics: HapticFeedback,
@@ -64,12 +64,12 @@ internal class MapTouch(
         if (state.joining != null) {
             // From afar only a sheet with its name on can be meant; anywhere else on an island goes there.
             val far = state.camera.scale < ISLAND_FROM
-            val other = state.sheetAt(x, y, density)?.takeIf { sheet -> !far || state.papers.any { it.sheet == sheet } }
-            if (other != null) onChoose(other) else if (far) state.islandAt(x, y)?.let(::go)
+            val other = state.sheetAt(x, y, density)?.takeIf { sheet -> !far || state.papers.any { it.note == id(sheet) } }
+            if (other != null) onChoose(id(other)) else if (far) state.islandAt(x, y)?.let(::go)
             return
         }
         val sheet = if (again) state.chosenSheet ?: state.sheetAt(x, y, density) else state.sheetAt(x, y, density)
-        if (sheet != null) return if (sheet == state.chosenSheet && (again || state.chosenInSight)) onOpen(sheet) else onChoose(sheet)
+        if (sheet != null) return if (sheet == state.chosenSheet && (again || state.chosenInSight)) onOpen(id(sheet)) else onChoose(id(sheet))
         if (state.chosen != null || state.choosing) {
             state.choosing = false
             state.forget()
@@ -79,6 +79,8 @@ internal class MapTouch(
         val island = state.islandAt(x, y) ?: return
         if (state.camera.scale < ISLAND_FROM) go(island)
     }
+
+    private fun id(sheet: Int): NoteId = state.map.sheets[sheet].note.id
 
     fun go(island: Int) {
         val bounds = state.map.bounds(state.map.islands[island].sheets) ?: return
@@ -90,20 +92,24 @@ internal class MapTouch(
         val entered = state.entering?.let(state.map::find)
         state.entering = null
         when {
-            entered != null -> onOpen(entered)
+            entered != null -> onOpen(id(entered))
             state.camera.scale < state.home.scale -> scope.launch { state.flyHome(300) }
         }
     }
 
     private var cameFrom: MapCamera? = null
 
-    /** Takes [sheet] in the hand at [at], in dp. The map goes far enough away for every island to be within reach. */
-    fun lift(sheet: Int, at: Offset) {
+    /**
+     * Takes the sheet of [note] in the hand at [at], in dp, if it is there still: the map may have changed since the finger
+     * came down. It goes far enough away for every island to be within reach.
+     */
+    fun lift(note: NoteId, at: Offset) {
+        val sheet = state.map.find(note)?.takeIf(state::carries) ?: return
         haptics.hold()
         state.choosing = false
         state.forget()
         cameFrom = state.camera.takeUnless { state.atHome }
-        state.carried = Carried(state.map.sheets[sheet].note.id, state.map.islands[state.map.sheets[sheet].island].kind.key, at)
+        state.carried = Carried(note, state.map.islands[state.map.sheets[sheet].island].kind.key, at)
         scope.launch { state.flyHome(360) }
     }
 
@@ -158,7 +164,7 @@ internal class MapTouch(
             Key.Minus, Key.NumPadSubtract -> zoomBy(1 / 1.3f)
             Key.Zero, Key.MoveHome -> scope.launch { state.flyHome() }
             Key.L -> if (chosen != null && state.joins(state.map.sheets[chosen])) state.join(state.map.sheets[chosen].note.id) else return false
-            Key.Enter, Key.NumPadEnter -> if (chosen != null) onOpen(chosen) else return false
+            Key.Enter, Key.NumPadEnter -> if (chosen != null) onOpen(id(chosen)) else return false
             else -> return false
         }
         return true
@@ -174,13 +180,13 @@ internal class MapTouch(
     private fun toward(dx: Float, dy: Float) {
         if (state.joining != null) return
         val sheets = state.map.sheets
-        val from = state.chosenSheet ?: return state.middleSheet()?.let(onChoose) ?: Unit
+        val from = state.chosenSheet ?: return state.middleSheet()?.let { onChoose(id(it)) } ?: Unit
         val next = sheets.indices.filter { it != from && state.there(it) }.mapNotNull { i ->
             val along = (sheets[i].x - sheets[from].x) * dx + (sheets[i].y - sheets[from].y) * dy
             val aside = abs((sheets[i].x - sheets[from].x) * dy) + abs((sheets[i].y - sheets[from].y) * dx)
             if (along <= 8f) null else i to along + aside * 2.2f
         }.minByOrNull { it.second }?.first ?: return
-        onChoose(next)
+        onChoose(id(next))
     }
 
     private companion object {
@@ -198,7 +204,7 @@ private suspend fun PointerInputScope.fingers(touch: MapTouch) {
     val state = touch.state
     awaitEachGesture {
         val first = awaitFirstDown()
-        val under = touch.state.sheetAt(first.position.x / density, first.position.y / density, density)?.takeIf(touch.state::carries)
+        val under = touch.state.sheetAt(first.position.x / density, first.position.y / density, density)?.takeIf(touch.state::carries)?.let { state.map.sheets[it].note.id }
         // The map stops under the finger, and stays in the hand until it is let go.
         val letGo = CompletableDeferred<Unit>()
         touch.scope.launch { state.hold { letGo.await() } }

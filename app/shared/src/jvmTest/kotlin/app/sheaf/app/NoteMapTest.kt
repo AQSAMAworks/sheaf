@@ -11,10 +11,12 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -425,6 +427,7 @@ internal class NoteMapWaysTest : MapWalk() {
             rest()
             onNodeWithTag("map-search").performTextInput(library.title(24))
             rest()
+            assertTrue(there("map-joining"), "the next touch still links, so it is still said")
             choose(simplicity)
             rest()
             keepShot("walk-by-hand")
@@ -433,6 +436,26 @@ internal class NoteMapWaysTest : MapWalk() {
             onNodeWithText(s.undoAction).performClick()
             rest()
             assertEquals(were.toSet(), links().toSet())
+        }
+    }
+
+    /** The way to another folder that needs no carrying, on every width. */
+    @Test
+    fun aCardMovesItsNote() {
+        for (width in listOf(320, 1000)) MapLibrary.of(fill = 0).let { library ->
+            library.app.run(width = width, fontScale = 1.3f) {
+                if (width < 600) openMap() else onNode(hasText(s.noteMap) and hasTestTag("drawer-map").not()).performClick()
+                rest()
+                choose(library.ids[7])
+                onAllNodes(hasContentDescription(s.moveToFolder)).onFirst().performClick()
+                rest()
+                keepShot("walk-move-$width")
+                onAllNodes(hasText("Flat") and hasClickAction()).onLast().performClick()
+                rest()
+                val flat = library.app.folders().single { it.name == "Flat" }.id
+                assertEquals(flat, library.app.all().single { it.id == library.ids[7] }.folder, "$width")
+                onNodeWithText(s.undoAction).assertExists()
+            }
         }
     }
 
@@ -483,6 +506,58 @@ internal class NoteMapWaysTest : MapWalk() {
             runBlocking { library.app.all().filter { it.id != library.ids[7] }.drop(3).forEach { library.app.notes.trash(it.id) } }
             rest()
             assertTrue(there("map-cards"))
+        }
+    }
+
+    /** The map's numbers change with every note that is written, and what a finger is on doesn't. */
+    @Test
+    fun aNoteThatComesInWhileOneIsHeldLeavesTheHeldOneInTheHand() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            openMap()
+            val held = library.ids[9]
+            val at = placeOf(held).center
+            val flat = library.app.folders().single { it.name == "Flat" }.id
+            val before = library.app.all().associate { it.id to it.folder }
+            onNodeWithTag("note-map").performTouchInput { down(at) }
+            repeat(3) { library.app.note("# Came in $it") }
+            settleUi()
+            mainClock.advanceTimeBy(800)
+            rest()
+            val to = onNodeWithTag("map-island:folder:${flat.value}").fetchSemanticsNode().boundsInRoot.let { Offset(it.center.x, it.bottom + 60f) }
+            onNodeWithTag("note-map").performTouchInput { repeat(6) { i -> moveTo(at + (to - at) * ((i + 1) / 6f)) } }
+            rest()
+            onNodeWithTag("note-map").performTouchInput { up() }
+            rest()
+            val after = library.app.all().associate { it.id to it.folder }
+            assertEquals(mapOf(held to flat), before.keys.filter { after[it] != before[it] }.associateWith { after[it] })
+        }
+    }
+
+    /** What was found may be gone again before the map has gone there. */
+    @Test
+    fun aNoteThrownAwayWhileItIsLookedForLeavesTheMapWhole() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            val oldest = library.app.all().sortedBy { it.updatedAt }
+            openMap()
+            onNodeWithTag("dock:search").performClick()
+            rest()
+            onNodeWithTag("map-search").performTextInput(oldest[0].title)
+            for (note in oldest.take(4)) {
+                runBlocking { library.app.notes.trash(note.id) }
+                mainClock.advanceTimeByFrame()
+            }
+            rest()
+            assertTrue(there("map-search"))
+            // Nor does a note wait for its link once it is gone.
+            onAllNodes(hasContentDescription(s.closeSearch)).onFirst().performClick()
+            rest()
+            choose(library.ids[7])
+            onAllNodesWithTag("map-link").onFirst().performClick()
+            rest()
+            assertTrue(there("map-joining"))
+            runBlocking { library.app.notes.trash(library.ids[7]) }
+            rest()
+            assertFalse(there("map-joining"))
         }
     }
 

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes.map
 
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +21,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddLink
@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -91,7 +92,7 @@ internal fun MapCards(
     state: NoteMapState,
     look: MapLook,
     id: NoteId?,
-    onOpen: (sheet: Int) -> Unit,
+    onOpen: (NoteId) -> Unit,
     actions: MapActions,
     modifier: Modifier = Modifier,
     /** The room at each side the next card shows in; none where the cards lie in a window of their own width. */
@@ -128,7 +129,7 @@ internal fun MapCards(
 
 /** The suggestions of the whole map, a card for each pair. An answered one makes room for the next by itself; a swipe leaves it for later. */
 @Composable
-internal fun OfferCards(state: NoteMapState, look: MapLook, onOpen: (sheet: Int) -> Unit, actions: MapActions, modifier: Modifier = Modifier, side: Dp = 22.dp) {
+internal fun OfferCards(state: NoteMapState, look: MapLook, onOpen: (NoteId) -> Unit, actions: MapActions, modifier: Modifier = Modifier, side: Dp = 22.dp) {
     val strings = SheafTheme.strings
     // As they were last, while the cards go.
     var round by remember { mutableStateOf(state.round) }
@@ -201,7 +202,7 @@ private fun MapCard(
     pages: Int,
     /** What there is behind the card, or which of them it is. */
     count: String,
-    onOpen: (Int) -> Unit,
+    onOpen: (NoteId) -> Unit,
     actions: MapActions,
     onMoveTo: ((NoteId) -> Unit)?,
     /** Whether the next card shows at the edge. Arrows turn them where it doesn't, as in a window with a mouse. */
@@ -223,7 +224,7 @@ private fun MapCard(
             Modifier
                 .fillMaxSize()
                 .clip(RoundedCornerShape(28.dp))
-                .clickable(role = Role.Button, onClickLabel = strings.openNote) { if (nowMs() - state.chosenAt > GHOST_TAP_MS) open(i) }
+                .clickable(role = Role.Button, onClickLabel = strings.openNote) { if (nowMs() - state.chosenAt > GHOST_TAP_MS) open(sheet.note.id) }
                 .semantics { customActions = listOfNotNull(move) }
                 .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
         ) {
@@ -264,7 +265,7 @@ private fun MapCard(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 2.dp, end = 8.dp),
             )
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // On a narrow card with large letters the words come first; both are to be had in other ways too.
+            // On a narrow card with large letters a number has to do.
             val roomy = maxWidth / LocalDensity.current.fontScale > 260.dp
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (!peeks && pages > 1) {
@@ -277,14 +278,14 @@ private fun MapCard(
                         Modifier.weight(1f).clip(CircleShape).clickable(role = Role.Button, onClickLabel = strings.nextNeighbour) { onTurn(1) }.heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(count, style = type.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text(if (roomy) count else (pages - 1).toString(), style = type.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { contentDescription = count })
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     }
                 } else {
                     Text(if (hint == null) count else "", style = type.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 }
                 if (other == null) {
-                    if (roomy && onMoveTo != null) CardButton(Icons.AutoMirrored.Outlined.DriveFileMove, strings.moveToFolder) { onMoveTo(sheet.note.id) }
+                    if (onMoveTo != null) CardButton(Icons.AutoMirrored.Outlined.DriveFileMove, strings.moveToFolder) { onMoveTo(sheet.note.id) }
                     if (state.joins(sheet)) CardButton(Icons.Rounded.AddLink, strings.linkTo, Modifier.testTag("map-link")) { state.join(sheet.note.id) }
                 } else if (other.thread == null && hint == null && state.round.isEmpty() && state.map.sheets.getOrNull(centre)?.let(state::joins) == true) {
                     val to = state.map.sheets[centre].note.id
@@ -300,7 +301,7 @@ private fun MapCard(
                         Text(strings.linkThem, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
                     }
                 } else {
-                    FilledTonalButton(onClick = { if (nowMs() - state.chosenAt > GHOST_TAP_MS) open(i) }, contentPadding = PaddingValues(horizontal = 20.dp)) { Text(strings.openNote, maxLines = 1) }
+                    FilledTonalButton(onClick = { if (nowMs() - state.chosenAt > GHOST_TAP_MS) open(sheet.note.id) }, contentPadding = PaddingValues(horizontal = 20.dp)) { Text(strings.openNote, maxLines = 1) }
                 }
             }
             }
