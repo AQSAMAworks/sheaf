@@ -106,6 +106,9 @@ class LibraryDragState {
     var nearing by mutableFloatStateOf(0f)
     var fingerY by mutableFloatStateOf(Float.NaN)
 
+    /** Where the notes are in the window once the platform carries them, as long as it is over one of the app's targets. */
+    var finger by mutableStateOf<Offset?>(null)
+
     /** Files or text from another app are over the list. */
     var externalOver by mutableStateOf(false)
 
@@ -125,6 +128,7 @@ class LibraryDragState {
         lifted = false
         nearing = 0f
         fingerY = Float.NaN
+        finger = null
         payload = null
         hovered = null
         externalOver = false
@@ -148,6 +152,7 @@ fun Modifier.noteDropTarget(key: DropKey, onHover: () -> Unit = {}): Modifier {
         object : DragAndDropTarget {
             override fun onEntered(event: DragAndDropEvent) {
                 drag.hovered = key
+                drag.finger = event.placeInRoot()
                 drag.haptics?.step()
                 hover()
             }
@@ -155,6 +160,7 @@ fun Modifier.noteDropTarget(key: DropKey, onHover: () -> Unit = {}): Modifier {
             // Something may have moved under the finger, or away from it, since it came.
             override fun onMoved(event: DragAndDropEvent) {
                 if (drag.hovered != key) drag.hovered = key
+                drag.finger = event.placeInRoot()
             }
 
             override fun onExited(event: DragAndDropEvent) {
@@ -384,6 +390,9 @@ interface DropReader {
 
 @Composable
 internal expect fun rememberDropReader(): DropReader
+
+/** Where the platform says the finger is, in the window's own pixels; null when it doesn't. */
+internal expect fun DragAndDropEvent.placeInRoot(): Offset?
 
 /** The platform's drag data for a note's [text], labelled [label]. */
 internal expect fun noteTransferData(text: String, label: String, onEnd: () -> Unit): DragAndDropTransferData

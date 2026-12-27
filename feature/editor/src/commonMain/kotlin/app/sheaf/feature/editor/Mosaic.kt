@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.PictureSide
 import kotlin.math.ln
 
 /** Between two pictures that stand together, in dp. */
@@ -42,17 +43,16 @@ internal data class PageRow(
 }
 
 /** How a page [width] dp wide lays out its pictures, whose shapes are [aspects] by attachment. */
-internal class PageShape(val width: Float, val aspects: Map<String, Float>, private val together: Boolean = true) {
+internal class PageShape(val width: Float, val aspects: Map<String, Float>) {
     /**
-     * [shown] as rows. Pictures that follow each other at one depth stand together, except one written over, which
-     * keeps the page's width so its marks stay where they were made; while the page is being written over ([together]
-     * is off) all of them do.
+     * [shown] as rows. Pictures that follow each other at one depth stand together, except one that was given a size or
+     * a side of its own.
      */
     fun rows(shown: List<Block>): List<PageRow> = buildList {
         var at = 0
         while (at < shown.size) {
             var end = at + 1
-            if (together && shown[at].joins(shown[at])) while (end < shown.size && shown[at].joins(shown[end])) end++
+            if (shown[at].joins(shown[at])) while (end < shown.size && shown[at].joins(shown[end])) end++
             if (end - at < 2) {
                 add(PageRow(listOf(shown[at++])))
                 continue
@@ -65,8 +65,88 @@ internal class PageShape(val width: Float, val aspects: Map<String, Float>, priv
         }
     }
 
-    private fun Block.joins(other: Block) =
-        kind is BlockKind.Image && other.kind is BlockKind.Image && ink.isEmpty() && other.ink.isEmpty() && parent == other.parent && depth == other.depth
+    private fun Block.joins(other: Block) = kind.flows && other.kind.flows && parent == other.parent && depth == other.depth
+
+    /**
+     * Where each picture lies in its row of [rows], for the ink over it, on a page whose pictures begin [left] pixels into
+     * the view with [dp] pixels to one dp.
+     */
+    fun places(rows: List<PageRow>, left: Float, dp: Float, rightToLeft: Boolean): Map<BlockId, PicturePlace> = buildMap {
+        rows.forEachIndexed { at, row ->
+            if (row.head.kind !is BlockKind.Image) return@forEachIndexed
+            val indent = row.head.depth * 36f
+            val room = width - indent
+            val from = if (rightToLeft) 0f else indent
+            val top = pictureTop(row, under = rows.getOrNull(at - 1))
+            fun place(block: Block, x: Float, w: Float, h: Float) {
+                // The whole of the picture, though its cell may show only the middle of it.
+                val shape = aspects[(block.kind as BlockKind.Image).attachment] ?: (w / h)
+                val whole = maxOf(w, h * shape)
+                put(block.id, PicturePlace(left + (from + x + (w - whole) / 2) * dp, (top + (h - whole / shape) / 2) * dp, whole * dp))
+            }
+            if (row.isMosaic) {
+                val free = room - MosaicGap * (row.blocks.size - 1)
+                val tall = free / row.aspects.sum()
+                var x = 0f
+                row.blocks.forEachIndexed { i, block ->
+                    val w = tall * row.aspects[i]
+                    place(block, if (rightToLeft) room - x - w else x, w, tall)
+                    x += w + MosaicGap
+                }
+            } else {
+                val kind = row.head.kind as BlockKind.Image
+                val (w, h) = loneSize(kind, aspects[kind.attachment], room)
+                place(row.head, (room - w) * kind.side.share, w, h)
+            }
+        }
+    }
+}
+
+/** Whether a picture goes in rows with those beside it, rather than stand where someone put it. */
+private val BlockKind.flows: Boolean get() = this is BlockKind.Image && !isPlaced
+
+/** How much of the room beside a picture is on its left. */
+internal val PictureSide.share: Float
+    get() = when (this) {
+        PictureSide.Left -> 0f
+        PictureSide.Center -> .5f
+        PictureSide.Right -> 1f
+    }
+
+/** Where the whole of a picture lies, in pixels: its left edge at [x] in the view, its top [y] under its row's, [width] wide. */
+internal data class PicturePlace(val x: Float, val y: Float, val width: Float)
+
+/** Above the first row of a picture or a group, and under the last, in dp. */
+internal const val PictureMargin = 8f
+
+/** What a line of text leaves under itself, which a picture [under] it need not leave again, in dp. */
+internal const val UnderLine = 8f
+
+private fun pictureTop(row: PageRow, under: PageRow?): Float =
+    (if (row.opens) PictureMargin else MosaicGap) - if (under?.head?.kind?.hasText == true) UnderLine else 0f
+
+/** How tall a picture on its own may be, in dp, when it was given no size: over half of a phone's screen, and never all of it. */
+private const val LoneHeight = 440f
+
+/** Width over height of the narrowest picture shown whole: a long screenshot is cut to it. */
+private const val NarrowestShape = .45f
+
+/** What a picture on its own is taken to be until its file has been looked at. */
+private const val LoneAspect = 1 / .6f
+
+/**
+ * The width and height, in dp, of a picture on its own in [room]: the width it was given, or all of it unless that would make
+ * it taller than [LoneHeight], so an upright photo leaves room for words. Only a strip of a picture is cut.
+ */
+internal fun loneSize(kind: BlockKind.Image, aspect: Float?, room: Float): Pair<Float, Float> {
+    val shown = (aspect ?: LoneAspect).coerceIn(NarrowestShape, maxOf(NarrowestShape, room / 96f))
+    val width = when {
+        kind.width > 0 -> room * kind.width / 100
+        // One that would stop just short of the margins goes all the way: a hair's difference looks like a mistake.
+        LoneHeight * shown > room * .9f -> room
+        else -> LoneHeight * shown
+    }
+    return width to width / shown
 }
 
 /**

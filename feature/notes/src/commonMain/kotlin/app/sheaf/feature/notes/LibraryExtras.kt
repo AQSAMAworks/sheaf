@@ -35,15 +35,22 @@ import androidx.compose.material3.carousel.HorizontalUncontainedCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +58,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.FolderColor
@@ -75,19 +83,42 @@ internal fun PinnedCarousel(
     notes: NoteRepository,
     ticks: TodoTicks,
     folders: Map<FolderId, Folder>,
-    selecting: Boolean,
-    selection: Set<NoteId>,
+    state: NotesPaneState,
     onOpen: (NoteId) -> Unit,
-    onToggle: (NoteId) -> Unit,
+    /** How one of them, or all that are picked, is dragged to a folder; null where nothing is dragged. */
+    drag: ((NoteSummary) -> NoteDragCallbacks)?,
     modifier: Modifier = Modifier,
 ) {
-    val state = rememberCarouselState { pinned.size }
+    val carousel = rememberCarouselState { pinned.size }
+    val selecting = state.selecting
+    val selection = state.selection
+    val latest by rememberUpdatedState(pinned)
+    val places = remember { HashMap<NoteId, LayoutCoordinates>() }
+    val box = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val sweep = remember(carousel, rtl) {
+        SweepRoom(
+            order = { latest.map { it.id } },
+            noteAt = { at ->
+                val here = box[0]?.takeIf { it.isAttached }
+                // The cards share a row, so the finger may stray above or under them, and past the last.
+                if (here == null) null else latest.mapNotNull { note ->
+                    places[note.id]?.takeIf { it.isAttached }?.let { here.localBoundingBoxOf(it) }?.takeIf { it.width > 0f }?.let { note.id to maxOf(it.left - at.x, at.x - it.right, 0f) }
+                }.minByOrNull { it.second }?.first
+            },
+            along = { at -> (box[0]?.size?.width?.toFloat() ?: 0f).let { width -> (if (rtl) width - at.x else at.x) to width } },
+            scrollBy = { carousel.scrollBy(it) },
+        )
+    }
+    val sweeps = Modifier.onGloballyPositioned { box[0] = it }.sweepsNotes(state, sweep)
     val room = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } - Gutter * 2
     val height = PinnedCardTodos + PinnedCardWords * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
     val least = MinPinnedWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val shape = MaterialTheme.shapes.extraLarge
     val picked = BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
     val card: @Composable (NoteSummary, () -> Float, Modifier) -> Unit = { note, words, mod ->
+        // Off the page, its place is used for another note.
+        DisposableEffect(note.id) { onDispose { places.remove(note.id) } }
         PinnedCard(
             words = words,
             note = note,
@@ -96,9 +127,12 @@ internal fun PinnedCarousel(
             folder = note.folder?.let(folders::get),
             selecting = selecting,
             selected = note.id in selection,
-            onClick = { if (selecting) onToggle(note.id) else onOpen(note.id) },
-            onLongClick = { onToggle(note.id) },
-            modifier = Modifier.noteContainer(note.id, pinnedWash(note, note.folder?.let(folders::get)), 28.dp).then(mod),
+            onClick = { if (selecting) state.toggle(note.id) else onOpen(note.id) },
+            onLongClick = { state.hold(note.id) },
+            modifier = Modifier.noteContainer(note.id, pinnedWash(note, note.folder?.let(folders::get)), 28.dp)
+                .onGloballyPositioned { places[note.id] = it }
+                .then(mod)
+                .then(drag?.let { Modifier.noteDragSource(enabled = true, callbacks = it(note)) } ?: Modifier),
         )
     }
     // One note takes the whole width and two share it, with nothing to scroll; from three on, two show whole and the
@@ -107,7 +141,7 @@ internal fun PinnedCarousel(
         // Words alone take the height they need, up to the full card's: a pinned one-liner is a line, not a poster.
         val tall = pinned.any { it.thumbnail != null || it.openTodos > 0 }
         val frameHeight = if (tall) Modifier.height(height) else Modifier.height(IntrinsicSize.Min)
-        Row(modifier.fillMaxWidth().then(frameHeight).padding(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+        Row(modifier.fillMaxWidth().then(sweeps).then(frameHeight).padding(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
             pinned.forEach { note ->
                 val frame = if (note.id in selection) Modifier.border(picked, shape) else Modifier
                 card(note, { 1f }, Modifier.weight(1f).fillMaxHeight().clip(shape).then(frame))
@@ -116,11 +150,11 @@ internal fun PinnedCarousel(
         return
     }
     HorizontalUncontainedCarousel(
-        state = state,
+        state = carousel,
         itemWidth = ((room - CardGap * 2 - PeekWidth) / 2).let { if (it >= least) it else room - CardGap - PeekWidth },
         itemSpacing = CardGap,
         contentPadding = PaddingValues(horizontal = Gutter),
-        modifier = modifier.fillMaxWidth().height(height),
+        modifier = modifier.fillMaxWidth().then(sweeps).height(height),
     ) { index ->
         val note = pinned[index]
         // A card squeezed to a sliver at the edge shows its colour or picture, not words cut through the middle.
@@ -173,7 +207,7 @@ private fun PinnedCard(
                 },
         ) {
             if (picture != null) {
-                NoteThumbnail(notes, picture, size = null, modifier = Modifier.fillMaxSize())
+                NotePicture(notes, note, Modifier.fillMaxSize())
                 // A scrim under the words, top and bottom, so the folder and the title read over any picture.
                 Box(
                     Modifier.fillMaxSize().background(

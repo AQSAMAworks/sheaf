@@ -83,6 +83,14 @@ class NotesPaneState(
         selection = if (id in selection) selection - id else selection + id
     }
 
+    /** A hold on a note picks it. One that is picked stays so: the hold may be about to carry all that are. */
+    fun hold(id: NoteId) {
+        if (id !in selection) toggle(id)
+    }
+
+    /** The note a finger is on that would pick others too as it is moved, so it doesn't carry anything away. */
+    internal var sweptFrom: NoteId? = null
+
     fun select(ids: Collection<NoteId>) {
         selection = ids.toSet()
     }

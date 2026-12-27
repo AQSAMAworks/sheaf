@@ -81,6 +81,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
@@ -1232,6 +1233,12 @@ private fun DrawerEdge(drag: LibraryDragState, drawer: DrawerState, drawerWidth:
     }
 }
 
+/** How near notes [fromEdge] pixels from the folders' edge are to it, 0 to 1, on a page [wide] with an edge [reach] deep. */
+internal fun nearFolders(fromEdge: Float, wide: Float, reach: Float): Float {
+    val far = maxOf(wide * 0.75f, reach + 1f)
+    return ((far - fromEdge) / (far - reach)).coerceIn(0f, 1f) * 0.99f
+}
+
 /** The tab that comes out of the [edge] to meet a carried note, and the light along the whole of it. */
 @Composable
 private fun EdgeTab(drag: LibraryDragState, shown: Boolean, over: Boolean, edge: Int) {
@@ -1244,13 +1251,17 @@ private fun EdgeTab(drag: LibraryDragState, shown: Boolean, over: Boolean, edge:
             enter = slideInHorizontally(spring(dampingRatio = 0.6f, stiffness = 380f)) { edge * it } + fadeIn(tween(120)),
             exit = slideOutHorizontally(tween(180)) { edge * it } + fadeOut(tween(160)),
         ) {
-            val near by animateFloatAsState(if (over) 1f else drag.nearing, spring(dampingRatio = 0.6f, stiffness = 500f), label = "edge")
+            // Once the platform carries the notes it says where they are, however often they have been to the folders and back.
+            val finger = drag.finger?.takeIf { drag.payload != null }
+            val wide = LocalWindowInfo.current.containerSize.width.toFloat()
+            val nearing = finger?.let { nearFolders(if (rtl) wide - it.x else it.x, wide, constraints.maxWidth.toFloat()) } ?: drag.nearing
+            val near by animateFloatAsState(if (over) 1f else nearing, spring(dampingRatio = 0.6f, stiffness = 500f), label = "edge")
             val ready = over || drag.nearing >= 1f
             val fill by animateColorAsState(if (ready) scheme.primary else scheme.primaryContainer, label = "edge fill")
             val ink = if (ready) scheme.onPrimary else scheme.onPrimaryContainer
             // Beside the finger, and in the middle until there is one to follow.
             val height = with(LocalDensity.current) { EdgeTabHeight.toPx() }
-            val at by animateFloatAsState((drag.fingerY.takeUnless { it.isNaN() } ?: (tall / 2)).coerceIn(height / 2, maxOf(height / 2, tall - height / 2)), spring(dampingRatio = 0.85f, stiffness = 420f), label = "edge place")
+            val at by animateFloatAsState((finger?.y ?: drag.fingerY.takeUnless { it.isNaN() } ?: (tall / 2)).coerceIn(height / 2, maxOf(height / 2, tall - height / 2)), spring(dampingRatio = 0.85f, stiffness = 420f), label = "edge place")
             val glow = scheme.primary
             Box(
                 Modifier.fillMaxSize().drawBehind {

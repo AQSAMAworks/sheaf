@@ -28,6 +28,8 @@ they report changes and redraw from the engine. The README has the full picture.
 - Automatic backups: `AutoBackups.kt` decides when one is due and which old ones go (only files this device made: their
   names carry its mark, since two devices may share a folder), the platform gives it a shelf and wakes it (`BackupJob` on
   Android, a loop while the desktop app runs).
+- A note's cover is a list of attachments in its details (`covers`, `coverLook`), not blocks. Ink over a picture is kept relative to the
+  picture as shown (`InkPlaces.kt`), so a picture may take any width and side.
 - Pictures, places and recordings are blocks whose text is their name (`BlockKind.isNamed`). A platform brings them in
   through `NoteMedia`; each part may be null, and the editor offers only what is there. Pictures are asked for by the
   note's id, so a photo finds its note even when Android ended the app behind the camera, and a recorder keeps its file
@@ -70,6 +72,8 @@ they report changes and redraw from the engine. The README has the full picture.
   window width (`ShellLayout`): under 600dp the list then the editor, with a dock (`PhoneDock`, on `PeekNav` in
   `:core:designsystem`) and a drawer that pushes the page aside (`PushDrawer`); 600 to 1200dp a
   navigation rail | list | editor; from 1200dp a permanent drawer | list | editor.
+  A button with a menu goes in a `MenuBox` with `SheafMenu` and `SheafMenuItem`, so that a held finger slides on to a choice (`HoldSlide.kt`).
+  On a phone the open note runs under its bars, which hide as it is read (`BarHiding`); `PageCover` says how much they cover.
   What scrolls gets `Modifier.elastic()` and what is pressed `Modifier.squish()`, before its clickable.
   Everything moves at one pace (`PACE`, or the share of it chosen on the Developer page): take `tween`, `spring`, `fadeIn`, `animateFloatAsState` and the like from
   `app.sheaf.core.designsystem.motion`, not from Compose, and write Material's own times.

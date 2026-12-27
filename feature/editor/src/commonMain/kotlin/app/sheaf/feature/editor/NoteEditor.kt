@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.outlined.Wallpaper
+import app.sheaf.core.model.NoteDetails
 import androidx.compose.animation.core.Animatable
 import app.sheaf.core.designsystem.motion.LocalPageMoment
 import app.sheaf.core.designsystem.motion.animateFloatAsState
@@ -56,9 +59,10 @@ import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.EditLocationAlt
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -152,6 +156,7 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import app.sheaf.core.designsystem.LocalGlassScene
 import app.sheaf.core.designsystem.PaintTicksState
+import app.sheaf.core.designsystem.SheafMenuItem
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.drop
@@ -168,6 +173,7 @@ import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.PictureSide
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.DrawingCanvas
 import app.sheaf.core.model.Experiment
@@ -208,6 +214,8 @@ fun NoteEditor(
     listState: LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp),
     header: (@Composable () -> Unit)? = null,
+    /** Above the title: the pictures on the note's cover. */
+    opening: (@Composable () -> Unit)? = null,
     find: FindMarks = FindMarks.None,
     attachmentPath: suspend (String) -> String? = { null },
     arrivedFiles: Int = 0,
@@ -236,13 +244,17 @@ fun NoteEditor(
     var collapsed by remember(controller) { mutableStateOf(emptySet<BlockId>()) }
     val shown = remember(blocks, collapsed) { visibleBlocks(blocks, collapsed) }
     val numbers = remember(blocks) { listNumbers(blocks) }
+    val direction = LocalLayoutDirection.current
+    // Which way the lines without words go. Only a change of a line's own direction asks for it again.
+    val titleReads by remember(controller) { derivedStateOf { directionOf(content.value.title) } }
+    val reads = remember(blocks, titleReads, direction) { NoteDirection(if (titleReads == null) "" else content.value.title, blocks, direction) }
     val onlyEmptyBlock = blocks.singleOrNull()?.let { it.kind.hasText && it.text.isEmpty() } == true
     val headerItems = if (header != null) 2 else 1
     val marksByBlock = remember(find) { find.matches.groupBy { it.block } }
     // Pictures that follow each other share rows, so a row of the list is not always one block.
     val aspects = rememberAspects(blocks, attachmentPath, arrivedFiles)
     val pageWidth = remember { mutableFloatStateOf(0f) }
-    fun rowsOf(blocks: List<Block>) = PageShape(pageWidth.floatValue, aspects, together = !inking).rows(blocks)
+    fun rowsOf(blocks: List<Block>) = PageShape(pageWidth.floatValue, aspects).rows(blocks)
     val paper = paperColor().takeIf { settings.paper != PaperStyle.Plain }
     val lines = paper.takeIf { settings.paper == PaperStyle.Lines }
     val noteLinks = LocalNoteLinks.current
@@ -365,29 +377,34 @@ fun NoteEditor(
     val dropLine = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
     // The side margins are laid out by each row rather than by the list, so a block's drag handle can sit in them.
-    val direction = LocalLayoutDirection.current
     val sides = PaddingValues(start = contentPadding.calculateStartPadding(direction), end = contentPadding.calculateEndPadding(direction))
     // A phone keeps more room after a line than before it, for the grip. What fills its whole width would look pushed aside by
     // that, so it stands in the middle and the grip, when there is one, over its edge.
     val evenSides = PaddingValues(start = sides.calculateStartPadding(direction), end = minOf(sides.calculateStartPadding(direction), sides.calculateEndPadding(direction)))
     val textUnit = with(density) { 1.dp.toPx() } * density.fontScale * settings.textSize.scale
     BoxWithConstraints(modifier.onGloballyPositioned { touch.root = it }.then(if (inking) Modifier else Modifier.selectsAcrossLines(touch, haptics))) {
-    val page = with(density) {
-        InkPage(
-            left = contentPadding.calculateLeftPadding(direction).toPx(),
-            right = constraints.maxWidth - contentPadding.calculateRightPadding(direction).toPx(),
-            width = constraints.maxWidth.toFloat(),
-            dp = textUnit,
-        )
-    }
     val textWidth = maxWidth - contentPadding.calculateLeftPadding(direction) - contentPadding.calculateRightPadding(direction)
     val rowWidth = (textWidth + sides.calculateEndPadding(direction) - evenSides.calculateEndPadding(direction)).value
     if (pageWidth.floatValue != rowWidth) pageWidth.floatValue = rowWidth
-    val rows = remember(shown, aspects, textWidth, inking) { rowsOf(shown) }
+    val sizing = remember(controller) { PictureSizing(controller) }
+    val sized = sizing.shown
+    val rows = remember(shown, aspects, textWidth, sized) { rowsOf(sizing.over(shown)) }
+    // Someone who goes back to writing is done with the picture.
+    LaunchedEffect(caretBlock, inking, readOnly) { sizing.end() }
+    val page = remember(rows, contentPadding, direction, density, constraints.maxWidth, textUnit) {
+        with(density) {
+            InkPage(
+                left = contentPadding.calculateLeftPadding(direction).toPx(),
+                right = constraints.maxWidth - contentPadding.calculateRightPadding(direction).toPx(),
+                width = constraints.maxWidth.toFloat(),
+                dp = textUnit,
+                pictures = PageShape(rowWidth, aspects).places(rows, evenSides.calculateLeftPadding(direction).toPx(), 1.dp.toPx(), direction == LayoutDirection.Rtl),
+            )
+        }
+    }
     touch.rows = rows
-    val heads = remember(rows) { if (rows.size == shown.size) shown else rows.map { it.head } }
-    val pictures = remember(controller, drag, touch, readOnly, attachmentPath, arrivedFiles, onOpenImage, onCaption) {
-        PictureTools(controller, drag, { touch.root }, readOnly, attachmentPath, arrivedFiles, onOpenImage, onCaption)
+    val pictures = remember(controller, drag, touch, readOnly, attachmentPath, arrivedFiles, onOpenImage, onCaption, sizing) {
+        PictureTools(controller, drag, sizing, { touch.root }, readOnly, attachmentPath, arrivedFiles, onOpenImage, onCaption)
     }
     // Room to go on writing by hand under the last line, and all of what already hangs below it.
     val overhang = shown.lastOrNull()?.let { with(density) { page.inkBottom(it).toDp() } } ?: 0.dp
@@ -420,6 +437,12 @@ fun NoteEditor(
                 val x = with(density) { (contentPadding.calculateLeftPadding(layoutDirection) + (target.depth * 36).dp).toPx() }
                 val end = size.width - with(density) { contentPadding.calculateRightPadding(layoutDirection).toPx() }
                 val stroke = with(density) { 3.dp.toPx() }
+                if (target.side != null) {
+                    // Between two lines, on the side of the page the picture will stand on.
+                    val left = (size.width - end) + (end - (size.width - end) - target.width) * target.side.share
+                    drawRoundRect(dropLine, Offset(left, target.y - stroke / 2), Size(target.width, stroke), CornerRadius(stroke / 2))
+                    return@drawWithContent
+                }
                 if (target.x != null) {
                     // Beside a picture, where the one being carried will stand.
                     drawRoundRect(dropLine, Offset(target.x - stroke / 2, target.y), Size(stroke, target.height), CornerRadius(stroke / 2))
@@ -438,23 +461,27 @@ fun NoteEditor(
         contentPadding = remember(contentPadding, cover, density) { CoveredPadding(contentPadding, cover, density) },
     ) {
         item(key = "title", contentType = "title") {
-            Box(Modifier.padding(sides).below(cover)) {
-            TitleField(
-                title = title,
-                controller = controller,
-                style = type.title,
-                marks = marksByBlock[null].orEmpty(),
-                current = current?.takeIf { it.block == null },
-                focusNow = titleFocus,
-                readOnly = readOnly,
-                onNext = { blocks.firstOrNull { it.kind.hasText }?.let { controller.requestFocus(it.id) } },
-            )
+            Column(Modifier.below(cover)) {
+                if (opening != null) Box(Modifier.padding(evenSides)) { opening() }
+                Box(Modifier.padding(sides)) {
+                    TitleField(
+                        title = title,
+                        controller = controller,
+                        style = type.title,
+                        reads = reads.most,
+                        marks = marksByBlock[null].orEmpty(),
+                        current = current?.takeIf { it.block == null },
+                        focusNow = titleFocus,
+                        readOnly = readOnly,
+                        onNext = { blocks.firstOrNull { it.kind.hasText }?.let { controller.requestFocus(it.id) } },
+                    )
+                }
             }
         }
         if (header != null) item(key = "header", contentType = "header") { Box(Modifier.padding(sides)) { header() } }
         itemsIndexed(rows, key = { _, row -> row.head.id.value }, contentType = { _, row -> if (row.isMosaic) PageRow::class else row.head.kind::class }) { at, row ->
             val line = row.head
-            val snug = if (row.blocks.all { it.kind.isNamed && it.ink.isEmpty() }) {
+            val snug = if (row.blocks.all { it.kind.isNamed }) {
                 val under = rows.getOrNull(at - 1)?.head?.kind?.hasText == true
                 val over = rows.getOrNull(at + 1)?.head?.kind?.hasText == true
                 remember(under, over) { Modifier.snug(under, over) }
@@ -473,13 +500,13 @@ fun NoteEditor(
             val ends = across?.let { (it.first.block == line.id) to (it.last.block == line.id) }
             DraggableBlock(
                 block = line,
+                reads = if (line.kind.hasText) reads.of(line.id) else direction,
                 caretHere = line.id == caretBlock,
                 drag = drag,
                 listState = listState,
                 controller = controller,
                 readOnly = readOnly,
-                // Written over, a picture keeps the width the marks were made at.
-                sides = if (line.kind.isNamed && !inking && line.ink.isEmpty()) evenSides else sides,
+                sides = if (line.kind.isNamed) evenSides else sides,
                 selected = !line.kind.hasText && row.blocks.any { b -> across?.parts?.get(b.id)?.let { it.start < it.end } == true },
                 gripped = !row.isMosaic,
                 onCaption = { onCaption(line) },
@@ -492,9 +519,10 @@ fun NoteEditor(
                     .animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec(), fadeOutSpec = motion.defaultEffectsSpec()),
             ) {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides whole) {
-                val block = content.now(line)
+                val block = sizing.over(content.now(line))
                 if (row.isMosaic) MosaicRow(row.saying { content.now(it) }, pictures, snug.padding(start = (line.depth * 36).dp)) else BlockRow(
                     block = block,
+                    reads = if (line.kind.hasText) reads.of(line.id) else direction,
                     number = number,
                     controller = controller,
                     settings = settings,
@@ -511,7 +539,6 @@ fun NoteEditor(
                     pictures = pictures,
                     aspect = (block.kind as? BlockKind.Image)?.let { aspects[it.attachment] },
                     readOnly = readOnly,
-                    wholePicture = inking || block.ink.isNotEmpty(),
                     touch = touch,
                     part = part,
                     ends = ends,
@@ -539,7 +566,7 @@ fun NoteEditor(
         if (footer != null) item(key = "footer", contentType = "footer") { Box(Modifier.padding(sides).fillMaxWidth()) { footer() } }
     }
     }
-    NoteInk(controller, heads, listState, headerItems, page, drawing = inking && !readOnly, Modifier.matchParentSize())
+    NoteInk(controller, rows, listState, headerItems, page, drawing = inking && !readOnly, Modifier.matchParentSize())
     }
     CompositionLocalProvider(LocalGlassScene provides bared.takeIf { recorded }) { RangeBar(controller, touch, listState, readOnly) }
     // What is being dragged, lifted beside the pointer: the block's first words, or what it is.
@@ -648,6 +675,9 @@ internal class BlockDrag {
     var target by mutableStateOf<DropTarget?>(null)
     var scrolled = 0f
 
+    /** How wide the picture is that it carries. */
+    val width: Float get() = cells[id]?.takeIf { it.isAttached }?.size?.width?.toFloat() ?: 0f
+
     /** Where the dragged row was in the viewport when the drag began. */
     var startOffset = 0f
     var startScrolled = 0f
@@ -666,7 +696,15 @@ internal class BlockDrag {
         val at = target
         val carried = id
         reset()
-        if (carried != null && at != null && controller.moveBlockBefore(carried, at.before)) haptics.drop()
+        if (carried == null || at == null) return
+        val picture = controller.block(carried)?.kind as? BlockKind.Image
+        // Put beside others it is one of their row again, with nothing of its own; elsewhere it takes the side it is let go on.
+        val kind = when {
+            at.x != null -> picture?.copy(width = 0, side = PictureSide.Center)
+            at.side != null -> picture?.copy(side = at.side)
+            else -> picture
+        }
+        if (controller.moveBlockBefore(carried, at.before, kind)) haptics.drop()
     }
 }
 
@@ -674,14 +712,24 @@ internal class BlockDrag {
  * Where a dragged block lands: just before [before] (at the end of the note when null), drawn at [y] and [depth]. With an
  * [x] it lands beside a picture, and the line stands there, [height] tall.
  */
-internal data class DropTarget(val before: BlockId?, val y: Float, val depth: Int, val x: Float? = null, val height: Float = 0f)
+internal data class DropTarget(
+    val before: BlockId?,
+    val y: Float,
+    val depth: Int,
+    val x: Float? = null,
+    val height: Float = 0f,
+    /** For a picture narrower than the page: the side it will stand on, and how wide it is there. */
+    val side: PictureSide? = null,
+    val width: Float = 0f,
+)
 
 /** The side of the picture under the pointer that is nearest to it, for a picture being carried. */
 private fun besidePicture(touch: RangeTouch, drag: BlockDrag): DropTarget? {
     if (drag.pointerX < 0f) return null
     val page = touch.root?.takeIf { it.isAttached } ?: return null
     for (row in touch.rows) {
-        if (row.head.kind !is BlockKind.Image) continue
+        // Over itself it is only being put on another side of the page.
+        if (row.head.kind !is BlockKind.Image || !row.isMosaic && row.head.id == drag.id) continue
         val places = row.blocks.mapNotNull { b -> drag.cells[b.id]?.takeIf { it.isAttached }?.let { b to page.localBoundingBoxOf(it, clipBounds = false) } }
         val bounds = places.firstOrNull()?.second ?: continue
         // Near its top or foot the picture goes over or under the row instead.
@@ -697,9 +745,19 @@ private fun besidePicture(touch: RangeTouch, drag: BlockDrag): DropTarget? {
     return null
 }
 
-/** The gap nearest the pointer, among the blocks on screen. */
+/** Where what is carried would land: beside a picture, or in the nearest gap, on the side of the page it is held over. */
 private fun dropTarget(state: LazyListState, touch: RangeTouch, drag: BlockDrag): DropTarget? {
     besidePicture(touch, drag)?.let { return it }
+    val gap = gapTarget(state, touch, drag) ?: return null
+    val wide = state.layoutInfo.viewportSize.width
+    val picture = drag.id?.let { id -> touch.shown.firstOrNull { it.id == id } }?.kind as? BlockKind.Image
+    if (picture == null || drag.pointerX < 0f || picture.width !in 1..99) return gap
+    val side = if (drag.pointerX < wide / 3f) PictureSide.Left else if (drag.pointerX > wide * 2 / 3f) PictureSide.Right else PictureSide.Center
+    return gap.copy(side = side, width = drag.width)
+}
+
+/** The gap nearest the pointer, among the blocks on screen. */
+private fun gapTarget(state: LazyListState, touch: RangeTouch, drag: BlockDrag): DropTarget? {
     val items = state.layoutInfo.visibleItemsInfo
     val shown = touch.rows.map { it.head }
     val byId = shown.associateBy { it.id.value }
@@ -722,7 +780,7 @@ private fun dropTarget(state: LazyListState, touch: RangeTouch, drag: BlockDrag)
  */
 private fun Modifier.snug(under: Boolean, over: Boolean) = layout { measurable, constraints ->
     val placed = measurable.measure(constraints)
-    val less = if (under) 8.dp.roundToPx() else 0
+    val less = if (under) UnderLine.dp.roundToPx() else 0
     layout(placed.width, placed.height - less + if (over) 4.dp.roundToPx() else 0) { placed.place(0, -less) }
 }
 
@@ -737,6 +795,8 @@ private fun Modifier.snug(under: Boolean, over: Boolean) = layout { measurable, 
 @Composable
 private fun DraggableBlock(
     block: Block,
+    /** The way the line reads while it has no words. */
+    reads: LayoutDirection,
     caretHere: Boolean,
     drag: BlockDrag,
     listState: LazyListState,
@@ -795,7 +855,7 @@ private fun DraggableBlock(
             val leading = start >= HandleWidth + 16.dp
             // The touch target reaches a little over the end of the text; what is drawn stays in the margin. A line
             // that reads the other way has its checkbox there instead, which keeps its own taps.
-            val reach = if (lineDirection(block.text) == direction) 12.dp else 0.dp
+            val reach = if (lineDirection(block.text, reads) == direction) 12.dp else 0.dp
             val width = if (leading) HandleWidth else maxOf(end, HandleWidth) + reach
             var menu by remember { mutableStateOf(false) }
             LaunchedEffect(visible) { if (!visible) menu = false }
@@ -861,12 +921,11 @@ private fun DraggableBlock(
     }
 }
 
-/** The way a line reads, by its first letter; an empty one goes with the page. */
-@Composable
-private fun lineDirection(text: String): LayoutDirection = when (directionOf(text)) {
+/** The way a line reads, by its words; one without any goes as [otherwise]. */
+private fun lineDirection(text: String, otherwise: LayoutDirection): LayoutDirection = when (directionOf(text)) {
     TextDirection.Rtl -> LayoutDirection.Rtl
     TextDirection.Ltr -> LayoutDirection.Ltr
-    else -> LocalLayoutDirection.current
+    else -> otherwise
 }
 
 /**
@@ -874,13 +933,13 @@ private fun lineDirection(text: String): LayoutDirection = when (directionOf(tex
  * says it is a picture that stands beside others, where up and down mean little.
  */
 @Composable
-internal fun BlockMenu(controller: EditorController, block: Block, expanded: Boolean, among: Boolean = false, onCaption: () -> Unit = {}, onDismiss: () -> Unit) {
+internal fun BlockMenu(controller: EditorController, block: Block, expanded: Boolean, among: Boolean = false, onCaption: () -> Unit = {}, onSize: (() -> Unit)? = null, onDismiss: () -> Unit) {
     EditorBackHandler(enabled = expanded, onBack = onDismiss)
     val strings = SheafTheme.strings
     SheafMenu(expanded = expanded, onDismissRequest = onDismiss, offset = DpOffset((-8).dp, 4.dp), properties = PopupProperties(focusable = false)) {
         val item = @Composable { label: String, icon: ImageVector, danger: Boolean, run: () -> Unit ->
             val ink = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-            DropdownMenuItem(
+            SheafMenuItem(
                 text = { Text(label, color = ink) },
                 leadingIcon = { Icon(icon, contentDescription = null, tint = ink) },
                 onClick = {
@@ -889,8 +948,15 @@ internal fun BlockMenu(controller: EditorController, block: Block, expanded: Boo
                 },
             )
         }
-        if (block.kind is BlockKind.Image) {
+        val picture = block.kind as? BlockKind.Image
+        if (picture != null) {
             item(if (block.text.isBlank()) strings.addCaption else strings.editCaption, Icons.Rounded.Subtitles, false, onCaption)
+            if (onSize != null) item(strings.pictureSize, Icons.Rounded.PhotoSizeSelectLarge, false, onSize)
+            if (picture.isPlaced) item(strings.pictureSizeAuto, Icons.Rounded.AutoFixHigh, false) { controller.placePicture(block.id, 0, PictureSide.Center) }
+            val covers = controller.content.value.details.covers
+            if (picture.attachment !in covers && covers.size < NoteDetails.MAX_COVERS) {
+                item(if (covers.isEmpty()) strings.makeCover else strings.addToCover, Icons.Outlined.Wallpaper, false) { controller.changeDetails { it.copy(covers = it.covers + picture.attachment) } }
+            }
             HorizontalDivider()
         }
         val place = block.kind as? BlockKind.Place
@@ -955,6 +1021,7 @@ private fun TitleField(
     title: String,
     controller: EditorController,
     style: androidx.compose.ui.text.TextStyle,
+    reads: LayoutDirection,
     marks: List<FindMatch>,
     current: FindMatch?,
     focusNow: Boolean,
@@ -962,7 +1029,7 @@ private fun TitleField(
     onNext: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val textStyle = style.copy(color = colors.onSurface).withDirectionOf(title)
+    val textStyle = style.copy(color = colors.onSurface).withDirectionOf(title, reads)
     val requester = remember { FocusRequester() }
     // The field keeps its own copy so the keyboard's state survives; the note is told of every change.
     var value by remember { mutableStateOf(title) }
@@ -1035,6 +1102,7 @@ private fun TitleField(
 @Composable
 private fun BlockRow(
     block: Block,
+    reads: LayoutDirection,
     number: Int,
     controller: EditorController,
     settings: AppSettings,
@@ -1051,7 +1119,6 @@ private fun BlockRow(
     pictures: PictureTools,
     aspect: Float?,
     readOnly: Boolean,
-    wholePicture: Boolean,
     touch: RangeTouch,
     part: RangePart?,
     ends: Pair<Boolean, Boolean>?,
@@ -1066,18 +1133,19 @@ private fun BlockRow(
     }
     // A line's checkbox, bullet, number, chevron or quote bar sits on its own reading start: the right of an Arabic
     // line in an English note, the left of an English line in an Arabic one.
-    val lineDirection = lineDirection(block.text)
+    // What a picture is called says nothing about the side its row begins on.
+    val lineDirection = if (block.kind is BlockKind.Image) reads else lineDirection(block.text, reads)
     CompositionLocalProvider(LocalLayoutDirection provides lineDirection) {
         when (val kind = block.kind) {
             BlockKind.Divider -> DividerRow(block, controller, readOnly, modifier.padding(start = indent))
-            is BlockKind.Image -> PictureRow(block, kind, aspect, pictures, wholePicture, modifier.padding(start = indent))
+            is BlockKind.Image -> PictureRow(block, kind, aspect, pictures, modifier.padding(start = indent))
             is BlockKind.Drawing -> DrawingRow(block, kind, controller, readOnly, modifier.padding(start = indent))
             is BlockKind.Place -> PlaceRow(block, kind, controller, pictures.attachmentPath, pictures.arrived, readOnly, modifier.padding(start = indent))
             is BlockKind.Audio -> SoundRow(block, kind, controller, pictures.attachmentPath, pictures.arrived, readOnly, modifier.padding(start = indent))
             else -> {
                 val style = type.styleFor(kind)
                 val field = @Composable { m: Modifier ->
-                    BlockField(block, kind, controller, caret, requester, placeholder, style, marks, current, lines, readOnly, touch, part, ends, ranged, m)
+                    BlockField(block, reads, kind, controller, caret, requester, placeholder, style, marks, current, lines, readOnly, touch, part, ends, ranged, m)
                 }
                 val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
                 when (kind) {
@@ -1134,7 +1202,7 @@ private fun BlockRow(
                         modifier.fillMaxWidth().padding(start = indent, top = type.spaceAbove(kind), bottom = 4.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        ListMarker(kind, number, block.depth, style, firstLine)
+                        ListMarker(block, number, controller, readOnly, style, firstLine)
                         field(Modifier.weight(1f))
                     }
                 }
@@ -1200,21 +1268,15 @@ private fun ToggleChevron(collapsed: Boolean, onToggle: () -> Unit) {
 
 /** What sits before a list item's text: a bullet or a number, centred on the first line. */
 @Composable
-private fun ListMarker(kind: BlockKind, number: Int, depth: Int, style: androidx.compose.ui.text.TextStyle, firstLine: Dp) {
+private fun ListMarker(block: Block, number: Int, controller: EditorController, readOnly: Boolean, style: androidx.compose.ui.text.TextStyle, firstLine: Dp) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    when (kind) {
+    when (block.kind) {
         BlockKind.Bullet -> Box(Modifier.width(28.dp).height(firstLine), contentAlignment = Alignment.Center) {
             val dot = Modifier.size(6.dp).clip(CircleShape)
             // Nested levels alternate a filled dot and a ring, so a level reads at a glance.
-            Box(if (depth % 2 == 0) dot.background(color) else dot.border(1.5.dp, color, CircleShape))
+            Box(if (block.depth % 2 == 0) dot.background(color) else dot.border(1.5.dp, color, CircleShape))
         }
-        BlockKind.Numbered -> Text(
-            "$number.",
-            style = style.copy(fontFeatureSettings = "tnum"),
-            color = color,
-            maxLines = 1,
-            modifier = Modifier.widthIn(min = 28.dp).padding(end = 4.dp),
-        )
+        is BlockKind.Numbered -> NumberMarker(block.id, number, controller, readOnly, style.copy(fontFeatureSettings = "tnum", color = color))
         else -> Unit
     }
 }
@@ -1233,7 +1295,7 @@ private fun DividerRow(block: Block, controller: EditorController, readOnly: Boo
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         SheafMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
+            SheafMenuItem(
                 text = { Text(SheafTheme.strings.delete) },
                 leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
                 onClick = {
@@ -1302,6 +1364,7 @@ private const val DrawnMinHeight = 560
 @Composable
 private fun BlockField(
     block: Block,
+    reads: LayoutDirection,
     kind: BlockKind,
     controller: EditorController,
     caret: Caret?,
@@ -1329,7 +1392,7 @@ private fun BlockField(
             else -> colors.onSurface
         },
         textDecoration = if (checked) TextDecoration.LineThrough else null,
-    ).withDirectionOf(block.text)
+    ).withDirectionOf(block.text, reads)
 
     // The engine holds the text; the field only keeps where the caret is and what the keyboard is composing.
     var selection by remember(block.id) { mutableStateOf(TextRange(block.text.length)) }
@@ -1661,24 +1724,4 @@ private fun Set<InlineStyle>.toSpanStyle(colors: InlineColors): SpanStyle {
         background = background,
         textDecoration = if (decorations.isEmpty()) null else TextDecoration.combine(decorations),
     )
-}
-
-/**
- * [text]'s own direction, from its first letter: Arabic and Hebrew right to left, any other letter left to right.
- * Set explicitly rather than left to the text engine, so an Arabic line in an English note (and the reverse) also
- * aligns to its own side on every platform. Text with no letter yet keeps the style's direction.
- */
-internal fun androidx.compose.ui.text.TextStyle.withDirectionOf(text: String): androidx.compose.ui.text.TextStyle {
-    if (textDirection == TextDirection.Ltr) return this // code stays left to right
-    val direction = directionOf(text) ?: return this
-    return copy(textDirection = direction)
-}
-
-internal fun directionOf(text: String): TextDirection? {
-    for (c in text) {
-        val code = c.code
-        if (code in 0x0590..0x08FF || code in 0xFB1D..0xFDFF || code in 0xFE70..0xFEFF) return TextDirection.Rtl
-        if (c.isLetter()) return TextDirection.Ltr
-    }
-    return null
 }

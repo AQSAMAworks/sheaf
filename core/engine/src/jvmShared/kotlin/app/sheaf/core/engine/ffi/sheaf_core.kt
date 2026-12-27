@@ -5727,6 +5727,16 @@ data class NoteDetails (
      * When to remind of the note, in milliseconds since the Unix epoch.
      */
     var `remindAt`: kotlin.Long?
+    , 
+    /**
+     * The attachment hashes of the pictures on its cover, the first the largest. Empty when it has none.
+     */
+    var `covers`: List<kotlin.String>
+    , 
+    /**
+     * How the cover shows them, by the app's own name for it.
+     */
+    var `coverLook`: kotlin.String?
     
 ){
     
@@ -5750,6 +5760,8 @@ public object FfiConverterTypeNoteDetails: FfiConverterRustBuffer<NoteDetails> {
             FfiConverterOptionalLong.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalLong.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -5760,7 +5772,9 @@ public object FfiConverterTypeNoteDetails: FfiConverterRustBuffer<NoteDetails> {
             FfiConverterOptionalString.allocationSize(value.`emoji`) +
             FfiConverterOptionalLong.allocationSize(value.`date`) +
             FfiConverterBoolean.allocationSize(value.`locked`) +
-            FfiConverterOptionalLong.allocationSize(value.`remindAt`)
+            FfiConverterOptionalLong.allocationSize(value.`remindAt`) +
+            FfiConverterSequenceString.allocationSize(value.`covers`) +
+            FfiConverterOptionalString.allocationSize(value.`coverLook`)
     )
 
     override fun write(value: NoteDetails, buf: ByteBuffer) {
@@ -5771,6 +5785,8 @@ public object FfiConverterTypeNoteDetails: FfiConverterRustBuffer<NoteDetails> {
             FfiConverterOptionalLong.write(value.`date`, buf)
             FfiConverterBoolean.write(value.`locked`, buf)
             FfiConverterOptionalLong.write(value.`remindAt`, buf)
+            FfiConverterSequenceString.write(value.`covers`, buf)
+            FfiConverterOptionalString.write(value.`coverLook`, buf)
     }
 }
 
@@ -5868,7 +5884,7 @@ data class NoteSummary (
     var `doneTodos`: kotlin.UInt
     , 
     /**
-     * The attachment hash of the note's first picture, or else its first map, for a thumbnail in the list.
+     * The attachment hash of its cover, the note's first picture, or else its first map, for a thumbnail in the list.
      */
     var `thumbnail`: kotlin.String?
     , 
@@ -6506,8 +6522,20 @@ sealed class BlockKind {
     object Bullet : BlockKind()
     
     
-    object Numbered : BlockKind()
-    
+    /**
+     * An item of a numbered list. It counts on from the numbered item right before it, or begins at 1. `start` gives
+     * it a number of its own instead; those after it then count on from that. With `goes_on` it counts on from the last
+     * numbered item above it at its level, whatever stands between them.
+     */
+    data class Numbered(
+        val `start`: kotlin.UInt?, 
+        val `goesOn`: kotlin.Boolean) : BlockKind()
+        
+    {
+        
+
+        companion object
+    }
     
     data class Todo(
         val `checked`: kotlin.Boolean) : BlockKind()
@@ -6541,10 +6569,13 @@ sealed class BlockKind {
     
     /**
      * A picture; its caption is the block's text. `attachment` is the content hash of the file in the attachment
-     * store.
+     * store. `width` is how much of the note's width it takes, in hundredths ([`PICTURE_WIDTHS`]), or 0 to leave it to
+     * the note, and `side` where it stands when it takes less.
      */
     data class Image(
-        val `attachment`: kotlin.String) : BlockKind()
+        val `attachment`: kotlin.String, 
+        val `width`: kotlin.UByte, 
+        val `side`: app.sheaf.core.engine.ffi.PictureSide) : BlockKind()
         
     {
         
@@ -6633,7 +6664,10 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 FfiConverterUByte.read(buf),
                 )
             3 -> BlockKind.Bullet
-            4 -> BlockKind.Numbered
+            4 -> BlockKind.Numbered(
+                FfiConverterOptionalUInt.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
             5 -> BlockKind.Todo(
                 FfiConverterBoolean.read(buf),
                 )
@@ -6646,6 +6680,8 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
             10 -> BlockKind.Divider
             11 -> BlockKind.Image(
                 FfiConverterString.read(buf),
+                FfiConverterUByte.read(buf),
+                FfiConverterTypePictureSide.read(buf),
                 )
             12 -> BlockKind.Drawing(
                 FfiConverterSequenceTypeStroke.read(buf),
@@ -6694,6 +6730,8 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
+                + FfiConverterOptionalUInt.allocationSize(value.`start`)
+                + FfiConverterBoolean.allocationSize(value.`goesOn`)
             )
         }
         is BlockKind.Todo -> {
@@ -6739,6 +6777,8 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
             (
                 4UL
                 + FfiConverterString.allocationSize(value.`attachment`)
+                + FfiConverterUByte.allocationSize(value.`width`)
+                + FfiConverterTypePictureSide.allocationSize(value.`side`)
             )
         }
         is BlockKind.Drawing -> {
@@ -6795,6 +6835,8 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
             }
             is BlockKind.Numbered -> {
                 buf.putInt(4)
+                FfiConverterOptionalUInt.write(value.`start`, buf)
+                FfiConverterBoolean.write(value.`goesOn`, buf)
                 Unit
             }
             is BlockKind.Todo -> {
@@ -6826,6 +6868,8 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
             is BlockKind.Image -> {
                 buf.putInt(11)
                 FfiConverterString.write(value.`attachment`, buf)
+                FfiConverterUByte.write(value.`width`, buf)
+                FfiConverterTypePictureSide.write(value.`side`, buf)
                 Unit
             }
             is BlockKind.Drawing -> {
@@ -7180,6 +7224,44 @@ public object FfiConverterTypeNoteView : FfiConverterRustBuffer<NoteView>{
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Where a picture narrower than the note stands. A side of the page, whichever way the note reads.
+ */
+
+enum class PictureSide {
+    
+    LEFT,
+    CENTER,
+    RIGHT;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePictureSide: FfiConverterRustBuffer<PictureSide> {
+    override fun read(buf: ByteBuffer) = try {
+        PictureSide.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PictureSide) = 4UL
+
+    override fun write(value: PictureSide, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -7630,6 +7712,38 @@ public object FfiConverterTypeStyle : FfiConverterRustBuffer<Style>{
 }
 
 
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
 
 
 

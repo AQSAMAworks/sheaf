@@ -1,6 +1,6 @@
 //! Pictures with captions, places and recordings: how they are kept, merged, written as Markdown and listed.
 
-use sheaf_core::{Block, BlockKind, NoteDoc, NoteStore};
+use sheaf_core::{Block, BlockKind, NoteDetails, NoteDoc, NoteStore, PictureSide};
 
 fn hash(letter: &str) -> String {
     letter.repeat(64)
@@ -47,6 +47,8 @@ fn note(blocks: &[(BlockKind, &str)]) -> std::sync::Arc<NoteDoc> {
 fn they_survive_markdown_whatever_they_are_called() {
     let picture = BlockKind::Image {
         attachment: hash("a"),
+        width: 0,
+        side: PictureSide::Center,
     };
     let original = note(&[
         (picture.clone(), "The bridge [at noon](really) *hot*"),
@@ -192,6 +194,8 @@ fn the_store_keeps_their_files_and_finds_their_words() {
         2,
         BlockKind::Image {
             attachment: picture.clone(),
+            width: 0,
+            side: PictureSide::Center,
         },
         "The bridge at noon".into(),
     )
@@ -264,4 +268,56 @@ fn a_note_that_came_before_the_app_knew_places_and_recordings_is_read_again() {
     let mut wanted = store.missing_attachments().unwrap();
     wanted.sort();
     assert_eq!(wanted, [sound, map]);
+}
+
+#[test]
+fn a_cover_is_the_picture_a_list_shows_and_its_files_are_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = NoteStore::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    let cover = store
+        .put_attachment(b"cover".to_vec(), "image/png".into())
+        .unwrap();
+    let inside = store
+        .put_attachment(b"inside".to_vec(), "image/png".into())
+        .unwrap();
+    let id = store
+        .import_markdown(format!("# Trip\n\n![](sheaf:{inside})\n"))
+        .unwrap();
+    let summary = || store.note(id.clone()).unwrap().unwrap();
+    assert_eq!(summary().thumbnail.as_deref(), Some(inside.as_str()));
+
+    let covered = NoteDetails {
+        covers: vec![cover.clone()],
+        cover_look: Some("whole".into()),
+        ..Default::default()
+    };
+    store.set_details(id.clone(), covered.clone()).unwrap();
+    assert_eq!(summary().thumbnail.as_deref(), Some(cover.as_str()));
+    assert_eq!(summary().details, covered);
+    let sent: Vec<String> = store
+        .attachments_to_send()
+        .unwrap()
+        .into_iter()
+        .map(|a| a.hash)
+        .collect();
+    assert!(sent.contains(&cover) && sent.contains(&inside));
+
+    // Locked, the list shows nothing of it, and what the note carries is still there to be changed.
+    store
+        .set_details(
+            id.clone(),
+            NoteDetails {
+                locked: true,
+                ..covered.clone()
+            },
+        )
+        .unwrap();
+    assert_eq!(summary().thumbnail, None);
+    assert_eq!(summary().details.covers, covered.covers);
+
+    let copy = store.duplicate_note(id).unwrap();
+    assert_eq!(
+        store.note(copy).unwrap().unwrap().details.covers,
+        covered.covers
+    );
 }

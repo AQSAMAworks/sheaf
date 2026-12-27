@@ -81,7 +81,6 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -142,6 +141,8 @@ import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.FittedLabel
 import app.sheaf.core.designsystem.SheafSnackbarHost
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.SheafMenuItem
+import app.sheaf.core.designsystem.MenuBox
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.onlyWithRoom
@@ -525,7 +526,7 @@ private fun NewNoteSplitButton(onNewNote: (NewNoteKind) -> Unit, onTemplate: (No
             },
         )
         SheafMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
+            SheafMenuItem(
                 text = { Text(strings.newChecklist) },
                 leadingIcon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
                 onClick = {
@@ -533,7 +534,7 @@ private fun NewNoteSplitButton(onNewNote: (NewNoteKind) -> Unit, onTemplate: (No
                     onNewNote(NewNoteKind.Checklist)
                 },
             )
-            DropdownMenuItem(
+            SheafMenuItem(
                 text = { Text(strings.drawing) },
                 leadingIcon = { Icon(Icons.Rounded.Draw, contentDescription = null) },
                 onClick = {
@@ -549,7 +550,7 @@ private fun NewNoteSplitButton(onNewNote: (NewNoteKind) -> Unit, onTemplate: (No
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             NoteTemplateKind.entries.forEach { kind ->
-                DropdownMenuItem(
+                SheafMenuItem(
                     text = { Text(kind.words(strings).name) },
                     leadingIcon = { Icon(kind.icon, contentDescription = null) },
                     onClick = {
@@ -770,48 +771,48 @@ internal fun FolderMenuButton(folder: Folder, folders: List<Folder>, onAction: (
         open = false
         onAction(dialog)
     }
-    Box {
+    MenuBox({ open = it }) {
         IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = strings.folderOptions }) {
             Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(20.dp))
         }
         SheafMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
+            SheafMenuItem(
                 text = { Text(strings.rename) },
                 leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
                 onClick = { pick(FolderDialog.Rename(folder)) },
             )
-            DropdownMenuItem(
+            SheafMenuItem(
                 text = { Text(strings.folderLook) },
                 leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
                 onClick = { pick(FolderDialog.Look(folder)) },
             )
-            DropdownMenuItem(
+            SheafMenuItem(
                 text = { Text(strings.newFolderInside) },
                 leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
                 onClick = { pick(FolderDialog.Create(parent = folder.id)) },
             )
             HorizontalDivider()
             if (folderStep(folders, folder.id, up = true) != null) {
-                DropdownMenuItem(
+                SheafMenuItem(
                     text = { Text(strings.moveUp) },
                     leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
                     onClick = { pick(FolderDialog.Step(folder, up = true)) },
                 )
             }
             if (folderStep(folders, folder.id, up = false) != null) {
-                DropdownMenuItem(
+                SheafMenuItem(
                     text = { Text(strings.moveDown) },
                     leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
                     onClick = { pick(FolderDialog.Step(folder, up = false)) },
                 )
             }
-            DropdownMenuItem(
+            SheafMenuItem(
                 text = { Text(strings.moveInto) },
                 leadingIcon = { Icon(Icons.Outlined.DriveFolderUpload, contentDescription = null) },
                 onClick = { pick(FolderDialog.MoveInto(folder)) },
             )
             LocalFolderBackup.current?.let { backUp ->
-                DropdownMenuItem(
+                SheafMenuItem(
                     text = { Text(strings.backUpFolderEllipsis) },
                     leadingIcon = { Icon(Icons.Outlined.Inventory2, contentDescription = null) },
                     onClick = {
@@ -821,7 +822,7 @@ internal fun FolderMenuButton(folder: Folder, folders: List<Folder>, onAction: (
                 )
             }
             if (onManage != null) {
-                DropdownMenuItem(
+                SheafMenuItem(
                     text = { Text(strings.manageFolders) },
                     leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
                     onClick = {
@@ -831,7 +832,7 @@ internal fun FolderMenuButton(folder: Folder, folders: List<Folder>, onAction: (
                 )
             }
             HorizontalDivider()
-            DropdownMenuItem(
+            SheafMenuItem(
                 text = { Text(strings.deleteNamed(folder.name)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
                 onClick = { pick(FolderDialog.Delete(folder)) },

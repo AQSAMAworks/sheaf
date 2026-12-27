@@ -158,7 +158,7 @@ impl NoteDoc {
                 BlockKind::Paragraph
                     | BlockKind::Heading { .. }
                     | BlockKind::Bullet
-                    | BlockKind::Numbered
+                    | BlockKind::Numbered { .. }
                     | BlockKind::Todo { .. }
                     | BlockKind::Quote
                     | BlockKind::Toggle

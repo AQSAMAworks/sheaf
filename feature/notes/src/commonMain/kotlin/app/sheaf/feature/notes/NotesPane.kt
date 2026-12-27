@@ -73,7 +73,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -144,6 +143,8 @@ import app.sheaf.core.designsystem.glassScene
 import app.sheaf.core.designsystem.rememberGlassScene
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.DateGroup
+import app.sheaf.core.designsystem.SheafMenuItem
+import app.sheaf.core.designsystem.MenuBox
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
@@ -334,7 +335,7 @@ fun NotesPane(
     // others instead, and a list with an order of its own keeps it.
     val movable = !trash && !todos && !calendar && !state.searching && !arranging && current.size > 1
     val liftsNote: (NoteId) -> Boolean = { note -> movable && state.selection.all { it == note } }
-    val noteDrag = if (trash || arranging) null else rememberNoteDrag(notes, state, current, staysInList = liftsNote)
+    val noteDrag = if (trash || arranging) null else rememberNoteDrag(notes, state, current, staysInList = { liftsNote(it) || state.sweptFrom == it })
     val dragging = LocalLibraryDrag.current?.payload != null
     // With the last to-do ticked here, its note's card stays, struck through, rather than the empty message.
     val empty = list != null && current.isEmpty() && !(todos && ticks.shown.isNotEmpty())
@@ -631,8 +632,16 @@ fun NotesPane(
                     current.firstOrNull { it.id == id }?.let { note -> noteDrag?.let { dragOut.start(it(note), at) } }
                 },
             ).takeIf { movable }
+            val sweep = remember(room) {
+                SweepRoom(
+                    order = { room.sections().flatten() },
+                    noteAt = { at -> room.slots().firstOrNull { at in it.at }?.note },
+                    along = { at -> at.y to room.height },
+                    scrollBy = room::scrollBy,
+                )
+            }
             BoxWithConstraints(
-                Modifier.fillMaxSize().padding(padding).then(keys).then(importTarget).onGloballyPositioned { listTop = it.positionInRoot().y }.noteDragOut(dragOut).arrangesNotes(room, arranging, hold),
+                Modifier.fillMaxSize().padding(padding).then(keys).then(importTarget).onGloballyPositioned { listTop = it.positionInRoot().y }.noteDragOut(dragOut).arrangesNotes(room, arranging, hold).sweepsNotes(state, sweep),
             ) {
                 // A narrow pane at a large font size: rows keep their title to a line and put a picture under the text.
                 val tight = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f) < 300.dp
@@ -709,7 +718,7 @@ fun NotesPane(
                             selected = note.id in state.selection,
                             active = note.id == openNote && !state.selecting,
                             onClick = click,
-                            onLongClick = { state.toggle(note.id) },
+                            onLongClick = { state.hold(note.id) },
                             modifier = cardModifier.then(carry(note)),
                             wide = singleColumnGallery,
                             folder = note.folder?.let(folderMap::get),
@@ -742,7 +751,7 @@ fun NotesPane(
                             selected = note.id in state.selection,
                             active = note.id == openNote,
                             onClick = click,
-                            onToggle = { state.toggle(note.id) },
+                            onToggle = { state.hold(note.id) },
                             onRestore = { actions.restore(setOf(note.id)) },
                             onDeleteForever = { deleteForever(setOf(note.id)) },
                             modifier = still.then(mod),
@@ -763,7 +772,7 @@ fun NotesPane(
                             selected = note.id in state.selection,
                             active = note.id == openNote,
                             onClick = click,
-                            onLongClick = { state.toggle(note.id) },
+                            onLongClick = { state.hold(note.id) },
                             onPin = { actions.pin(note.id, !note.pinned) },
                             onTrash = { trashNotes(setOf(note.id)) },
                             modifier = Modifier.carriedAbout(note.id, room, still).then(mod),
@@ -796,10 +805,9 @@ fun NotesPane(
                                     notes = notes,
                                     ticks = ticks,
                                     folders = folderMap,
-                                    selecting = state.selecting,
-                                    selection = state.selection,
                                     onOpen = onOpen,
-                                    onToggle = state::toggle,
+                                    state = state,
+                                    drag = noteDrag,
                                 )
                             }
                         }
@@ -869,7 +877,7 @@ fun NotesPane(
                                 selected = note.id in state.selection,
                                 active = note.id == openNote && !state.selecting,
                                 onOpen = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) },
-                                onLongClick = { state.toggle(note.id) },
+                                onLongClick = { state.hold(note.id) },
                                 onPaint = if (Experiment.PaintTicks in settings.experiments) ({ items, done -> actions.paint(note.id, items, done, ticks) }) else null,
                                 modifier = movingItem().arriving(state.arrival, ticks.shown.indexOfFirst { it.id == note.id }).padding(horizontal = Gutter).padding(top = 12.dp).then(carry(note)),
                             )
@@ -1520,12 +1528,12 @@ private fun TrashRow(
                         FilledTonalIconButton(onClick = onRestore) {
                             Icon(Icons.Rounded.RestoreFromTrash, contentDescription = strings.restoreNamed(title))
                         }
-                        Box {
+                        MenuBox({ more = it }) {
                             IconButton(onClick = { more = true }) {
                                 Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions, tint = colors.onSurfaceVariant)
                             }
                             SheafMenu(expanded = more, onDismissRequest = { more = false }) {
-                                DropdownMenuItem(
+                                SheafMenuItem(
                                     text = { Text(strings.deleteForever, color = colors.error) },
                                     leadingIcon = { Icon(Icons.Outlined.DeleteForever, contentDescription = null, tint = colors.error) },
                                     onClick = {
@@ -1607,11 +1615,11 @@ private fun SelectionBar(
                     }
                     IconButton(onClick = onTrash) { Icon(Icons.Outlined.Delete, contentDescription = strings.moveToTrash) }
                 }
-                Box {
+                MenuBox({ more = it }) {
                     IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions) }
                     SheafMenu(expanded = more, onDismissRequest = { more = false }) {
                         if (compact && trash) {
-                            DropdownMenuItem(
+                            SheafMenuItem(
                                 text = { Text(strings.restore) },
                                 leadingIcon = { Icon(Icons.Rounded.RestoreFromTrash, contentDescription = null) },
                                 onClick = {
@@ -1621,7 +1629,7 @@ private fun SelectionBar(
                             )
                         }
                         if (compact && !trash) {
-                            DropdownMenuItem(
+                            SheafMenuItem(
                                 text = { Text(if (allPinned) strings.unpin else strings.pin) },
                                 leadingIcon = { Icon(if (allPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, contentDescription = null) },
                                 onClick = {
@@ -1631,7 +1639,7 @@ private fun SelectionBar(
                             )
                         }
                         if (!trash && !roomy) {
-                            DropdownMenuItem(
+                            SheafMenuItem(
                                 text = { Text(strings.moveToFolder) },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
                                 onClick = {
@@ -1640,7 +1648,7 @@ private fun SelectionBar(
                                 },
                             )
                         }
-                        DropdownMenuItem(
+                        SheafMenuItem(
                             text = { Text(strings.selectAll) },
                             leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null) },
                             onClick = {
@@ -1649,7 +1657,7 @@ private fun SelectionBar(
                             },
                         )
                         if (!trash && onDuplicate != null) {
-                            DropdownMenuItem(
+                            SheafMenuItem(
                                 text = { Text(strings.duplicateNotes) },
                                 leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                                 onClick = {
@@ -1973,7 +1981,7 @@ private fun HitRow(hit: SearchHit, index: Int, count: Int, time: String, onClick
 private fun ViewOptionsButton(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, trash: Boolean, round: Boolean = false, ordered: Boolean = true, onArrange: (() -> Unit)? = null) {
     val strings = SheafTheme.strings
     var open by remember { mutableStateOf(false) }
-    Box {
+    MenuBox({ open = it }) {
         if (round) {
             RoundButton(Icons.Rounded.Tune, strings.viewOptions, { open = true })
         } else {
@@ -2018,7 +2026,7 @@ private fun ViewOptionsButton(settings: AppSettings, onChange: ((AppSettings) ->
 
 @Composable
 private fun CheckItem(label: String, checked: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
-    DropdownMenuItem(
+    SheafMenuItem(
         text = { Text(label) },
         onClick = onClick,
         leadingIcon = icon?.let { { Icon(it, contentDescription = null) } },
@@ -2062,7 +2070,7 @@ private fun FolderFilterChip(folders: List<Folder>, chosen: FolderId?, onChoose:
     val strings = SheafTheme.strings
     var open by remember { mutableStateOf(false) }
     val folder = chosen?.let { id -> folders.firstOrNull { it.id == id } }
-    Box {
+    MenuBox({ open = it }, enabled = folder == null) {
         FilterChip(
             selected = folder != null,
             onClick = { if (folder != null) onChoose(null) else open = true },
@@ -2073,7 +2081,7 @@ private fun FolderFilterChip(folders: List<Folder>, chosen: FolderId?, onChoose:
         )
         SheafMenu(expanded = open, onDismissRequest = { open = false }) {
             folderTree(folders).forEach { (option, depth) ->
-                DropdownMenuItem(
+                SheafMenuItem(
                     text = { Text(option.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { FolderGlyph(option) },
                     onClick = {
@@ -2101,7 +2109,7 @@ private fun PeriodFilterChip(chosen: SearchPeriod?, onChoose: (SearchPeriod?) ->
             SearchPeriod.Older -> strings.beforeThisYear
         }
     }
-    Box {
+    MenuBox({ open = it }, enabled = chosen == null) {
         FilterChip(
             selected = chosen != null,
             onClick = { if (chosen != null) onChoose(null) else open = true },
@@ -2111,7 +2119,7 @@ private fun PeriodFilterChip(chosen: SearchPeriod?, onChoose: (SearchPeriod?) ->
         )
         SheafMenu(expanded = open, onDismissRequest = { open = false }) {
             SearchPeriod.entries.forEach { option ->
-                DropdownMenuItem(
+                SheafMenuItem(
                     text = { Text(label(option)) },
                     onClick = {
                         open = false

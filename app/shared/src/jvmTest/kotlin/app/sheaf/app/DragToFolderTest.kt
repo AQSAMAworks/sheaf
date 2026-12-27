@@ -8,7 +8,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import app.sheaf.core.designsystem.ArabicStrings
@@ -18,6 +24,8 @@ import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import java.awt.Point
+import java.awt.dnd.DropTargetDragEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -33,7 +41,15 @@ class DragToFolderTest {
 
         private fun at(place: Offset): DragAndDropEvent = DragAndDropEvent::class.java.declaredConstructors.single { it.parameterCount == 4 }
             .apply { isAccessible = true }
-            .newInstance(null, Unit, packed(place), null) as DragAndDropEvent
+            .newInstance(null, native(place), packed(place), null) as DragAndDropEvent
+
+        /** The system's own event, which can't be made without a window. */
+        private fun native(place: Offset): Any {
+            val unsafe = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null) as sun.misc.Unsafe
+            val event = unsafe.allocateInstance(DropTargetDragEvent::class.java)
+            unsafe.putObject(event, unsafe.objectFieldOffset(DropTargetDragEvent::class.java.getDeclaredField("location")), Point(place.x.toInt(), place.y.toInt()))
+            return event
+        }
 
         private fun packed(place: Offset): Long = (place.x.toRawBits().toLong() shl 32) or (place.y.toRawBits().toLong() and 0xffffffffL)
 
@@ -145,6 +161,66 @@ class DragToFolderTest {
         }
         assertTrue(drag.drop(work()))
         assertFalse(phone.folder() == null)
+    }
+
+    /** The tab at the edge, which says where the folders are. */
+    private fun ComposeUiTest.tab(s: SheafStrings) =
+        onNode(hasText(s.folders) and SemanticsMatcher("not the drawer's heading") { SemanticsProperties.Heading !in it.config }).fetchSemanticsNode().boundsInRoot
+
+    /** Out of the drawer again, as often as someone likes, the tab still comes to meet the note and stays beside the finger. */
+    @Test
+    fun theTabComesToMeetTheNoteEveryTime() = onPhones { phone, drag ->
+        repeat(3) {
+            drag.stay(phone.inFrom(365f, 300f), 1000)
+            assertFalse(open())
+            drag.stay(phone.inFrom(280f, 300f), 600)
+            val far = tab(phone.s)
+            assertEquals(300f, far.center.y, 40f, "beside the finger")
+            drag.stay(phone.inFrom(130f, 520f), 600)
+            assertFalse(open())
+            val near = tab(phone.s)
+            keepShot("drag-again-${if (phone.rtl) "ar" else "en"}")
+            assertEquals(520f, near.center.y, 40f, "and going with it")
+            assertTrue(near.height > far.height * 1.04f, "it grows: ${far.height} to ${near.height}")
+            drag.stay(phone.inFrom(50f, 520f), 700)
+            assertTrue(open())
+        }
+    }
+
+    @Test
+    fun allThatArePickedGoIntoAFolderTogether() {
+        val s = EnglishStrings
+        for (layout in LibraryLayout.entries) {
+            val app = AppHarness { copy(defaultView = layout) }
+            runBlocking { app.notes.createFolder("Work", null) }
+            listOf("Aaa", "Bbb", "Ccc", "Ddd").forEach { app.note("# $it\n\nWords") }
+            app.run {
+                fun card(title: String) = onNode(hasText(title, substring = true)).fetchSemanticsNode().boundsInRoot
+                onRoot().performTouchInput { longClick(card("Bbb").center) }
+                settleUi()
+                onRoot().performTouchInput { click(card("Ccc").center) }
+                settleUi()
+                onNodeWithText(s.selectedCount(2)).assertIsDisplayed()
+                val from = card("Bbb").center
+                onRoot().performTouchInput {
+                    down(from)
+                    moveBy(Offset(1f, 0f), delayMillis = viewConfiguration.longPressTimeoutMillis + 100)
+                }
+                settleUi()
+                // Held, it is still one of those picked.
+                onNodeWithText(s.selectedCount(2)).assertIsDisplayed()
+                onRoot().performTouchInput { repeat(8) { moveBy(Offset(-6f, 4f), delayMillis = 20) } }
+                val drag = PlatformDrag(this)
+                drag.begin(Offset(40f, from.y))
+                onRoot().performTouchInput { cancel() }
+                drag.stay(Offset(41f, from.y), 900)
+                drag.move(work())
+                assertTrue(drag.drop(work()))
+                val work = runBlocking { app.notes.folders.first() }.single().id
+                assertEquals(setOf("Bbb", "Ccc"), app.all().filter { it.folder == work }.map { it.title }.toSet(), "$layout")
+                onNodeWithText(s.selectedCount(2)).assertDoesNotExist()
+            }
+        }
     }
 
     @Test

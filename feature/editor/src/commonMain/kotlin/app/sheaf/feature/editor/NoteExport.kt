@@ -142,10 +142,11 @@ internal suspend fun exportNote(
     attachmentPath: suspend (String) -> String?,
     family: FontFamily? = null,
     alone: Boolean = false,
+    covers: List<String> = emptyList(),
 ): ExportedFile = withContext(Dispatchers.Default) {
     // Only each picture's size is read now; it is decoded when its page is drawn, at the size it prints.
     val pictures = HashMap<String, PrintPicture>()
-    for (block in blocks) {
+    for (block in coverBlocks(covers) + blocks) {
         val hash = when (val kind = block.kind) {
             is BlockKind.Image -> kind.attachment
             is BlockKind.Place -> kind.map.ifEmpty { continue }
@@ -156,7 +157,7 @@ internal suspend fun exportNote(
         val size = pictureSize(path) ?: continue
         pictures[hash] = PrintPicture(size.width, size.height) { w, h -> loadPicture(path, w, h) }
     }
-    val note = PrintNote(if (alone) "" else title, blocks, meta.takeUnless { alone }, strings.rightToLeft, pictures, family) { if (it is BlockKind.Place) strings.place else strings.recording }
+    val note = PrintNote(if (alone) "" else title, blocks, meta.takeUnless { alone }, strings.rightToLeft, pictures, family, covers = covers) { if (it is BlockKind.Place) strings.place else strings.recording }
     val measurer = TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr, cacheSize = 0)
     val bytes = when (format) {
         ExportFormat.Pdf -> {

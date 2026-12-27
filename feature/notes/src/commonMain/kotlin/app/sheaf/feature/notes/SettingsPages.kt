@@ -52,6 +52,7 @@ import androidx.compose.material.icons.outlined.ShortText
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Texture
 import androidx.compose.material.icons.outlined.Title
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Wallpaper
@@ -164,7 +165,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     SettingsPage.Icon -> listOf(null to listOf(Setting.AppIcon, Setting.LaunchAnimation))
     SettingsPage.Sidebar -> listOf(null to listOf(Setting.SidebarParts))
     SettingsPage.Notes -> listOf(
-        s.groupWriting to listOf(Setting.NewNote, Setting.NoteDate, Setting.CheckedToBottom, Setting.Sums, Setting.RemindersOff),
+        s.groupWriting to listOf(Setting.NewNote, Setting.NoteDate, Setting.HideBars, Setting.CheckedToBottom, Setting.Sums, Setting.RemindersOff),
         s.groupLists to listOf(Setting.DefaultView, Setting.Sort, Setting.GroupByDate, Setting.Previews),
         s.deletedNotes to listOf(Setting.TrashDays, Setting.ConfirmDelete),
     )
@@ -402,6 +403,7 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         Setting.GroupByDate -> OnOffRow(Icons.Outlined.CalendarMonth, if (settings.sort == NoteSort.Title || settings.sort == NoteSort.Manual) s.groupByDateUnused else hint)
         Setting.Previews -> OnOffRow(Icons.Outlined.ShortText)
         Setting.NewNote -> ChoiceRow(Icons.Outlined.Title, title, newNoteOptions(s), settings.newNoteStartsWith) { v -> change { it.copy(newNoteStartsWith = v) } }
+        Setting.HideBars -> OnOffRow(Icons.Outlined.Fullscreen)
         Setting.NoteDate -> OnOffRow(Icons.Outlined.Today)
         Setting.CheckedToBottom -> OnOffRow(Icons.Outlined.Checklist)
         Setting.Sums -> OnOffRow(Icons.Outlined.Calculate)

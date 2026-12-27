@@ -19,7 +19,29 @@ interface MediaStrings {
     /** Among the pictures it stands with. */
     val moveEarlier: String
     val moveLater: String
+    /** Changing how wide a picture is and which side of the page it stands on. */
+    val pictureSize: String
+    /** The app decides again, by the picture's shape. */
+    val pictureSizeAuto: String
+    val pictureLeft: String
+    val pictureCenter: String
+    val pictureRight: String
+    fun percent(value: Int): String
+    fun pictureWidth(percent: Int): String
     val savePicture: String
+    /** The pictures a note opens with. */
+    val cover: String
+    val addCover: String
+    val addToCover: String
+    val makeCover: String
+    val coverFirst: String
+    val removeFromCover: String
+    /** The first picture large and the others small beside it. */
+    val coverCollage: String
+    /** One whole picture at a time. */
+    val coverPages: String
+    fun coverPicture(at: Int, count: Int): String
+    fun moreCovers(count: Int): String
     val pictureDeleted: String
     val sharePicture: String
     /** "4032 × 3024, 3.1 MB". */
@@ -87,6 +109,23 @@ internal object EnglishMediaStrings : MediaStrings {
     override val addCaption = "Add a caption"
     override val editCaption = "Edit caption"
     override val moveEarlier = "Move earlier"
+    override val cover = "Cover"
+    override val addCover = "Add a cover"
+    override val addToCover = "Add to the cover"
+    override val makeCover = "Make it the cover"
+    override val coverFirst = "Make it the large one"
+    override val removeFromCover = "Remove from the cover"
+    override val coverCollage = "All together"
+    override val coverPages = "One at a time"
+    override fun coverPicture(at: Int, count: Int) = if (count == 1) "Cover" else "Cover, $at of $count"
+    override fun moreCovers(count: Int) = "+$count"
+    override val pictureSize = "Size and place"
+    override val pictureSizeAuto = "Automatic size"
+    override val pictureLeft = "On the left"
+    override val pictureCenter = "In the middle"
+    override val pictureRight = "On the right"
+    override fun percent(value: Int) = "$value%"
+    override fun pictureWidth(percent: Int) = "$percent% of the page"
     override val moveLater = "Move later"
     override val savePicture = "Save picture"
     override val pictureDeleted = "Picture deleted"
@@ -148,6 +187,23 @@ internal object ArabicMediaStrings : MediaStrings {
     override val addCaption = "أضف تعليقًا"
     override val editCaption = "تعديل التعليق"
     override val moveEarlier = "تقديم"
+    override val cover = "الغلاف"
+    override val addCover = "أضف غلافًا"
+    override val addToCover = "أضف إلى الغلاف"
+    override val makeCover = "اجعلها غلافًا"
+    override val coverFirst = "اجعلها الكبيرة"
+    override val removeFromCover = "أزل من الغلاف"
+    override val coverCollage = "كلها معًا"
+    override val coverPages = "واحدة تلو الأخرى"
+    override fun coverPicture(at: Int, count: Int) = if (count == 1) "الغلاف" else "الغلاف، $at من $count"
+    override fun moreCovers(count: Int) = "\u200E+$count"
+    override val pictureSize = "الحجم والموضع"
+    override val pictureSizeAuto = "حجم تلقائي"
+    override val pictureLeft = "إلى اليسار"
+    override val pictureCenter = "في الوسط"
+    override val pictureRight = "إلى اليمين"
+    override fun percent(value: Int) = "$value%"
+    override fun pictureWidth(percent: Int) = "$percent% من الصفحة"
     override val moveLater = "تأخير"
     override val savePicture = "حفظ الصورة"
     override val pictureDeleted = "حُذفت الصورة"

@@ -28,7 +28,7 @@ data class NoteSummary(
     val doneTodos: Int = 0,
     /** When the note went to the trash; null outside it. */
     val trashedAt: Long? = null,
-    /** The attachment hash of the note's first picture, or else its first map, for a thumbnail in the list. */
+    /** The attachment hash of the note's cover, its first picture, or else its first map, for a thumbnail in the list. */
     val thumbnail: String? = null,
     /** Words in the title and text. */
     val wordCount: Int = 0,
@@ -39,6 +39,9 @@ data class NoteSummary(
     /** Its look, date, lock and reminder. A locked note has no preview, picture, recording, tags or to-dos here. */
     val details: NoteDetails = NoteDetails(),
 ) {
+    /** What a list may show of its cover: a locked note's stays inside. */
+    val covers: List<String> get() = if (details.locked) emptyList() else details.covers
+
     /** The moment the calendar shows the note at: the date it was given, or when it was made. */
     val date: Long get() = details.date ?: createdAt
 

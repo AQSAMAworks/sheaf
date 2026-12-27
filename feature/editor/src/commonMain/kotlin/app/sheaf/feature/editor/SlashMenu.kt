@@ -48,7 +48,7 @@ internal enum class SlashChoice(val icon: ImageVector, val kind: BlockKind?, val
     Subheading(Icons.Rounded.ShortText, BlockKind.Heading(3), listOf("subheading", "h3")),
     Checklist(Icons.Rounded.Checklist, BlockKind.Todo(false), listOf("checklist", "todo", "task", "checkbox", "[]")),
     Bullet(Icons.AutoMirrored.Rounded.FormatListBulleted, BlockKind.Bullet, listOf("bullet", "list", "ul", "-")),
-    Numbered(Icons.Rounded.FormatListNumbered, BlockKind.Numbered, listOf("numbered", "ol", "1.")),
+    Numbered(Icons.Rounded.FormatListNumbered, BlockKind.Numbered(), listOf("numbered", "ol", "1.")),
     Quote(Icons.Rounded.FormatQuote, BlockKind.Quote, listOf("quote", "blockquote", ">")),
     Code(Icons.Rounded.Code, BlockKind.Code(), listOf("code", "monospace", "```")),
     Callout(Icons.Rounded.Lightbulb, BlockKind.Callout, listOf("callout", "note", "info", "tip")),

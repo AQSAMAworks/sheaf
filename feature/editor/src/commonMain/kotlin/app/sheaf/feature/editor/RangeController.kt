@@ -126,5 +126,6 @@ class RangeController internal constructor(private val editor: EditorController)
 private fun BlockKind.isLike(other: BlockKind) = when (other) {
     is BlockKind.Todo -> this is BlockKind.Todo
     is BlockKind.Code -> this is BlockKind.Code
+    is BlockKind.Numbered -> this is BlockKind.Numbered
     else -> this == other
 }

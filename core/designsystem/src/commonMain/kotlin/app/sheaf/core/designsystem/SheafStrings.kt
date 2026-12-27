@@ -142,6 +142,12 @@ interface SheafStrings :
     val styleMonospaced: String
     val bulletedList: String
     val numberedList: String
+
+    // The number of a line in a numbered list
+    fun lineNumber(number: Int): String
+    val changeNumber: String
+    fun countOn(number: Int): String
+    val startAtOne: String
     val checklist: String
     val quote: String
     val bold: String
@@ -788,6 +794,10 @@ object EnglishStrings :
     override val styleMonospaced = "Monospaced"
     override val bulletedList = "Bulleted list"
     override val numberedList = "Numbered list"
+    override fun lineNumber(number: Int) = "Number $number"
+    override val changeNumber = "Change the number"
+    override fun countOn(number: Int) = "Go on from the list above ($number)"
+    override val startAtOne = "Start at 1"
     override val checklist = "Checklist"
     override val quote = "Quote"
     override val bold = "Bold"
@@ -1411,6 +1421,10 @@ object ArabicStrings :
     override val styleMonospaced = "أحادي المسافة"
     override val bulletedList = "قائمة نقطية"
     override val numberedList = "قائمة مرقّمة"
+    override fun lineNumber(number: Int) = "الرقم $number"
+    override val changeNumber = "تغيير الرقم"
+    override fun countOn(number: Int) = "متابعة القائمة السابقة ($number)"
+    override val startAtOne = "البدء من 1"
     override val checklist = "قائمة مهام"
     override val quote = "اقتباس"
     override val bold = "عريض"

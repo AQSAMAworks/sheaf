@@ -87,7 +87,7 @@ internal fun List<Span>.cut(start: Int, end: Int): List<Span> {
 private fun Block.asText(number: Int): String = when (val kind = kind) {
     is BlockKind.Todo -> (if (kind.checked) "☑ " else "☐ ") + text
     BlockKind.Bullet -> "• $text"
-    BlockKind.Numbered -> "$number. $text"
+    is BlockKind.Numbered -> "$number. $text"
     BlockKind.Divider -> "———"
     is BlockKind.Table -> kind.rows.joinToString("\n") { row -> row.cells.joinToString("\t") }
     else -> text

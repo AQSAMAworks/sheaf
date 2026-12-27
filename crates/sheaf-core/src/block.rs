@@ -13,7 +13,13 @@ pub enum BlockKind {
         level: u8,
     },
     Bullet,
-    Numbered,
+    /// An item of a numbered list. It counts on from the numbered item right before it, or begins at 1. `start` gives
+    /// it a number of its own instead; those after it then count on from that. With `goes_on` it counts on from the last
+    /// numbered item above it at its level, whatever stands between them.
+    Numbered {
+        start: Option<u32>,
+        goes_on: bool,
+    },
     Todo {
         checked: bool,
     },
@@ -25,9 +31,12 @@ pub enum BlockKind {
     Callout,
     Divider,
     /// A picture; its caption is the block's text. `attachment` is the content hash of the file in the attachment
-    /// store.
+    /// store. `width` is how much of the note's width it takes, in hundredths ([`PICTURE_WIDTHS`]), or 0 to leave it to
+    /// the note, and `side` where it stands when it takes less.
     Image {
         attachment: String,
+        width: u8,
+        side: PictureSide,
     },
     /// A sketch. Its strokes live in a list of their own under the block, so strokes added and erased on two
     /// devices merge; see `drawing`.
@@ -59,6 +68,38 @@ pub enum BlockKind {
     },
 }
 
+/// Where a picture narrower than the note stands. A side of the page, whichever way the note reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum PictureSide {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
+impl PictureSide {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            PictureSide::Left => "left",
+            PictureSide::Center => "center",
+            PictureSide::Right => "right",
+        }
+    }
+
+    pub(crate) fn of(name: &str) -> PictureSide {
+        match name {
+            "left" => PictureSide::Left,
+            "right" => PictureSide::Right,
+            _ => PictureSide::Center,
+        }
+    }
+}
+
+/// The widths a picture can be given, in hundredths of the note's.
+pub const PICTURE_WIDTHS: std::ops::RangeInclusive<u8> = 15..=100;
+/// The highest number a list can be given: Markdown's own limit is nine digits.
+pub const MAX_LIST_NUMBER: u32 = 999_999_999;
+
 /// A run of text that shares one set of styles.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Span {
@@ -89,8 +130,13 @@ const AT: &str = "at";
 const ADDRESS: &str = "address";
 const DURATION: &str = "duration";
 const LEVELS: &str = "levels";
-const PROPS: [&str; 8] = [
-    LEVEL, CHECKED, LANGUAGE, ATTACHMENT, AT, ADDRESS, DURATION, LEVELS,
+const START: &str = "start";
+const GOES_ON: &str = "goes_on";
+const WIDTH: &str = "width";
+const SIDE: &str = "side";
+const PROPS: [&str; 12] = [
+    LEVEL, CHECKED, LANGUAGE, ATTACHMENT, AT, ADDRESS, DURATION, LEVELS, START, WIDTH, SIDE,
+    GOES_ON,
 ];
 const MAX_ADDRESS_CHARS: usize = 500;
 const MAX_LEVELS: usize = 512;
@@ -103,7 +149,7 @@ impl BlockKind {
             BlockKind::Paragraph => "paragraph",
             BlockKind::Heading { .. } => "heading",
             BlockKind::Bullet => "bullet",
-            BlockKind::Numbered => "numbered",
+            BlockKind::Numbered { .. } => "numbered",
             BlockKind::Todo { .. } => "todo",
             BlockKind::Quote => "quote",
             BlockKind::Code { .. } => "code",
@@ -123,8 +169,16 @@ impl BlockKind {
             BlockKind::Heading { level } if !(1..=3).contains(level) => Err(SheafError::invalid(
                 format!("heading level {level} is not 1, 2 or 3"),
             )),
-            BlockKind::Image { attachment } if attachment.is_empty() => {
+            BlockKind::Numbered { start: Some(n), .. } if *n > MAX_LIST_NUMBER => {
+                Err(SheafError::invalid(format!("a list can't count from {n}")))
+            }
+            BlockKind::Image { attachment, .. } if attachment.is_empty() => {
                 Err(SheafError::invalid("an image needs an attachment hash"))
+            }
+            BlockKind::Image { width, .. } if *width != 0 && !PICTURE_WIDTHS.contains(width) => {
+                Err(SheafError::invalid(format!(
+                    "a picture can't take {width} hundredths of the note"
+                )))
             }
             BlockKind::Drawing { strokes } => {
                 for stroke in strokes {
@@ -186,9 +240,37 @@ impl BlockKind {
                 meta.insert(LANGUAGE, language.as_str())?;
                 &[LANGUAGE]
             }
-            BlockKind::Image { attachment } => {
+            BlockKind::Numbered {
+                start: Some(start), ..
+            } => {
+                meta.insert(START, i64::from(*start))?;
+                &[START]
+            }
+            BlockKind::Numbered {
+                start: None,
+                goes_on: true,
+            } => {
+                meta.insert(GOES_ON, true)?;
+                &[GOES_ON]
+            }
+            BlockKind::Image {
+                attachment,
+                width,
+                side,
+            } => {
                 meta.insert(ATTACHMENT, attachment.as_str())?;
-                &[ATTACHMENT]
+                if *width != 0 {
+                    meta.insert(WIDTH, i64::from(*width))?;
+                }
+                if *side != PictureSide::Center {
+                    meta.insert(SIDE, side.name())?;
+                }
+                match (*width != 0, *side != PictureSide::Center) {
+                    (true, true) => &[ATTACHMENT, WIDTH, SIDE],
+                    (true, false) => &[ATTACHMENT, WIDTH],
+                    (false, true) => &[ATTACHMENT, SIDE],
+                    (false, false) => &[ATTACHMENT],
+                }
             }
             BlockKind::Drawing { strokes } => {
                 write_strokes(meta, strokes)?;
@@ -256,7 +338,14 @@ impl BlockKind {
                 BlockKind::Heading { level }
             }
             "bullet" => BlockKind::Bullet,
-            "numbered" => BlockKind::Numbered,
+            "numbered" => BlockKind::Numbered {
+                start: match value(START) {
+                    Some(LoroValue::I64(n)) => Some(n.clamp(0, i64::from(MAX_LIST_NUMBER)) as u32),
+                    _ => None,
+                },
+                goes_on: value(START).is_none()
+                    && matches!(value(GOES_ON), Some(LoroValue::Bool(true))),
+            },
             "todo" => BlockKind::Todo {
                 checked: matches!(value(CHECKED), Some(LoroValue::Bool(true))),
             },
@@ -269,6 +358,14 @@ impl BlockKind {
             "divider" => BlockKind::Divider,
             "image" => BlockKind::Image {
                 attachment: string(ATTACHMENT),
+                width: match value(WIDTH) {
+                    Some(LoroValue::I64(w)) if w > 0 => w.clamp(
+                        i64::from(*PICTURE_WIDTHS.start()),
+                        i64::from(*PICTURE_WIDTHS.end()),
+                    ) as u8,
+                    _ => 0,
+                },
+                side: PictureSide::of(&string(SIDE)),
             },
             "drawing" => BlockKind::Drawing {
                 strokes: strokes_of(meta)

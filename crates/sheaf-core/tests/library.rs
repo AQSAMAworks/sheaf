@@ -1,6 +1,7 @@
 use super::slim_rows::with_wide_rows;
 use sheaf_core::{
-    BlockKind, LibraryCounts, NoteDetails, NoteDoc, NoteSort, NoteStore, NoteView, Style,
+    BlockKind, LibraryCounts, NoteDetails, NoteDoc, NoteSort, NoteStore, NoteView, PictureSide,
+    Style,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -189,7 +190,11 @@ fn purging_the_trash_deletes_only_notes_trashed_before_the_cutoff() {
     doc.insert_block(
         None,
         1,
-        BlockKind::Image { attachment: hash },
+        BlockKind::Image {
+            attachment: hash,
+            width: 0,
+            side: PictureSide::Center,
+        },
         String::new(),
     )
     .unwrap();
@@ -281,6 +286,8 @@ fn summaries_count_words_and_point_at_the_first_picture() {
         4,
         BlockKind::Image {
             attachment: second.clone(),
+            width: 0,
+            side: PictureSide::Center,
         },
         String::new(),
     )
@@ -291,6 +298,8 @@ fn summaries_count_words_and_point_at_the_first_picture() {
             0,
             BlockKind::Image {
                 attachment: first.clone(),
+                width: 0,
+                side: PictureSide::Center,
             },
             String::new(),
         )
@@ -470,6 +479,8 @@ fn opening_an_older_database_fills_in_word_counts_and_thumbnails() {
         0,
         BlockKind::Image {
             attachment: hash.clone(),
+            width: 0,
+            side: PictureSide::Center,
         },
         String::new(),
     )
@@ -550,7 +561,11 @@ fn only_notes_with_nothing_in_them_are_removed_as_empty() {
     doc.insert_block(
         None,
         0,
-        BlockKind::Image { attachment: hash },
+        BlockKind::Image {
+            attachment: hash,
+            width: 0,
+            side: PictureSide::Center,
+        },
         String::new(),
     )
     .unwrap();

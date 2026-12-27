@@ -1,7 +1,9 @@
 //! Version 8 of the store: slim list rows, with bodies, snapshots and the search index's backlog beside them.
 
 use rusqlite::Connection;
-use sheaf_core::{BlockKind, COMPACT_AFTER, NoteDetails, NoteSort, NoteStore, NoteView};
+use sheaf_core::{
+    BlockKind, COMPACT_AFTER, NoteDetails, NoteSort, NoteStore, NoteView, PictureSide,
+};
 use std::sync::Arc;
 
 fn store() -> (tempfile::TempDir, Arc<NoteStore>) {
@@ -82,7 +84,7 @@ fn a_version_7_library_opens_with_everything_in_it() {
     drop(with_wide_rows(&dir));
     let store = NoteStore::open(path(&dir)).unwrap();
     assert_eq!(everything(&store), before);
-    assert_eq!(version(&dir), 9);
+    assert_eq!(version(&dir), 10);
     let summary = store.note(short.clone()).unwrap().unwrap();
     assert_eq!(summary.preview, "Pack the #bags\nbook ferry");
 
@@ -110,7 +112,7 @@ fn an_upgrade_that_stopped_part_way_is_finished() {
     let store = NoteStore::open(path(&dir)).unwrap();
     assert_eq!(store.note(id.clone()).unwrap().unwrap().preview, "words");
     assert_eq!(store.search("words".into(), 10).unwrap().len(), 1);
-    assert_eq!(version(&dir), 9);
+    assert_eq!(version(&dir), 10);
 }
 
 #[test]
@@ -278,6 +280,8 @@ fn the_pictures_view_holds_the_notes_whose_list_shows_one() {
             0,
             BlockKind::Image {
                 attachment: picture.clone(),
+                width: 0,
+                side: PictureSide::Center,
             },
             String::new(),
         )

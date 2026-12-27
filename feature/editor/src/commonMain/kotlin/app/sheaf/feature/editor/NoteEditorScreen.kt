@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.material.icons.outlined.Wallpaper
+import app.sheaf.core.model.CoverLook
 import androidx.compose.animation.AnimatedVisibility
 import app.sheaf.core.designsystem.motion.LocalPageMoment
 import app.sheaf.core.designsystem.motion.expandVertically
@@ -71,7 +78,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
@@ -162,6 +168,8 @@ import app.sheaf.core.designsystem.LocalGlassScene
 import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.NoDeviceLock
 import app.sheaf.core.designsystem.NoteTheme
+import app.sheaf.core.designsystem.SheafMenuItem
+import app.sheaf.core.designsystem.MenuBox
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafSnackbarHost
 import app.sheaf.core.designsystem.SheafTheme
@@ -404,12 +412,12 @@ private fun EditorScreen(
     suspend fun lendColor() {
         val note = holder.controller.value ?: return
         if (!colorFromPicture || note.content.value.details.color != null) return
-        val color = pictureColors(note.content.value.blocks, notes::attachmentPath).firstOrNull() ?: return
+        val color = pictureColors(note.content.value.let { coverBlocks(it.details.covers) + it.blocks }, notes::attachmentPath).firstOrNull() ?: return
         note.changeDetails { if (it.color == null) it.copy(color = color) else it }
     }
     // In the editor's own scope, which outlives the screen being made again while a picker or the camera is open (Android
     // recreates the activity on rotation), so the pictures still arrive in the note.
-    fun bring(ask: suspend (NoteId, TakePicture) -> Unit) {
+    fun bring(ask: suspend (NoteId, TakePicture) -> Unit, use: (List<String>) -> Unit = { holder.controller.value?.insertImages(it) }) {
         holder.launch {
             val arrived = ArrayList<String>()
             var lost = false
@@ -422,7 +430,7 @@ private fun EditorScreen(
             }
             if (lost) launch { snackbar.showSnackbar(strings.notStored) }
             if (arrived.isEmpty()) return@launch
-            holder.controller.value?.insertImages(arrived)
+            use(arrived)
             lendColor()
         }
     }
@@ -454,6 +462,14 @@ private fun EditorScreen(
                 if (media.maps != null) put(Attachable.Place) { holder.placing = Placing(null) }
             },
         )
+    }
+    val addCover: (() -> Unit)? = remember(media, holder, readOnly) {
+        val choose = media.choosePictures?.takeIf { !readOnly } ?: return@remember null
+        {
+            bring(choose) { new ->
+                holder.controller.value?.changeDetails { d -> d.copy(covers = (d.covers + new).distinct().take(NoteDetails.MAX_COVERS)) }
+            }
+        }
     }
     val openNote by rememberUpdatedState(onOpenNote)
     val goneMessage by rememberUpdatedState(strings.linkedNoteGone)
@@ -502,6 +518,7 @@ private fun EditorScreen(
         val content = holder.controller.value!!.content.value
         exportNote(
             title = if (alone == null) content.title else partTitle(strings, alone.kind, content.title),
+            covers = if (alone == null) content.details.covers else emptyList(),
             blocks = if (alone == null) content.blocks else listOf(alone.copy(parent = null, depth = 0)),
             meta = printMeta(strings, printFolder, content.details.date ?: summary?.updatedAt),
             strings = strings,
@@ -651,10 +668,18 @@ private fun EditorScreen(
     // Where the note's page ends in the window, above the toolbar; the "/" menu and the link bar stay clear of it.
     var pageFloor by remember { mutableIntStateOf(Int.MAX_VALUE) }
     var screenFloor by remember { mutableIntStateOf(0) }
-    // Under glass the note goes on beneath the bars, all the way to the edges of the screen.
+    // On a phone the note goes on beneath the bars, all the way to the edges of the screen, so the bars can go out of the way
+    // of what is read without the page moving. Under glass it does so on a large screen too.
     val glass = glassChosen
+    val under = !wide
     val scene = rememberGlassScene()
     val cover = remember { PageCover() }
+    val bars = rememberBarHiding(cover)
+    val listState = rememberLazyListState()
+    if (editor != null) {
+        val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        bars.Follow(editor, listState, needed = keyboardUp || panelOpen || findOpen || inking || holder.recorder != null, enabled = under && settings.hideBars)
+    }
     Box(
         modifier
             .onGloballyPositioned { screenFloor = it.boundsInWindow().bottom.roundToInt() }
@@ -672,9 +697,9 @@ private fun EditorScreen(
             .onPreviewKeyEvent(::shortcut),
         topBar = {
             CompositionLocalProvider(LocalGlassScene provides scene.takeIf { glass }) {
-            Box(Modifier.onSizeChanged { cover.top = if (glass) it.height else 0 }) {
-            GlassEdge(SheafTheme.extras.paper)
-            Column {
+            Box(Modifier.onSizeChanged { cover.top = if (glass || under) it.height else 0 }) {
+            Box(Modifier.matchParentSize().graphicsLayer { alpha = 1f - bars.gone }) { GlassEdge(SheafTheme.extras.paper) }
+            Column(Modifier.graphicsLayer { translationY = -bars.away(size.height) }) {
                 EditorTopBar(
                     glass = glass,
                     navigationIcon = {
@@ -797,30 +822,40 @@ private fun EditorScreen(
                     )
                 }
             }
+            // With the bar gone the clock and the battery still stand on paper, not on the words passing under them.
+            if (under) {
+                Spacer(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .graphicsLayer { alpha = bars.gone }
+                        .background(SheafTheme.extras.paper.copy(alpha = .92f)),
+                )
+            }
             }
             }
         },
         containerColor = SheafTheme.extras.paper,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
-        // On a phone's glass the note also goes on under the system's own bar, so only the keyboard ends it.
-        val under = glass && !wide
+        // On a phone the note also goes on under the system's own bar, so only the keyboard ends it.
         val bottomInsets = if (under) WindowInsets.ime.exclude(WindowInsets.navigationBars) else WindowInsets.ime.union(WindowInsets.navigationBars)
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .then(if (glass) Modifier else Modifier.padding(padding))
+                .then(if (glass || under) Modifier else Modifier.padding(padding))
                 .windowInsetsPadding(bottomInsets.only(WindowInsetsSides.Bottom)),
         ) {
             // What is left between the top bar and the keyboard: the panel's shape and height follow it, so the note
             // always keeps a fair share of what can be seen.
             val fontScale = LocalDensity.current.fontScale
             val systemBar = if (under) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
-            val room = if (glass) maxHeight - padding.calculateTopPadding() - systemBar else maxHeight
+            val room = if (glass || under) maxHeight - padding.calculateTopPadding() - systemBar else maxHeight
             val compactPanel = compactFormatPanel(room, fontScale)
             val panelMaxHeight = room * (1f - NoteShareAbovePanel)
-            // A large screen floats the toolbar over the page, beside the text. On a phone it would cover the lines
-            // being read, so there it is docked, full width, above the keyboard while that is up.
+            // A large screen floats the toolbar over the page, beside the text. On a phone it is docked, full width, above the
+            // keyboard while that is up.
+            val paper = SheafTheme.extras.paper
             val floating = !readOnly && wide
             Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalNoteLinks provides noteLinks, LocalAttaching provides attaching, LocalSoundPlayer provides media.player, LocalPlaceTools provides placeTools, LocalBlockExport provides blockExport, LocalShareText provides shareText) {
@@ -839,12 +874,12 @@ private fun EditorScreen(
                                         .then(if (glass) Modifier.glassScene(scene).background(SheafTheme.extras.paper) else Modifier)
                                         .onGloballyPositioned { pageFloor = it.boundsInWindow().bottom.roundToInt() }
                                         // While the panel is open the toolbar stays put, so the panel above it never floats over a gap.
-                                        .then(if (floating && !panelOpen) Modifier.nestedScroll(toolbarScroll) else Modifier),
+                                        .then(if (floating && !panelOpen && settings.hideBars) Modifier.nestedScroll(toolbarScroll) else Modifier)
+                                        .then(if (under) Modifier.nestedScroll(bars) else Modifier),
                                 ) {
                                     val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
                                     // A phone's end margin has room for a line's handle.
                                     val sideEnd = if (wide || readOnly) side else maxOf(side, 34.dp)
-                                    val listState = rememberLazyListState()
                                     CompositionLocalProvider(LocalPageFloor provides { if (pageFloor == Int.MAX_VALUE) pageFloor else pageFloor - cover.bottom }) {
                                         NoteEditor(
                                             controller = editor,
@@ -853,8 +888,24 @@ private fun EditorScreen(
                                             listState = listState,
                                             // The floating toolbar covers the page's foot: keep the last line clear of it.
                                             contentPadding = PaddingValues(start = side, end = sideEnd, bottom = if (floating) FloatingToolbarRoom else 24.dp),
+                                            opening = if (now.details.covers.isEmpty()) null else ({
+                                                val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+                                                CoverPictures(
+                                                    now.details.covers,
+                                                    CoverLook.of(now.details.coverLook),
+                                                    CoverTools(
+                                                        attachmentPath = notes::attachmentPath,
+                                                        arrived = arrivedFiles,
+                                                        open = { holder.viewing = Viewing(coverId(it), cover = true) },
+                                                        change = if (readOnly) null else editor::changeDetails,
+                                                        add = addCover,
+                                                    ),
+                                                    most = minOf(tall * .5f, 420.dp),
+                                                )
+                                            }),
                                             header = {
                                                 NoteMeta(
+                                                    onCover = addCover?.takeIf { now.details.covers.isEmpty() },
                                                     summary = summary,
                                                     details = now.details,
                                                     folder = folderOf(notes, now.folder),
@@ -917,12 +968,14 @@ private fun EditorScreen(
                             }
                             if (under) {
                                 note(Modifier.fillMaxSize())
-                                CompositionLocalProvider(LocalGlassScene provides scene) {
+                                CompositionLocalProvider(LocalGlassScene provides scene.takeIf { glass }) {
                                     Box(
                                         Modifier
                                             .align(Alignment.BottomCenter)
                                             .fillMaxWidth()
-                                            .onSizeChanged { cover.bottom = it.height },
+                                            .onSizeChanged { cover.bottom = it.height }
+                                            .graphicsLayer { translationY = bars.away(size.height) }
+                                            .then(if (glass || readOnly) Modifier else Modifier.background(Brush.verticalGradient(0f to paper.copy(alpha = 0f), .22f to paper, 1f to paper))),
                                     ) {
                                         if (!readOnly) GlassEdge(SheafTheme.extras.paper, bottom = true)
                                         Box(
@@ -1001,7 +1054,7 @@ private fun EditorScreen(
         Modifier
             .align(Alignment.BottomCenter)
             // Under glass the page goes on beneath the tools. Read as it is placed, so a panel growing recomposes nothing.
-            .offset { IntOffset(0, if (drawingId == null) -cover.bottom else 0) }
+            .offset { IntOffset(0, if (drawingId == null) -(cover.bottom * (1f - bars.gone)).roundToInt() else 0) }
             .padding(bottom = maxOf(overTools + if (wide && !readOnly) FloatingToolbarRoom else 0.dp, if (drawingId != null) CanvasToolsRoom else 0.dp)),
     )
     // While something from outside is held over the note: a frame around it and a word on what a drop does.
@@ -1126,7 +1179,9 @@ private fun EditorScreen(
             details = now.details,
             folderColor = folderOf(notes, now.folder)?.color,
             settings = app,
-            pictures = { pictureColors(now.blocks, notes::attachmentPath) },
+            pictures = { pictureColors(coverBlocks(now.details.covers) + now.blocks, notes::attachmentPath) },
+            attachmentPath = notes::attachmentPath,
+            onAddCover = addCover,
             onChange = open::changeDetails,
             onDismiss = { looking = false },
         )
@@ -1224,7 +1279,9 @@ private fun EditorScreen(
         }
     }
     holder.viewing?.let { asked ->
-        val pictures = open?.content?.collectPart(open) { now -> now.blocks.filter { it.kind is BlockKind.Image } }.orEmpty()
+        val pictures = open?.content?.collectPart(open) { now ->
+            if (asked.cover) coverBlocks(now.details.covers) else now.blocks.filter { it.kind is BlockKind.Image }
+        }.orEmpty()
         if (open == null || !known || pictures.isEmpty()) {
             holder.viewing = null
         } else {
@@ -1233,13 +1290,14 @@ private fun EditorScreen(
                 start = asked.block,
                 attachmentPath = notes::attachmentPath,
                 actions = ViewerActions(
-                    caption = if (readOnly) null else ({ block, words ->
+                    caption = if (readOnly || asked.cover) null else ({ block, words ->
                         // Undo would take back this instead.
                         snackbar.currentSnackbarData?.dismiss()
                         open.rename(block.id, words)
                     }),
                     delete = if (readOnly) null else ({
-                        open.delete(it.id)
+                        val hash = (it.kind as BlockKind.Image).attachment
+                        if (asked.cover) open.changeDetails { d -> d.copy(covers = d.covers - hash) } else open.delete(it.id)
                         scope.launch {
                             snackbar.currentSnackbarData?.dismiss()
                             if (snackbar.showSnackbar(strings.pictureDeleted, strings.undoAction, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) open.undo()
@@ -1333,6 +1391,8 @@ private fun NoteMeta(
     canMove: Boolean,
     editable: Boolean,
     shown: Boolean,
+    /** Chooses pictures for the note's cover; null when it has one, or nothing brings pictures. */
+    onCover: (() -> Unit)?,
     onDay: (DayPart) -> Unit,
     onEmoji: () -> Unit,
     onMove: () -> Unit,
@@ -1363,6 +1423,13 @@ private fun NoteMeta(
             val slot = Modifier.heightIn(min = MetaSlot)
             (details.date ?: summary?.createdAt)?.let { DayChip(it, movedFromMade = details.date != null, editable, onDay) }
             EmojiChip(details.emoji, editable, onEmoji)
+            if (onCover != null) {
+                AssistChip(
+                    onClick = onCover,
+                    label = { Icon(Icons.Outlined.Wallpaper, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+                    modifier = Modifier.semantics { contentDescription = strings.addCover },
+                )
+            }
             // The folder wears its own icon and colour here too, as in the list the note came from.
             val tint = folderAccent(folder)
             if (!canMove && folder != null) {
@@ -1402,7 +1469,7 @@ private fun NoteMeta(
 private fun DayChip(millis: Long, movedFromMade: Boolean, editable: Boolean, onDay: (DayPart) -> Unit) {
     val strings = SheafTheme.strings
     var open by remember { mutableStateOf(false) }
-    Box {
+    MenuBox({ open = it }, enabled = editable) {
         AssistChip(
             onClick = { open = true },
             enabled = editable,
@@ -1412,7 +1479,7 @@ private fun DayChip(millis: Long, movedFromMade: Boolean, editable: Boolean, onD
         )
         SheafMenu(expanded = open, onDismissRequest = { open = false }) {
             @Composable
-            fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, part: DayPart) = DropdownMenuItem(
+            fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, part: DayPart) = SheafMenuItem(
                 text = { Text(label) },
                 leadingIcon = { Icon(icon, contentDescription = null) },
                 onClick = {

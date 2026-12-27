@@ -63,6 +63,18 @@ class InkPlacesTest {
     }
 
     @Test
+    fun inkKeepsToItsPictureWhateverItsSizeAndPlace() {
+        val picture = block(BlockKind.Image("hash"), "")
+        val large = phone.copy(pictures = mapOf(picture.id to PicturePlace(40f, 16f, 700f)))
+        val small = phone.copy(pictures = mapOf(picture.id to PicturePlace(500f, 8f, 200f)))
+        // A quarter into the picture and half its width down.
+        val ink = large.over(stroke(40 + 175, 300 + 16 + 350), 1f, picture, top = 300f, rightToLeft = false)
+        val place = small.placed(picture.copy(ink = listOf(ink))).single().first
+        assertTrue(near(550f to 108f, place.x + ink.x(0) * place.scale to place.y + ink.y(0) * place.scale))
+        assertEquals(listOf("s"), small.touched(picture.copy(ink = listOf(ink)), 300f, Offset(550f, 408f), 3f))
+    }
+
+    @Test
     fun inkFromAWiderPageShrinksToFit() {
         val wide = desktop.over(stroke(410, 0, 1400, 50), 1f, block(), top = 0f, rightToLeft = false)
         val place = phone.placed(block(ink = listOf(wide))).single().first

@@ -25,6 +25,7 @@ import app.sheaf.core.model.NoteLink
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
+import app.sheaf.core.model.PictureSide
 import app.sheaf.core.model.RestorePlan
 import app.sheaf.core.model.PlacedLink
 import app.sheaf.core.model.RelatedBy
@@ -58,6 +59,7 @@ import app.sheaf.core.engine.ffi.NoteSort as FfiSort
 import app.sheaf.core.engine.ffi.NoteStore as FfiStore
 import app.sheaf.core.engine.ffi.NoteSummary as FfiSummary
 import app.sheaf.core.engine.ffi.NoteView as FfiView
+import app.sheaf.core.engine.ffi.PictureSide as FfiSide
 import app.sheaf.core.engine.ffi.RestorePlan as FfiRestorePlan
 import app.sheaf.core.engine.ffi.Restored as FfiRestored
 import app.sheaf.core.engine.ffi.SearchHit as FfiHit
@@ -395,12 +397,12 @@ private fun FfiBlock.toModel() = Block(
     ink = ink.map { it.toModel() },
 )
 
-private fun FfiDetails.toModel() = NoteDetails(color, font, paper, emoji, date, locked, remindAt)
+private fun FfiDetails.toModel() = NoteDetails(color, font, paper, emoji, date, locked, remindAt, covers, coverLook)
 
 private fun FolderState.toFfi() =
     FfiFolderState(id.value, name, parent?.value, position.coerceAtLeast(0).u(), color, icon, createdAt, stamp, deleted)
 
-private fun NoteDetails.toFfi() = FfiDetails(color, font, paper, emoji, date, locked, remindAt)
+private fun NoteDetails.toFfi() = FfiDetails(color, font, paper, emoji, date, locked, remindAt, covers, coverLook)
 
 private fun FfiCaret.toModel() = Caret(BlockId(block), offset.toInt())
 
@@ -471,14 +473,14 @@ private fun FfiKind.toModel(): BlockKind = when (this) {
     FfiKind.Paragraph -> BlockKind.Paragraph
     is FfiKind.Heading -> BlockKind.Heading(level.toInt())
     FfiKind.Bullet -> BlockKind.Bullet
-    FfiKind.Numbered -> BlockKind.Numbered
+    is FfiKind.Numbered -> BlockKind.Numbered(start?.toInt(), goesOn)
     is FfiKind.Todo -> BlockKind.Todo(checked)
     FfiKind.Quote -> BlockKind.Quote
     is FfiKind.Code -> BlockKind.Code(language)
     FfiKind.Toggle -> BlockKind.Toggle
     FfiKind.Callout -> BlockKind.Callout
     FfiKind.Divider -> BlockKind.Divider
-    is FfiKind.Image -> BlockKind.Image(attachment)
+    is FfiKind.Image -> BlockKind.Image(attachment, width.toInt(), PictureSide.entries[side.ordinal])
     is FfiKind.Drawing -> BlockKind.Drawing(strokes.map { it.toModel() })
     is FfiKind.Table -> BlockKind.Table(columns, rows.map { TableRow(it.id, it.cells) })
     is FfiKind.Place -> BlockKind.Place(latitude, longitude, zoom.toInt(), address, attachment)
@@ -489,14 +491,14 @@ private fun BlockKind.toFfi(): FfiKind = when (this) {
     BlockKind.Paragraph -> FfiKind.Paragraph
     is BlockKind.Heading -> FfiKind.Heading(level.toUByte())
     BlockKind.Bullet -> FfiKind.Bullet
-    BlockKind.Numbered -> FfiKind.Numbered
+    is BlockKind.Numbered -> FfiKind.Numbered(start?.u(), goesOn)
     is BlockKind.Todo -> FfiKind.Todo(checked)
     BlockKind.Quote -> FfiKind.Quote
     is BlockKind.Code -> FfiKind.Code(language)
     BlockKind.Toggle -> FfiKind.Toggle
     BlockKind.Callout -> FfiKind.Callout
     BlockKind.Divider -> FfiKind.Divider
-    is BlockKind.Image -> FfiKind.Image(attachment)
+    is BlockKind.Image -> FfiKind.Image(attachment, width.coerceIn(0, 100).toUByte(), FfiSide.entries[side.ordinal])
     is BlockKind.Drawing -> FfiKind.Drawing(strokes.map { it.toFfi() })
     is BlockKind.Table -> FfiKind.Table(columns, rows.map { FfiTableRow(it.id, it.cells) })
     is BlockKind.Place -> FfiKind.Place(latitude, longitude, zoom.toUByte(), address, map)

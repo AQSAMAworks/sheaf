@@ -28,6 +28,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use loro::VersionVector;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
+use crate::details;
 use crate::digest::{self, Digest};
 use crate::drawing;
 use crate::links;
@@ -40,7 +41,7 @@ use crate::{BlockKind, NoteDetails, NoteDoc, SheafError, Stroke};
 pub const COMPACT_AFTER: i64 = 32;
 
 /// The database version this code writes, and brings older ones up to.
-const SCHEMA: i64 = 9;
+const SCHEMA: i64 = 10;
 
 /// Unused attachments younger than this are kept: a picture is stored before the block that shows it.
 const ATTACHMENT_GRACE_MS: i64 = 24 * 60 * 60 * 1000;
@@ -60,7 +61,7 @@ pub(crate) const SUMMARY: &str = "SELECT n.id, n.title, n.preview, n.created_at,
      (SELECT group_concat(label, char(31)) FROM (SELECT label FROM note_tags t WHERE t.note = n.rowid
       ORDER BY label COLLATE NOCASE)),
      n.thumbnail, n.word_count, n.color, n.font, n.paper, n.emoji, n.note_date, n.locked, n.remind_at,
-     n.voice_ms, n.arrived_at
+     n.voice_ms, n.arrived_at, n.covers, n.cover_look
      FROM notes n";
 const SNIPPET_CHARS: usize = 120;
 
@@ -83,7 +84,7 @@ pub struct NoteSummary {
     pub tags: Vec<String>,
     pub open_todos: u32,
     pub done_todos: u32,
-    /// The attachment hash of the note's first picture, or else its first map, for a thumbnail in the list.
+    /// The attachment hash of its cover, the note's first picture, or else its first map, for a thumbnail in the list.
     pub thumbnail: Option<String>,
     /// Words in the title and text.
     pub word_count: u32,
@@ -1095,9 +1096,53 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
     if version < 9 {
         migrate_media(db)?;
     }
+    if version < 10 {
+        migrate_covers(db)?;
+    }
     db.pragma_update(None, "user_version", SCHEMA)?;
     // What the migrations wrote is folded into the database now, rather than left in a log that size for good.
     db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+    Ok(())
+}
+
+/// Version 10: what is on a note's cover. As with version 9, a device that had covers may have sent some already, and
+/// their files are still to be asked for.
+fn migrate_covers(db: &mut Connection) -> Result<(), SheafError> {
+    let tx = db.transaction()?;
+    for column in ["covers", "cover_look"] {
+        if !has_column(&tx, "notes", column)? {
+            tx.execute_batch(&format!("ALTER TABLE notes ADD COLUMN {column} TEXT;"))?;
+        }
+    }
+    let synced: Vec<i64> = tx
+        .prepare("SELECT rowid FROM notes WHERE id IN (SELECT note FROM sync_sent)")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for rowid in synced {
+        let Some(note) = load_for_migration(&tx, rowid)? else {
+            continue;
+        };
+        let details = note.details();
+        let Some(first) = details.covers.first() else {
+            continue;
+        };
+        tx.execute(
+            "UPDATE notes SET covers = ?2, cover_look = ?3, thumbnail = ?4 WHERE rowid = ?1",
+            params![
+                rowid,
+                details::write_covers(&details.covers),
+                details.cover_look,
+                (!details.locked).then_some(first)
+            ],
+        )?;
+        for hash in &details.covers {
+            tx.execute(
+                "INSERT OR IGNORE INTO note_attachments (note, hash) VALUES (?1, ?2)",
+                params![rowid, hash],
+            )?;
+        }
+    }
+    tx.commit()?;
     Ok(())
 }
 
@@ -1469,7 +1514,7 @@ fn save_changes(
         "UPDATE notes SET title = ?2, preview = ?3, updated_at = ?4, version = ?5, pending_updates = ?6,
          pinned = ?7, folder = ?8, open_todos = ?9, done_todos = ?10, word_count = ?11, thumbnail = ?12,
          color = ?13, font = ?14, paper = ?15, emoji = ?16, note_date = ?17, locked = ?18, remind_at = ?19,
-         voice_ms = ?20
+         voice_ms = ?20, covers = ?21, cover_look = ?22
          WHERE rowid = ?1",
     )?
     .execute(params![
@@ -1492,7 +1537,9 @@ fn save_changes(
         details.date,
         details.locked,
         details.remind_at,
-        digest.voice_ms
+        digest.voice_ms,
+        details::write_covers(&details.covers),
+        details.cover_look
     ])?;
     tx.prepare_cached(
         "INSERT INTO note_bodies (note, body) VALUES (?1, ?2)
@@ -1601,6 +1648,8 @@ pub(crate) fn summary(r: &rusqlite::Row) -> rusqlite::Result<NoteSummary> {
             date: r.get(17)?,
             locked: r.get(18)?,
             remind_at: r.get(19)?,
+            covers: details::read_covers(r.get::<_, Option<String>>(22)?.as_deref()),
+            cover_look: r.get(23)?,
         },
     })
 }

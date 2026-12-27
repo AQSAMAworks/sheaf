@@ -44,7 +44,7 @@ class SettingsValuesTest {
             font = NoteFont.Serif, textSize = TextSize.entries.last(), paper = PaperStyle.Grid, haptics = !start.haptics,
             appIcon = AppIcon.entries.last(), launchAnimation = !start.launchAnimation,
             defaultView = LibraryLayout.Gallery, sort = NoteSort.Title, groupByDate = !start.groupByDate, showPreviews = !start.showPreviews,
-            newNoteStartsWith = NewNoteStyle.entries.first { it != start.newNoteStartsWith }, showNoteDate = !start.showNoteDate,
+            newNoteStartsWith = NewNoteStyle.entries.first { it != start.newNoteStartsWith }, showNoteDate = !start.showNoteDate, hideBars = !start.hideBars,
             checkedToBottom = !start.checkedToBottom, workOutSums = !start.workOutSums, trashDays = 7, confirmDelete = !start.confirmDelete,
             arabicFont = ArabicFont.Amiri, latinFont = LatinFont.Lora, fontEverywhere = true, fullRate = !start.fullRate, frameMeter = !start.frameMeter,
             language = AppLanguage.Arabic, weekStart = WeekStart.Monday, timeFormat = TimeFormat.Hours24,

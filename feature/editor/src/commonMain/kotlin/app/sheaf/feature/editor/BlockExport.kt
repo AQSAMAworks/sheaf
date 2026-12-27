@@ -7,7 +7,6 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.PopupProperties
+import app.sheaf.core.designsystem.SheafMenuItem
+import app.sheaf.core.designsystem.MenuBox
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
@@ -53,7 +54,7 @@ internal fun partTitle(strings: SheafStrings, kind: BlockKind, note: String): St
 internal fun SaveEntries(block: Block, export: BlockExport, close: () -> Unit) {
     val strings = SheafTheme.strings
     @Composable
-    fun entry(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, run: () -> Unit) = DropdownMenuItem(
+    fun entry(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, run: () -> Unit) = SheafMenuItem(
         text = { Text(label) },
         leadingIcon = { Icon(icon, contentDescription = null) },
         onClick = {
@@ -83,7 +84,7 @@ internal fun SaveBlockButton(block: Block, modifier: Modifier = Modifier) {
     val export = LocalBlockExport.current ?: return
     if (!block.kind.savesAlone) return
     var open by remember { mutableStateOf(false) }
-    Box(modifier) {
+    MenuBox({ open = it }, modifier, SheafTheme.strings.savePart) {
         ToolButton(Icons.Rounded.SaveAlt, SheafTheme.strings.savePart) { open = !open }
         // Without taking focus, so a table's cell keeps its caret and the keyboard stays.
         EditorBackHandler(enabled = open) { open = false }

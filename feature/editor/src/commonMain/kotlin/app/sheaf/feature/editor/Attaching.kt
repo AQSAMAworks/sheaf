@@ -8,7 +8,6 @@ import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.window.PopupProperties
+import app.sheaf.core.designsystem.SheafMenuItem
+import app.sheaf.core.designsystem.MenuBox
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
@@ -62,12 +63,12 @@ internal fun AttachButton(button: @Composable (icon: ImageVector, label: String,
     if (attaching.offered.isEmpty()) return
     if (only != null) return button(only.icon, only.label(strings)) { attaching.start(only) }
     var open by remember { mutableStateOf(false) }
-    Box {
+    MenuBox({ open = it }, label = strings.attach) {
         button(Icons.Rounded.AttachFile, strings.attach) { open = !open }
         EditorBackHandler(enabled = open) { open = false }
         SheafMenu(expanded = open, onDismissRequest = { open = false }, properties = PopupProperties(focusable = false)) {
             for (what in attaching.offered) {
-                DropdownMenuItem(
+                SheafMenuItem(
                     text = { Text(what.label(strings)) },
                     leadingIcon = { Icon(what.icon, contentDescription = null) },
                     onClick = {

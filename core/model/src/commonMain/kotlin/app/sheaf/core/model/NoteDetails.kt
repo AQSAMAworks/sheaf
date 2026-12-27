@@ -2,7 +2,7 @@
 package app.sheaf.core.model
 
 /**
- * What a note carries beside its text: its look, an emoji, the day it is about, a lock and a reminder. Kept in the
+ * What a note carries beside its text: its look, a cover, an emoji, the day it is about, a lock and a reminder. Kept in the
  * note, so it syncs. Null leaves each to the default.
  */
 data class NoteDetails(
@@ -25,7 +25,31 @@ data class NoteDetails(
     val locked: Boolean = false,
     /** When to remind of the note. */
     val remindAt: Long? = null,
-)
+    /** The attachment hashes of the pictures on its cover, the first the largest. */
+    val covers: List<String> = emptyList(),
+    /** How the cover shows them, by [CoverLook] name. */
+    val coverLook: String? = null,
+) {
+    companion object {
+        /** The most pictures a cover can have. */
+        const val MAX_COVERS = 12
+    }
+}
+
+/** How a note's cover shows its pictures. */
+enum class CoverLook {
+    /** The first large, and the rest as small squares beside it. */
+    Collage,
+
+    /** One at a time, each whole, to be turned like pages. */
+    Pages,
+    ;
+
+    companion object {
+        /** The look called [name]; the first for none or one this version doesn't know. */
+        fun of(name: String?): CoverLook = entries.firstOrNull { it.name == name } ?: Collage
+    }
+}
 
 /** The typefaces a note can take: the fonts chosen in the settings, or a kind of letter from the system, which has each in Arabic too. */
 enum class NoteFont {

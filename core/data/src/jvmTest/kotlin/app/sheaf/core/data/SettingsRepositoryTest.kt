@@ -76,6 +76,7 @@ class SettingsRepositoryTest {
         fullRate = false,
         frameMeter = true,
         showNoteDate = false,
+        hideBars = false,
         saveTo = SaveTo.Folder,
         saveFolder = "/home/me/Papers",
         appLock = true,

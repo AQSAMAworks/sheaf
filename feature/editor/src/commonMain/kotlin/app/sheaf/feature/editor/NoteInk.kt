@@ -57,13 +57,13 @@ internal fun DrawScope.drawNoteInk(
         if (block.ink.isEmpty()) continue
         val top = tops[block.id.value] ?: continue
         for ((place, strokes) in page.placed(block)) {
-            translate(place.x, top) { drawInk(strokes, place.scale, paper, cache, faded) }
+            translate(place.x, top + place.y) { drawInk(strokes, place.scale, paper, cache, faded) }
         }
     }
 }
 
 /**
- * The ink over a note, lying on its [blocks] as [listState] shows them, the first being row [firstRow] of the list.
+ * The ink over a note, lying on its [rows] as [listState] shows them, the first being row [firstRow] of the list.
  *
  * While [drawing], one finger, a mouse or a pen writes over whatever is there; two fingers, or the wheel, scroll the
  * note, and once a pen has touched the page one finger scrolls it too, so a resting palm leaves no marks. Each stroke
@@ -72,13 +72,14 @@ internal fun DrawScope.drawNoteInk(
 @Composable
 internal fun NoteInk(
     controller: EditorController,
-    blocks: List<Block>,
+    rows: List<PageRow>,
     listState: LazyListState,
     firstRow: Int,
     page: InkPage,
     drawing: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val blocks = remember(rows) { rows.flatMap { it.blocks } }
     if (!drawing && blocks.none { it.ink.isNotEmpty() }) return
     val strings = SheafTheme.strings
     val haptics = LocalHapticFeedback.current
@@ -92,16 +93,19 @@ internal fun NoteInk(
     val live = remember { LiveStroke() }
     val erasing = remember { SnapshotStateMap<String, BlockId>() }
     val pen = remember { PenSeen() }
-    val keys = remember(blocks) { blocks.map { it.id.value } }
+    val keys = remember(rows) { rows.map { it.head.id.value } }
     // A gesture reads the page as it is now, so a note changed from another device never restarts a stroke.
-    val now by rememberUpdatedState(Triple(blocks, keys, page))
+    val now by rememberUpdatedState(OnPage(rows, blocks, keys, page))
     val perUnit = with(density) { 1.dp.toPx() } / INK_UNITS_PER_DP
 
     fun tops(): Map<Any, Float> {
         val info = listState.layoutInfo
         val shift = -info.viewportStartOffset
-        val rows = info.visibleItemsInfo.map { BlockTops.Row(it.index, it.key, it.offset + shift, it.size) }
-        return places.of(rows, now.second, firstRow, info.viewportSize.width)
+        val shown = info.visibleItemsInfo.map { BlockTops.Row(it.index, it.key, it.offset + shift, it.size) }
+        val tops = places.of(shown, now.keys, firstRow, info.viewportSize.width)
+        if (now.rows.size == now.blocks.size) return tops
+        // Pictures side by side have the top of their row.
+        return buildMap { for (row in now.rows) tops[row.head.id.value]?.let { top -> row.blocks.forEach { put(it.id.value, top) } } }
     }
 
     fun addPoint(at: Offset, type: PointerType, pressure: Float) {
@@ -112,9 +116,9 @@ internal fun NoteInk(
     fun eraseAt(at: Offset) {
         val radius = with(density) { 14.dp.toPx() }
         val tops = tops()
-        for (block in now.first) {
+        for (block in now.blocks) {
             if (block.ink.isEmpty()) continue
-            for (id in now.third.touched(block, tops[block.id.value] ?: continue, at, radius)) {
+            for (id in now.page.touched(block, tops[block.id.value] ?: continue, at, radius)) {
                 if (erasing.put(id, block.id) == null) haptics.tick()
             }
         }
@@ -124,15 +128,17 @@ internal fun NoteInk(
         val stroke = live.chosen()
         live.clear()
         if (stroke == null) return
-        val (_, _, at) = now
+        val at = now.page
         val tops = tops()
-        val rows = listState.layoutInfo.visibleItemsInfo.associate { it.key to it.size.toFloat() }
-        val byId = now.first.associateBy { it.id }
+        val heights = listState.layoutInfo.visibleItemsInfo.associate { it.key to it.size.toFloat() }
+        val heads = now.rows.map { it.head }
         val ys = (0 until stroke.pointCount).map { stroke.y(it) * perUnit }
+        val xs = (0 until stroke.pointCount).map { stroke.x(it) * perUnit }
         // A block out of sight can't have been drawn on, unless none is in sight.
-        val inSight = now.first.mapNotNull { b -> tops[b.id.value]?.let { y -> rows[b.id.value]?.let { h -> Triple(b.id, y, h) } } }
-        val candidates = inSight.ifEmpty { now.first.mapNotNull { b -> tops[b.id.value]?.let { Triple(b.id, it, 0f) } } }
-        val block = byId[blockUnder(ys.min(), ys.max(), candidates) ?: return] ?: return
+        val inSight = heads.mapNotNull { b -> tops[b.id.value]?.let { y -> heights[b.id.value]?.let { h -> Triple(b.id, y, h) } } }
+        val candidates = inSight.ifEmpty { heads.mapNotNull { b -> tops[b.id.value]?.let { Triple(b.id, it, 0f) } } }
+        val under = blockUnder(ys.min(), ys.max(), candidates) ?: return
+        val block = at.pictureUnder((xs.min() + xs.max()) / 2, now.rows.firstOrNull { it.head.id == under } ?: return)
         controller.addInk(block.id, at.over(stroke, perUnit, block, tops.getValue(block.id.value), block.readsFromRight(rtlPage)))
     }
 
@@ -197,6 +203,15 @@ internal fun NoteInk(
         live.tick // redraw as the stroke grows
         live.chosen()?.let { drawInk(listOf(it), perUnit, paper) }
     }
+}
+
+/** The note as it is laid out: its [rows], the [blocks] in them, the [keys] the list knows the rows by, and the [page] under them. */
+private class OnPage(val rows: List<PageRow>, val blocks: List<Block>, val keys: List<String>, val page: InkPage)
+
+/** The one of a row's pictures that is behind [x], or nearest to it; the row's block when it holds only one. */
+internal fun InkPage.pictureUnder(x: Float, row: PageRow): Block = row.blocks.minBy { block ->
+    val place = pictures[block.id] ?: return@minBy 0f
+    maxOf(place.x - x, x - place.x - place.width, 0f)
 }
 
 /** Whether a block reads from the right, by its own words, or as the page does when it has none. */

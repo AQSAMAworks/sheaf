@@ -11,7 +11,16 @@
 //!
 //! Ink drawn over a block follows it on a line of its own in such a comment, `<!-- sheaf-ink <stroke> … -->`.
 //!
-//! A picture's caption is its alternative text. A place is a link to it on OpenStreetMap and a recording a link to its
+//! A picture's caption is its alternative text. One given a size or a side of its own has them in a comment after it,
+//! `<!-- sheaf-picture <hundredths of the note's width, or 0> <left, center or right> -->`. The note's covers stand under
+//! its title as pictures, each followed by `<!-- sheaf-cover <the cover's look, when it has one> -->`.
+//!
+//! A numbered list is written with the numbers it shows. One that begins again right after another is written with `)`
+//! after its numbers instead of `.`, which is how CommonMark tells two such lists apart. Reading, a number that isn't
+//! the next one is the item's own, unless it only repeats the one above: many write `1.` before every item. After
+//! something else has come between, the next number of the list above means that the list goes on.
+//!
+//! A place is a link to it on OpenStreetMap and a recording a link to its
 //! file, each called by its name, and what else they hold is in such a comment on the same line:
 //! `[Name](https://…)<!-- sheaf-place <latitude,longitude,zoom> <map's hash or -> <address> -->` and
 //! `[Name](sheaf:<hash>)<!-- sheaf-audio <milliseconds> <levels or -> -->`. One without a name is called by where it is
@@ -23,11 +32,11 @@
 
 use std::collections::HashMap;
 
-use crate::block::read_at;
+use crate::block::{PICTURE_WIDTHS, read_at};
 use crate::drawing::{self, Stroke};
 use crate::ink;
 use crate::table::{self, TableRow};
-use crate::{Block, BlockKind, NoteDoc, SheafError, Span, Style};
+use crate::{Block, BlockKind, NoteDoc, PictureSide, SheafError, Span, Style};
 
 /// Scheme of an image block's link, followed by the attachment hash.
 const ATTACHMENT_SCHEME: &str = "sheaf:";
@@ -37,6 +46,10 @@ const DRAWING_MARK: &str = "<!-- sheaf-drawing";
 const INK_MARK: &str = "<!-- sheaf-ink";
 /// Opens the comment that carries where a place is.
 const PLACE_MARK: &str = "<!-- sheaf-place ";
+/// Opens the comment that carries how a picture stands in the note.
+const PICTURE_MARK: &str = "<!-- sheaf-picture ";
+/// Opens the comment that says the picture before it is on the note's cover.
+const COVER_MARK: &str = "<!-- sheaf-cover ";
 /// Opens the comment that carries how long a recording is and how loud.
 const AUDIO_MARK: &str = "<!-- sheaf-audio ";
 /// Indent per nesting level on export; import accepts any consistent indent.
@@ -54,11 +67,24 @@ pub(crate) fn write(note: &NoteDoc) -> String {
         out.push_str(&escape_line_start(&escape(&title)));
         out.push('\n');
     }
+    let details = note.details();
+    if !details.covers.is_empty() {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        let look = details.cover_look.map(|l| l + " ").unwrap_or_default();
+        for hash in &details.covers {
+            out.push_str(&format!(
+                "![]({ATTACHMENT_SCHEME}{hash}){COVER_MARK}{look}-->\n"
+            ));
+        }
+    }
     let blocks = note.blocks();
     let kinds: HashMap<&str, &BlockKind> =
         blocks.iter().map(|b| (b.id.as_str(), &b.kind)).collect();
-    // Numbered siblings count up; anything else between them starts again at 1.
-    let mut last_sibling: HashMap<Option<&str>, (bool, u32)> = HashMap::new();
+    // Numbered siblings count up, from the number one was given; anything else between them starts again at 1.
+    let mut last_sibling: HashMap<Option<&str>, (u32, char)> = HashMap::new();
+    let mut last_above: HashMap<Option<&str>, u32> = HashMap::new();
     let mut previous_was_item = false;
     for block in &blocks {
         let level = list_ancestors(block, &blocks, &kinds);
@@ -70,11 +96,22 @@ pub(crate) fn write(note: &NoteDoc) -> String {
         previous_was_item = item;
 
         let parent = block.parent.as_deref();
-        let number = match last_sibling.get(&parent) {
-            Some((true, n)) if block.kind == BlockKind::Numbered => n + 1,
-            _ => 1,
-        };
-        last_sibling.insert(parent, (block.kind == BlockKind::Numbered, number));
+        let (mut number, mut point) = (1, '.');
+        if let BlockKind::Numbered { start, goes_on } = &block.kind {
+            if let Some((n, before)) = last_sibling.get(&parent) {
+                (number, point) = (n.saturating_add(1), *before);
+                if start.is_some_and(|s| s != number) {
+                    point = if point == '.' { ')' } else { '.' };
+                }
+            } else if *goes_on {
+                number = last_above.get(&parent).map_or(1, |n| n.saturating_add(1));
+            }
+            number = start.unwrap_or(number);
+            last_sibling.insert(parent, (number, point));
+            last_above.insert(parent, number);
+        } else {
+            last_sibling.remove(&parent);
+        }
 
         let text = inline(&block.spans);
         let line = match &block.kind {
@@ -83,16 +120,25 @@ pub(crate) fn write(note: &NoteDoc) -> String {
                 format!("{} {text}", "#".repeat(usize::from(*level) + 1))
             }
             BlockKind::Bullet | BlockKind::Toggle => format!("- {text}"),
-            BlockKind::Numbered => format!("{number}. {text}"),
+            BlockKind::Numbered { .. } => format!("{number}{point} {text}"),
             BlockKind::Todo { checked } => {
                 format!("- [{}] {text}", if *checked { 'x' } else { ' ' })
             }
             BlockKind::Quote => format!("> {text}"),
             BlockKind::Callout => format!("> [!NOTE]\n{indent}> {text}"),
             BlockKind::Divider => "---".to_owned(),
-            BlockKind::Image { attachment } => {
+            BlockKind::Image {
+                attachment,
+                width,
+                side,
+            } => {
                 let caption = escape(&one_line(&block.spans));
-                format!("![{caption}]({ATTACHMENT_SCHEME}{attachment})")
+                let stands = if *width == 0 && *side == PictureSide::Center {
+                    String::new()
+                } else {
+                    format!("{PICTURE_MARK}{width} {} -->", side.name())
+                };
+                format!("![{caption}]({ATTACHMENT_SCHEME}{attachment}){stands}")
             }
             BlockKind::Place {
                 latitude,
@@ -249,7 +295,7 @@ fn read_comment_text(text: &str) -> String {
 fn is_list_item(kind: &BlockKind) -> bool {
     matches!(
         kind,
-        BlockKind::Bullet | BlockKind::Numbered | BlockKind::Todo { .. } | BlockKind::Toggle
+        BlockKind::Bullet | BlockKind::Numbered { .. } | BlockKind::Todo { .. } | BlockKind::Toggle
     )
 }
 
@@ -579,6 +625,7 @@ pub(crate) fn read(note: &NoteDoc, markdown: &str) -> Result<(), SheafError> {
             continue;
         }
         if let Some((kind, rest)) = list_item(line) {
+            builder.point = line.chars().find(|c| !c.is_ascii_digit()).unwrap_or('.');
             builder.block(indent, kind, parse_inline(rest))?;
             continue;
         }
@@ -618,11 +665,18 @@ pub(crate) fn read(note: &NoteDoc, markdown: &str) -> Result<(), SheafError> {
             builder.block(indent, kind, Inline::plain(name))?;
             continue;
         }
-        if let Some((hash, caption)) = image(line) {
+        if let Some((hash, look)) = cover_line(line)
+            && builder.cover(hash, look)?
+        {
+            continue;
+        }
+        if let Some((hash, caption, width, side)) = picture_line(line) {
             builder.block(
                 indent,
                 BlockKind::Image {
                     attachment: hash.to_owned(),
+                    width,
+                    side,
                 },
                 Inline::plain(parse_inline(caption).text),
             )?;
@@ -642,6 +696,13 @@ struct Builder<'a> {
     /// Open list items that can take nested blocks: (indent, block id).
     stack: Vec<(usize, String)>,
     children: HashMap<Option<String>, u32>,
+    /// Under each parent whose last block is a numbered item: the number that item shows, the one it was written with,
+    /// and what followed it.
+    numbers: HashMap<Option<String>, (u32, u32, char)>,
+    /// The number the last numbered item under each parent shows, whatever has come after it.
+    above: HashMap<Option<String>, u32>,
+    /// What follows the number of the item being read.
+    point: char,
     last: Option<(String, BlockKind)>,
     has_title: bool,
     count: usize,
@@ -657,6 +718,9 @@ impl<'a> Builder<'a> {
             note,
             stack: Vec::new(),
             children,
+            numbers: HashMap::new(),
+            above: HashMap::new(),
+            point: '.',
             last: None,
             has_title: !note.title().trim().is_empty(),
             count: 0,
@@ -676,6 +740,7 @@ impl<'a> Builder<'a> {
             self.stack.pop();
         }
         let parent = self.stack.last().map(|(_, id)| id.clone());
+        let kind = self.counted(&parent, kind);
         let index = self.children.entry(parent.clone()).or_insert(0);
         let id = self
             .note
@@ -691,6 +756,47 @@ impl<'a> Builder<'a> {
         self.count += 1;
         self.callout_open = false;
         Ok(())
+    }
+
+    /// A numbered item with a number of its own only when that isn't the one it would have here anyway.
+    fn counted(&mut self, parent: &Option<String>, kind: BlockKind) -> BlockKind {
+        let BlockKind::Numbered {
+            start: Some(written),
+            ..
+        } = kind
+        else {
+            self.numbers.remove(parent);
+            return kind;
+        };
+        let before = self.numbers.get(parent).copied();
+        let next = before.map_or(1, |(shown, _, _)| shown.saturating_add(1));
+        let repeats = before.is_some_and(|(_, last, point)| last == written && point == self.point);
+        let own = written != next && !repeats;
+        let goes_on =
+            own && before.is_none() && self.above.get(parent).is_some_and(|n| n + 1 == written);
+        let shown = if own { written } else { next };
+        self.numbers
+            .insert(parent.clone(), (shown, written, self.point));
+        self.above.insert(parent.clone(), shown);
+        BlockKind::Numbered {
+            start: (own && !goes_on).then_some(written),
+            goes_on,
+        }
+    }
+
+    /// Puts a picture on the note's cover. False once blocks have begun, and the line is then a picture among them.
+    fn cover(&mut self, hash: &str, look: Option<&str>) -> Result<bool, SheafError> {
+        if self.count > 0 {
+            return Ok(false);
+        }
+        let mut details = self.note.details();
+        if !details.covers.iter().any(|h| h == hash) {
+            details.covers.push(hash.to_owned());
+        }
+        if details.cover_look.is_none() {
+            details.cover_look = look.map(str::to_owned);
+        }
+        Ok(self.note.set_details(details).is_ok())
     }
 
     /// Puts ink over the last block. False when there is none yet, and the line is then text like any other.
@@ -714,7 +820,7 @@ impl<'a> Builder<'a> {
                 _,
                 BlockKind::Paragraph
                     | BlockKind::Bullet
-                    | BlockKind::Numbered
+                    | BlockKind::Numbered { .. }
                     | BlockKind::Todo { .. }
             ))
         )
@@ -825,7 +931,9 @@ fn list_item(line: &str) -> Option<(BlockKind, &str)> {
         let rest = &line[digits..];
         for delimiter in [". ", ") "] {
             if let Some(text) = rest.strip_prefix(delimiter) {
-                return Some((BlockKind::Numbered, text));
+                let start = line[..digits].parse().ok();
+                let goes_on = false;
+                return Some((BlockKind::Numbered { start, goes_on }, text));
             }
         }
     }
@@ -972,6 +1080,31 @@ fn ink_line(line: &str) -> Option<Vec<Stroke>> {
 fn image(line: &str) -> Option<(&str, &str)> {
     let (caption, target) = whole_link(line.strip_prefix('!')?)?;
     Some((hash(target.strip_prefix(ATTACHMENT_SCHEME)?)?, caption))
+}
+
+/// A picture as it is written, with the size and side it was given: its hash, caption, width and side.
+fn picture_line(line: &str) -> Option<(&str, &str, u8, PictureSide)> {
+    let Some((shown, kept)) = line
+        .strip_suffix("-->")
+        .and_then(|l| l.split_once(PICTURE_MARK))
+    else {
+        return image(line).map(|(hash, caption)| (hash, caption, 0, PictureSide::Center));
+    };
+    let (hash, caption) = image(shown)?;
+    let mut parts = kept.split_whitespace();
+    let width = parts.next().and_then(|w| w.parse().ok());
+    Some((
+        hash,
+        caption,
+        width.filter(|w| PICTURE_WIDTHS.contains(w)).unwrap_or(0),
+        PictureSide::of(parts.next().unwrap_or_default()),
+    ))
+}
+
+/// The hash of a picture of the note's cover, and the cover's look.
+fn cover_line(line: &str) -> Option<(&str, Option<&str>)> {
+    let (shown, kept) = line.strip_suffix("-->")?.split_once(COVER_MARK)?;
+    Some((image(shown)?.0, kept.split_whitespace().next()))
 }
 
 /// The words and the target of a line that is one link and nothing else.

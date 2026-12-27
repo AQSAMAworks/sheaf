@@ -691,8 +691,8 @@ class NoteRepository(
         val canRedo: Boolean = false,
         val details: NoteDetails = NoteDetails(),
     ) {
-        /** No title and no text; a lone divider or picture still counts as content. */
-        fun isEmpty(): Boolean = title.isBlank() && blocks.all {
+        /** No title and no text; a lone divider, picture or cover still counts as content. */
+        fun isEmpty(): Boolean = title.isBlank() && details.covers.isEmpty() && blocks.all {
             if (it.ink.isNotEmpty()) return@all false
             // A drawing with nothing on it and a table of blank cells are as empty as a line with no words.
             when (val kind = it.kind) {

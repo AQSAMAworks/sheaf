@@ -269,7 +269,7 @@ class EditorControllerTest {
             "### " to BlockKind.Heading(3),
             "- " to BlockKind.Bullet,
             "* " to BlockKind.Bullet,
-            "1. " to BlockKind.Numbered,
+            "1. " to BlockKind.Numbered(),
             "[] " to BlockKind.Todo(false),
             "[ ] " to BlockKind.Todo(false),
             "[x] " to BlockKind.Todo(true),
@@ -971,12 +971,12 @@ class ListNumbersTest {
     @Test
     fun numbersCountWithinARunAndRestartAfterABreak() {
         val blocks = listOf(
-            block("a", BlockKind.Numbered),
-            block("a1", BlockKind.Numbered, parent = "a"),
+            block("a", BlockKind.Numbered()),
+            block("a1", BlockKind.Numbered(), parent = "a"),
             block("a2", BlockKind.Paragraph, parent = "a"),
-            block("b", BlockKind.Numbered),
+            block("b", BlockKind.Numbered()),
             block("p", BlockKind.Paragraph),
-            block("c", BlockKind.Numbered),
+            block("c", BlockKind.Numbered()),
         )
         val numbers = listNumbers(blocks)
         assertEquals(1, numbers[app.sheaf.core.model.BlockId("a")])
