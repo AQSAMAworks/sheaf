@@ -33,7 +33,7 @@ internal class NoteSweep {
     var from by mutableStateOf<NoteId?>(null)
         private set
 
-    /** Where the finger is, once it sweeps. */
+    /** Where the finger is, once it moves on from the hold. Until then nothing scrolls under it, even at the edge. */
     var at by mutableStateOf<Offset?>(null)
         private set
     private var kept: Set<NoteId> = emptySet()
@@ -43,10 +43,9 @@ internal class NoteSweep {
         at = null
     }
 
-    fun begin(picked: Set<NoteId>, at: Offset) {
+    fun begin(picked: Set<NoteId>) {
         // The hold itself picks the note, before or after this hears of it.
         kept = picked - setOfNotNull(from)
-        this.at = at
     }
 
     fun move(to: Offset) {
@@ -112,7 +111,7 @@ internal fun Modifier.sweepsNotes(state: NotesPaneState, room: SweepRoom): Modif
             val before = state.selection
             try {
                 if (!staysDown(down)) return@awaitEachGesture
-                sweep.begin(before, down.position)
+                sweep.begin(before)
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break

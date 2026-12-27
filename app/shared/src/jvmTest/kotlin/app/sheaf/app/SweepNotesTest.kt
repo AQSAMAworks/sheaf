@@ -29,6 +29,12 @@ class SweepNotesTest {
         }
     }
 
+    /** Pins them one after another, each in a millisecond of its own: those of the same one would come in another order. */
+    private fun AppHarness.pinAll() = all().forEach {
+        runBlocking { notes.setPinned(it.id, true) }
+        Thread.sleep(2)
+    }
+
     private fun ComposeUiTest.placeOf(title: String) = onAllNodes(hasText(title, substring = true)).fetchSemanticsNodes().first { it.boundsInRoot.left >= 0f }.boundsInRoot
 
     private fun ComposeUiTest.picked(count: Int) = onNodeWithText(s.selectedCount(count)).assertExists()
@@ -95,7 +101,7 @@ class SweepNotesTest {
     fun thePinnedRowIsSweptSideways() {
         val titles = listOf("Aaa", "Bbb", "Ccc", "Ddd", "Eee", "Fff")
         val app = library(titles)
-        runBlocking { app.all().forEach { app.notes.setPinned(it.id, true) } }
+        app.pinAll()
         app.run {
             // The one pinned last comes first.
             val y = placeOf("Fff").center.y
@@ -112,6 +118,23 @@ class SweepNotesTest {
             keepShot("sweep-pinned")
             letGo()
             picked(6)
+        }
+    }
+
+    @Test
+    fun holdingACardAtTheEdgePicksOnlyIt() {
+        val app = library(listOf("Aaa", "Bbb", "Ccc", "Ddd", "Eee", "Fff"))
+        app.pinAll()
+        app.run {
+            onRoot().performTouchInput { longClick(placeOf("Fff").center) }
+            settleUi()
+            // The third peeks in at the edge, where a finger that moves would scroll on.
+            holdOn(Offset(375f, placeOf("Ddd").center.y))
+            mainClock.advanceTimeBy(2000)
+            settleUi()
+            picked(2)
+            letGo()
+            picked(2)
         }
     }
 
