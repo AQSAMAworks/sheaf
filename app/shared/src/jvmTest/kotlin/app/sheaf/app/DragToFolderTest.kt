@@ -130,8 +130,11 @@ class DragToFolderTest {
         assertTrue(open())
         repeat(2) {
             if (it == 0) {
+                // Before it shuts, the page lights up.
+                mainClock.autoAdvance = false
                 drag.stay(phone.inFrom(365f, y), 250)
                 keepShot("drag-back-${if (phone.rtl) "ar" else "en"}")
+                mainClock.autoAdvance = true
             }
             drag.stay(phone.inFrom(365f, y), 1000)
             assertFalse(open(), "over the page")
