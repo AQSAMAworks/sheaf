@@ -84,7 +84,10 @@ class SettingsRepository(
             if (next == before) return
             state.value = next
             val old = SettingsCodec.encode(before)
-            val changed = SettingsCodec.encode(next).filter { (key, value) -> old[key] != value }
+            val new = SettingsCodec.encode(next)
+            // A place in the dock was once one of the experiments ([SettingsCodec.decode]). Storing these anew forgets
+            // that, so the dock is stored beside them; not on a guess, though.
+            val changed = new.filter { (key, value) -> old[key] != value || (key == "dock" && loaded && next.experiments != before.experiments) }
             withContext(io) { store.setSettings(changed) }
         }
     }

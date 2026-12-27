@@ -204,6 +204,15 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun tryingSomethingElseDoesNotTakeTheCalendarOutOfTheBar() = runTest {
+        noteEngine().openStore(dir).use { store ->
+            store.setSettings(mapOf("experiments" to "CalendarInDock"))
+            settings(store).update { it.copy(experiments = setOf(Experiment.PaintTicks)) }
+            assertEquals(DockLayout.Default.show(DockItem.Calendar, true), settings(store).settings.value.dock)
+        }
+    }
+
+    @Test
     fun everySettingRoundTripsThroughStorage() {
         for (settings in listOf(AppSettings(), everythingChanged)) {
             assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
