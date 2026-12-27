@@ -91,6 +91,8 @@ they report changes and redraw from the engine. The README has the full picture.
   `ArabicStrings`. Never write UI text inline. Counts go through a function so Arabic can use `arabicPlural`.
 - `reference/june`: parts of June, another notes app, to read from; nothing there is compiled. Its `SOURCE.md` says what
   is where, and that code copied out of it would stay GPL-3.0-only: write the idea anew instead.
+- `promo/`: the promo film, as code. Nothing in the app's build reads it; the `render-promo` label on a pull request
+  renders it (`promo/README.md`).
 - Licence: GPL-3.0-or-later. Only add code and dependencies whose licences are compatible with it.
 
 ## Agent skills
