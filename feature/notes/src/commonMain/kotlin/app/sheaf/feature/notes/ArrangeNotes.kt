@@ -424,16 +424,18 @@ private const val SidewaysBand = 56f
 /** Waits for the finger that went [down] to take hold: by moving, [atOnce], or by staying where it is. */
 private suspend fun AwaitPointerEventScope.lifts(down: PointerInputChange, atOnce: Boolean): Boolean {
     if (!atOnce) {
-        val stayed = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-            leaves(down)
-            false
-        }
-        return stayed == null
+        return staysDown(down)
     }
     val change = leaves(down) ?: return false
     change.consume()
     return true
 }
+
+/** Whether the finger that went [down] stays where it is for the length of a hold. */
+internal suspend fun AwaitPointerEventScope.staysDown(down: PointerInputChange): Boolean = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+    leaves(down)
+    false
+} == null
 
 /** Waits for the finger that went [down] to go somewhere; null when it lifts, or another joins it, first. */
 private suspend fun AwaitPointerEventScope.leaves(down: PointerInputChange): PointerInputChange? {

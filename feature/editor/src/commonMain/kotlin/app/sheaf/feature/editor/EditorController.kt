@@ -6,6 +6,7 @@ import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.PictureSide
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.InkOnBlock
@@ -292,6 +293,7 @@ class EditorController(
         val same = when (kind) {
             is BlockKind.Todo -> block.kind is BlockKind.Todo
             is BlockKind.Code -> block.kind is BlockKind.Code
+            is BlockKind.Numbered -> block.kind is BlockKind.Numbered
             else -> block.kind == kind
         }
         step { setKind(id, if (same) BlockKind.Paragraph else kind) }
@@ -610,7 +612,7 @@ class EditorController(
         // Only a line of text takes others under it: a picture or a table has nowhere to show that it does.
         val newParent = siblings[index - 1].takeIf { it.kind.hasText } ?: return
         val children = blocks.count { it.parent == newParent.id }
-        step { moveBlock(id, newParent.id, children) }
+        step(moved = id) { moveBlock(id, newParent.id, children) }
         _focus.value = Caret(id, caretFor(id))
     }
 
@@ -621,7 +623,7 @@ class EditorController(
         val block = blocks.find { it.id == id } ?: return
         val parent = blocks.find { it.id == block.parent } ?: return
         val index = blocks.filter { it.parent == parent.parent }.indexOfFirst { it.id == parent.id }
-        step { moveBlock(id, parent.parent, index + 1) }
+        step(moved = id) { moveBlock(id, parent.parent, index + 1) }
         _focus.value = Caret(id, 0)
     }
 
@@ -714,7 +716,9 @@ class EditorController(
         val blocks = content.value.blocks
         val block = blocks.find { it.id == id } ?: return false
         fun NoteDocument.copy(from: Block, parent: BlockId?, index: Int): BlockId {
-            val made = insertBlock(parent, index, from.kind, from.text)
+            // A copy counts on from what it copies, whatever number that was given.
+            val kind = if (from.id == id && from.kind is BlockKind.Numbered) BlockKind.Numbered() else from.kind
+            val made = insertBlock(parent, index, kind, from.text)
             var at = 0
             for (span in from.spans) {
                 for (style in span.styles) addStyle(made, at, at + span.text.length, style)
@@ -897,12 +901,17 @@ class EditorController(
     /**
      * Moves [id], with everything nested in it, to just before [before] as its sibling, or to the end of the note
      * when [before] is null: what dropping a dragged block does. One change and one undo step. A block can't go
-     * inside itself, so a drop onto its own children does nothing. Returns whether it moved.
+     * inside itself, so a drop onto its own children does nothing. With a [kind] it becomes that too. Returns whether anything changed.
      */
-    fun moveBlockBefore(id: BlockId, before: BlockId?): Boolean {
-        if (readOnly || id == before) return false
+    fun moveBlockBefore(id: BlockId, before: BlockId?, kind: BlockKind? = null): Boolean {
+        if (readOnly) return false
         val blocks = content.value.blocks
         val block = blocks.find { it.id == id } ?: return false
+        val changes = kind != null && kind != block.kind
+        if (id == before) {
+            if (changes) step { setKind(id, kind) }
+            return changes
+        }
         val (parent, index) = if (before == null) {
             null to blocks.count { it.parent == null && it.id != id }
         } else {
@@ -911,9 +920,22 @@ class EditorController(
             anchor.parent to blocks.filter { it.parent == anchor.parent && it.id != id }.indexOfFirst { it.id == anchor.id }
         }
         val now = blocks.filter { it.parent == block.parent }.indexOfFirst { it.id == id }
-        if (parent == block.parent && index == now) return false
-        step { moveBlock(id, parent, index) }
+        if (parent == block.parent && index == now) {
+            if (changes) step { setKind(id, kind) }
+            return changes
+        }
+        step(moved = id) {
+            moveBlock(id, parent, index)
+            if (changes) setKind(id, kind)
+        }
         return true
+    }
+
+    /** Makes the picture [id] [width] hundredths of the page wide, 0 for as its shape asks, and puts it on [side]. One undo step. */
+    fun placePicture(id: BlockId, width: Int, side: PictureSide) {
+        val kind = block(id)?.kind as? BlockKind.Image ?: return
+        val placed = kind.copy(width = if (width == 0) 0 else width.coerceIn(BlockKind.Image.WIDTHS), side = side)
+        if (placed != kind) setKind(id, placed)
     }
 
     /** Moves [id] above the block before it at its level, or out of its parent to just above it. */
@@ -924,10 +946,10 @@ class EditorController(
         val at = blocks.filter { it.parent == block.parent }.indexOfFirst { it.id == id }
         val parent = blocks.find { it.id == block.parent }
         when {
-            at > 0 -> step { moveBlock(id, block.parent, at - 1) }
+            at > 0 -> step(moved = id) { moveBlock(id, block.parent, at - 1) }
             parent != null -> {
                 val index = blocks.filter { it.parent == parent.parent }.indexOfFirst { it.id == parent.id }
-                step { moveBlock(id, parent.parent, index) }
+                step(moved = id) { moveBlock(id, parent.parent, index) }
             }
             else -> return false
         }
@@ -943,10 +965,10 @@ class EditorController(
         val at = siblings.indexOfFirst { it.id == id }
         val parent = blocks.find { it.id == block.parent }
         when {
-            at < siblings.lastIndex -> step { moveBlock(id, block.parent, at + 1) }
+            at < siblings.lastIndex -> step(moved = id) { moveBlock(id, block.parent, at + 1) }
             parent != null -> {
                 val index = blocks.filter { it.parent == parent.parent }.indexOfFirst { it.id == parent.id }
-                step { moveBlock(id, parent.parent, index + 1) }
+                step(moved = id) { moveBlock(id, parent.parent, index + 1) }
             }
             else -> return false
         }
@@ -1032,10 +1054,29 @@ class EditorController(
         _focus.value = caret
     }
 
+    /** Gives the numbered line [id] the number [number]; the lines under it count on from there. One undo step. */
+    fun setNumber(id: BlockId, number: Int) {
+        val block = block(id) ?: return
+        if (readOnly || block.kind !is BlockKind.Numbered || number !in 0..BlockKind.Numbered.MAX) return
+        val kind = numbering(content.value.blocks, id, number)
+        if (kind != block.kind) step { setKind(id, kind) }
+    }
+
     private fun applyShortcut(id: BlockId, caret: Int) {
         val block = block(id) ?: return
-        if (block.kind != BlockKind.Paragraph) return
         val text = block.text
+        // "7. " numbers a line, and gives one that is numbered already that number instead.
+        val typed = typedNumber(text, caret)
+        if (typed != null && (block.kind == BlockKind.Paragraph || block.kind is BlockKind.Numbered)) {
+            val kind = numbering(content.value.blocks, id, typed.number)
+            step {
+                deleteText(id, 0, typed.length)
+                if (kind != block.kind) setKind(id, kind)
+            }
+            _focus.value = Caret(id, 0)
+            return
+        }
+        if (block.kind != BlockKind.Paragraph) return
         if (text == DIVIDER) {
             step { deleteText(id, 0, text.length); setKind(id, BlockKind.Divider) }
             addBlockAfter(id)
@@ -1067,10 +1108,11 @@ class EditorController(
         return result
     }
 
-    /** [change] as an undo step of its own: Enter, a paste, a style or a kind. */
-    internal fun <R> step(change: NoteDocument.() -> R): R {
+    /** [change] as an undo step of its own: Enter, a paste, a style or a kind. [moved] is the line it moves, if it does. */
+    internal fun <R> step(moved: BlockId? = null, change: NoteDocument.() -> R): R {
         session.newUndoStep()
-        val result = edit(change)
+        val before = content.value.blocks
+        val result = edit { counting(before, moved, change) }
         session.newUndoStep()
         return result
     }
@@ -1103,7 +1145,6 @@ class EditorController(
             "### " to BlockKind.Heading(3),
             "``` " to BlockKind.Code(),
             "## " to BlockKind.Heading(2),
-            "1. " to BlockKind.Numbered,
             "[] " to BlockKind.Todo(false),
             "# " to BlockKind.Heading(1),
             "- " to BlockKind.Bullet,
@@ -1115,7 +1156,7 @@ class EditorController(
 
 /** Kinds that the next line continues (and that an empty line ends). */
 private val BlockKind.continues: Boolean
-    get() = this == BlockKind.Bullet || this == BlockKind.Numbered || this is BlockKind.Todo || this == BlockKind.Quote
+    get() = this == BlockKind.Bullet || this is BlockKind.Numbered || this is BlockKind.Todo || this == BlockKind.Quote
 
 /** Inline styles that typing right after styled text continues (the engine's expand-after styles). */
 private val CONTINUING = setOf(TextStyle.Bold, TextStyle.Italic, TextStyle.Underline, TextStyle.Strikethrough, TextStyle.Highlight)

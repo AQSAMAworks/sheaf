@@ -78,6 +78,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     Previews(SettingsPage.Notes, "snippet summary first lines compact مقتطف ملخص سطور"),
     NewNote(SettingsPage.Notes, "create begin first line heading إنشاء بداية سطر أول"),
     NoteDate(SettingsPage.Notes, "date day folder tags info metadata تاريخ يوم مجلد وسوم معلومات"),
+    HideBars(SettingsPage.Notes, "bars toolbar scroll hide full screen reading شريط أدوات تمرير إخفاء قراءة شاشة كاملة"),
     CheckedToBottom(SettingsPage.Notes, "checklist todo to-do done completed checkbox مهام قائمة منجز مكتمل مربع"),
     Sums(SettingsPage.Notes, "calculator math calculate equals حاسبة حساب رياضيات جمع يساوي"),
     TrashDays(SettingsPage.Notes, "trash bin recycle deleted retention empty سلة مهملات محذوفات حذف تفريغ"),
@@ -144,6 +145,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         Previews -> s.showPreviews
         NewNote -> s.newNotesStartWith
         NoteDate -> s.showNoteDate
+        HideBars -> s.hideBars
         CheckedToBottom -> s.checkedToBottom
         Sums -> s.workOutSums
         TrashDays -> s.keepDeletedFor
@@ -195,6 +197,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         GroupByDate -> s.groupByDateHint
         Previews -> s.showPreviewsHint
         NoteDate -> s.showNoteDateHint
+        HideBars -> s.hideBarsHint
         CheckedToBottom -> s.checkedToBottomHint
         Sums -> s.workOutSumsHint
         ConfirmDelete -> s.confirmDeleteHint

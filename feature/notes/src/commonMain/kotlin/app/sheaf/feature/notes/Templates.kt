@@ -82,10 +82,10 @@ fun noteTemplate(kind: NoteTemplateKind, strings: SheafStrings, day: Int, month:
             strings.datedTitle(words.title, day, month, year),
             listOf(heading(words.sections[0]), TemplateBlock(todo), TemplateBlock(todo), TemplateBlock(todo), heading(words.sections[1]), TemplateBlock(todo)),
         )
-        NoteTemplateKind.Meeting -> listOf(BlockKind.Bullet, BlockKind.Numbered, BlockKind.Bullet, todo)
+        NoteTemplateKind.Meeting -> listOf(BlockKind.Bullet, BlockKind.Numbered(), BlockKind.Bullet, todo)
         NoteTemplateKind.Shopping -> listOf(todo, todo, todo)
         NoteTemplateKind.Journal -> listOf(BlockKind.Bullet, BlockKind.Paragraph, todo)
-        NoteTemplateKind.Recipe -> listOf(todo, BlockKind.Numbered, BlockKind.Paragraph)
+        NoteTemplateKind.Recipe -> listOf(todo, BlockKind.Numbered(), BlockKind.Paragraph)
     }
     val dated = kind == NoteTemplateKind.Meeting || kind == NoteTemplateKind.Journal
     val title = if (dated) strings.datedTitle(words.title, day, month, year) else words.title

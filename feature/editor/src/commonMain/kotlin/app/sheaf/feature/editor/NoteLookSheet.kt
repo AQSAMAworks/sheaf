@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import coil3.compose.AsyncImage
+import app.sheaf.core.model.CoverLook
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.key
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -110,6 +121,8 @@ internal fun NoteLookSheet(
     folderColor: String?,
     settings: AppSettings,
     pictures: suspend () -> List<String>,
+    attachmentPath: suspend (String) -> String?,
+    onAddCover: (() -> Unit)?,
     onChange: ((NoteDetails) -> NoteDetails) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -128,6 +141,7 @@ internal fun NoteLookSheet(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (onAddCover != null || details.covers.isNotEmpty()) CoverChoices(details, attachmentPath, onAddCover, ::change)
             SheetHeading(strings.lookColor)
             val worn = noteColor(details.color, null)
             // Which kind of colour is on: one of the named ones, a picture's, or one picked by its hue.
@@ -192,6 +206,50 @@ internal fun NoteLookSheet(
                             maxLines = 1,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/** The pictures on the cover, a way to add some, and, with several, how the note shows them. */
+@Composable
+private fun CoverChoices(details: NoteDetails, attachmentPath: suspend (String) -> String?, onAdd: (() -> Unit)?, change: ((NoteDetails) -> NoteDetails) -> Unit) {
+    val strings = SheafTheme.strings
+    SheetHeading(strings.cover)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        details.covers.forEachIndexed { i, hash ->
+            key(hash) {
+                val path by produceState<String?>(null, hash) { value = attachmentPath(hash) }
+                Box(Modifier.size(64.dp).squish().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                    AsyncImage(model = path, contentDescription = strings.coverPicture(i + 1, details.covers.size), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(2.dp).size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = .55f))
+                            .clickable(role = Role.Button) { change { it.copy(covers = it.covers - hash) } }
+                            .semantics { contentDescription = strings.removeFromCover },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                }
+            }
+        }
+        if (onAdd != null && details.covers.size < NoteDetails.MAX_COVERS) {
+            Box(
+                Modifier.size(64.dp).squish().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.secondaryContainer).clickable(role = Role.Button, onClick = onAdd)
+                    .semantics { contentDescription = if (details.covers.isEmpty()) strings.addCover else strings.addToCover },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+        }
+    }
+    if (details.covers.size > 1) {
+        val look = CoverLook.of(details.coverLook)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((choice, label, icon) in listOf(
+                Triple(CoverLook.Collage, strings.coverCollage, Icons.Rounded.AutoAwesomeMosaic),
+                Triple(CoverLook.Pages, strings.coverPages, Icons.Rounded.ViewCarousel),
+            )) {
+                ChoiceCard(look == choice, { change { it.copy(coverLook = choice.name.takeIf { choice != CoverLook.Collage }) } }, Modifier.weight(1f).fillMaxHeight()) {
+                    Icon(icon, contentDescription = null)
+                    Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
                 }
             }
         }

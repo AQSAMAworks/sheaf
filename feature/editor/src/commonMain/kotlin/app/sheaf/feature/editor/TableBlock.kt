@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.SaveAlt
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -125,6 +124,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import app.sheaf.core.designsystem.SheafMenuItem
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
@@ -592,7 +592,7 @@ internal fun TableMenu(tables: TableController, table: BlockKind.Table, cell: Ta
     // Not focusable, so the caret stays in the cell and the keyboard stays up.
     SheafMenu(expanded = expanded, onDismissRequest = onDismiss, offset = offset, properties = PopupProperties(focusable = false)) {
         val item = @Composable { action: TableAction ->
-            DropdownMenuItem(
+            SheafMenuItem(
                 text = { Text(action.label) },
                 leadingIcon = { Icon(action.icon, contentDescription = null) },
                 onClick = {
@@ -624,7 +624,7 @@ private fun CellMenu(tables: TableController, table: BlockKind.Table, cell: Tabl
         groups.forEachIndexed { i, actions ->
             if (i > 0) HorizontalDivider()
             actions.forEach { action ->
-                DropdownMenuItem(
+                SheafMenuItem(
                     text = { Text(action.label) },
                     leadingIcon = { Icon(action.icon, contentDescription = null) },
                     onClick = {

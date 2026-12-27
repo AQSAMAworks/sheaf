@@ -67,6 +67,8 @@ data class AppSettings(
     val fontEverywhere: Boolean = false,
     /** Show the day, folder and tags of a note under its title. */
     val showNoteDate: Boolean = true,
+    /** The bars over an open note go out of the way while it is read on. */
+    val hideBars: Boolean = true,
     /** Where a saved PDF or picture goes. */
     val saveTo: SaveTo = SaveTo.Downloads,
     /** The folder for [SaveTo.Folder]: a path, or a document tree's address on Android. */

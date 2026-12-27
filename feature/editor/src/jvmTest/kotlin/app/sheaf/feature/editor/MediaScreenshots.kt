@@ -6,6 +6,8 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasImeAction
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -28,6 +30,8 @@ import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.GlassLook
+import app.sheaf.core.model.CoverLook
+import app.sheaf.core.model.NoteDetails
 import app.sheaf.core.model.NoteId
 import java.nio.file.Files
 import kotlin.test.Test
@@ -109,6 +113,57 @@ class MediaScreenshots : EditorHarness() {
                 scrollTo(5)
                 onAllNodesWithContentDescription(strings.play).onFirst().performClick()
             }) { Screen(seeded, media(strings, player = player)) }
+        }
+    }
+
+    /** A picture half the page wide on one side, another being given its size. */
+    @Test
+    fun picturesWithASizeAndASide() {
+        for (strings in listOf<SheafStrings>(EnglishStrings, ArabicStrings)) {
+            val ar = strings.rightToLeft
+            val notes = NoteRepository(noteEngine().openStore(Files.createTempDirectory("sheaf-sized").toString()), scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
+            val id = runBlocking {
+                val upright = notes.putAttachment(landscape(3, 900, 1200), "image/jpeg")
+                val wide = notes.putAttachment(landscape(2, 1200, 800), "image/jpeg")
+                notes.importMarkdown(
+                    if (ar) "# الفجر\n\nطلع الضوء فوق التلال عند السادسة.\n\n![من السطح](sheaf:$upright)<!-- sheaf-picture 50 right -->\n\nلم يتكلم أحد لبعض الوقت.\n\n![](sheaf:$wide)<!-- sheaf-picture 75 left -->\n\nثم نزلنا.\n"
+                    else "# Dawn\n\nThe light came over the hills at six.\n\n![From the roof](sheaf:$upright)<!-- sheaf-picture 50 right -->\n\nNobody spoke for a while.\n\n![](sheaf:$wide)<!-- sheaf-picture 75 left -->\n\nThen we went down.\n",
+                )
+            }
+            shoot("media-${if (ar) "ar" else "en"}-sized", dark = ar, strings = strings, act = {
+                onAllNodesWithContentDescription(strings.picture).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
+                settle()
+                onNodeWithText(strings.pictureSize).performClick()
+                settle()
+            }) { NoteEditorScreen(notes, id, onBack = {}) }
+        }
+    }
+
+    /** A note's cover: together, one at a time, and the sheet that chooses. */
+    @Test
+    fun covers() {
+        for (strings in listOf<SheafStrings>(EnglishStrings, ArabicStrings)) {
+            val ar = strings.rightToLeft
+            val notes = NoteRepository(noteEngine().openStore(Files.createTempDirectory("sheaf-cover").toString()), scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
+            fun note(count: Int, look: CoverLook) = runBlocking {
+                val shapes = listOf(1500 to 1000, 900 to 1200, 1000 to 1000, 1600 to 900, 1200 to 900, 800 to 800)
+                val covers = shapes.take(count).mapIndexed { i, (w, h) -> notes.putAttachment(landscape(i, w, h), "image/jpeg") }
+                val id = notes.importMarkdown(if (ar) "# يوم في المدينة\n\nمشينا على ضفة النهر حتى الغروب." else "# A day in town\n\nWe walked along the river until sunset.")
+                notes.open(id).let { session ->
+                    session.edit { setDetails(NoteDetails(covers = covers, coverLook = look.name)) }
+                    session.close()
+                }
+                id
+            }
+            val lang = if (ar) "ar" else "en"
+            for ((name, id) in listOf("one" to note(1, CoverLook.Collage), "three" to note(3, CoverLook.Collage), "six" to note(6, CoverLook.Collage), "pages" to note(4, CoverLook.Pages))) {
+                shoot("cover-$lang-$name", dark = ar, strings = strings) { NoteEditorScreen(notes, id, onBack = {}, media = media(strings)) }
+            }
+            val id = note(3, CoverLook.Collage)
+            shoot("cover-$lang-look", dark = ar, strings = strings, act = {
+                onNodeWithContentDescription(strings.noteLook).performClick()
+                settle()
+            }) { NoteEditorScreen(notes, id, onBack = {}, media = media(strings)) }
         }
     }
 

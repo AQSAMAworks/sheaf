@@ -1,4 +1,6 @@
-use sheaf_core::{BlockKind, COMPACT_AFTER, NoteDoc, NoteSort, NoteStore, NoteView, Style};
+use sheaf_core::{
+    BlockKind, COMPACT_AFTER, NoteDoc, NoteSort, NoteStore, NoteView, PictureSide, Style,
+};
 use std::sync::Arc;
 
 fn store() -> (tempfile::TempDir, Arc<NoteStore>) {
@@ -228,6 +230,8 @@ fn attachments_are_stored_once_and_cleaned_up_when_unused() {
         0,
         BlockKind::Image {
             attachment: hash.clone(),
+            width: 0,
+            side: PictureSide::Center,
         },
         String::new(),
     )

@@ -4,6 +4,7 @@ package app.sheaf.feature.editor
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.PictureSide
 import app.sheaf.core.model.InkColor
 import app.sheaf.core.model.InkTool
 import app.sheaf.core.model.Stroke
@@ -67,13 +68,43 @@ class MosaicTest {
             block("e", picture("e"), "toggle", 1),
             block("f", picture("f")),
             block("g", picture("g"), ink = listOf(mark)),
-            block("h", picture("h")),
+            // One given a size or a side of its own stands alone.
+            block("h", BlockKind.Image("h", width = 50)),
+            block("i", BlockKind.Image("i", side = PictureSide.Left)),
+            block("j", picture("j")),
+            block("k", picture("k")),
         )
         val rows = PageShape(phone, emptyMap()).rows(shown)
-        assertEquals(listOf("a b", "line", "c", "toggle", "d e", "f", "g", "h"), rows.map { row -> row.blocks.joinToString(" ") { it.id.value } })
-        assertEquals(listOf(true, false, false, false, true, false, false, false), rows.map { it.isMosaic })
-        // While the page is written over each has a row of its own.
-        assertEquals(shown.map { it.id }, PageShape(phone, emptyMap(), together = false).rows(shown).map { it.head.id })
+        assertEquals(listOf("a b", "line", "c", "toggle", "d e", "f g", "h", "i", "j k"), rows.map { row -> row.blocks.joinToString(" ") { it.id.value } })
+        assertEquals(listOf(true, false, false, false, true, true, false, false, true), rows.map { it.isMosaic })
+    }
+
+    @Test
+    fun everyPictureKnowsWhereItLiesForTheInkOverIt() {
+        val shown = listOf(
+            block("line", BlockKind.Paragraph),
+            block("a", picture("a")),
+            block("b", picture("b")),
+            block("c", BlockKind.Image("c", width = 50, side = PictureSide.Right)),
+            block("tall", picture("tall")),
+        )
+        val shape = PageShape(300f, mapOf("a" to 1f, "b" to 2f, "c" to 1.5f, "tall" to .2f))
+        val rows = shape.rows(shown)
+        val places = shape.places(rows, left = 20f, dp = 2f, rightToLeft = false)
+        val tall = (300f - MosaicGap) / 3
+        fun near(x: Float, y: Float, width: Float, of: String) {
+            val place = places.getValue(BlockId(of))
+            for ((want, got) in listOf(x to place.x, y to place.y, width to place.width)) assertTrue(kotlin.math.abs(want - got) < .1f, "$of: $place")
+        }
+        // Right under a line of text, which has left its own room.
+        near(20f, 0f, tall * 2, "a")
+        near(20f + (tall + MosaicGap) * 2, 0f, tall * 4, "b")
+        near(20f + 300f, 16f, 300f, "c")
+        // Cut to its middle, so its top is above what shows.
+        val shownHeight = 440f
+        near(20f + (300f - 440f * .45f), 16f + (shownHeight - 440f * .45f / .2f), 440f * .45f * 2, "tall")
+        // In a note that reads from the right the first of them stands there.
+        assertTrue(shape.places(rows, 20f, 2f, rightToLeft = true).let { it.getValue(BlockId("a")).x > it.getValue(BlockId("b")).x })
     }
 
     @Test

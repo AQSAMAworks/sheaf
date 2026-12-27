@@ -29,6 +29,23 @@ The wide rail and the permanent drawer keep their places and have the same tiles
 
 ## Decisions
 
+### Fourteen notes from the owner's phone, 27 December 2026
+
+A list with screenshots, from daily use in Arabic. Built, tested and rendered; not yet tried on a phone. Their words are shortened in the first column.
+
+| Asked | Decision | Why | Instead of |
+| --- | --- | --- | --- |
+| "An empty numbered line stands on the left in an Arabic list; let it be smart" | A line without words goes the way of the line before it in its list, then of most of the note, then of the app's language (`Directions.kt`) | It is about to say more of the same | Always the app's language |
+| "I drag a line down and it keeps its number; I move it again and it goes back to 1. Is that standard?" | Notion and Markdown count by place, Word by list. A numbered line moved out of its list goes on counting from the list above it (`goesOn`), and so does the rest of a list parted in its middle. Typing `7. ` or tapping the number sets it, with "start at 1" beside it | Whoever parts a list is mostly still in it, and the other wish is a tap away | A number that never changes, which is wrong as soon as a line is added |
+| "Drawing over the note changes its size and the picture's. Is that meant?" | It was: ink had its own scale, so the page was laid out anew for it. The page now looks the same with and without ink, and ink over a picture belongs to the picture, at any size and side | What is written over must not move under the pen | Ink that floats over the page |
+| "I can't move a picture right or left, or resize it" | Two fingers on it, or "Size and place" in its menu: corner handles, three widths, three sides. Carried, it lands on the side it is let go on. It then stands alone; put beside others, or set back to automatic, it joins their row again | The justified rows stay the easy default | Free placing, which breaks on another width |
+| "A cover of one picture or several, as nice as those in the note" | The first large and in its own shape, up to three squares beside it, the last counting the rest; or one at a time, whole, with the next peeking in and dots under it. Lists show the same collage before the note is opened | The height follows the picture, so nothing is cut that needn't be | A banner of one fixed height |
+| "The bars don't hide while scrolling" | They move with the finger, by as much as the page does, and the page is laid out as if they never moved. They are back when scrolling back, at either end, with the caret and with anything open. A switch in Notes keeps them | What moves with the hand isn't noticed; what starts on its own is | Fading after a while |
+| "After taking the note back from the sidebar the glow doesn't come again" | The tab goes by where the platform's drag is, every time | Only the hold before the drag told it before | |
+| "Hold and scroll to choose several", "drag several like one" | While some are picked, a hold on one that isn't, moved on, picks all between, scrolling on at the edges, in lists, the gallery and the pinned row; back lets go of them. A hold on a picked one carries all that are | The first hold keeps meaning pick or carry, so nothing learned changes | Sweeping from the first hold, which would take the place of carrying |
+| "Hold here, then slide to choose without lifting" | Every button with a menu opens it under a held finger, which slides on to a line of it; the bar over the keyboard is slid along like the dock (`HoldSlide`). Let go outside and nothing is chosen | One movement for what took two taps. A tap is still a tap | A gesture for two buttons only |
+| "Leaving a drawing, and unlocking, buzz" | Sheaf itself vibrates at neither (`QuietReturnsTest`). What is felt is Android's: its Back gesture and its unlock sheet, which an app can't change | | A tick of our own on top, which would be felt as well as the buzz |
+
 ### After the owner's days with PR #22
 
 On 23 December 2026 the owner sent a recording from their phone (POCO F3, Arabic) with a list of what bothered them and what they wanted, and left the design to us: "fix all this and show me what you can do". Built, tested and rendered; not yet tried on a phone. Their words are quoted in the first column.

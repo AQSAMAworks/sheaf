@@ -163,7 +163,7 @@ class TableController internal constructor(private val editor: EditorController)
     private fun write(cell: TableCell, text: String, pasted: Boolean) {
         val change: NoteDocument.() -> Unit = { setTableCell(cell.table, cell.row, cell.column, text) }
         // A paste is an undo step of its own; typing groups by time in the engine.
-        if (pasted) editor.step(change) else editor.editText(cell.table, change)
+        if (pasted) editor.step(change = change) else editor.editText(cell.table, change)
     }
 
     /** Enter: the cell below, in a row added for it when this is the last. */

@@ -22,7 +22,17 @@ sealed interface BlockKind {
 
     data object Bullet : BlockKind
 
-    data object Numbered : BlockKind
+    /**
+     * An item of a numbered list. It counts on from the numbered item right before it, or begins at 1. [start] gives it a
+     * number of its own instead; the items after it then count on from that. With [goesOn] it counts on from the last
+     * numbered item above it at its level, whatever stands between them.
+     */
+    data class Numbered(val start: Int? = null, val goesOn: Boolean = false) : BlockKind {
+        companion object {
+            /** The highest number a list can be given. */
+            const val MAX = 999_999_999
+        }
+    }
 
     data class Todo(val checked: Boolean) : BlockKind
 
@@ -36,8 +46,20 @@ sealed interface BlockKind {
 
     data object Divider : BlockKind
 
-    /** A picture. [attachment] is the content hash of the file in the attachment store, and the block's text its caption. */
-    data class Image(val attachment: String) : BlockKind
+    /**
+     * A picture. [attachment] is the content hash of the file in the attachment store, and the block's text its caption.
+     * [width] is how much of the note's width it takes, in hundredths, or 0 to leave that to the note; [side] is where it
+     * stands when it takes less.
+     */
+    data class Image(val attachment: String, val width: Int = 0, val side: PictureSide = PictureSide.Center) : BlockKind {
+        /** Whether someone gave it a size or a side of its own; it then stands in a row by itself. */
+        val isPlaced: Boolean get() = width != 0 || side != PictureSide.Center
+
+        companion object {
+            /** The widths a picture can be given, in hundredths of the note's. */
+            val WIDTHS = 15..100
+        }
+    }
 
     /** A sketch, its [strokes] in drawing order. Strokes are added and erased one at a time through the note. */
     data class Drawing(val strokes: List<Stroke> = emptyList()) : BlockKind
@@ -79,6 +101,9 @@ sealed interface BlockKind {
     /** Whether the block's text names what it shows (a caption, a place's name) instead of being what it shows. */
     val isNamed: Boolean get() = this is Image || this is Place || this is Audio
 }
+
+/** Where a picture narrower than the note stands: a side of the page, whichever way the note reads. */
+enum class PictureSide { Left, Center, Right }
 
 /** One row of a [BlockKind.Table]: its [id], stable across devices, and the text of each cell in column order. */
 data class TableRow(val id: String, val cells: List<String>)

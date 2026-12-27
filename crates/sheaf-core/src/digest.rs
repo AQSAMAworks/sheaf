@@ -23,10 +23,10 @@ pub(crate) struct Digest {
     /// Hashtags as (folded key, label) pairs, unique by key, in reading order.
     pub tags: Vec<(String, String)>,
     pub links: Vec<NoteLink>,
-    /// The files it uses, by their hashes, in reading order: its pictures, those of its drawings and maps, and its
+    /// The files it uses, by their hashes, in reading order: its covers, its pictures, those of its drawings and maps, and its
     /// recordings.
     pub attachments: Vec<String>,
-    /// The picture a list shows it by: its first, or the map of its first place.
+    /// The picture a list shows it by: its cover, its first, or the map of its first place.
     picture: Option<String>,
     map: Option<String>,
     /// How long its recordings are together, in milliseconds.
@@ -54,6 +54,9 @@ impl Digest {
             drawings: Vec::new(),
             title,
         };
+        // What is on the cover comes before what is inside.
+        out.picture = out.details.covers.first().cloned();
+        out.attachments.extend(out.details.covers.iter().cloned());
         tags::collect(&out.title, &mut out.tags);
         for (index, block) in note.blocks().into_iter().enumerate() {
             if index > 0 {
@@ -84,7 +87,7 @@ impl Digest {
             match block.kind {
                 BlockKind::Todo { checked: true } => out.done_todos += 1,
                 BlockKind::Todo { checked: false } => out.open_todos += 1,
-                BlockKind::Image { attachment } if !attachment.is_empty() => {
+                BlockKind::Image { attachment, .. } if !attachment.is_empty() => {
                     out.picture.get_or_insert_with(|| attachment.clone());
                     out.attachments.push(attachment);
                 }

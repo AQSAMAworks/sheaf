@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import app.sheaf.core.designsystem.motion.squish
 import app.sheaf.core.designsystem.motion.tween
 import app.sheaf.core.designsystem.motion.spring
@@ -58,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -285,7 +290,9 @@ internal fun NoteRow(
                     .semantics {
                         if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
                     },
-                trailingContent = note.thumbnail?.takeIf { besidePicture }?.let { hash -> { NoteThumbnail(notes, hash, 56.dp) } },
+                trailingContent = note.thumbnail?.takeIf { besidePicture }?.let { hash ->
+                    { if (note.covers.size > 1) NotePicture(notes, note, Modifier.size(86.dp, 56.dp), squares = 2) else NoteThumbnail(notes, hash, 56.dp) }
+                },
                 supportingContent = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         val body = previewText ?: supporting?.let(::AnnotatedString)
@@ -308,9 +315,7 @@ internal fun NoteRow(
                             )
                         }
                         if (tight) {
-                            note.thumbnail?.let { hash ->
-                                NoteThumbnail(notes, hash, size = null, modifier = Modifier.fillMaxWidth().height(72.dp))
-                            }
+                            NotePicture(notes, note, Modifier.fillMaxWidth().height(72.dp), squares = 2)
                         }
                         NoteMeta(note, folderName, strings, time = time, folder = folder, day = day)
                     }
@@ -496,7 +501,7 @@ internal fun MetaLabel(icon: ImageVector, text: String, tint: Color, description
 
 /** A note's first picture, decoded at the size it is shown. */
 @Composable
-internal fun NoteThumbnail(notes: NoteRepository, hash: String, size: Dp?, modifier: Modifier = Modifier) {
+internal fun NoteThumbnail(notes: NoteRepository, hash: String, size: Dp?, modifier: Modifier = Modifier, shape: Shape = MaterialTheme.shapes.medium) {
     val path by produceState<String?>(null, hash) { value = runCatching { notes.attachmentPath(hash) }.getOrNull() }
     val context = LocalPlatformContext.current
     val px = with(LocalDensity.current) { (size ?: 240.dp).roundToPx() }
@@ -504,7 +509,7 @@ internal fun NoteThumbnail(notes: NoteRepository, hash: String, size: Dp?, modif
         path?.let { ImageRequest.Builder(context).data(it.toPath()).size(px).build() }
     }
     val base = if (size != null) modifier.size(size) else modifier
-    Box(base.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+    Box(base.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         if (request != null) {
             AsyncImage(
                 model = request,
@@ -514,6 +519,40 @@ internal fun NoteThumbnail(notes: NoteRepository, hash: String, size: Dp?, modif
                 // Without a size, the picture fills whatever box the caller gives it (a card's 4:3, a row's band).
                 modifier = if (size != null) Modifier.size(size) else Modifier.matchParentSize(),
             )
+        }
+    }
+}
+
+/**
+ * What a note shows of its pictures before it is opened, over all of [modifier]'s box: its first, or with several on its
+ * cover, that one large and the others as small squares down its side.
+ */
+@Composable
+internal fun NotePicture(notes: NoteRepository, note: NoteSummary, modifier: Modifier = Modifier, squares: Int = 3) {
+    val first = note.thumbnail ?: return
+    val rest = note.covers.drop(1)
+    if (rest.isEmpty()) return NoteThumbnail(notes, first, size = null, modifier = modifier)
+    BoxWithConstraints(modifier) {
+        val gap = 3.dp
+        val small = MaterialTheme.shapes.extraSmall
+        val count = minOf(rest.size, squares)
+        // Two squares fill a low box; where there is room for a third the column stays narrow.
+        val side = ((maxHeight - gap * (count - 1)) / count).coerceIn(maxWidth * .22f, maxWidth * .38f)
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            NoteThumbnail(notes, first, size = null, modifier = Modifier.weight(1f).fillMaxHeight())
+            Column(Modifier.width(side).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                for (i in 0 until count) {
+                    val more = if (i == count - 1) rest.size - count else 0
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        NoteThumbnail(notes, rest[i], size = null, modifier = Modifier.fillMaxSize(), shape = small)
+                        if (more > 0) {
+                            Box(Modifier.fillMaxSize().clip(small).background(Color.Black.copy(alpha = .45f)), contentAlignment = Alignment.Center) {
+                                Text(SheafTheme.strings.moreCovers(more), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -574,7 +613,7 @@ internal fun GalleryCard(
                 // The card takes its cell's whole width, so the badges sit in its corners in either direction.
                 Box(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth()) {
-                        note.thumbnail?.let { NoteThumbnail(notes, it, size = null, modifier = Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else 4f / 3f)) }
+                        NotePicture(notes, note, Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else 4f / 3f))
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             // Without a picture the badges sit over the title's line: it keeps clear of them.
                             val overTitle = note.thumbnail == null

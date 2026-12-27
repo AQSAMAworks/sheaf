@@ -31,7 +31,6 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemColors
@@ -75,6 +74,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sheaf.core.designsystem.FittedLabel
+import app.sheaf.core.designsystem.SheafMenuItem
+import app.sheaf.core.designsystem.MenuBox
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.glassChosen
@@ -358,7 +359,7 @@ internal fun segmentFit(rowWidth: Dp, labelWidths: List<Dp>): SegmentFit {
 @Composable
 internal fun <T> MenuRow(icon: ImageVector, title: String, options: List<Pair<T, String>>, current: T?, value: String? = null, onPick: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
+    MenuBox({ open = it }) {
         SettingRow(
             icon,
             title,
@@ -368,7 +369,7 @@ internal fun <T> MenuRow(icon: ImageVector, title: String, options: List<Pair<T,
         )
         SheafMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { (value, label) ->
-                DropdownMenuItem(
+                SheafMenuItem(
                     text = { Text(label) },
                     onClick = {
                         open = false

@@ -39,6 +39,7 @@ internal val Setting.onOff: OnOff?
         Setting.GroupByDate -> OnOff({ it.groupByDate }) { copy(groupByDate = it) }
         Setting.Previews -> OnOff({ it.showPreviews }) { copy(showPreviews = it) }
         Setting.NoteDate -> OnOff({ it.showNoteDate }) { copy(showNoteDate = it) }
+        Setting.HideBars -> OnOff({ it.hideBars }) { copy(hideBars = it) }
         Setting.CheckedToBottom -> OnOff({ it.checkedToBottom }) { copy(checkedToBottom = it) }
         Setting.Sums -> OnOff({ it.workOutSums }) { copy(workOutSums = it) }
         Setting.ConfirmDelete -> OnOff({ it.confirmDelete }) { copy(confirmDelete = it) }

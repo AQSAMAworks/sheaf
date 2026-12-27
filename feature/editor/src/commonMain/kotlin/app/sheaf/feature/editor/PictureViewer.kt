@@ -119,8 +119,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Which picture is open in the viewer, and whether its caption is being written. */
-internal class Viewing(val block: BlockId, val captioning: Boolean = false)
+/** Which picture is open in the viewer, whether its caption is being written, and whether it is one of the cover's. */
+internal class Viewing(val block: BlockId, val captioning: Boolean = false, val cover: Boolean = false)
 
 /** What the viewer can do with the picture it shows. What is null isn't offered: a note in the trash is only read. */
 internal class ViewerActions(

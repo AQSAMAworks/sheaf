@@ -17,7 +17,7 @@ class TemplatesTest {
         val note = noteTemplate(NoteTemplateKind.Meeting, EnglishStrings, 20, 12, 2026)
         assertEquals("Meeting notes, December 20", note.title)
         assertEquals(
-            listOf(h2 to "Attendees", BlockKind.Bullet to "", h2 to "Agenda", BlockKind.Numbered to "", h2 to "Decisions", BlockKind.Bullet to "", h2 to "Action items", todo to ""),
+            listOf(h2 to "Attendees", BlockKind.Bullet to "", h2 to "Agenda", BlockKind.Numbered() to "", h2 to "Decisions", BlockKind.Bullet to "", h2 to "Action items", todo to ""),
             note.blocks.map { it.kind to it.text },
         )
     }
@@ -37,7 +37,7 @@ class TemplatesTest {
         assertEquals(3, shopping.blocks.count { it.kind == todo })
         val recipe = noteTemplate(NoteTemplateKind.Recipe, EnglishStrings, 20, 12, 2026)
         assertEquals("Recipe", recipe.title)
-        assertEquals(listOf(h2, todo, h2, BlockKind.Numbered, h2, BlockKind.Paragraph), recipe.blocks.map { it.kind })
+        assertEquals(listOf(h2, todo, h2, BlockKind.Numbered(), h2, BlockKind.Paragraph), recipe.blocks.map { it.kind })
         val journal = noteTemplate(NoteTemplateKind.Journal, EnglishStrings, 20, 12, 2026)
         assertEquals("Journal, December 20", journal.title)
         assertEquals(listOf(h2, BlockKind.Bullet, h2, BlockKind.Paragraph, h2, todo), journal.blocks.map { it.kind })

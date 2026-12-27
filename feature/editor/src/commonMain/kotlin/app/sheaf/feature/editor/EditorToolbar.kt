@@ -15,6 +15,9 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +90,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -129,8 +133,14 @@ import androidx.compose.ui.unit.sp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.GlassDepth
 import app.sheaf.core.designsystem.GlassSurface
+import app.sheaf.core.designsystem.HoldSlide
+import app.sheaf.core.designsystem.LocalHoldSlide
+import app.sheaf.core.designsystem.MenuBox
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.SlideLabel
+import app.sheaf.core.designsystem.holdSlides
 import app.sheaf.core.designsystem.onGlass
+import app.sheaf.core.designsystem.slideSpot
 import app.sheaf.core.designsystem.tick
 import app.sheaf.core.designsystem.motion.spring
 import app.sheaf.core.model.BlockKind
@@ -202,7 +212,8 @@ internal fun selectionStyles(content: NoteRepository.NoteContent, selection: Sel
  * line it is on (see [MoveLineGrip]) and a key that hides
  * the keyboard (with text selected, bold, italic, underline and strikethrough take the lists' place); otherwise the
  * ways to continue the note, and the new-note button when the app gives one ([onNew]). Aa
- * swaps the row for the format panel in place. Nothing here opens a popup, so the text keeps focus and the
+ * swaps the row for the format panel in place. One finger can slide along the row, or be held on it, and choose by letting go
+ * ([HoldSlide]). Nothing here opens a popup, so the text keeps focus and the
  * keyboard stays.
  */
 @Composable
@@ -219,10 +230,12 @@ internal fun DockedEditorToolbar(
 ) {
     val strings = SheafTheme.strings
     val inTable = editor.tables.cell.collectAsState().value != null
-    GlassSurface(
+    val slide = remember { HoldSlide() }
+    CompositionLocalProvider(LocalHoldSlide provides slide) { GlassSurface(
         MaterialTheme.shapes.extraLarge,
         SheafTheme.extras.paperFloat,
-        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp).keepsTextFocus(),
+        // Held or slid along, the bar answers to one finger that is never lifted. The panel scrolls, so it has to be held.
+        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp).keepsTextFocus().holdSlides(slide, bySliding = !panelOpen),
         // The panel is full of words and choices, so its glass is calmer than the bar's.
         depth = if (panelOpen && !inTable) GlassDepth.Card else GlassDepth.Bar,
     ) {
@@ -233,6 +246,7 @@ internal fun DockedEditorToolbar(
         ) { open ->
             if (open) {
                 FormatPanel(editor, onClose = { onPanel(false) }, compact = compactPanel, maxHeight = panelMaxHeight)
+                SlideLabel(slide)
             } else {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = DockedBarHeight).padding(horizontal = 4.dp),
@@ -250,15 +264,16 @@ internal fun DockedEditorToolbar(
                         ContinueActions(editor, onPanel)
                         Spacer(Modifier.weight(1f))
                         if (onNew != null) {
-                            FilledTonalIconButton(onClick = onNew, modifier = Modifier.padding(end = 4.dp).size(ControlHeight)) {
+                            FilledTonalIconButton(onClick = onNew, modifier = Modifier.padding(end = 4.dp).slideSpot(strings.newNote, onChoose = onNew).size(ControlHeight)) {
                                 Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = strings.newNote)
                             }
                         }
                     }
                 }
+                SlideLabel(slide)
             }
         }
-    }
+    } }
 }
 
 /** The floating bar's height, as Material's. */
@@ -298,8 +313,8 @@ private fun RowScope.QuickActions(editor: EditorController, onFormat: () -> Unit
         }
     }
     if (!caret.hasRange) {
-        ToolToggle(numberedListIcon(), strings.numberedList, checked = caret.kind == BlockKind.Numbered) {
-            editor.toggleKind(BlockKind.Numbered)
+        ToolToggle(numberedListIcon(), strings.numberedList, checked = caret.kind is BlockKind.Numbered) {
+            editor.toggleKind(BlockKind.Numbered())
         }
         AttachButton { icon, label, onClick -> ToolButton(icon, label, onClick = onClick) }
         MoveLineGrip(editor)
@@ -382,7 +397,7 @@ private fun TableActions(editor: EditorController) {
     val table = editor.content.collectAsState().value.blocks.firstOrNull { it.id == cell.table }?.kind as? BlockKind.Table ?: return
     for (ofColumn in listOf(false, true)) {
         var open by remember(cell) { mutableStateOf(false) }
-        Box {
+        MenuBox({ open = it }, label = if (ofColumn) strings.tableColumn else strings.tableRow) {
             TextButton(
                 onClick = { open = !open },
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
@@ -511,8 +526,8 @@ internal fun FormatPanel(
                 GroupIcon(Icons.AutoMirrored.Rounded.FormatListBulleted, strings.bulletedList, kind == BlockKind.Bullet, kind != null, 0, 3) {
                     editor.toggleKind(BlockKind.Bullet)
                 }
-                GroupIcon(numberedListIcon(), strings.numberedList, kind == BlockKind.Numbered, kind != null, 1, 3) {
-                    editor.toggleKind(BlockKind.Numbered)
+                GroupIcon(numberedListIcon(), strings.numberedList, kind is BlockKind.Numbered, kind != null, 1, 3) {
+                    editor.toggleKind(BlockKind.Numbered())
                 }
                 GroupIcon(Icons.Rounded.Checklist, strings.checklist, kind is BlockKind.Todo, kind != null, 2, 3) {
                     editor.toggleKind(BlockKind.Todo(false))
@@ -691,7 +706,10 @@ private fun ParagraphStyles(editor: EditorController, kind: BlockKind?, choices:
                 // Flat at rest and under a pointer alike: the panel is one surface, not a stack of cards.
                 elevation = null,
                 contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.weight(choice.label.length.coerceAtLeast(4).toFloat()).heightIn(min = ControlHeight),
+                modifier = Modifier
+                    .weight(choice.label.length.coerceAtLeast(4).toFloat())
+                    .slideSpot(enabled = kind?.hasText == true) { editor.applyKind(choice.kind) }
+                    .heightIn(min = ControlHeight),
             ) {
                 val size = choice.labelSize()
                 StyleLabel(choice, size, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = size, stepSize = .5.sp))
@@ -737,6 +755,7 @@ private fun RowScope.GroupIcon(
                 // Little padding, so the icon keeps its size in the narrow buttons of a small phone.
                 contentPadding = PaddingValues(4.dp),
                 modifier = Modifier
+                    .slideSpot(label, enabled, onChoose = onClick)
                     .fillMaxWidth()
                     .heightIn(min = ControlHeight)
                     .semantics {
@@ -754,23 +773,32 @@ private fun RowScope.GroupIcon(
 @Composable
 internal fun ToolButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Labelled(label) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.squish(enabled = enabled).size(ControlHeight)) { Icon(icon, contentDescription = label) }
+        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.slideSpot(label, enabled, onChoose = onClick).squish(enabled = enabled).size(ControlHeight)) { Icon(icon, contentDescription = label) }
     }
 }
 
 /**
  * [content] with [label] as a plain tooltip: shown on hover with a mouse (the desktop) and on a long press by touch.
- * The tooltip never takes focus, so the caret stays in the text.
+ * The tooltip never takes focus, so the caret stays in the text. Where a held finger slides to choose, the name follows the
+ * finger instead ([SlideLabel]), and only a mouse brings the tooltip.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Labelled(label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val slides = LocalHoldSlide.current != null
+    val state = rememberTooltipState()
+    val pointer = remember { MutableInteractionSource() }
+    if (slides) {
+        val hovered by pointer.collectIsHoveredAsState()
+        LaunchedEffect(hovered) { if (hovered) state.show() else state.dismiss() }
+    }
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = { PlainTooltip { Text(label) } },
-        state = rememberTooltipState(),
-        modifier = modifier,
+        state = state,
+        modifier = modifier.then(if (slides) Modifier.hoverable(pointer) else Modifier),
         focusable = false,
+        enableUserInput = !slides,
         content = content,
     )
 }
@@ -789,7 +817,7 @@ internal fun ToolToggle(icon: ImageVector, label: String, checked: Boolean, enab
                 checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                 checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             ),
-            modifier = Modifier.size(ControlHeight),
+            modifier = Modifier.slideSpot(label, enabled, onChoose = onClick).size(ControlHeight),
         ) {
             Icon(icon, contentDescription = label)
         }
@@ -826,7 +854,8 @@ internal fun FloatingEditorToolbar(
             if (state.offset != 0f) animate(state.offset, 0f, animationSpec = spring()) { value, _ -> state.offset = value }
         }
     }
-    Column(modifier.keepsTextFocus(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val holds = remember { HoldSlide() }
+    CompositionLocalProvider(LocalHoldSlide provides holds) { Column(modifier.keepsTextFocus().holdSlides(holds), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AnimatedVisibility(visible = panelOpen && !inTable, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             GlassSurface(
                 MaterialTheme.shapes.extraLarge,
@@ -897,8 +926,9 @@ internal fun FloatingEditorToolbar(
             } else {
                 HorizontalFloatingToolbar(expanded = true, colors = colors, content = actions)
             }
+            Box(Modifier.matchParentSize()) { SlideLabel(holds) }
         }
-    }
+    } }
 }
 
 /**

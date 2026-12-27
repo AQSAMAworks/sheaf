@@ -14,7 +14,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +38,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import app.sheaf.core.designsystem.GlassSurface
+import app.sheaf.core.designsystem.SheafMenuItem
+import app.sheaf.core.designsystem.MenuBox
 import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafTheme
 
@@ -120,14 +121,14 @@ internal fun RangeBar(controller: EditorController, touch: RangeTouch, list: Laz
                 if (!readOnly && remember { clipboard.has() }) item(strings.paste) { clipboard.get()?.let(range::paste) }
                 if (!range.isAll()) item(strings.selectAll) { touch.selectAll(touch.input) }
                 if (!readOnly || share != null || others.isNotEmpty()) {
-                    Box {
+                    MenuBox({ more = it }) {
                         IconButton(onClick = { more = !more }) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = strings.moreActions, modifier = Modifier.size(20.dp))
                         }
                         SheafMenu(expanded = more, onDismissRequest = { more = false }, properties = PopupProperties(focusable = false)) {
                             val text = { range.lines()?.clip()?.text }
                             if (share != null) {
-                                DropdownMenuItem(
+                                SheafMenuItem(
                                     text = { Text(strings.share) },
                                     leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
                                     onClick = {
@@ -137,7 +138,7 @@ internal fun RangeBar(controller: EditorController, touch: RangeTouch, list: Laz
                                 )
                             }
                             if (!readOnly) {
-                                DropdownMenuItem(
+                                SheafMenuItem(
                                     text = { Text(strings.delete) },
                                     leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
                                     onClick = {
@@ -148,7 +149,7 @@ internal fun RangeBar(controller: EditorController, touch: RangeTouch, list: Laz
                             }
                             if (others.isNotEmpty() && (share != null || !readOnly)) HorizontalDivider()
                             for (other in others) {
-                                DropdownMenuItem(text = { Text(other.label) }, onClick = {
+                                SheafMenuItem(text = { Text(other.label) }, onClick = {
                                     more = false
                                     text()?.let(other.run)
                                 })

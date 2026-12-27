@@ -10,9 +10,14 @@ import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.draganddrop.DragAndDropTransferable
 import androidx.compose.ui.draganddrop.DragData
 import androidx.compose.ui.draganddrop.dragData
+import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.awt.Component
 import java.awt.datatransfer.StringSelection
+import java.awt.dnd.DropTargetDragEvent
+import java.awt.dnd.DropTargetDropEvent
+import java.awt.dnd.DropTargetEvent
 import java.io.File
 import java.net.URI
 
@@ -64,4 +69,14 @@ private object DesktopDropReader : DropReader {
         }
         else -> null
     }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+internal actual fun DragAndDropEvent.placeInRoot(): Offset? {
+    val event = nativeEvent
+    val at = (event as? DropTargetDragEvent)?.location ?: (event as? DropTargetDropEvent)?.location ?: return null
+    // The system's points, which a dense display has several pixels to.
+    val component: Component? = (event as? DropTargetEvent)?.dropTargetContext?.component
+    val scale = component?.graphicsConfiguration?.defaultTransform?.scaleX?.toFloat() ?: 1f
+    return Offset(at.x * scale, at.y * scale)
 }

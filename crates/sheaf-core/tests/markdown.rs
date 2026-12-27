@@ -1,4 +1,6 @@
-use sheaf_core::{Block, BlockKind, NoteDoc, NoteSort, NoteStore, NoteView, Span, Style};
+use sheaf_core::{
+    Block, BlockKind, NoteDetails, NoteDoc, NoteSort, NoteStore, NoteView, PictureSide, Span, Style,
+};
 
 /// Blocks without their ids, which a round trip can't keep.
 fn shape(blocks: &[Block]) -> Vec<(u32, BlockKind, Vec<Span>)> {
@@ -31,8 +33,24 @@ fn sample() -> std::sync::Arc<NoteDoc> {
         "Copy of it",
     );
     add(None, 3, BlockKind::Bullet, "Water");
-    add(None, 4, BlockKind::Numbered, "Fuel");
-    add(None, 5, BlockKind::Numbered, "Tyres");
+    add(
+        None,
+        4,
+        BlockKind::Numbered {
+            start: None,
+            goes_on: false,
+        },
+        "Fuel",
+    );
+    add(
+        None,
+        5,
+        BlockKind::Numbered {
+            start: None,
+            goes_on: false,
+        },
+        "Tyres",
+    );
     let link = add(None, 6, BlockKind::Quote, "See the map");
     note.add_style(
         link,
@@ -128,7 +146,13 @@ fn markdown_from_other_apps_reads_sensibly() {
     assert_eq!(blocks[1].kind, BlockKind::Bullet);
     assert_eq!(text(&blocks[1]), "star item continued");
     assert_eq!((blocks[2].depth, &blocks[2].kind), (1, &BlockKind::Bullet));
-    assert_eq!(blocks[3].kind, BlockKind::Numbered);
+    assert_eq!(
+        blocks[3].kind,
+        BlockKind::Numbered {
+            start: None,
+            goes_on: false
+        }
+    );
     assert_eq!(blocks[4].kind, BlockKind::Heading { level: 2 });
     assert_eq!(
         blocks[5].kind,
@@ -241,7 +265,11 @@ fn a_drawing_round_trips_through_markdown() {
         .unwrap();
     assert_eq!(
         other.blocks()[0].kind,
-        BlockKind::Image { attachment: hash }
+        BlockKind::Image {
+            attachment: hash,
+            width: 0,
+            side: PictureSide::Center
+        }
     );
 }
 
@@ -386,4 +414,159 @@ fn pipe_tables_from_elsewhere_read_sensibly() {
     note.append_markdown(huge.clone()).unwrap();
     assert!(matches!(note.blocks()[0].kind, BlockKind::Code { .. }));
     assert_eq!(text(&note.blocks()[0]), huge.trim_end());
+}
+
+fn numbered(start: Option<u32>) -> BlockKind {
+    BlockKind::Numbered {
+        start,
+        goes_on: false,
+    }
+}
+
+#[test]
+fn a_list_keeps_the_numbers_it_was_given() {
+    let note = NoteDoc::new(1).unwrap();
+    let mut index = 0;
+    let mut add = |parent: Option<String>, kind: BlockKind, text: &str| {
+        let at = if parent.is_some() { 0 } else { index };
+        if parent.is_none() {
+            index += 1;
+        }
+        note.insert_block(parent, at, kind, text.into()).unwrap()
+    };
+    add(None, numbered(None), "one");
+    let two = add(None, numbered(None), "two");
+    add(Some(two), numbered(Some(5)), "five inside");
+    add(None, BlockKind::Paragraph, "a long aside");
+    add(
+        None,
+        BlockKind::Numbered {
+            start: None,
+            goes_on: true,
+        },
+        "three",
+    );
+    add(None, numbered(None), "four");
+    // A list that begins again right after another, and one that begins again on the same number.
+    add(None, numbered(Some(1)), "one again");
+    add(None, numbered(Some(1)), "and again");
+    add(None, numbered(None), "two");
+    add(None, BlockKind::Divider, "");
+    add(None, numbered(Some(40)), "forty");
+    let markdown = note.to_markdown();
+    assert_eq!(
+        markdown,
+        "1. one\n2. two\n    5. five inside\n\na long aside\n\n3. three\n4. four\n1) one again\n1. and again\n2. two\n\n---\n\n40. forty\n"
+    );
+    let back = NoteDoc::new(2).unwrap();
+    back.append_markdown(markdown.clone()).unwrap();
+    assert_eq!(shape(&back.blocks()), shape(&note.blocks()));
+    assert_eq!(back.to_markdown(), markdown);
+}
+
+#[test]
+fn a_list_from_elsewhere_counts_as_it_was_meant_to() {
+    let starts = |markdown: &str| -> Vec<Option<u32>> {
+        let note = NoteDoc::new(1).unwrap();
+        note.append_markdown(markdown.into()).unwrap();
+        note.blocks()
+            .into_iter()
+            .filter_map(|b| match b.kind {
+                BlockKind::Numbered { start, .. } => Some(start),
+                _ => None,
+            })
+            .collect()
+    };
+    // The habit of writing 1 before every item.
+    assert_eq!(starts("1. a\n1. b\n1. c\n"), [None, None, None]);
+    assert_eq!(starts("4. a\n4. b\n"), [Some(4), None]);
+    assert_eq!(
+        starts("1. a\n2. b\n\ntext\n\n3. c\n4. d\n"),
+        [None, None, None, None]
+    );
+    assert_eq!(starts("1. a\n\ntext\n\n5. c\n"), [None, Some(5)]);
+    assert_eq!(starts("1. a\n1) b\n"), [None, Some(1)]);
+    assert_eq!(starts("7. a\n9. b\n10. c\n"), [Some(7), Some(9), None]);
+    assert_eq!(starts("999999999. a\n"), [Some(999_999_999)]);
+}
+
+#[test]
+fn a_picture_keeps_its_size_and_its_side() {
+    let note = NoteDoc::new(1).unwrap();
+    let picture = |width, side| BlockKind::Image {
+        attachment: "ab12".into(),
+        width,
+        side,
+    };
+    for (i, kind) in [
+        picture(0, PictureSide::Center),
+        picture(50, PictureSide::Left),
+        picture(100, PictureSide::Center),
+        picture(0, PictureSide::Right),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        note.insert_block(None, i as u32, kind, "The [map]".into())
+            .unwrap();
+    }
+    let markdown = note.to_markdown();
+    assert!(markdown.contains("](sheaf:ab12)<!-- sheaf-picture 50 left -->\n"));
+    assert!(markdown.contains("](sheaf:ab12)<!-- sheaf-picture 0 right -->\n"));
+    let back = NoteDoc::new(2).unwrap();
+    back.append_markdown(markdown.clone()).unwrap();
+    assert_eq!(shape(&back.blocks()), shape(&note.blocks()));
+    assert_eq!(back.to_markdown(), markdown);
+
+    let id = note.blocks()[1].id.clone();
+    assert!(
+        note.set_kind(id.clone(), picture(3, PictureSide::Left))
+            .is_err()
+    );
+    assert!(
+        note.set_kind(id.clone(), picture(120, PictureSide::Left))
+            .is_err()
+    );
+    note.set_kind(id, picture(0, PictureSide::Center)).unwrap();
+    assert_eq!(note.blocks()[1].kind, picture(0, PictureSide::Center));
+
+    // What can't be read as a size is no reason to lose the picture.
+    let odd = NoteDoc::new(3).unwrap();
+    odd.append_markdown("![](sheaf:ab12)<!-- sheaf-picture 900 up -->\n".into())
+        .unwrap();
+    assert_eq!(odd.blocks()[0].kind, picture(0, PictureSide::Center));
+}
+
+#[test]
+fn covers_stand_under_the_title_and_come_back_to_the_cover() {
+    let (one, two) = ("1".repeat(64), "2".repeat(64));
+    let note = NoteDoc::new(1).unwrap();
+    note.set_title("Basra".into()).unwrap();
+    note.insert_block(None, 0, BlockKind::Paragraph, "The river".into())
+        .unwrap();
+    note.set_details(NoteDetails {
+        covers: vec![one.clone(), two.clone(), one.clone()],
+        cover_look: Some("whole".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    let markdown = note.to_markdown();
+    assert_eq!(
+        markdown,
+        format!(
+            "# Basra\n\n![](sheaf:{one})<!-- sheaf-cover whole -->\n![](sheaf:{two})<!-- sheaf-cover whole -->\n\nThe river\n"
+        )
+    );
+    let back = NoteDoc::new(2).unwrap();
+    back.append_markdown(markdown.clone()).unwrap();
+    assert_eq!(back.details(), note.details());
+    assert_eq!(shape(&back.blocks()), shape(&note.blocks()));
+    assert_eq!(back.to_markdown(), markdown);
+    assert!(
+        note.set_details(NoteDetails {
+            covers: vec!["../../etc".into()],
+            ..Default::default()
+        })
+        .is_err()
+    );
 }

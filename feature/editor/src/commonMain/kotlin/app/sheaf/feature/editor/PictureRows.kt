@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +76,7 @@ import app.sheaf.core.designsystem.motion.animateFloatAsState
 import app.sheaf.core.designsystem.threshold
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.PictureSide
 import coil3.compose.AsyncImage
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +87,7 @@ import kotlinx.coroutines.withContext
 internal class PictureTools(
     val controller: EditorController,
     val drag: BlockDrag,
+    val sizing: PictureSizing,
     /** The note's box, which a drag is measured in. */
     val page: () -> LayoutCoordinates?,
     val readOnly: Boolean,
@@ -99,11 +102,13 @@ internal class PictureTools(
 private val OuterCorner = 16.dp
 private val InnerCorner = 4.dp
 
-/** How tall a picture on its own may be: over half of a phone's screen, and never all of it. */
-private val LoneHeight = 440.dp
-
-/** Width over height of the narrowest picture shown whole: a long screenshot is cut to it. */
-private const val NarrowestShape = .45f
+/** The side of the page a picture stands on, whichever way the note reads. */
+internal val PictureSide.alignment: Alignment.Horizontal
+    get() = when (this) {
+        PictureSide.Left -> AbsoluteAlignment.Left
+        PictureSide.Center -> Alignment.CenterHorizontally
+        PictureSide.Right -> AbsoluteAlignment.Right
+    }
 
 /** One row of a group of pictures, each whole, as wide as its shape asks. The group's own corners are the round ones. */
 @Composable
@@ -126,7 +131,7 @@ internal fun MosaicRow(row: PageRow, tools: PictureTools, modifier: Modifier = M
                 }
             }
         },
-        modifier = modifier.fillMaxWidth().padding(top = if (row.opens) 8.dp else gap, bottom = if (row.closes) 8.dp else 0.dp),
+        modifier = modifier.fillMaxWidth().padding(top = if (row.opens) PictureMargin.dp else gap, bottom = if (row.closes) PictureMargin.dp else 0.dp),
     ) { cells, constraints ->
         val between = gap.roundToPx()
         val free = constraints.maxWidth - between * (cells.size - 1)
@@ -153,20 +158,23 @@ internal fun MosaicRow(row: PageRow, tools: PictureTools, modifier: Modifier = M
 }
 
 /**
- * A picture on its own, whole and in its own shape, with its caption under it. It takes the note's width unless that would
- * make it taller than [LoneHeight], so an upright photo leaves room for words; only a strip of a picture is cut. Written
- * over, it takes the [whole] width, so a mark keeps its place on the picture at any width and in print.
+ * A picture on its own, whole and in its own shape, as large as [loneSize] makes it and on the side it was put, with its
+ * caption under it. Two fingers change its size, and so do its handles while [PictureSizing] has it.
  */
 @Composable
-internal fun PictureRow(block: Block, kind: BlockKind.Image, aspect: Float?, tools: PictureTools, whole: Boolean, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+internal fun PictureRow(block: Block, kind: BlockKind.Image, aspect: Float?, tools: PictureTools, modifier: Modifier = Modifier) {
+    val sizing = tools.sizing.id == block.id
+    Column(modifier.fillMaxWidth().padding(vertical = PictureMargin.dp), horizontalAlignment = kind.side.alignment) {
         BoxWithConstraints {
-            val shape = aspect ?: (1 / .6f)
-            val shown = if (whole) shape else shape.coerceIn(NarrowestShape, maxOf(NarrowestShape, maxWidth / 96.dp))
-            // One that would stop just short of the margins goes all the way: a hair's difference looks like a mistake.
-            val width = if (whole || LoneHeight * shown > maxWidth * .9f) maxWidth else LoneHeight * shown
-            PictureCell(block, kind, tools, RoundedCornerShape(OuterCorner), among = false, Modifier.size(width, width / shown))
+            val room = maxWidth.value
+            val (width, height) = loneSize(kind, aspect, room)
+            val part = (width / room * 100).roundToInt()
+            Box(if (tools.readOnly) Modifier else Modifier.pinchesSize(block, kind, part, tools.sizing)) {
+                PictureCell(block, kind, tools, RoundedCornerShape(OuterCorner), among = false, Modifier.size(width.dp, height.dp), part)
+                if (sizing) SizeHandles(block, kind, room, tools.sizing)
+            }
         }
+        if (sizing) SizeBar(block, kind, tools.sizing, Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp, bottom = 4.dp))
         if (block.text.isNotBlank()) {
             Text(
                 block.text,
@@ -189,7 +197,7 @@ internal fun PictureRow(block: Block, kind: BlockKind.Image, aspect: Float?, too
  * among other pictures too. A mouse carries it at once and has the menu on its right button.
  */
 @Composable
-private fun PictureCell(block: Block, kind: BlockKind.Image, tools: PictureTools, shape: Shape, among: Boolean, modifier: Modifier = Modifier) {
+private fun PictureCell(block: Block, kind: BlockKind.Image, tools: PictureTools, shape: Shape, among: Boolean, modifier: Modifier = Modifier, part: Int = 50) {
     val strings = SheafTheme.strings
     // Null while looking; an empty path when this device doesn't have the file (it hasn't synced yet).
     val path by produceState<String?>(null, kind.attachment, tools.arrived) { value = tools.attachmentPath(kind.attachment).orEmpty() }
@@ -211,7 +219,7 @@ private fun PictureCell(block: Block, kind: BlockKind.Image, tools: PictureTools
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .hoverable(hover)
-            .clickable(role = Role.Image, onClickLabel = strings.openPicture) { tools.open(block) }
+            .clickable(role = Role.Image, onClickLabel = strings.openPicture) { if (tools.sizing.id == block.id) tools.sizing.end() else tools.open(block) }
             .then(if (tools.readOnly) Modifier else Modifier.carried(block, tools, onHeld = { held = it }, onMenu = { menu = true }))
             .semantics {
                 contentDescription = block.text.ifBlank { strings.picture }
@@ -257,7 +265,7 @@ private fun PictureCell(block: Block, kind: BlockKind.Image, tools: PictureTools
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Rounded.MoreHoriz, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) }
             }
-            BlockMenu(tools.controller, block, expanded = menu, among = among, onCaption = { tools.caption(block) }) { menu = false }
+            BlockMenu(tools.controller, block, expanded = menu, among = among, onCaption = { tools.caption(block) }, onSize = { tools.sizing.begin(block, part) }) { menu = false }
         }
     }
 }
@@ -335,6 +343,12 @@ private fun Modifier.carried(block: Block, tools: PictureTools, onHeld: (Boolean
 @Composable
 internal fun rememberAspects(blocks: List<Block>, attachmentPath: suspend (String) -> String?, arrived: Int): Map<String, Float> {
     val wanted = remember(blocks) { blocks.mapNotNullTo(LinkedHashSet()) { (it.kind as? BlockKind.Image)?.attachment } }
+    return rememberShapes(wanted, attachmentPath, arrived)
+}
+
+/** The same for the pictures [wanted] by their attachments. */
+@Composable
+internal fun rememberShapes(wanted: Collection<String>, attachmentPath: suspend (String) -> String?, arrived: Int): Map<String, Float> {
     LaunchedEffect(wanted, arrived) {
         val missing = wanted.filter { it !in KnownAspects }
         if (missing.isEmpty()) return@LaunchedEffect

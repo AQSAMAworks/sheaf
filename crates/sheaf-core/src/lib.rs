@@ -26,8 +26,8 @@ mod table;
 mod tags;
 
 pub use backup::{RestorePlan, Restored};
-pub use block::{Block, BlockKind, Span};
-pub use details::NoteDetails;
+pub use block::{Block, BlockKind, MAX_LIST_NUMBER, PICTURE_WIDTHS, PictureSide, Span};
+pub use details::{MAX_COVERS, NoteDetails};
 pub use doc::{Caret, NoteDoc, UNDO_MERGE_MS};
 pub use drawing::{
     CANVAS_WIDTH, InkColor, InkTool, MAX_HEIGHT, MIN_HEIGHT, Stroke, drawing_height,

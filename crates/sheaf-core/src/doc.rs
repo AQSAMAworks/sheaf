@@ -915,7 +915,11 @@ fn text_of(meta: &LoroMap) -> Result<LoroText, SheafError> {
 fn continuation(kind: &BlockKind) -> BlockKind {
     match kind {
         BlockKind::Bullet => BlockKind::Bullet,
-        BlockKind::Numbered => BlockKind::Numbered,
+        // It counts on from the one before it.
+        BlockKind::Numbered { .. } => BlockKind::Numbered {
+            start: None,
+            goes_on: false,
+        },
         BlockKind::Todo { .. } => BlockKind::Todo { checked: false },
         BlockKind::Quote => BlockKind::Quote,
         _ => BlockKind::Paragraph,
