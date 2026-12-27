@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.PostAdd
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RestoreFromTrash
@@ -120,11 +122,12 @@ import app.sheaf.core.model.TodoItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import app.sheaf.core.designsystem.motion.squish
+import app.sheaf.feature.notes.map.PhoneMap
 
 // What floats over a phone's list: round buttons at the top, and under the thumb a dock that answers a tap, a hold and
 // a slide. The list runs the whole height behind them and fades out at both ends.
 
-/** The view behind a place in the dock; null for search, which opens over the list. */
+/** The view behind a place in the dock; null for search and the map, which open over the list. */
 internal val DockItem.view: NoteView?
     get() = when (this) {
         DockItem.Notes -> NoteView.All
@@ -133,7 +136,7 @@ internal val DockItem.view: NoteView?
         DockItem.Pinned -> NoteView.Pinned
         DockItem.Pictures -> NoteView.Pictures
         DockItem.Unfiled -> NoteView.Unfiled
-        DockItem.Search -> null
+        DockItem.Search, DockItem.Map -> null
     }
 
 internal fun DockItem.title(strings: SheafStrings): String = when (this) {
@@ -144,9 +147,15 @@ internal fun DockItem.title(strings: SheafStrings): String = when (this) {
     DockItem.Pictures -> strings.picturesView
     DockItem.Unfiled -> strings.notInFolder
     DockItem.Search -> strings.search
+    DockItem.Map -> strings.noteMap
 }
 
-internal fun DockItem.icon(selected: Boolean = false): ImageVector = view?.let { viewIcon(it, null, selected) } ?: Icons.Rounded.Search
+internal fun DockItem.icon(selected: Boolean = false): ImageVector = when (this) {
+    DockItem.Map -> mapIcon(selected)
+    else -> view?.let { viewIcon(it, null, selected) } ?: Icons.Rounded.Search
+}
+
+internal fun mapIcon(selected: Boolean = false): ImageVector = if (selected) Icons.Rounded.Hub else Icons.Outlined.Hub
 
 /** The create button stands apart, after the dock's own items; this is its place in the dock as it comes, for a screen that starts with its card open. */
 internal val DOCK_CREATE = DockLayout.Default.shown.size
@@ -260,7 +269,8 @@ internal fun DockFade(modifier: Modifier = Modifier) {
  * slides up onto a row and lets go: notes to pick up again ([resume]), the next to-dos (letting go on one ticks it, with
  * no note opened), recent searches, and the other ways to start. Notes is also where the person is, in a view that has
  * no place of its own here: in a folder it takes that folder's icon and name. [next] is what the calendar's card holds:
- * today's notes and the ones dated after it, with their days.
+ * today's notes and the ones dated after it, with their days. While the [map] is open over the list, its place is the one
+ * marked, search looks through it, and a tap on the list's own place, or on the map's again, closes it.
  */
 @Composable
 internal fun PhoneDock(
@@ -281,9 +291,10 @@ internal fun PhoneDock(
     onNewNote: (NewNoteKind) -> Unit,
     onTemplates: () -> Unit,
     modifier: Modifier = Modifier,
+    map: PhoneMap? = null,
 ) {
     val strings = SheafTheme.strings
-    val places = layout.shown
+    val places = layout.shown.filter { it != DockItem.Map || map != null }
     val here = places.firstOrNull { it.view == view }
     val left = remember(library) { library.sumOf { it.openTodos } }
     val tones = folderTones(folder)
@@ -341,6 +352,7 @@ internal fun PhoneDock(
                     PeekCard(strings.recentSearches, searches.map { words -> PeekRow(words, icon = Icons.Rounded.History) { state.search(words) } })
                 }
             }
+            DockItem.Map -> place(item) { null }
         }
     }
     val create = PeekNavItem(
@@ -368,10 +380,19 @@ internal fun PhoneDock(
         PeekNav(
             state = state.dock,
             items = items,
-            selected = places.indexOf(here ?: DockItem.Notes),
+            // The map has no place in a dock that is full; then none is marked while it is open.
+            selected = places.indexOf(if (map?.open == true) DockItem.Map else here ?: DockItem.Notes).takeIf { it >= 0 },
             onSelect = { index ->
                 val item = places.getOrNull(index)
-                if (item == null) onNewNote(NewNoteKind.Text) else item.view?.let(onView) ?: state.search("")
+                val mapped = map?.takeIf { it.open }
+                when {
+                    item == null -> onNewNote(NewNoteKind.Text)
+                    item == DockItem.Map -> if (mapped != null) mapped.onClose() else map?.onOpen?.invoke()
+                    item == DockItem.Search -> if (mapped != null) mapped.state.search() else state.search("")
+                    // Back to the list as it was left, and not to its top.
+                    mapped != null && item == (here ?: DockItem.Notes) -> mapped.onClose()
+                    else -> onView(item.view!!)
+                }
             },
             style = dockStyle().copy(itemPadding = dockPadding(places.size), itemGap = if (places.size > 4) 2.dp else 4.dp),
             holdLabel = strings.peek,

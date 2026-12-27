@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.notes.map
+
+import androidx.compose.runtime.Immutable
+import app.sheaf.core.model.Folder
+import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.MapPlaces
+import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteLink
+import app.sheaf.core.model.NoteSummary
+import app.sheaf.core.model.RelatedNotes
+
+// The map of the library: every note a small sheet of paper, lying on the island of its folder. Lengths here are the map's own
+// units, which are dp while the map is at its natural size.
+
+internal const val SHEET_WIDTH = 132f
+internal const val SHEET_HEIGHT = 92f
+
+/** How far an island's shore is from the sheets nearest it. */
+internal const val SHORE = 34f
+
+/** What an island stands for. [key] names it among the kept places. */
+@Immutable
+internal sealed interface IslandKind {
+    val key: String
+
+    data class InFolder(val folder: Folder) : IslandKind {
+        override val key: String get() = "folder:${folder.id.value}"
+    }
+
+    /** Notes in no folder with this hashtag. */
+    data class Tagged(val tag: String) : IslandKind {
+        override val key: String get() = "tag:${tag.lowercase()}"
+    }
+
+    /** Notes in no folder that link to one another, called after the one the others gather around. */
+    data class Around(val note: NoteId) : IslandKind {
+        override val key: String get() = "around:${note.value}"
+    }
+
+    /** The rest. */
+    data object Loose : IslandKind {
+        override val key: String get() = "loose"
+    }
+}
+
+/** One note on the map: its middle, and how far it lies askew, in degrees. */
+@Immutable
+internal class MapSheet(val note: NoteSummary, val island: Int, val x: Float, val y: Float, val tilt: Float, val links: Int)
+
+/** An island: its [sheets] by their place in [NoteMap.sheets], and its shore as the corners a smooth line runs past. */
+@Immutable
+internal class MapIsland(val kind: IslandKind, val x: Float, val y: Float, val sheets: List<Int>, val shore: List<Float>) {
+    val left = xs(shore).min() - SHORE
+    val right = xs(shore).max() + SHORE
+    val top = ys(shore).min() - SHORE
+    val bottom = ys(shore).max() + SHORE
+
+    /** Where the threads to other islands end. */
+    val middleX get() = (left + right) / 2
+    val middleY get() = (top + bottom) / 2
+
+    fun holds(x: Float, y: Float): Boolean {
+        if (x < left || x > right || y < top || y > bottom) return false
+        var inside = false
+        var j = shore.size - 2
+        for (i in shore.indices step 2) {
+            val (xi, yi, xj, yj) = floatArrayOf(shore[i], shore[i + 1], shore[j], shore[j + 1])
+            if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+            // The shore is that much further out than the sheets' corners.
+            if (distanceToLine(x, y, xi, yi, xj, yj) < SHORE) return true
+            j = i
+        }
+        return inside
+    }
+
+    private fun xs(of: List<Float>) = of.filterIndexed { i, _ -> i % 2 == 0 }
+
+    private fun ys(of: List<Float>) = of.filterIndexed { i, _ -> i % 2 == 1 }
+}
+
+/** A link between two sheets, or two that link to each other: [link] goes from [a] to [b], [back] the other way. */
+@Immutable
+internal class MapThread(val a: Int, val b: Int, val link: NoteLink?, val back: NoteLink?)
+
+/** Two sheets that look related and have no link. */
+@Immutable
+internal class MapHint(val a: Int, val b: Int, val related: RelatedNotes)
+
+/** The threads between two islands as one, for seeing them from afar. */
+@Immutable
+internal class MapBridge(val a: Int, val b: Int, val threads: Int)
+
+/** Everything that lies on the map. It is worked out once when notes change and only drawn after that. */
+@Immutable
+internal class NoteMap(
+    val sheets: List<MapSheet>,
+    val islands: List<MapIsland>,
+    val threads: List<MapThread>,
+    val hints: List<MapHint>,
+    val places: MapPlaces,
+) {
+    private val index = HashMap<NoteId, Int>(sheets.size * 2).also { all -> sheets.forEachIndexed { i, sheet -> all[sheet.note.id] = i } }
+
+    val bridges: List<MapBridge> = threads
+        .mapNotNull { thread ->
+            val (a, b) = sheets[thread.a].island to sheets[thread.b].island
+            if (a == b) null else minOf(a, b) to maxOf(a, b)
+        }
+        .groupingBy { it }.eachCount()
+        .map { (ends, count) -> MapBridge(ends.first, ends.second, count) }
+
+    /** The sheets by how much they stand for: what someone pinned, then what the most links meet at, then what is newest. */
+    val landmarks: List<Int> = sheets.indices.sortedWith(
+        compareByDescending<Int> { (if (sheets[it].note.pinned) 6 else 0) + sheets[it].links }.thenByDescending { sheets[it].note.updatedAt },
+    )
+
+    /** Each sheet's place among the landmarks of its own island, 0 the first. */
+    val ranks: IntArray = IntArray(sheets.size).also { ranks ->
+        val met = IntArray(islands.size)
+        for (i in landmarks) ranks[i] = met[sheets[i].island]++
+    }
+
+    private val threadsOf: List<List<MapThread>> = List(sheets.size) { ArrayList<MapThread>(2) }.also { of ->
+        threads.forEach { of[it.a] += it; of[it.b] += it }
+    }
+    private val hintsOf: List<List<MapHint>> = List(sheets.size) { ArrayList<MapHint>(0) }.also { of ->
+        hints.forEach { of[it.a] += it; of[it.b] += it }
+    }
+
+    fun find(id: NoteId?): Int? = id?.let(index::get)
+
+    fun threads(sheet: Int): List<MapThread> = threadsOf[sheet]
+
+    fun hints(sheet: Int): List<MapHint> = hintsOf[sheet]
+
+    /** The room [some] sheets take, or all of them, with their names under them; null when there are none. */
+    fun bounds(some: Collection<Int> = sheets.indices.toList()): MapBounds? = MapBounds.around(some.map { sheets[it] })
+
+    companion object {
+        val Empty = NoteMap(emptyList(), emptyList(), emptyList(), emptyList(), MapPlaces())
+    }
+}
+
+@Immutable
+internal data class MapBounds(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    val width get() = right - left
+    val height get() = bottom - top
+
+    companion object {
+        fun around(sheets: List<MapSheet>): MapBounds? = if (sheets.isEmpty()) {
+            null
+        } else {
+            MapBounds(
+                sheets.minOf { it.x } - SHEET_WIDTH * 0.75f,
+                // An island's name stands over it, a sheet's under it.
+                sheets.minOf { it.y } - SHEET_HEIGHT * 1.4f,
+                sheets.maxOf { it.x } + SHEET_WIDTH * 0.75f,
+                sheets.maxOf { it.y } + SHEET_HEIGHT * 1.1f,
+            )
+        }
+    }
+}
+
+private fun distanceToLine(x: Float, y: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
+    val dx = bx - ax
+    val dy = by - ay
+    val long = dx * dx + dy * dy
+    val t = if (long == 0f) 0f else (((x - ax) * dx + (y - ay) * dy) / long).coerceIn(0f, 1f)
+    return hypot(x - ax - t * dx, y - ay - t * dy)
+}
+
+internal fun hypot(x: Float, y: Float): Float = kotlin.math.sqrt(x * x + y * y)
+
+/** Which island each of [notes] is on, in the order of [notes]. */
+internal class Islands(val kinds: List<IslandKind>, val of: IntArray)
+
+/** With this many notes in no folder, they are worth telling apart. */
+private const val LOOSE_MANY = 9
+private const val TAG_LEAST = 3
+private const val AROUND_LEAST = 4
+
+/**
+ * Gives every note its island: its folder's, or for one in no folder that of a hashtag several of them have, or that of the
+ * notes it is linked with. So a library without a single folder still falls into places with names. [before] is where they
+ * were: a note stays on its island as long as there is a reason to be on it.
+ */
+internal fun islandsOf(notes: List<NoteSummary>, folders: List<Folder>, links: List<NoteLink>, before: MapPlaces): Islands {
+    val byId = folders.associateBy { it.id }
+    val kinds = LinkedHashMap<String, IslandKind>()
+    val of = arrayOfNulls<IslandKind>(notes.size)
+    val loose = ArrayList<Int>()
+    notes.forEachIndexed { i, note ->
+        val folder = note.folder?.let(byId::get)
+        if (folder == null) loose += i else of[i] = IslandKind.InFolder(folder)
+    }
+    if (loose.size >= LOOSE_MANY) {
+        // By hashtag: a note with several goes with the one most of them share, unless it lay with another of its tags.
+        val counts = HashMap<String, Int>()
+        val written = HashMap<String, String>()
+        for (i in loose) for (tag in notes[i].tags) {
+            counts[tag.lowercase()] = (counts[tag.lowercase()] ?: 0) + 1
+            written.getOrPut(tag.lowercase()) { tag }
+        }
+        fun tagOf(i: Int): String? {
+            val its = notes[i].tags.map { it.lowercase() }.filter { counts.getValue(it) >= TAG_LEAST }
+            val was = before.notes[notes[i].id]?.island?.removePrefix("tag:")
+            return its.firstOrNull { it == was } ?: its.maxWithOrNull(compareBy<String> { counts.getValue(it) }.thenByDescending { it })
+        }
+        val tagged = loose.mapNotNull { i -> tagOf(i)?.let { i to it } }.groupBy({ it.second }, { it.first }).filterValues { it.size >= TAG_LEAST }
+        for ((tag, held) in tagged) for (i in held) of[i] = IslandKind.Tagged(written.getValue(tag))
+        around(notes, loose.filter { of[it] == null }, links, before).forEach { (i, note) -> of[i] = IslandKind.Around(note) }
+    }
+    val order = folders.map { "folder:${it.id.value}" }
+    for (i in notes.indices) (of[i] ?: IslandKind.Loose).let { kinds.getOrPut(it.key) { it } }
+    // The folders in their own order, then the rest as they are met, and what is loose last.
+    val sorted = kinds.values.sortedBy { kind ->
+        when (kind) {
+            is IslandKind.InFolder -> order.indexOf(kind.key)
+            IslandKind.Loose -> Int.MAX_VALUE
+            else -> order.size
+        }
+    }
+    val number = sorted.withIndex().associate { (n, kind) -> kind.key to n }
+    return Islands(sorted, IntArray(notes.size) { number.getValue((of[it] ?: IslandKind.Loose).key) })
+}
+
+/** The notes among [loose] that are linked into groups, each with the note its group gathers around. */
+private fun around(notes: List<NoteSummary>, loose: List<Int>, links: List<NoteLink>, before: MapPlaces): Map<Int, NoteId> {
+    val index = loose.associateBy { notes[it].id }
+    val near = HashMap<Int, LinkedHashSet<Int>>()
+    for (link in links) {
+        val a = index[link.from] ?: continue
+        val b = index[link.to] ?: continue
+        near.getOrPut(a, ::LinkedHashSet) += b
+        near.getOrPut(b, ::LinkedHashSet) += a
+    }
+    if (near.isEmpty()) return emptyMap()
+    // Each starts as a group of its own, or in the one it was in, and joins the one most of its links are in, a few times over.
+    val group = HashMap<Int, Int>()
+    val kept = HashSet<Int>()
+    for (i in near.keys) {
+        val was = before.notes[notes[i].id]?.island?.takeIf { it.startsWith("around:") }?.removePrefix("around:")?.let { index[NoteId(it)] }
+        if (was != null && was in near) {
+            group[i] = was
+            kept += i
+        } else {
+            group[i] = i
+        }
+    }
+    val turns = near.keys.sortedWith(compareByDescending<Int> { near.getValue(it).size }.thenBy { notes[it].id.value })
+    repeat(8) {
+        var moved = false
+        for (i in turns) {
+            if (i in kept && near.getValue(i).any { group[it] == group[i] }) continue
+            val votes = HashMap<Int, Int>()
+            for (other in near.getValue(i)) votes[group.getValue(other)] = (votes[group.getValue(other)] ?: 0) + 1 + near.getValue(other).size
+            val best = votes.entries.maxWith(compareBy<Map.Entry<Int, Int>> { it.value }.thenByDescending { it.key }).key
+            if (best != group[i]) {
+                group[i] = best
+                moved = true
+            }
+        }
+        if (!moved) return@repeat
+    }
+    val result = HashMap<Int, NoteId>()
+    for ((was, held) in group.entries.groupBy({ it.value }, { it.key })) {
+        if (held.size < AROUND_LEAST) continue
+        val hub = held.firstOrNull { it == was && it in kept } ?: held.maxWith(compareBy<Int> { near.getValue(it).size }.thenByDescending { notes[it].id.value })
+        for (i in held) result[i] = notes[hub].id
+    }
+    return result
+}
+
+/** The folder a folder is inside, for islands that belong near each other. */
+internal fun parentOf(kind: IslandKind): FolderId? = (kind as? IslandKind.InFolder)?.folder?.parent

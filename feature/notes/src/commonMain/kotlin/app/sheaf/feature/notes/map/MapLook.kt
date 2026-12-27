@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.feature.notes.map
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
+import app.sheaf.core.designsystem.FolderColor
+import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.folderTones
+import app.sheaf.core.designsystem.noteWash
+import app.sheaf.core.model.NoteSummary
+import app.sheaf.feature.notes.noteName
+import app.sheaf.feature.notes.rowPreview
+import app.sheaf.feature.notes.washColor
+
+/** What an island is called. */
+internal fun IslandKind.title(map: NoteMap, strings: SheafStrings): String = when (this) {
+    is IslandKind.InFolder -> folder.name
+    is IslandKind.Tagged -> "#$tag"
+    is IslandKind.Around -> map.find(note)?.let { strings.around(noteName(map.sheets[it].note, strings)) } ?: strings.noFolder
+    // With no folder and no hashtag anywhere, there is nothing they are outside of.
+    IslandKind.Loose -> if (map.islands.size == 1) strings.allNotes else strings.noFolder
+}
+
+/** The words of [note] a sheet and a card show; a locked note's say only that it is locked. */
+internal fun mapWords(note: NoteSummary, strings: SheafStrings): String =
+    if (note.details.locked) strings.lockedPreview else rowPreview(note.underHeadline, note.tags).trim()
+
+/**
+ * The colour of each island: its folder's own, and for one without, the first of the ten that no other has. It comes from the
+ * island's name among the kept places and not from its order, so a new folder doesn't repaint the others.
+ */
+internal fun islandColors(kinds: List<IslandKind>): List<FolderColor?> {
+    val used = HashSet<FolderColor>()
+    val result = arrayOfNulls<FolderColor>(kinds.size)
+    kinds.forEachIndexed { i, kind -> (kind as? IslandKind.InFolder)?.let { FolderColor.of(it.folder.color) }?.let { result[i] = it; used += it } }
+    kinds.forEachIndexed { i, kind ->
+        if (result[i] != null || kind == IslandKind.Loose) return@forEachIndexed
+        val all = FolderColor.entries
+        val first = (kind.key.fold(7) { hash, c -> hash * 31 + c.code } and Int.MAX_VALUE) % all.size
+        result[i] = (0 until all.size).map { all[(first + it * 3) % all.size] }.firstOrNull { it !in used }?.also { used += it } ?: all[first]
+    }
+    return result.toList()
+}
+
+private fun ColorScheme.look(color: FolderColor?, plain: IslandLook): IslandLook =
+    if (color == null) plain else folderTones(color).let { IslandLook(ground = it.container, ink = it.accent, dot = it.accent) }
+
+@Composable
+internal fun rememberMapLook(map: NoteMap): MapLook {
+    val scheme = MaterialTheme.colorScheme
+    val extras = SheafTheme.extras
+    val strings = SheafTheme.strings
+    val label = MaterialTheme.typography.bodyMedium
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val lock = rememberVectorPainter(Icons.Rounded.Lock)
+    // Few colours on many notes, so each wash is made once.
+    val washes = remember(map) { map.sheets.mapNotNullTo(LinkedHashSet()) { washColor(it.note) }.toList() }
+    val washed = washes.associateWith { color -> key(color) { noteWash(color) } }
+    return remember(map, scheme, extras, strings, label, rtl, lock, washed) {
+        val dark = scheme.surface.luminance() < 0.5f
+        val plain = IslandLook(
+            ground = scheme.onSurface.copy(alpha = if (dark) 0.12f else 0.09f).compositeOver(extras.ground),
+            ink = scheme.onSurfaceVariant,
+            dot = scheme.outline,
+        )
+        fun lookOf(map: NoteMap): MapLook = MapLook(
+            map = map,
+            ground = extras.ground,
+            paper = extras.listContainer,
+            ink = scheme.onSurface,
+            quietInk = scheme.onSurfaceVariant,
+            line = scheme.onSurface.copy(alpha = if (dark) 0.22f else 0.14f).compositeOver(extras.listContainer),
+            accent = scheme.primary,
+            onAccent = scheme.onPrimary,
+            fresh = if (dark) scheme.primary else scheme.primary.copy(alpha = 0.72f).compositeOver(Color.White),
+            plain = plain,
+            islands = islandColors(map.islands.map { it.kind }).map { scheme.look(it, plain) },
+            papers = map.sheets.map { sheet -> washColor(sheet.note)?.let(washed::get) },
+            islandNames = map.islands.map { it.kind.title(map, strings) },
+            names = map.sheets.map { noteName(it.note, strings) },
+            words = map.sheets.map { mapWords(it.note, strings) },
+            label = label.copy(fontSize = 12.5.sp, lineHeight = 16.sp, textAlign = TextAlign.Center, textDirection = TextDirection.Content),
+            dark = dark,
+            rtl = rtl,
+            now = nowMs(),
+            lock = lock,
+            of = ::lookOf,
+        )
+        lookOf(map)
+    }
+}

@@ -3,6 +3,8 @@ package app.sheaf.core.engine
 
 import app.sheaf.core.model.InkOnBlock
 import app.sheaf.core.model.NoteDetails
+import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.PlacedLink
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
@@ -135,6 +137,15 @@ interface NoteDocument : AutoCloseable {
     fun addStyle(id: BlockId, start: Int, end: Int, style: TextStyle)
 
     fun removeStyle(id: BlockId, start: Int, end: Int, style: TextStyle)
+
+    /**
+     * Links this note to [target], called [title]: on the first words here that say it and aren't linked yet, or else on
+     * a line of its own at the end. One undo step.
+     */
+    fun linkNote(target: NoteId, title: String): PlacedLink
+
+    /** Takes back what [linkNote] placed. False when something was written over it since, and it stays. */
+    fun unlinkNote(target: NoteId, placed: PlacedLink): Boolean
 
     /** Enter at [offset]. */
     fun splitBlock(id: BlockId, offset: Int): Caret

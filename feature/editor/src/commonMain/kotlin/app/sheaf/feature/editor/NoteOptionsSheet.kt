@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.Toc
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -95,6 +96,7 @@ internal class NoteActions(
     val find: () -> Unit = {},
     val goTo: (BlockId) -> Unit = {},
     val move: (() -> Unit)? = null,
+    val map: (() -> Unit)? = null,
     val duplicate: (() -> Unit)? = null,
     val copyMarkdown: () -> Unit = {},
     val clearInk: (() -> Unit)? = null,
@@ -144,6 +146,7 @@ internal fun NoteOptionsSheet(
                     add(Entry(Icons.Rounded.Search, strings.findInNote) { leave(actions.find) })
                     if (headings.isNotEmpty()) add(Entry(Icons.AutoMirrored.Rounded.Toc, strings.contents, headings.size.toString()) { outline = !outline })
                     actions.move?.let { add(Entry(Icons.AutoMirrored.Rounded.DriveFileMove, strings.moveToFolder, folder?.name ?: strings.noFolder) { leave(it) }) }
+                    actions.map?.let { add(Entry(Icons.Outlined.Hub, strings.showOnNoteMap) { leave(it) }) }
                     actions.duplicate?.let { add(Entry(Icons.Rounded.LibraryAdd, strings.duplicate) { leave(it) }) }
                     add(Entry(Icons.Rounded.ContentCopy, strings.copyAsMarkdown) { leave(actions.copyMarkdown) })
                     actions.clearInk?.let { add(Entry(Icons.Rounded.DeleteSweep, strings.clearInk) { leave(it) }) }

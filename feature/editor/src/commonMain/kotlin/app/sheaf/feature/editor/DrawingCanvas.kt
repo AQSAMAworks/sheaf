@@ -95,6 +95,7 @@ import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.step
+import app.sheaf.core.designsystem.keepsPinch
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.DrawingCanvas
@@ -303,6 +304,7 @@ private fun Paper(controller: EditorController, id: BlockId, strokes: List<Strok
             Modifier
                 .fillMaxSize()
                 .claimsPage()
+                .keepsPinch()
                 .pointerInput(id) {
                     awaitPointerEventScope {
                         while (true) {

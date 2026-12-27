@@ -16,6 +16,8 @@ mod ink;
 mod library;
 #[path = "links.rs"]
 mod links;
+#[path = "map.rs"]
+mod map;
 #[path = "markdown.rs"]
 mod markdown;
 #[path = "media.rs"]

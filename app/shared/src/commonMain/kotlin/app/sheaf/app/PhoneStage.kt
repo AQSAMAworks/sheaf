@@ -178,8 +178,8 @@ internal class PhoneStage(start: DetailKey?) {
         drop()
     }
 
-    /** A Back gesture in a note, 0 to 1: the page shrinks towards its card under the finger. [go] takes it from there. */
-    suspend fun drag(back: Float) {
+    /** A Back gesture in a note, 0 to 1, or two fingers pinching it: the page shrinks towards its card under them. [go] takes it from there. */
+    suspend fun drag(back: Float, reach: Float = NOTE_BACK_REACH) {
         val from = shown as? DetailKey.Note ?: return
         if (phase != Phase.Moving) {
             cards.covered = false
@@ -187,7 +187,7 @@ internal class PhoneStage(start: DetailKey?) {
             phase = Phase.Moving
             origin?.lifted = true
         }
-        progress.snapTo(1f - back * NOTE_BACK_REACH)
+        progress.snapTo(1f - back * reach)
     }
 
     private fun rest() {
@@ -235,6 +235,9 @@ internal class PhoneStage(start: DetailKey?) {
 
 /** How far a whole Back gesture winds the way into a note back; the rest runs once the finger lets go. */
 private const val NOTE_BACK_REACH = 0.3f
+
+/** A whole pinch takes the page nearly down to its sheet on the map. */
+internal const val NOTE_PINCH_REACH = 0.85f
 
 @Composable
 internal fun PhoneScreens(stage: PhoneStage, list: @Composable () -> Unit, page: @Composable (DetailKey) -> Unit) {

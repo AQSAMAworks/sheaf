@@ -6,6 +6,7 @@ import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.LibraryCounts
+import app.sheaf.core.model.MapPlaces
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteView
@@ -16,6 +17,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
@@ -110,6 +113,52 @@ class NoteRepositoryTest {
         notes.arrange(a, after = null, before = b)
         notes.restore(c)
         assertEquals(listOf("A", "B", "C"), order())
+    }
+
+    @Test
+    fun aLinkMadeFromOutsideShowsInAnOpenNoteAndIsTakenBack() = runTest {
+        val notes = repository()
+        val trip = notes.importMarkdown("# Trip\n\nPack light.")
+        val plan = notes.importMarkdown("# Plan\n\nBook the trip first.")
+        assertTrue(notes.links.first().isEmpty())
+        val editor = notes.open(plan)
+        val placed = assertNotNull(notes.linkNotes(plan, trip, "Trip"))
+        assertFalse(placed.added)
+        assertEquals("trip", editor.content.value.blocks.single().spans[1].text, "an open editor shows it at once")
+        val link = notes.links.first().single()
+        assertEquals(plan to trip, link.from to link.to)
+        assertEquals("Book the trip first.", link.snippet)
+        assertEquals("trip", link.snippet.substring(link.link))
+        assertTrue(notes.unlinkNotes(plan, trip, placed))
+        assertTrue(notes.links.first().isEmpty())
+        editor.close()
+
+        // With no such words, a line of its own; written over since, it stays.
+        val added = assertNotNull(notes.linkNotes(trip, plan, "Plan"))
+        assertTrue(added.added)
+        assertTrue("[Plan](sheaf://note/${plan.value})" in notes.exportMarkdown(trip))
+        val again = notes.open(trip)
+        again.edit { insertText(added.block, 0, "The ") }
+        again.close()
+        assertFalse(notes.unlinkNotes(trip, plan, added))
+        assertEquals(1, notes.links.first().size)
+
+        assertNull(notes.linkNotes(trip, plan, " "), "a note without a name can't be linked to")
+        notes.deleteForever(plan)
+        assertNull(notes.linkNotes(trip, plan, "Plan"))
+        assertFalse(notes.unlinkNotes(plan, trip, placed))
+    }
+
+    @Test
+    fun theMapIsKeptOnThisDeviceAndTouchesNoNote() = runTest {
+        val notes = repository()
+        val id = notes.importMarkdown("# Trip")
+        val before = notes.notes.first()
+        assertEquals(MapPlaces(), notes.mapPlaces())
+        val places = MapPlaces(mapOf("folder:one two" to MapPlaces.Spot(-120f, 40f), "loose" to MapPlaces.Spot(0f, 7f)), mapOf(id to MapPlaces.Sheet("loose", -3f, 9f)))
+        notes.keepMapPlaces(places)
+        assertEquals(places, repository().mapPlaces(), "it is there the next time")
+        assertEquals(before, notes.notes.first())
     }
 
     @Test

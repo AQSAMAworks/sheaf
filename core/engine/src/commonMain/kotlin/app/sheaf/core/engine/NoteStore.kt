@@ -11,6 +11,8 @@ import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryCounts
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteLink
+import app.sheaf.core.model.RelatedNotes
 import app.sheaf.core.model.Restored
 import app.sheaf.core.model.RestorePlan
 import app.sheaf.core.model.FolderState
@@ -169,6 +171,15 @@ interface NoteStore : AutoCloseable {
      * recently changed for an empty query. Trashed and untitled notes and [exclude] are left out.
      */
     fun linkTargets(query: String, exclude: NoteId, limit: Int): List<NoteSummary>
+
+    /** Every link from one note to another where neither is in the trash, each pair and direction once. */
+    fun noteLinks(): List<NoteLink>
+
+    /**
+     * Notes with no link between them that look related, the surest first and at most [perNote] of them for any one note:
+     * one says the other's title, or they share words and hashtags that few others have. It reads the whole library.
+     */
+    fun relatedNotes(perNote: Int): List<RelatedNotes>
 
     /** Moves a note to the trash. One already there keeps the time it went, so its retention doesn't restart. */
     fun trashNote(id: NoteId)

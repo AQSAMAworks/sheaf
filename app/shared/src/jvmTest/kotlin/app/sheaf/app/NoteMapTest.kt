@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.sheaf.app
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.percentOffset
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeLeft
+import app.sheaf.core.designsystem.EnglishStrings
+import app.sheaf.core.model.Experiment
+import app.sheaf.core.model.NoteId
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** What the walks over the map have in common. */
+@OptIn(ExperimentalTestApi::class)
+internal abstract class MapWalk {
+    internal val s = EnglishStrings
+
+    internal fun ComposeUiTest.there(tag: String) = onAllNodesWithTag(tag).fetchSemanticsNodes(false).isNotEmpty()
+
+    internal fun ComposeUiTest.rest() {
+        settleUi()
+        mainClock.advanceTimeBy(600)
+        settleUi()
+    }
+
+    internal fun ComposeUiTest.openMap() {
+        onNodeWithTag("dock:map").performClick()
+        rest()
+    }
+
+    internal fun sheet(id: NoteId) = "map-sheet:${id.value}"
+
+    internal fun ComposeUiTest.choose(id: NoteId) {
+        onNodeWithTag(sheet(id)).performSemanticsAction(SemanticsActions.OnClick)
+        rest()
+    }
+
+    internal fun ComposeUiTest.placeOf(id: NoteId) = onNodeWithTag(sheet(id)).fetchSemanticsNode().boundsInRoot
+
+    internal fun ComposeUiTest.nextCard() {
+        onNodeWithTag("map-cards").performTouchInput { swipeLeft(right - 40f, left + 40f, 180) }
+        rest()
+    }
+
+    internal fun ComposeUiTest.tapCard() {
+        onNodeWithTag("map-cards").performTouchInput { click(percentOffset(0.4f, 0.45f)) }
+        rest()
+    }
+
+    internal fun ComposeUiTest.inNote() = onAllNodes(hasContentDescription(s.backToNotes)).fetchSemanticsNodes(false).isNotEmpty()
+
+    internal fun ComposeUiTest.leaveNote() {
+        onAllNodes(hasContentDescription(s.backToNotes)).onFirst().performClick()
+        rest()
+    }
+
+    internal fun ComposeUiTest.escape() {
+        onAllNodes(isRoot()).onFirst().performKeyInput { pressKey(Key.Escape) }
+        rest()
+    }
+}
+
+/** The map of the notes, walked through with a finger: in from the list, to a note and its neighbours, and all the way back. */
+@OptIn(ExperimentalTestApi::class)
+internal class NoteMapTest : MapWalk() {
+    @Test
+    fun aNoteOpenedFromTheMapComesBackToTheSamePlace() = MapLibrary.of().let { library ->
+        library.app.run {
+            onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Draft 3"))
+            settleUi()
+            val row = onAllNodes(hasText("Draft 3")).onFirst().fetchSemanticsNode().boundsInRoot
+            openMap()
+            assertTrue(there("map-close") && !there("map-home"), "it opens on the whole map")
+            val project = library.ids[7]
+            choose(project)
+            assertTrue(there("map-cards") && there("map-home"))
+            // Once round to the first neighbour, whose card says why it is one.
+            nextCard()
+            onNodeWithText(s.neighbourAt(1, 6)).assertExists()
+            val at = placeOf(project)
+            tapCard()
+            assertTrue(inNote())
+            leaveNote()
+            assertTrue(!inNote() && there("map-cards"), "back on the map")
+            onNodeWithText(s.neighbourAt(1, 6)).assertExists()
+            assertEquals(at, placeOf(project), "nothing moved")
+            onNodeWithTag("map-close").performClick()
+            rest()
+            assertFalse(there("map-close"))
+            assertEquals(row, onAllNodes(hasText("Draft 3")).onFirst().fetchSemanticsNode().boundsInRoot, "the list is where it was left")
+        }
+    }
+
+    /** The same place in the dock closes it, and so does the list's own. */
+    @Test
+    fun theDockOpensAndClosesTheMap() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            openMap()
+            openMap()
+            assertFalse(there("map-close"))
+            openMap()
+            onNodeWithTag("dock:notes").performClick()
+            rest()
+            assertFalse(there("map-close"))
+        }
+    }
+
+    @Test
+    fun twoFingersOnTheListLeadToTheMapAndTwoFingersIntoANote() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            val root = onAllNodes(isRoot()).onFirst()
+            // A little, and it goes back.
+            root.performTouchInput { pinch(center + Offset(-80f, -60f), center + Offset(-72f, -54f), center + Offset(80f, 60f), center + Offset(72f, 54f), 200) }
+            rest()
+            assertFalse(there("map-close"), "a small pinch changes its mind")
+            root.performTouchInput { pinch(center + Offset(-120f, -120f), center + Offset(-20f, -20f), center + Offset(120f, 120f), center + Offset(20f, 20f), 300) }
+            rest()
+            assertTrue(there("map-close"))
+            assertFalse(inNote())
+            // On a note until it fills the page.
+            val note = library.ids[4]
+            choose(note)
+            repeat(3) {
+                if (inNote()) return@repeat
+                val at = placeOf(note).center
+                onNodeWithTag("note-map").performTouchInput { pinch(at + Offset(-30f, -20f), at + Offset(-110f, -90f), at + Offset(30f, 20f), at + Offset(110f, 90f), 300) }
+                rest()
+            }
+            assertTrue(inNote(), "zooming in opens the note")
+            onAllNodes(hasText(library.title(4))).onFirst().assertExists()
+            // And two fingers together lead out of it again, to its place.
+            root.performTouchInput { pinch(center + Offset(-120f, -160f), center + Offset(-15f, -20f), center + Offset(120f, 160f), center + Offset(15f, 20f), 300) }
+            rest()
+            keepShot("walk-pinchout")
+            assertTrue(!inNote() && there(sheet(note)) && there("map-cards"))
+        }
+    }
+
+    @Test
+    fun aSuggestedLinkIsMadeAndUndone() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            openMap()
+            choose(library.ids[7])
+            val links = runBlocking { library.app.notes.links.first() }.size
+            // What is only offered comes after what is linked.
+            repeat(6) { nextCard() }
+            onAllNodes(hasText(s.linkThem)).onLast().performClick()
+            rest()
+            keepShot("walk-link")
+            assertEquals(links + 1, runBlocking { library.app.notes.links.first() }.size)
+            onNodeWithText(s.undoAction).performClick()
+            rest()
+            assertEquals(links, runBlocking { library.app.notes.links.first() }.size)
+        }
+    }
+
+    /** Search and options close before the map does, and what was looked at before a search is looked at after it. */
+    @Test
+    fun whatIsOverTheMapClosesFirst() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            openMap()
+            onNodeWithTag("map-options").performClick()
+            rest()
+            onNodeWithText(s.offerLinks).assertExists()
+            escape()
+            assertTrue(there("map-close") && onAllNodes(hasText(s.offerLinks)).fetchSemanticsNodes().isEmpty())
+            onNodeWithTag("dock:search").performClick()
+            rest()
+            onNodeWithTag("map-search").performTextInput("Istanbul")
+            rest()
+            assertTrue(there("map-home"), "it goes to what was found")
+            escape()
+            keepShot("walk-search")
+            assertTrue(there("map-close") && !there("map-search") && !there("map-home"))
+            choose(library.ids[7])
+            escape()
+            keepShot("walk-escape")
+            assertTrue(there("map-close") && !there("map-cards"))
+            escape()
+            assertFalse(there("map-close"))
+        }
+    }
+}
+
+/** Ways to the map and out of it that aren't the dock, and what it says to a screen reader. */
+@OptIn(ExperimentalTestApi::class)
+internal class NoteMapWaysTest : MapWalk() {
+    /** Everything a finger does on the map has a name for a screen reader, and only what is in sight is read out. */
+    @Test
+    fun aScreenReaderFindsIslandsAndNotes() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            openMap()
+            val islands = onAllNodes(hasContentDescription(s.islandWithNotes("Work", 6), substring = true)).fetchSemanticsNodes()
+            assertTrue(islands.isNotEmpty(), "an island says its name and how many notes it has")
+            val mark = onNodeWithTag(sheet(library.ids[7])).fetchSemanticsNode()
+            assertTrue(mark.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { library.title(7) in it })
+            assertEquals(s.chooseOnMap, mark.config[SemanticsActions.OnClick].label)
+            val open = mark.config[SemanticsActions.CustomActions].single { it.label == s.openNote }
+            runOnUiThread { open.action() }
+            rest()
+            assertTrue(inNote())
+            assertFalse(there("map-close"), "under a note the map isn't read out")
+        }
+    }
+
+    /** A new note made on the map goes to the folder in sight, and lies there when it is left. */
+    @Test
+    fun aNoteMadeOnTheMapLandsOnTheIslandInSight() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            openMap()
+            choose(library.ids[4])
+            onAllNodes(hasContentDescription(s.newNote)).onFirst().performClick()
+            rest()
+            onAllNodes(hasSetTextAction()).onFirst().performTextInput("Ferry times")
+            rest()
+            leaveNote()
+            val made = library.app.all().single { it.title == "Ferry times" }
+            assertEquals(library.app.all().single { it.id == library.ids[4] }.folder, made.folder)
+            assertTrue(there(sheet(made.id)), "it is in sight")
+        }
+    }
+
+    /** From a note's own menu to its place, on a phone and beside a rail. */
+    @Test
+    fun aNoteIsShownOnTheMap() {
+        for (width in listOf(390, 1000)) MapLibrary.of(fill = 0).let { library ->
+            library.app.run(width = width, start = ShellStart(ShellRoute().open(library.ids[4]))) {
+                onAllNodes(hasContentDescription(s.moreActions)).onLast().performClick()
+                rest()
+                keepShot("walk-options-$width")
+                onNodeWithText(s.showOnNoteMap).performClick()
+                rest()
+                assertTrue(there(sheet(library.ids[4])), "$width")
+                assertEquals(width >= 600, inNote(), "beside a rail the note stays open")
+            }
+        }
+    }
+
+    /** Without the switch nothing of the map is there, and turning it off while it is open leads back to the list. */
+    @Test
+    fun onlyWithItsSwitch() = MapLibrary.of(fill = 0).let { library ->
+        library.app.run {
+            openMap()
+            runBlocking { library.app.settings.update { it.trying(Experiment.NoteMap, false) } }
+            rest()
+            assertFalse(there("map-close") || there("dock:map"))
+            onAllNodes(hasText(library.title(9))).onFirst().performClick()
+            rest()
+            keepShot("walk-off")
+            assertTrue(inNote() && !there("note-surroundings"))
+        }
+    }
+}

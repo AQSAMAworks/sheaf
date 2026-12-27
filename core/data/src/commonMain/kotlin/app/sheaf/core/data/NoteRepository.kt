@@ -14,8 +14,12 @@ import app.sheaf.core.model.Caret
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryCounts
+import app.sheaf.core.model.MapPlaces
 import app.sheaf.core.model.NoteId
+import app.sheaf.core.model.NoteLink
 import app.sheaf.core.model.NoteOrder
+import app.sheaf.core.model.PlacedLink
+import app.sheaf.core.model.RelatedNotes
 import app.sheaf.core.model.Restored
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.NoteSummary
@@ -212,6 +216,45 @@ class NoteRepository(
 
     /** Notes to offer as links in [from] while [query] is typed, closest titles first; the most recent when it is empty. */
     fun linkTargets(query: String, from: NoteId, limit: Int): Flow<List<NoteSummary>> = live { store.linkTargets(query, from, limit) }
+
+    /** Every link between two live notes, for the map, kept fresh as notes change. */
+    val links: Flow<List<NoteLink>> = shared { store.noteLinks() }
+
+    /**
+     * Notes that look related and aren't linked, the surest first, at most [perNote] of them for any one note. It reads the
+     * whole library, so it is asked for when it is wanted and not kept fresh.
+     */
+    suspend fun related(perNote: Int): List<RelatedNotes> = withContext(io) { store.relatedNotes(perNote) }
+
+    /**
+     * Links [from] to [to], called [name], from outside the note, and saves at once; an open editor shows it too. The first
+     * words that say the name take the link, or else a line at the note's end. Null when one of them has gone.
+     */
+    suspend fun linkNotes(from: NoteId, to: NoteId, name: String): PlacedLink? {
+        if (name.isBlank() || withContext(io) { store.note(from) == null || store.note(to) == null }) return null
+        return fromOutside(from) { linkNote(to, name) }
+    }
+
+    /** Undoes [linkNotes]. False when something was written over the link since, or the note has gone; then it stays. */
+    suspend fun unlinkNotes(from: NoteId, to: NoteId, placed: PlacedLink): Boolean {
+        if (withContext(io) { store.note(from) } == null) return false
+        return fromOutside(from) { unlinkNote(to, placed) }
+    }
+
+    /** Runs [change] in note [id] and saves it, whether or not an editor has it open. */
+    private suspend fun <R> fromOutside(id: NoteId, change: NoteDocument.() -> R): R {
+        val session = open(id)
+        try {
+            return session.edit(change).also { session.flush() }
+        } finally {
+            session.release()
+        }
+    }
+
+    /** Where the notes lay on this device's map when it was last drawn. */
+    suspend fun mapPlaces(): MapPlaces = withContext(io) { MapPlaces.decode(store.setting(MAP_PLACES)) }
+
+    suspend fun keepMapPlaces(places: MapPlaces) = withContext(io) { store.setSetting(MAP_PLACES, places.encode()) }
 
     suspend fun createNote(): NoteId =
         withContext(io) { store.createNote() }.also { id -> registry.withLock { createdHere += id }; changed() }
@@ -1012,6 +1055,9 @@ class NoteRepository(
     private companion object {
         /** Where this device's own order of its notes is kept, among its settings. */
         const val NOTE_ORDER = "note_order"
+
+        /** Where this device's map of the notes is kept, among its settings. */
+        const val MAP_PLACES = "map_places"
 
         /** How many lists [lastSeen] keeps: the one a person is in and those they are likely to go back to. */
         const val LISTS_SEEN = 4
