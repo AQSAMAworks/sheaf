@@ -107,15 +107,17 @@ class Passing(unittest.TestCase):
             self.assertNotEqual(first, commit("main.kt", "2"))
 
     def test_a_fork_cannot_say_that_something_passed(self):
-        def artifact(run, head, expired=False):
-            return {"expired": expired, "workflow_run": {"id": run, "repository_id": 1, "head_repository_id": head}}
+        with mock.patch.dict("os.environ", clear=True), mock.patch.object(ship.artifacts, "send") as send:
+            self.assertIsNone(ship.artifacts.passed("check-x"))
+            send.assert_not_called()
 
-        def asked(*artifacts):
-            with mock.patch.object(ship, "api", lambda *_, **__: {"artifacts": list(artifacts)}):
-                return ship.passed_run("me/app", "passed-check-x")
-
-        self.assertIsNone(asked(artifact(5, 2), artifact(6, 1, expired=True)))
-        self.assertEqual(7, asked(artifact(5, 2), artifact(7, 1)))
+    def test_downloads_only_what_the_store_offers(self):
+        link = f"{ship.artifacts.STORE}/v1/me/app/1/release/App.apk?key=k"
+        notes = [("Download App.apk", link), ("Download App.apk", "https://example.com/App.apk"),
+                 ("Download ../App.apk", link), (None, "A warning")]
+        answers = [{"jobs": [{"id": 5}]}, [{"title": title, "message": message} for title, message in notes]]
+        with mock.patch.object(ship, "api", side_effect=answers):
+            self.assertEqual([("App.apk", link)], list(ship.links("me/app", 1)))
 
 
 if __name__ == "__main__":

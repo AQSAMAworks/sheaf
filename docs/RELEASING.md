@@ -32,13 +32,20 @@ The release key is four repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_
 `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. What differs between the repositories is in `ship.toml` and
 `scripts/build-release.sh`.
 
+## Where builds are kept
+
+On Cloudflare, not in GitHub's artifacts, whose small quota the whole organization shares. `scripts/artifacts.py` puts
+them there. A run's page links each file, and the link downloads without signing in, on a phone too: treat it as private
+until it expires. Previews and what passing tests leave behind are gone after a day, reports of failures after three,
+and what a published release was built from after 14 days, its mapping after 90. [artifacts.md](artifacts.md) has the rest.
+
 ## How CI stays fast
 
 - The workspace, with its build folders, caches and toolchains, lives on a Blacksmith sticky disk. A run starts where
   the last one stopped and compiles what changed. Nothing depends on the disk: without it everything is made anew, which
   `test --force` does on purpose. Blacksmith drops a disk nobody used for a week.
-- A run that passes leaves an artifact named after a fingerprint of the files, without the documentation. Another run on
-  the same files, such as the merge of an up-to-date pull request, finds it and stops. Forks cannot leave one.
+- A run that passes leaves a note named after a fingerprint of the files, without the documentation. Another run on the
+  same files, such as the merge of an up-to-date pull request, finds it and stops. Forks cannot leave one.
 - To start over with an empty disk, change `-workspace-v1` to `-workspace-v2` in the workflows.
 
 Sheaf has no release key yet. Until the four secrets are set, releases are signed with the public preview key, which

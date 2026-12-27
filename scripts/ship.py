@@ -28,7 +28,10 @@ import sys
 import tempfile
 import time
 import tomllib
+import urllib.request
 from pathlib import Path
+
+import artifacts
 
 ROOT = Path(__file__).resolve().parents[1]
 FLEET = ("sheaf", "curiosity", "FAndroidTerminal")
@@ -103,16 +106,6 @@ def fingerprint(root, ignore=(), only=("*",)):
     return digest.hexdigest()[:32]
 
 
-def passed_run(repo, marker):
-    """The run that recorded a marker. A fork can upload any artifact it likes, so only this repository's count."""
-    found = api(f"repos/{repo}/actions/artifacts?name={marker}&per_page=30", allow_failure=True) or {}
-    for artifact in found.get("artifacts", []):
-        source = artifact.get("workflow_run") or {}
-        if not artifact["expired"] and source.get("head_repository_id") == source.get("repository_id"):
-            return source["id"]
-    return None
-
-
 def command_plan(args):
     """Decides which checks these exact files still need. A pull request's pass counts for the merge that follows."""
     repo = os.environ["GITHUB_REPOSITORY"]
@@ -120,11 +113,12 @@ def command_plan(args):
     emit(fingerprint=files)
     skipped = []
     for check in args.checks:
-        source = None if args.force else passed_run(repo, f"passed-{check}-{files}")
+        source = None if args.force else artifacts.passed(f"{check}-{files}")
         emit(**{check: source is None, f"{check}-run": source or ""})
         if source:
+            number = source.split("/")[0]
             skipped.append(f"- **{check}** already passed on exactly these files in "
-                           f"[run {source}](https://github.com/{repo}/actions/runs/{source})")
+                           f"[run {number}](https://github.com/{repo}/actions/runs/{number})")
     if skipped:
         summary("### Nothing changed since these passed\n\n" + "\n".join(skipped))
 
@@ -376,9 +370,21 @@ def finish(args, runs, download=False):
         for repo, number in runs.items():
             folder = Path(args.out) / repo.split("/")[1]
             folder.mkdir(parents=True, exist_ok=True)
-            gh("run", "download", number, "--repo", repo, "--pattern", "release-*", "--dir", folder)
-            for file in sorted(folder.rglob("*.apk")):
-                print(file)
+            for name, link in links(repo, number):
+                request = urllib.request.Request(link, headers={"User-Agent": "ship.py"})
+                with urllib.request.urlopen(request, timeout=120) as answer, open(folder / name, "wb") as file:
+                    shutil.copyfileobj(answer, file)
+                if name.endswith((".apk", ".aab")):
+                    print(folder / name)
+
+
+def links(repo, number):
+    """The files a run offers: `artifacts.py put` notes each on the run's page."""
+    for job in api(f"repos/{repo}/actions/runs/{number}/jobs?per_page=100")["jobs"]:
+        for note in api(f"repos/{repo}/check-runs/{job['id']}/annotations?per_page=100"):
+            name = (note["title"] or "").removeprefix("Download ")
+            if artifacts.NAME.fullmatch(name) and note["message"].startswith(f"{artifacts.STORE}/v1/"):
+                yield name, note["message"]
 
 
 def command_test(args):
