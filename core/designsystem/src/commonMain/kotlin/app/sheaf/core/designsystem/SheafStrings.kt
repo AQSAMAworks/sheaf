@@ -17,6 +17,7 @@ interface SheafStrings :
     MediaStrings,
     FrameStrings,
     LookStrings,
+    TodoStrings,
     MapStrings {
     /** The BCP 47 language this catalog speaks. */
     val language: String
@@ -657,6 +658,7 @@ object EnglishStrings :
     MediaStrings by EnglishMediaStrings,
     FrameStrings by EnglishFrameStrings,
     LookStrings by EnglishLookStrings,
+    TodoStrings by EnglishTodoStrings,
     MapStrings by EnglishMapStrings {
     override val language = "en"
     override val rightToLeft = false
@@ -1002,7 +1004,7 @@ object EnglishStrings :
     override val startWithHeading = "Heading"
     override val startWithBody = "Body"
     override val defaultView = "Default view"
-    override val checkedToBottom = "Move ticked items to the bottom"
+    override val checkedToBottom = "Move ticked to-dos to the bottom"
     override val deletedNotes = "Deleted notes"
     override val keepDeletedFor = "Keep deleted notes for"
     override fun keepDays(days: Int) = if (days == 1) "1 day" else "$days days"
@@ -1270,6 +1272,7 @@ object ArabicStrings :
     MediaStrings by ArabicMediaStrings,
     FrameStrings by ArabicFrameStrings,
     LookStrings by ArabicLookStrings,
+    TodoStrings by ArabicTodoStrings,
     MapStrings by ArabicMapStrings {
     override val language = "ar"
     override val rightToLeft = true

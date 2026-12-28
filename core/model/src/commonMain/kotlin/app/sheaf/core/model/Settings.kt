@@ -16,6 +16,10 @@ data class AppSettings(
     val showPreviews: Boolean = true,
     /** Move ticked to-dos to the bottom of their list. */
     val checkedToBottom: Boolean = true,
+    /** Show a note's next to-dos in the list, to tick there. */
+    val todosInLists: Boolean = true,
+    /** Show under a ticked to-do when it was done. */
+    val doneDates: Boolean = true,
     /** Offer the result of a sum such as `12*3=` as it is typed in a note. */
     val workOutSums: Boolean = true,
     /** What the first line of a new note is. */

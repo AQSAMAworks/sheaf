@@ -80,6 +80,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     NoteDate(SettingsPage.Notes, "date day folder tags info metadata تاريخ يوم مجلد وسوم معلومات"),
     HideBars(SettingsPage.Notes, "bars toolbar scroll hide full screen reading شريط أدوات تمرير إخفاء قراءة شاشة كاملة"),
     CheckedToBottom(SettingsPage.Notes, "checklist todo to-do done completed checkbox مهام قائمة منجز مكتمل مربع"),
+    TodosInLists(SettingsPage.Notes, "checklist todo to-do tick check card list مهام قائمة إنجاز بطاقة علامة صح"),
+    DoneDates(SettingsPage.Notes, "checklist todo to-do completed date when تاريخ مهام منجز"),
     Sums(SettingsPage.Notes, "calculator math calculate equals حاسبة حساب رياضيات جمع يساوي"),
     TrashDays(SettingsPage.Notes, "trash bin recycle deleted retention empty سلة مهملات محذوفات حذف تفريغ"),
     ConfirmDelete(SettingsPage.Notes, "trash warning confirm delete forever سلة تأكيد تحذير حذف نهائي"),
@@ -148,6 +150,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         NoteDate -> s.showNoteDate
         HideBars -> s.hideBars
         CheckedToBottom -> s.checkedToBottom
+        TodosInLists -> s.todosInLists
+        DoneDates -> s.doneDates
         Sums -> s.workOutSums
         TrashDays -> s.keepDeletedFor
         ConfirmDelete -> s.confirmDelete
@@ -201,6 +205,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         NoteDate -> s.showNoteDateHint
         HideBars -> s.hideBarsHint
         CheckedToBottom -> s.checkedToBottomHint
+        TodosInLists -> s.todosInListsHint
+        DoneDates -> s.doneDatesHint
         Sums -> s.workOutSumsHint
         ConfirmDelete -> s.confirmDeleteHint
         RemindersOff -> s.remindersOffHint

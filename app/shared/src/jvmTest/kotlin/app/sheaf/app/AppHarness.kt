@@ -74,6 +74,14 @@ internal fun ComposeUiTest.keepShot(name: String) {
     val filter = System.getProperty("sheaf.shots").orEmpty().trim()
     if (filter.isEmpty() || filter !in name) return
     settleUi()
+    keepShotNow(name)
+}
+
+/** [keepShot] of the very frame that is up, for something on its way. */
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.keepShotNow(name: String) {
+    val filter = System.getProperty("sheaf.shots").orEmpty().trim()
+    if (filter.isEmpty() || filter !in name) return
     val bitmap = (this as SkikoComposeUiTest).captureToImage().asSkiaBitmap()
     File("build/hillclimb").apply { mkdirs() }.resolve("$name.png").writeBytes(Image.makeFromBitmap(bitmap).encodeToData(EncodedImageFormat.PNG)!!.bytes)
 }

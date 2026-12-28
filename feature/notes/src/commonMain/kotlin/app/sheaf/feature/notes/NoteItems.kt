@@ -269,6 +269,8 @@ internal fun NoteRow(
     day: String? = null,
     /** Being carried about, off the page. */
     lifted: Boolean = false,
+    /** Its next to-dos, to tick here, in place of the start of its text. */
+    todos: (@Composable () -> Unit)? = null,
 ) {
     // The outline and the badges lie outside the fill, so they keep the theme's own colour.
     val accent = MaterialTheme.colorScheme.primary
@@ -305,6 +307,8 @@ internal fun NoteRow(
                             }
                         if (note.details.locked) {
                             LockedLine()
+                        } else if (todos != null) {
+                            todos()
                         } else if (body != null && body.isNotEmpty()) {
                             Text(
                                 body,
@@ -579,6 +583,8 @@ internal fun GalleryCard(
     day: String? = null,
     /** While the notes are being arranged, a handle has the pin's corner. */
     handle: Boolean = false,
+    /** Its next to-dos, to tick here, in place of the start of its text. */
+    todos: (@Composable () -> Unit)? = null,
 ) {
     // The outline and the badges lie outside the fill, so they keep the theme's own colour.
     val accent = MaterialTheme.colorScheme.primary
@@ -627,6 +633,8 @@ internal fun GalleryCard(
                             val preview = rowPreview(note.underHeadline, note.tags)
                             if (note.details.locked) {
                                 LockedLine()
+                            } else if (todos != null) {
+                                todos()
                             } else if (preview.isNotBlank()) {
                                 Text(
                                     preview,

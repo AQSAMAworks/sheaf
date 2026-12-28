@@ -96,6 +96,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -301,7 +302,10 @@ fun NotesPane(
         }
     }
     val gallery = settings.defaultView == LibraryLayout.Gallery && !trash && !todos
-    val current = list.orEmpty()
+    // Notes whose to-dos are ticked from here: on their rows and cards, on a pinned card or in the To-dos view.
+    val checkedToBottom by rememberUpdatedState(settings.checkedToBottom)
+    val ticks = remember(notes, view) { TodoTicks(notes, scope) { checkedToBottom } }
+    val current = list.orEmpty().let { if (trash || todos) it else ticks.steady(it, settings.sort == NoteSort.Edited && !calendar) }
     // The trash, the to-dos and the calendar have an order of their own.
     val arrangeable = !trash && !todos && !calendar && settings.sort == NoteSort.Manual && !state.selecting && !state.searching
     val arranging = state.arranging && arrangeable
@@ -327,18 +331,32 @@ fun NotesPane(
     val carousel = phone && view == NoteView.All && !state.searching && !arranging && sections.any { it.title == SectionTitle.Pinned }
     val shownSections = if (carousel) sections.filterNot { it.title == SectionTitle.Pinned } else sections
     val pinnedNotes = if (carousel) sections.first { it.title == SectionTitle.Pinned }.notes else emptyList()
-    // Notes whose to-dos are ticked from here, on a pinned card or in the To-dos view.
-    val checkedToBottom by rememberUpdatedState(settings.checkedToBottom)
-    val ticks = remember(notes, view) { TodoTicks(notes, scope) { checkedToBottom } }
     if (todos) remember(ticks, current) { ticks.take(current) }
     // A hold on a note lifts it, to be carried to another place in its list. One of several picked notes goes with the
     // others instead, and a list with an order of its own keeps it.
     val movable = !trash && !todos && !calendar && !state.searching && !arranging && current.size > 1
-    val liftsNote: (NoteId) -> Boolean = { note -> movable && state.selection.all { it == note } }
-    val noteDrag = if (trash || arranging) null else rememberNoteDrag(notes, state, current, staysInList = { liftsNote(it) || state.sweptFrom == it })
+    val groups = remember(sections) { noteGroups(sections) }
+    val liftsNote: (NoteId) -> Boolean = { note ->
+        movable && (state.selection.all { it == note } || note in state.selection && groups.any { it.containsAll(state.selection) })
+    }
+    val gathering = remember { Gathering() }
+    val gatherFrom = remember { arrayOf<(List<NoteId>) -> Unit>({}) }
+    val noteDrag = if (trash || arranging) null else rememberNoteDrag(notes, state, current, staysInList = { liftsNote(it) || state.sweptFrom == it }, onGather = { gatherFrom[0](it) })
+    // The pinned cards lie outside the list that is put in order, so theirs is a drag to elsewhere from the start.
+    val pinnedDrag = if (!carousel) null else rememberNoteDrag(notes, state, current, staysInList = { state.sweptFrom == it }, onGather = { gatherFrom[0](it) })
+    val dragState = LocalLibraryDrag.current
+    val inHand = state.arrangement.carried
+    val minis = rememberMiniNotes(notes, remember(current, state.selection, inHand, dragState?.payload) {
+        val wanted = (listOfNotNull(inHand) + dragState?.payload?.ids.orEmpty() + state.selection.reversed()).distinct()
+        val known = current.associateBy { it.id }
+        wanted.mapNotNull(known::get)
+    })
+    SideEffect { dragState?.minis = minis }
     val dragging = LocalLibraryDrag.current?.payload != null
     // With the last to-do ticked here, its note's card stays, struck through, rather than the empty message.
     val empty = list != null && current.isEmpty() && !(todos && ticks.shown.isNotEmpty())
+    // Out of sight, or beside another note, the list may go by what was edited last again.
+    LaunchedEffect(ticks, openNote) { snapshotFlow { covered() || openNote != null }.collect { if (it) ticks.letGo() } }
     // The shell reads this to keep the space beside an empty list quiet, so the list's own message is the only one.
     LaunchedEffect(empty) { state.listEmpty = empty }
 
@@ -610,6 +628,7 @@ fun NotesPane(
             var listTop by remember { mutableFloatStateOf(0f) }
             val hold = HoldToCarry(
                 lifts = liftsNote,
+                onHeld = state::hold,
                 onLifted = {
                     library?.lifted = it && phone
                     // Taken out, it goes on to the folders from where it was.
@@ -624,14 +643,29 @@ fun NotesPane(
                 },
                 // The hold picked the note, as it does when it is let go where it is.
                 onCarried = state::clearSelection,
+                with = { note -> state.selection.takeIf { it.size > 1 }?.let { picked -> latestSections.flatMap { it.notes }.map { it.id }.filter { it in picked && it != note } }.orEmpty() },
+                gathering = gathering,
                 onPlaced = {
                     val listed = noteGroups(state.arrangement.arranged(latestSections)).flatten()
                     actions.arrange(listed, settings.sort, onSettingsChange)
                 },
                 onTakenOut = { id, at ->
-                    current.firstOrNull { it.id == id }?.let { note -> noteDrag?.let { dragOut.start(it(note), at) } }
+                    current.firstOrNull { it.id == id }?.let { note ->
+                        noteDrag?.let {
+                            // They are together already.
+                            val gather = gatherFrom[0]
+                            gatherFrom[0] = {}
+                            dragOut.start(it(note), at)
+                            gatherFrom[0] = gather
+                        }
+                    }
                 },
             ).takeIf { movable }
+            // The platform draws the notes under the finger by itself; what is seen here is the others coming to it.
+            gatherFrom[0] = { ids ->
+                val slots = room.slots().associate { it.note to it.at }
+                slots[ids.first()]?.let { held -> gathering.begin(ids, ids.map(slots::get), held.center, handed = true) }
+            }
             val sweep = remember(room) {
                 SweepRoom(
                     order = { room.sections().flatten() },
@@ -692,6 +726,9 @@ fun NotesPane(
                         .then(noteDrag?.let { Modifier.noteDragSource(enabled = true, callbacks = it(note)) } ?: Modifier)
                         .noteContainer(note.id.takeIf { phone && !state.searching }, noteWash(washColor(note)), if (gallery || todos) 16.dp else 6.dp)
                 }
+                val todosOf: (NoteSummary, Int) -> (@Composable () -> Unit)? = { note, count ->
+                    if (!settings.todosInLists || note.details.locked || !ticks.onCard(note)) null else ({ CardTodos(note, notes, ticks, count, enabled = !state.selecting) })
+                }
                 val rowFor: @Composable (NoteSummary, Int, Int, Modifier, Modifier) -> Unit = { note, index, count, still, mod ->
                     val time = if (calendar) timeOfDay(note, zone, strings) else noteTime(note, settings.sort == NoteSort.Created, now, zone, strings)
                     // The calendar lists a note under its day already.
@@ -723,6 +760,7 @@ fun NotesPane(
                             wide = singleColumnGallery,
                             folder = note.folder?.let(folderMap::get),
                             day = day,
+                            todos = todosOf(note, 3),
                         ) }
                         // A card swipes like a row does: towards the end to pin, towards the start to the trash.
                         SwipeActionsRow(
@@ -781,6 +819,7 @@ fun NotesPane(
                             tight = tight,
                             swipeable = phone && !dragging,
                             preview = state.swipePreview?.takeIf { it.first == note.id }?.second,
+                            todos = todosOf(note, 2),
                         )
                     }
                 }
@@ -807,7 +846,7 @@ fun NotesPane(
                                     folders = folderMap,
                                     onOpen = onOpen,
                                     state = state,
-                                    drag = noteDrag,
+                                    drag = pinnedDrag,
                                 )
                             }
                         }
@@ -879,6 +918,7 @@ fun NotesPane(
                                 onOpen = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) },
                                 onLongClick = { state.hold(note.id) },
                                 onPaint = if (Experiment.PaintTicks in settings.experiments) ({ items, done -> actions.paint(note.id, items, done, ticks) }) else null,
+                                dates = settings.doneDates,
                                 modifier = movingItem().arriving(state.arrival, ticks.shown.indexOfFirst { it.id == note.id }).padding(horizontal = Gutter).padding(top = 12.dp).then(carry(note)),
                             )
                         } else state.arrangement.arranged(shownSections).forEach { section ->
@@ -901,6 +941,7 @@ fun NotesPane(
                     }
                 }
                 if (state.searching && !phone) Box(Modifier.fillMaxSize().windowGround())
+                GatheringLayer(gathering, minis, Modifier.fillMaxSize())
                 if (importing) DropToImport()
                 if (!phone) SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
                 clearFocusOnSelect(state, focusManager)
@@ -1435,6 +1476,7 @@ private fun SwipeableNoteRow(
     swipeable: Boolean,
     preview: Float?,
     lifted: Boolean = false,
+    todos: (@Composable () -> Unit)? = null,
 ) {
     val strings = SheafTheme.strings
     val haptics = LocalHapticFeedback.current
@@ -1472,6 +1514,7 @@ private fun SwipeableNoteRow(
             },
             tight = tight,
             lifted = lifted,
+            todos = todos,
             modifier = rowModifier,
         )
     }

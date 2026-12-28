@@ -330,7 +330,7 @@ class NoteRepository(
         }
         blocks.mapNotNull { block ->
             val kind = block.kind as? BlockKind.Todo ?: return@mapNotNull null
-            if (block.text.isBlank()) null else TodoItem(block.id, block.text, kind.checked, block.depth)
+            if (block.text.isBlank()) null else TodoItem(block.id, block.text, kind.checked, block.depth, kind.doneAt)
         }
     }
 
@@ -355,7 +355,7 @@ class NoteRepository(
                     val blocks = blocks()
                     val now = blocks.toChange(item) ?: continue
                     val place = if (toBottom) blocks.tickedPlace(now, done) else null
-                    setKind(item, BlockKind.Todo(done))
+                    tick(item, done, this@NoteRepository.now())
                     if (place != null) moveBlock(item, now.parent, place)
                 }
             }
@@ -810,6 +810,11 @@ class NoteRepository(
             document.newUndoStep()
         }
 
+        fun tickDates(block: BlockId): List<Long> {
+            check(!closed) { "the note is closed" }
+            return document.tickDates(block)
+        }
+
         fun markdown(): String {
             check(!closed) { "the note is closed" }
             return document.toMarkdown()
@@ -919,6 +924,9 @@ class NoteRepository(
 
         /** Makes the next edit an undo step of its own, such as after Enter or a paste. */
         fun newUndoStep() = note.newUndoStep()
+
+        /** Every date to-do [block] was ticked on, oldest first. */
+        fun tickDates(block: BlockId): List<Long> = note.tickDates(block)
 
         /** The note as Markdown, for copying or sharing. */
         fun markdown(): String = note.markdown()

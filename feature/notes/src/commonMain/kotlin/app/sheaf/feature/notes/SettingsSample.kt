@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import kotlin.time.Clock
+import app.sheaf.core.designsystem.doneLine
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -290,11 +292,17 @@ private fun SampleNote(settings: AppSettings, modifier: Modifier) {
         (if (settings.checkedToBottom) todos.reversed() else todos).forEach { (done, words) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(if (done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, contentDescription = null, tint = if (done) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(17.dp))
-                Text(words, style = body, color = if (done) SheafTheme.extras.checkedText else colors.onSurface, textDecoration = if (done) TextDecoration.LineThrough else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column {
+                    Text(words, style = body, color = if (done) SheafTheme.extras.checkedText else colors.onSurface, textDecoration = if (done) TextDecoration.LineThrough else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (done && settings.doneDates) Text(strings.doneLine(sampleDoneAt), style = type.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
+                }
             }
         }
     }
 }
+
+/** This morning, or a little ago before it. */
+private val sampleDoneAt: Long get() = Clock.System.now().toEpochMilliseconds() - 25 * 60 * 1000
 
 @Composable
 private fun TextStyle.sampled(scale: Float, font: NoteFont): TextStyle = copy(

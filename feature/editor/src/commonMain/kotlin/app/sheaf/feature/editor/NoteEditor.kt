@@ -1154,7 +1154,10 @@ private fun BlockRow(
                         verticalAlignment = Alignment.Top,
                     ) {
                         TodoBox(block, kind, controller, settings.checkedToBottom, readOnly, paint)
-                        field(Modifier.weight(1f).padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
+                        Column(Modifier.weight(1f)) {
+                            field(Modifier.fillMaxWidth().padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
+                            if (settings.doneDates) DoneDate(block.id, kind, controller, readOnly)
+                        }
                     }
                     BlockKind.Toggle -> Row(
                         modifier.fillMaxWidth().padding(start = indent).heightIn(min = 48.dp),

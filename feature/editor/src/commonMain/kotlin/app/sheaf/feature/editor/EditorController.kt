@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import kotlin.time.Clock
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.model.Block
@@ -40,6 +41,8 @@ class EditorController(
     private val newNote: NewNoteStyle? = null,
     /** Opened only to be read (a note in the trash, or one whose state hasn't loaded yet): see [readOnly]. */
     readOnly: Boolean = false,
+    /** The device's clock, for the date a to-do is done on. */
+    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     val content: StateFlow<NoteRepository.NoteContent> get() = session.content
 
@@ -641,10 +644,11 @@ class EditorController(
         // From the top down, so those that go to the bottom keep their order.
         val chosen = blocks.filter { it.id in ids && it.kind is BlockKind.Todo }
         if (chosen.isEmpty()) return
+        val now = clock()
         step {
             for (block in chosen) {
                 val target = if (toBottom) blocks.tickedPlace(block, checked) else null
-                setKind(block.id, BlockKind.Todo(checked))
+                tick(block.id, checked, now)
                 if (target != null) moveBlock(block.id, block.parent, target)
                 // The next one finds its place among the others as they are now.
                 val (siblings, rest) = blocks.partition { it.parent == block.parent }
@@ -653,6 +657,15 @@ class EditorController(
                 blocks = rest + others.take(at) + block.copy(kind = BlockKind.Todo(checked)) + others.drop(at)
             }
         }
+    }
+
+    /** Every date to-do [id] was ticked on, oldest first: a box ticked twice by mistake was done on one of them. */
+    fun doneDates(id: BlockId): List<Long> = session.tickDates(id)
+
+    /** Says when to-do [id] was done, or, with null, nothing about it. */
+    fun setDoneDate(id: BlockId, at: Long?) {
+        if (readOnly || (block(id)?.kind as? BlockKind.Todo)?.checked != true) return
+        step { setDoneAt(id, at) }
     }
 
     fun setKind(id: BlockId, kind: BlockKind) {

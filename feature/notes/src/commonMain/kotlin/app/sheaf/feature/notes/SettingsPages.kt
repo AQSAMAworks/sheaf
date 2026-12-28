@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.animation.AnimatedVisibility
 import app.sheaf.core.designsystem.motion.expandVertically
 import app.sheaf.core.designsystem.motion.fadeIn
@@ -165,8 +167,8 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     SettingsPage.Icon -> listOf(null to listOf(Setting.AppIcon, Setting.LaunchAnimation))
     SettingsPage.Sidebar -> listOf(null to listOf(Setting.SidebarParts))
     SettingsPage.Notes -> listOf(
-        s.groupWriting to listOf(Setting.NewNote, Setting.NoteDate, Setting.HideBars, Setting.CheckedToBottom, Setting.Sums, Setting.RemindersOff),
-        s.groupLists to listOf(Setting.DefaultView, Setting.Sort, Setting.GroupByDate, Setting.Previews),
+        s.groupWriting to listOf(Setting.NewNote, Setting.NoteDate, Setting.HideBars, Setting.CheckedToBottom, Setting.DoneDates, Setting.Sums, Setting.RemindersOff),
+        s.groupLists to listOf(Setting.DefaultView, Setting.Sort, Setting.GroupByDate, Setting.Previews, Setting.TodosInLists),
         s.deletedNotes to listOf(Setting.TrashDays, Setting.ConfirmDelete),
     )
     SettingsPage.Time -> listOf(
@@ -406,6 +408,8 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         Setting.HideBars -> OnOffRow(Icons.Outlined.Fullscreen)
         Setting.NoteDate -> OnOffRow(Icons.Outlined.Today)
         Setting.CheckedToBottom -> OnOffRow(Icons.Outlined.Checklist)
+        Setting.TodosInLists -> OnOffRow(Icons.Outlined.TaskAlt)
+        Setting.DoneDates -> OnOffRow(Icons.Outlined.EventAvailable)
         Setting.Sums -> OnOffRow(Icons.Outlined.Calculate)
         Setting.TrashDays -> {
             // A number set elsewhere stays among the choices, so opening the menu never loses it.
