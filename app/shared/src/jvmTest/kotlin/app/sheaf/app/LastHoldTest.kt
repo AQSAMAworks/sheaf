@@ -44,7 +44,7 @@ class LastHoldTest {
     }
 
     /** What the page says of the last hold. */
-    private fun assertSaid(words: String, about: String) = AppHarness().run(start = ShellStart(ShellRoute(detail = DetailKey.Settings, settingsPage = SettingsPage.Developer.name))) {
+    private fun assertSaid(words: String, about: String) = AppHarness { copy(developer = true) }.run(start = ShellStart(ShellRoute(detail = DetailKey.Settings, settingsPage = SettingsPage.Developer.name))) {
         onNodeWithText(s.lastHold, substring = true).performScrollTo()
         val said = onAllNodes(hasText(s.lastHold, substring = true)).fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.Text] }.joinToString()
         assertEquals(true, words in said, "$about: $said")
