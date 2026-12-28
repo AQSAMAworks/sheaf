@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 @Immutable
 internal data class IslandLook(val ground: Color, val ink: Color, val dot: Color)
 
-/** What the map is drawn with. [islands] and [papers] go by their places in the map; a paper is null when it is plain. */
+/** What the map is drawn with. [islands], [parts] and [papers] go by their places in the map; a paper is null when it is plain. */
 @Immutable
 internal class MapLook(
     /** The map its lists are about, in the same order. */
@@ -74,8 +74,11 @@ internal class MapLook(
     val ago: (Long) -> String,
     val plain: IslandLook,
     val islands: List<IslandLook>,
+    val parts: List<IslandLook>,
     val papers: List<Color?>,
     val islandNames: List<String>,
+    /** What the place of a sheet is called: its neighbourhood, or its island where that has no name of its own. */
+    val partNames: List<String>,
     val names: List<String>,
     /** What stands under the name in a sheet seen from near; a locked note's says only that. */
     val words: List<String>,
@@ -263,25 +266,26 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         }) { draw() }
 
         // The islands, and over them the threads
-        val shore = Stroke(SHORE * 2, join = StrokeJoin.Round, cap = StrokeCap.Round)
-        val grounds = map.islands.indices.map { i ->
-            val full = look.islands[i].ground.let { if (state.landing == i) lerp(it, look.islands[i].dot, 0.3f) else it }
-            val peopled = peopled.towards(map.islands[i].kind.key, if (drawn.peopled[i]) 1f else 0f)
-            lerp(look.ground, full, here * peopled)
+        fun landing(ground: Color, island: Int) = if (state.landing == island) lerp(ground, look.islands[island].dot, 0.3f) else ground
+        fun ground(kind: IslandKind, full: Color, under: Color, peopled: Boolean): Color = lerp(under, full, here * this@NoteMapNode.peopled.towards(kind.key, if (peopled) 1f else 0f))
+        val grounds = map.islands.mapIndexed { i, island -> ground(island.kind, landing(look.islands[i].ground, i), look.ground, drawn.peopled[i]) }
+        val partGrounds = map.parts.mapIndexed { i, part ->
+            if (part.within == null) grounds[map.islandOf(i)] else ground(part.kind, landing(look.parts[i].ground, part.within), grounds[part.within], drawn.partsPeopled[i])
         }
-        fun DrawScope.lands(alpha: Float) = map.islands.forEachIndexed { i, _ ->
-            if (grounds[i] != look.ground) {
-                drawPath(drawn.shores[i], grounds[i], alpha, shore)
-                drawPath(drawn.shores[i], grounds[i], alpha)
-            }
+        fun DrawScope.land(shore: Path, edge: Float, ground: Color, alpha: Float) {
+            if (ground == look.ground) return
+            drawPath(shore, ground, alpha, Stroke(edge * 2, join = StrokeJoin.Round, cap = StrokeCap.Round))
+            drawPath(shore, ground, alpha)
         }
+        fun DrawScope.parts(alpha: Float) = map.parts.forEachIndexed { i, part -> land(drawn.parts[i], part.edge, partGrounds[i], alpha) }
         onMap {
-            lands(1f)
+            map.islands.forEachIndexed { i, island -> if (island !in map.parts) land(drawn.shores[i], island.edge, grounds[i], 1f) }
+            parts(1f)
             if (far > 0f && !quiet) {
                 map.bridges.indices.forEach { i ->
                     if (drawn.spans[i] > 0) drawPath(drawn.bridges[i], look.ink, 0.3f * far * here, Stroke((1.2f + min(5f, drawn.spans[i] * 0.6f)) / s, cap = StrokeCap.Round))
                 }
-                lands(far)
+                parts(far)
             }
             val hair = Stroke(1.1f / s, cap = StrokeCap.Round)
             if (!quiet) {
@@ -413,11 +417,11 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         }
         if (!quiet || state.hits != null) {
             // The names of the islands have their places first, but for what is searched for, which they make room for.
-            if (state.hits == null) map.islands.forEachIndexed { i, island -> if (island.sheets.any(state::there)) islandName(map, i, aim)?.let { taken += it.at.inflate(gap / 2) } }
+            if (state.hits == null) namedGrounds(map).forEach { (island, words) -> if (island.sheets.any(state::there)) islandName(map, island, words, aim)?.let { taken += it.at.inflate(gap / 2) } }
             val hits = state.hits
             var most = NAMES_MOST
-            // How much of its island names may cover: from afar, the paper is what makes it one.
-            val covered = FloatArray(map.islands.size)
+            // How much of its part of the map names may cover: from afar, the paper is what makes it one.
+            val covered = FloatArray(map.parts.size)
             // What was just put down says where it is before all others.
             val landed = map.find(state.landed)
             for (i in if (landed == null) map.landmarks else listOf(landed) + (map.landmarks - landed)) {
@@ -432,7 +436,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
                 }
                 val own = place(sheet, window, aim)
                 if (own.right < 0 || own.left > size.width || own.bottom < clear.top || own.top > clear.bottom) continue
-                val island = map.islands[sheet.island]
+                val island = map.parts[sheet.part]
                 // The island is called after this one already.
                 if ((island.kind as? IslandKind.Around)?.note == sheet.note.id && hits == null) continue
                 val name = nameOf(i, s) ?: continue
@@ -447,9 +451,9 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
                 // A name that would have to go far from its sheet would be another's.
                 if (abs(cx - own.center.x) > max(own.width, wide * 0.5f) || spot.top < clear.top - gap || taken.any { it.overlaps(spot) }) continue
                 if (hits == null && s < 0.45f && i != landed && sheet.note.id != state.hovered) {
-                    covered[sheet.island] += wide * tall
+                    covered[sheet.part] += wide * tall
                     val whole = (island.right - island.left) * (island.bottom - island.top) * s * s * unit * unit
-                    if (covered[sheet.island] > whole * COVERED_MOST) continue
+                    if (covered[sheet.part] > whole * COVERED_MOST) continue
                 }
                 taken += spot.inflate(gap / 2)
                 goals[i] = Goal(spot.center - own.center, aside = false)
@@ -564,16 +568,22 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
 
     private class IslandName(val text: TextLayoutResult, val at: Rect, val large: Float)
 
-    /** Where the name of island [i] stands, over it or [under] its last sheets, on its own ground, and as large as it can bear; null while it isn't measured. */
-    private fun DrawScope.islandName(map: NoteMap, i: Int, camera: MapCamera, under: Boolean = false): IslandName? {
-        val island = map.islands[i]
+    /** What has its name on the map, with that name: the islands first, and then the neighbourhoods. */
+    private fun namedGrounds(map: NoteMap): List<Pair<MapIsland, String>> =
         // A name for all there is stands at the top of the window already.
-        if (map.islands.size == 1) return null
+        (if (map.islands.size == 1) emptyList() else map.islands.mapIndexed { i, island -> island to look.islandNames[i] }) +
+            map.parts.indices.filter(map::isNamedHood).map { map.parts[it] to look.partNames[it] }
+
+    /** Where the name [words] of [island] stands, over it or [under] its last sheets, on its own ground, and as large as it can bear; null while it isn't measured. */
+    private fun DrawScope.islandName(map: NoteMap, island: MapIsland, words: String, camera: MapCamera, under: Boolean = false): IslandName? {
         val s = camera.scale
         val window = state.window
         fun x(at: Float) = window.across(camera, at).dp.toPx()
-        val name = write(look.islandNames[i], ISLAND, 240, look.label.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold)) ?: return null
-        val large = (13f + (island.right - island.left) / 2 * s * 0.055f).coerceIn(15f, 24f) / 24f
+        // Small ones may take as much of the window as large ones do.
+        val name = write(words, ISLAND, if (island.within != null && map.islands.size > 1) 400 else 240, look.label.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold)) ?: return null
+        val room = (island.right - island.left) / 2 * s
+        // Beside folders a neighbourhood is less than they are. Without any, it is what the map is made of.
+        val large = (if (island.within != null && map.islands.size > 1) (11f + room * 0.045f).coerceIn(12.5f, 16f) else (13f + room * 0.055f).coerceIn(15f, 24f)) / 24f
         val wide = name.size.width * large
         val tall = name.size.height * large
         // Of an island half out of the window, the name stays where it can be read.
@@ -593,23 +603,27 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         val held = ArrayList<Rect>()
         held += Rect(0f, 0f, size.width, (state.clear.top - 18f).dp.toPx())
         if (quiet) held += taken
-        map.islands.forEachIndexed { i, island ->
+        for ((island, words) in namedGrounds(map)) {
+            val i = if (island.within == null) map.islands.indexOf(island) else map.parts.indexOf(island)
+            // A neighbourhood's name stands on the land around it.
+            val ground = grounds[island.within ?: i]
+            val ink = if (island.within == null) look.islands[i].ink else look.parts[i].ink
             fun free(name: IslandName) = name.at.deflate(2.dp.toPx()).let { at -> held.none { it.overlaps(at) } }
-            val over = islandName(map, i, camera) ?: return@forEachIndexed
+            val over = islandName(map, island, words, camera) ?: continue
             // At the foot of its island where something is in the way over it: below that it would read as the next one's.
-            val name = if (free(over) || over.at.bottom < 0f) over else islandName(map, i, camera, under = true)?.takeIf(::free) ?: over
+            val name = if (free(over) || over.at.bottom < 0f) over else islandName(map, island, words, camera, under = true)?.takeIf(::free) ?: over
             val fits = most > 0f && island.sheets.any(state::there) && free(name)
             if (fits) held += name.at.deflate(2.dp.toPx())
             val alpha = islandNames.towards(island.kind.key, if (fits) most else 0f, from = 0f) * here
-            if (alpha <= 0.01f || name.at.right < 0 || name.at.left > size.width) return@forEachIndexed
+            if (alpha <= 0.01f || name.at.right < 0 || name.at.left > size.width) continue
             withTransform({
                 translate(name.at.left, name.at.top)
                 scale(name.large, name.large, Offset.Zero)
             }) {
                 // A rim in the colour it stands on, so that a thread doesn't strike it out. The letters say that they are filled:
                 // on Android a laid out text goes on being drawn the way it was last, and they would be a second rim.
-                drawText(name.text, if (grounds[i] == look.ground) look.ground else lerp(look.ground, grounds[i], 0.35f), alpha = alpha, drawStyle = Stroke(5.dp.toPx(), join = StrokeJoin.Round))
-                drawText(name.text, look.islands[i].ink, alpha = alpha, drawStyle = Fill)
+                drawText(name.text, if (ground == look.ground) look.ground else lerp(look.ground, ground, if (island.within == null) 0.35f else 1f), alpha = alpha, drawStyle = Stroke(5.dp.toPx(), join = StrokeJoin.Round))
+                drawText(name.text, ink, alpha = alpha, drawStyle = Fill)
             }
         }
     }
@@ -717,7 +731,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
                 if (picture) {
                     val side = h * 0.44f
                     val left = if (rtl) place.left + w * 0.1f else place.right - w * 0.1f - side
-                    drawRoundRect(look.islands[sheet.island].dot, Offset(left, place.top + h * 0.26f), Size(side, side), CornerRadius(3f * s * 1.dp.toPx()), alpha = ruled * 0.4f)
+                    drawRoundRect(look.parts[sheet.part].dot, Offset(left, place.top + h * 0.26f), Size(side, side), CornerRadius(3f * s * 1.dp.toPx()), alpha = ruled * 0.4f)
                 }
             }
         }
@@ -748,7 +762,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         if (note.pinned && worded > 0f) {
             val side = 13.dp.toPx() * s
             val left = if (look.rtl) place.left + side * 0.35f else place.right - side * 1.35f
-            translate(left, place.top + side * 0.35f) { with(look.pin) { draw(Size(side, side), alpha * worded, androidx.compose.ui.graphics.ColorFilter.tint(look.islands[sheet.island].dot)) } }
+            translate(left, place.top + side * 0.35f) { with(look.pin) { draw(Size(side, side), alpha * worded, androidx.compose.ui.graphics.ColorFilter.tint(look.parts[sheet.part].dot)) } }
         }
         // What a sheet stands out for, said on its corner: how much is left to do, or how long ago it was written in.
         val says = when {
@@ -869,21 +883,23 @@ private class MapLines(val map: NoteMap, val until: Long?) {
     private fun bridge(a: Int, b: Int): Long = min(a, b).toLong() shl 32 or max(a, b).toLong()
 
     val peopled = BooleanArray(map.islands.size) { i -> map.islands[i].sheets.any(::there) }
+    val partsPeopled = BooleanArray(map.parts.size) { i -> map.parts[i].sheets.any(::there) }
     val shores = map.islands.map { smoothShore(it.shore) }
+    val parts = map.parts.map { smoothShore(it.shore) }
     val within = Path()
     val across = Path()
 
     /** How many threads each bridge stands for at the moment shown. */
     val spans = HashMap<Long, Int>().also { spans ->
         for (thread in map.threads) if (there(thread.a) && there(thread.b)) {
-            val a = map.sheets[thread.a].island
-            val b = map.sheets[thread.b].island
+            val a = map.sheets[thread.a].part
+            val b = map.sheets[thread.b].part
             if (a != b) spans[bridge(a, b)] = (spans[bridge(a, b)] ?: 0) + 1
         }
     }.let { spans -> IntArray(map.bridges.size) { spans[bridge(map.bridges[it].a, map.bridges[it].b)] ?: 0 } }
     val bridges = map.bridges.map { bridge ->
-        val a = map.islands[bridge.a]
-        val b = map.islands[bridge.b]
+        val a = map.parts[bridge.a]
+        val b = map.parts[bridge.b]
         Path().apply {
             moveTo(a.middleX, a.middleY)
             quadraticTo((a.middleX + b.middleX) / 2 + (b.middleY - a.middleY) * 0.13f, (a.middleY + b.middleY) / 2 - (b.middleX - a.middleX) * 0.13f, b.middleX, b.middleY)
@@ -895,7 +911,7 @@ private class MapLines(val map: NoteMap, val until: Long?) {
             if (!there(thread.a) || !there(thread.b)) continue
             val a = map.sheets[thread.a]
             val b = map.sheets[thread.b]
-            (if (a.island == b.island) within else across).thread(a, b)
+            (if (a.part == b.part) within else across).thread(a, b)
         }
     }
 }

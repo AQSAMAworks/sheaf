@@ -110,8 +110,8 @@ private class Tile(
 
 /**
  * The smart views as tiles, two to a line, each saying what it holds rather than only its name: how far the to-dos
- * have come, what today holds in the calendar, what is pinned, the newest picture, what still needs a folder. Notes dragged onto Pinned or Not in a
- * folder land there. An odd one out takes the whole line. [items] are the ones to show, in order.
+ * have come, what today holds in the calendar, what is pinned, the newest picture. Notes dragged onto Pinned
+ * land there. An odd one out takes the whole line. [items] are the ones to show, in order.
  */
 @Composable
 internal fun LibraryTiles(
@@ -119,7 +119,6 @@ internal fun LibraryTiles(
     library: List<NoteSummary>,
     counts: LibraryCounts,
     current: NoteView?,
-    hasFolders: Boolean,
     onSelect: (NoteView) -> Unit,
     modifier: Modifier = Modifier,
     items: List<SidebarItem> = SidebarItem.entries.filter { it.isTile },
@@ -128,7 +127,7 @@ internal fun LibraryTiles(
     val now by rememberNow()
     val zone = remember { TimeZone.currentSystemDefault() }
     val today = dayOf(now, zone)
-    val all = remember(library, counts, current, hasFolders, strings, today) {
+    val all = remember(library, counts, current, strings, today) {
         val open = library.sumOf { it.openTodos }
         val done = library.sumOf { it.doneTodos }
         val pinned = library.filter { it.pinned }
@@ -147,9 +146,6 @@ internal fun LibraryTiles(
             add(Tile(NoteView.Pinned, strings.pinnedSection, if (names.isEmpty()) strings.nothingPinned.takeIf { pinned.isEmpty() } ?: strings.noteCount(pinned.size) else names.joinToString(PREVIEW_SEPARATOR), drop = DropKey.Pinned))
             if (counts.pictures > 0 || current == NoteView.Pictures) {
                 add(Tile(NoteView.Pictures, strings.picturesView, strings.noteCount(counts.pictures), picture = library.filter { it.thumbnail != null }.maxByOrNull { it.updatedAt }?.thumbnail))
-            }
-            if (hasFolders) {
-                add(Tile(NoteView.Unfiled, strings.notInFolder, if (counts.unfiled > 0) strings.toFile(counts.unfiled) else strings.allDone, drop = DropKey.Unfiled))
             }
         }
     }

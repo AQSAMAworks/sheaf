@@ -496,7 +496,7 @@ private fun Shell(
             scope.launch { drawer.close() }
         }
 
-        // Notes dropped on a folder, Pinned, Not in a folder or the trash; each with Undo.
+        // Notes dropped on a folder, Pinned, No folder or the trash; each with Undo.
         drag.onDrop = { payload, key ->
             val ids = payload.ids
             pane.clearSelection()
@@ -876,7 +876,7 @@ private fun Shell(
                     ManageFoldersScreen(
                         notes = notes,
                         onBack = if (stacked) ::closeDetail else null,
-                        onOpenFolder = { show(NoteView.InFolder(it)) },
+                        onOpen = ::show,
                         snackbar = snackbar,
                         actionScope = scope,
                     )

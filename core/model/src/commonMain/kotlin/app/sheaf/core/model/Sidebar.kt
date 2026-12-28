@@ -12,13 +12,14 @@ enum class SidebarItem {
     Calendar,
     Pinned,
     Pictures,
-    Unfiled,
+
+    /** With the notes in no folder as the last of them. */
     Folders,
     Tags,
     ;
 
     /** A smart view, drawn as a tile two to a line; the others take the whole width. */
-    val isTile: Boolean get() = this in All..Unfiled
+    val isTile: Boolean get() = this in All..Pictures
 
     /** The way back to every note stays, wherever it is put. */
     val canHide: Boolean get() = this != All

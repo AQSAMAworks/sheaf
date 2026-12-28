@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 class MapCameraTest {
     private val phone = MapWindow(390f, 844f, top = 90f, bottom = 100f)
 
-    private fun sheet(x: Float, y: Float) = MapSheet(NoteSummary(NoteId("$x $y"), "", "", 0, 0, false), 0, x, y, 0f, 0)
+    private fun sheet(x: Float, y: Float) = MapSheet(NoteSummary(NoteId("$x $y"), "", "", 0, 0, false), 0, 0, x, y, 0f, 0)
 
     @Test
     fun allOfItFitsInTheClearPart() {

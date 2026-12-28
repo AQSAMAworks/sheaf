@@ -314,6 +314,16 @@ internal class NoteMapShotsOdd : NoteMapShots() {
     @Test
     fun unfiled() = MapLibrary.of(months = 14, folders = false) { copy(theme = ThemeMode.Dark, pureBlack = true) }.let { home("map-odd-unfiled", it.app, it.ids[7]) }
 
+    /** Someone who files a little and leaves the most: the land of the notes in no folder is larger than the folders. */
+    @Test
+    fun few() = MapLibrary.of(months = 14, made = 2) { copy(theme = ThemeMode.Light) }.let { home("map-odd-few", it.app, it.ids[7]) }
+
+    @Test
+    fun fewInArabic() = MapLibrary.of(months = 14, made = 2, arabic = true) { arabic(dark = true) }.let { home("map-odd-dark-few", it.app) }
+
+    @Test
+    fun unfiledInTheLight() = MapLibrary.of(months = 14, folders = false) { copy(theme = ThemeMode.Light) }.let { home("map-odd-light-unfiled", it.app) }
+
     @Test
     fun large() = MapLibrary.of(months = 14, fill = 1200) { copy(theme = ThemeMode.Light) }.let { home("map-odd-large", it.app, it.ids[7]) }
 

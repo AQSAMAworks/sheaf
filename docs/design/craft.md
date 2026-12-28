@@ -16,7 +16,7 @@ Updated 27 December 2026 for the frame rate, the opening and the bar someone can
 
 - The list runs edge to edge under two round buttons: the menu, and the view's options. The view's name is a large title that moves up between them once it scrolls away; tapping it goes back to the top.
 - **The dock**, under the thumb, holds what is done daily: Notes, To-dos, Search, and create apart from them. Which places it has can be changed in Experimental (`DockLayout`). It changes the kind of thing. Its first item is also where you are: in a folder it takes that folder's icon and name, and tapping it goes back to all notes.
-- **The drawer** changes the scope, and answers questions before it is a menu: the week as bars (slide along the days for what was written on each), live tiles (to-dos left, what is pinned, what has no folder, the last picture), folders in their colours, tags. Settings, Trash and New note stay at its foot. It pushes the page aside as a card and follows the finger.
+- **The drawer** changes the scope, and answers questions before it is a menu: the week as bars (slide along the days for what was written on each), live tiles (to-dos left, what is pinned, the last picture), folders in their colours with "No folder" as the last of them, tags. Settings, Trash and New note stay at its foot. It pushes the page aside as a card and follows the finger.
 - Picking notes and searching take the dock's place, so their buttons are under the thumb too. Search has its field over the keyboard and its filters over the field.
 - "Jump back in" is no longer a row of chips over the list; it is behind a hold on Notes.
 - A note without a title goes by its first line everywhere (`NoteSummary.headline`); "Untitled" is only for an empty one.
@@ -72,6 +72,20 @@ A list with screenshots, from daily use in Arabic. Built, tested and rendered; n
 | "Hold and scroll to choose several", "drag several like one" | While some are picked, a hold on one that isn't, moved on, picks all between, scrolling on at the edges, in lists, the gallery and the pinned row; back lets go of them. A hold on a picked one carries all that are | The first hold keeps meaning pick or carry, so nothing learned changes | Sweeping from the first hold, which would take the place of carrying |
 | "Hold here, then slide to choose without lifting" | Every button with a menu opens it under a held finger, which slides on to a line of it; the bar over the keyboard is slid along like the dock (`HoldSlide`). Let go outside and nothing is chosen | One movement for what took two taps. A tap is still a tap | A gesture for two buttons only |
 | "Leaving a drawing, and unlocking, buzz" | Sheaf itself vibrates at neither (`QuietReturnsTest`). What is felt is Android's: its Back gesture and its unlock sheet, which an app can't change | | A tick of our own on top, which would be felt as well as the buzz |
+
+### "No folder" as a place of its own
+
+The owner's idea, 27 December 2026: some file their notes, some a few, some never, and all of them use the app. Built, tested and rendered; not yet tried on a phone.
+
+| Decision | Why | Instead of |
+| --- | --- | --- |
+| One name everywhere: "No folder", «بلا مجلد» | Two names read as two places | "Not in a folder" beside "No folder" |
+| It is the last row among the folders, with a count, opened and dropped into like them. It is there once a first folder is | It answers the same question as a folder: where is this note? Without folders it would only be All notes again | A tile among the smart views |
+| It is spoken of as a place and not as a chore: a number, never "3 to file" | Not filing is a way to use the app, not something left undone | A tile that says "All done" at none |
+| It stays the absence of a folder in the data, and has no menu | It can't be renamed, deleted, moved, or made twice by two devices | A folder row in the store |
+| On the map it is one land, and a sheet put down anywhere on it leaves its folder. Hashtags, linked groups and quarters are neighbourhoods in it: a tint of the land, with smaller names. A tap on one goes to it | As islands of their own they looked like folders, and a sheet put down on "#book" only lost its folder | A plain heap, which is one large grey island for someone with few folders |
+| The neighbourhoods are the same with folders and without | The first folder someone makes moves nothing but the notes put into it | Other limits beside folders than without any |
+| Without any folder the land has no name and is only a hint of ground, and its neighbourhoods have the colours and names islands have | It is all notes, and they are the map | |
 
 ### After the owner's days with PR #22
 
@@ -270,7 +284,7 @@ On trial, off until turned on in the settings' Experimental page. Decide each by
   - What it suggests is found on the device by plain rules (`map.rs`), few and sure rather than many: a title said in another note, or rare words that one of the two is about. A title that everyone says, and notes of one numbered series, are left out. Each can be turned down for good (`map_apart`).
   - Two notes someone knows belong together are linked by hand: "Link to…" on a card, then a tap on the other, which may be searched for first. The link is made at once, says where it went and can be undone; nothing asks beforehand. Both blind reviewers who tried to join two notes of their own choice failed without it. While the other is searched for, a strip over the search still says what the next tap does.
   - A sheet held and carried to another island changes its note's folder, with Undo. A chosen note's card has a button for the same on every width and with the largest letters, and the sheet an action for a screen reader.
-  - Without folders, islands form around hashtags and well-linked notes, and the rest by the quarter it was written in, counted from the oldest so that they never shift.
+  - The notes in no folder are one land. In it, neighbourhoods form around hashtags and well-linked notes, and the rest by the quarter it was written in, counted from the oldest so that they never shift. See "No folder" above.
   - In the code a note is its id and never its number: the map is numbered by when notes were last changed, so a save or a sync changes every number under a finger that is already down.
   - A chosen note's card has a ✕. Back lets go of it too, but two blind reviewers looked for a way to close it and saw none.
   - One Back that closed it whatever was chosen was tried, and the owner turned it round on 28 December 2026.
@@ -281,11 +295,6 @@ Next, best first:
 2. **Times on demand:** pull the list sideways to see when each note changed; it springs back. Check it against row swipes.
 
 ## Proposed, not built
-
-- **"No folder" as a place of its own** (the owner's idea, 27 December 2026: some file their notes, some a few, some never, and all of them use the app). The notes in no folder are treated as a folder: one name everywhere (today "No folder" and "Not in a folder"), a place among the folders, a count, and something to open and drop into. It stays the absence of a folder in the data, never a row: it can't be renamed, deleted, or made twice by two devices.
-  - On the map it becomes one land. Today nine loose notes or more fall apart into islands of tags, links and quarters that lie among the folders as if they were folders too, and a sheet put down on "#book" only loses its folder. Those groups should become neighbourhoods inside the one land, with small names of their own.
-  - Not a plain heap instead: someone with few folders would see one large grey island, and for someone without any, the first folder they made would throw every island together.
-  - Without any folder the land needs no name: it is all notes, and its neighbourhoods are the map.
 
 From looking at June, Apple Notes, Samsung Notes, Obsidian and Notion; each needs the owner's yes:
 - **A home screen widget** and a quick tile: capture without opening the app.

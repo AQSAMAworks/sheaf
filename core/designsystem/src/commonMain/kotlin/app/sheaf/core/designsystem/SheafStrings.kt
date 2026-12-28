@@ -66,6 +66,7 @@ interface SheafStrings :
     fun tag(label: String): String = "#$label"
 
     // Folders
+    /** The notes in no folder, wherever they are spoken of: a place beside the folders, with this one name. */
     val noFolder: String
     val newFolder: String
     val newFolderEllipsis: String
@@ -79,7 +80,9 @@ interface SheafStrings :
     fun editedStamp(day: Int, month: Int, year: Int, hour: Int, minute: Int): String
     val folders: String
     val foldersEmpty: String
-    val notInFolder: String
+
+    /** In the place of the notes in no folder, once there are none. */
+    val emptyUnfiled: String
     val folder: String
     val folderEmpty: String
     val deleteFolderBody: String
@@ -479,8 +482,6 @@ interface SheafStrings :
     /** A to-do ticked from the dock without opening its note, with Undo. */
     fun ticked(text: String): String
     val nothingPinned: String
-    /** The notes in no folder, as something to do: "3 to file". */
-    fun toFile(count: Int): String
     /** "5 more" under the day's first notes. */
     fun moreNotes(count: Int): String
     /** A block's handle in the editor: tap for its menu, drag to move it. */
@@ -709,7 +710,7 @@ object EnglishStrings :
         "${MONTHS[month - 1]} $day, $year at " + stamp(Stamp.Time(hour, minute))
     override val folders = "Folders"
     override val foldersEmpty = "Folders you make show here."
-    override val notInFolder = "Not in a folder"
+    override val emptyUnfiled = "Notes you don’t put in a folder show here."
     override val folder = "Folder"
     override val folderEmpty = "This folder is empty. Long-press a note to move it here."
     override val deleteFolderBody = "The notes and folders inside it move up a level. No note is deleted."
@@ -1189,7 +1190,6 @@ object EnglishStrings :
     override val allDone = "All done"
     override fun ticked(text: String) = "Done: $text"
     override val nothingPinned = "Nothing pinned"
-    override fun toFile(count: Int) = "$count to file"
     override fun moreNotes(count: Int) = "$count more"
     override val blockActions = "Line options"
     override val slideToMove = "Move line: hold and slide"
@@ -1330,7 +1330,7 @@ object ArabicStrings :
         "$day ${MONTHS[month - 1]} $year، " + stamp(Stamp.Time(hour, minute))
     override val folders = "المجلدات"
     override val foldersEmpty = "تظهر هنا المجلدات التي تنشئها."
-    override val notInFolder = "خارج المجلدات"
+    override val emptyUnfiled = "تظهر هنا الملاحظات التي لا تضعها في مجلد."
     override val folder = "مجلد"
     override val folderEmpty = "هذا المجلد فارغ. اضغط مطولًا على ملاحظة لنقلها إليه."
     override val deleteFolderBody = "تنتقل الملاحظات والمجلدات التي بداخله مستوى إلى الأعلى، ولا تُحذف أي ملاحظة."
@@ -1872,7 +1872,6 @@ object ArabicStrings :
     override val allDone = "اكتمل الكل"
     override fun ticked(text: String) = "تم: $text"
     override val nothingPinned = "لا شيء مثبّت"
-    override fun toFile(count: Int) = "$count بلا مجلد"
     override fun moreNotes(count: Int) = "و$count أخرى"
     override val blockActions = "خيارات السطر"
     override val slideToMove = "نقل السطر: اضغط مطوّلًا ثم حرّك"

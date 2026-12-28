@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +68,8 @@ import app.sheaf.core.designsystem.motion.squish
 import app.sheaf.core.designsystem.motion.tween
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.LibraryCounts
+import app.sheaf.core.model.NoteView
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -83,11 +84,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun FolderPickerSheet(notes: NoteRepository, current: FolderId?, onPick: (FolderId?) -> Unit, onDismiss: () -> Unit, mixed: Boolean = false) {
     val strings = SheafTheme.strings
     val folders by notes.folders.collectAsState(initial = remember { notes.lastFolders })
+    val counts by notes.counts.collectAsState(initial = LibraryCounts())
     FolderChooserSheet(
         title = strings.moveToFolder,
         folders = folders,
         choices = remember(folders) { folderTree(folders).map { it.folder } },
         none = strings.noFolder,
+        noneUnder = strings.noteCount(counts.unfiled).takeIf { folders.isNotEmpty() },
         isCurrent = { !mixed && it == current },
         onPick = onPick,
         onDismiss = onDismiss,
@@ -135,6 +138,7 @@ private fun FolderChooserSheet(
     onPick: (FolderId?) -> Unit,
     onDismiss: () -> Unit,
     onCreate: (suspend (FolderDraft) -> FolderId)? = null,
+    noneUnder: String? = null,
 ) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
@@ -206,8 +210,8 @@ private fun FolderChooserSheet(
                         }
                     }
                     item(key = "none", contentType = "folder") {
-                        FolderCard(none, chosen = marked(null), container = colors.surfaceContainerHigh, tile = colors.surfaceContainerHighest, ink = colors.onSurface, onClick = { leave(Picked(null), PICK_SHOWS_MS) }) {
-                            Icon(Icons.Outlined.Inbox, contentDescription = null, tint = colors.onSurfaceVariant)
+                        FolderCard(none, chosen = marked(null), container = colors.surfaceContainerHigh, tile = colors.surfaceContainerHighest, ink = colors.onSurface, under = noneUnder, onClick = { leave(Picked(null), PICK_SHOWS_MS) }) {
+                            Icon(viewIcon(NoteView.Unfiled, null, selected = false), contentDescription = null, tint = colors.onSurfaceVariant)
                         }
                     }
                     items(choices, key = { it.id.value }, contentType = { "folder" }) { folder ->
