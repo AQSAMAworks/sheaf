@@ -286,8 +286,8 @@ fun LibraryDrawerContent(
                     modifier = Modifier.padding(horizontal = Gutter + 4.dp, vertical = 8.dp),
                 )
             } else {
-                Column(Modifier.padding(horizontal = Gutter).background(SheafTheme.extras.listContainer, MaterialTheme.shapes.largeIncreased).padding(4.dp).folderReorderList(reorder, folders, scroll)) {
-                    shown.forEach { (folder, depth) -> key(folder.id) {
+                Column(Modifier.padding(horizontal = Gutter).background(SheafTheme.extras.listContainer, MaterialTheme.shapes.largeIncreased).padding(4.dp)) {
+                    Column(Modifier.folderReorderList(reorder, folders, scroll)) { shown.forEach { (folder, depth) -> key(folder.id) {
                         val closed = folder.id in parents && folder.id in folded
                         // A folded folder stands for the ones inside it, so the list's place always shows.
                         val within = if (closed) folderAndDescendants(folders, folder.id) else setOf(folder.id)
@@ -304,7 +304,9 @@ fun LibraryDrawerContent(
                             actions = folderAccessibilityActions(folder, folders, strings, LocalFolderBackup.current) { dialog = it },
                             modifier = Modifier.folderReorderRow(reorder, folder, folders, place, gesture = !dragging),
                         ) { onSelect(NoteView.InFolder(folder.id)) }
-                    } }
+                    } } }
+                    // Beside the folders and always last: it is where the others' notes are not, so there is nothing to move or to change.
+                    NoFolderItem(counts.unfiled, selected = marked == NoteView.Unfiled) { onSelect(NoteView.Unfiled) }
                 }
             }
         }
@@ -349,7 +351,7 @@ fun LibraryDrawerContent(
                                 }
                                 SidebarItem.Folders -> folderPart()
                                 SidebarItem.Tags -> if (tags.isNotEmpty()) tagPart()
-                                else -> LibraryTiles(notes, library, counts, marked, hasFolders = folders.isNotEmpty(), onSelect = onSelect, modifier = Modifier.padding(horizontal = Gutter).padding(bottom = 8.dp), items = part)
+                                else -> LibraryTiles(notes, library, counts, marked, onSelect = onSelect, modifier = Modifier.padding(horizontal = Gutter).padding(bottom = 8.dp), items = part)
                             }
                         }
                     }
@@ -701,14 +703,57 @@ private fun FolderItem(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val tones = folderTones(folder)
+    DrawerRow(
+        name = name,
+        count = folder.noteCount,
+        drop = DropKey.Folder(folder.id),
+        selected = selected,
+        landing = landing,
+        lifted = lifted,
+        depth = depth,
+        tile = tones?.container,
+        fold = fold,
+        actions = actions,
+        modifier = modifier,
+        onClick = onClick,
+    ) { _, size -> FolderGlyph(folder, selected = selected, size = size) }
+}
+
+/** The notes in no folder, as one more place among the folders: opened like them, counted, and dropped into. */
+@Composable
+private fun NoFolderItem(count: Int, selected: Boolean, onClick: () -> Unit) = DrawerRow(
+    name = SheafTheme.strings.noFolder,
+    count = count,
+    drop = DropKey.Unfiled,
+    selected = selected,
+    modifier = Modifier.testTag("drawer-no-folder"),
+    onClick = onClick,
+) { ink, size -> Icon(viewIcon(NoteView.Unfiled, null, selected), contentDescription = null, tint = ink, modifier = Modifier.size(size)) }
+
+/** What the folders and the place of the notes in none have in common; [glyph] is given its ink and its size. */
+@Composable
+private fun DrawerRow(
+    name: String,
+    count: Int,
+    drop: DropKey,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+    landing: Boolean = false,
+    lifted: Boolean = false,
+    depth: Int = 0,
+    tile: Color? = null,
+    fold: Fold? = null,
+    actions: List<CustomAccessibilityAction> = emptyList(),
+    glyph: @Composable (Color, Dp) -> Unit,
+) {
     // Notes dragged over the row, or a folder about to land inside it, light it up in the drop colour and grow it a
     // little, so the target is plain under a finger.
-    val drop = DropKey.Folder(folder.id)
     val over = landing || isDropHovered(drop)
     val grow by animateFloatAsState(if (over) 1.04f else 1f, label = "drop grow")
     val extras = SheafTheme.extras
     val colors = MaterialTheme.colorScheme
-    val tones = folderTones(folder)
     val fill by animateColorAsState(if (over) extras.dropTarget else if (selected || lifted) colors.secondaryContainer else extras.listContainer, label = "folder row")
     val ink = if (over) extras.onDropTarget else if (selected || lifted) colors.onSecondaryContainer else colors.onSurface
     Row(
@@ -728,9 +773,9 @@ private fun FolderItem(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(if (depth == 0) 36.dp else 30.dp).clip(MaterialTheme.shapes.medium).background(tones?.container ?: colors.surfaceContainerHighest),
+            Modifier.size(if (depth == 0) 36.dp else 30.dp).clip(MaterialTheme.shapes.medium).background(tile ?: colors.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
-        ) { FolderGlyph(folder, selected = selected, size = if (depth == 0) 20.dp else 17.dp) }
+        ) { glyph(colors.onSurfaceVariant, if (depth == 0) 20.dp else 17.dp) }
         // A long name or a large font takes a second line rather than losing its end.
         Text(name, style = MaterialTheme.typography.titleSmall, color = ink, maxLines = if (lifted) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
         if (fold != null) {
@@ -739,7 +784,7 @@ private fun FolderItem(
                 Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = fold.label, tint = ink, modifier = Modifier.graphicsLayer { rotationZ = turn })
             }
         }
-        Text(folder.noteCount.toString(), style = MaterialTheme.typography.labelLarge, color = if (over || selected || lifted) ink else colors.onSurfaceVariant)
+        Text(count.toString(), style = MaterialTheme.typography.labelLarge, color = if (over || selected || lifted) ink else colors.onSurfaceVariant)
     }
 }
 

@@ -56,7 +56,6 @@ internal val SidebarItem.view: NoteView?
         SidebarItem.Calendar -> NoteView.Calendar
         SidebarItem.Pinned -> NoteView.Pinned
         SidebarItem.Pictures -> NoteView.Pictures
-        SidebarItem.Unfiled -> NoteView.Unfiled
         SidebarItem.Week, SidebarItem.Folders, SidebarItem.Tags -> null
     }
 
@@ -67,7 +66,6 @@ internal fun SidebarItem.title(strings: SheafStrings): String = when (this) {
     SidebarItem.Calendar -> strings.calendar
     SidebarItem.Pinned -> strings.pinnedSection
     SidebarItem.Pictures -> strings.picturesView
-    SidebarItem.Unfiled -> strings.notInFolder
     SidebarItem.Folders -> strings.folders
     SidebarItem.Tags -> strings.tags
 }

@@ -44,7 +44,8 @@ they report changes and redraw from the engine. The README has the full picture.
 - The map of the notes (`Experiment.NoteMap`, `:feature:notes` `map/`): `NoteMap` is what lies on it, `MapLayout` where (tested with
   numbers; a note that has a place keeps it), `NoteMapState` how it is looked at, and `MapPicture` draws all of it in one node, so
   no sheet is a composable but the one a page comes out of. What it knows of links and what it suggests comes from `map.rs`. A
-  locked note shows its name there and nothing else. What takes two fingers for itself inside a note says so with `keepsPinch`.
+  locked note shows its name there and nothing else. Its `islands` are the folders and one land for the notes in none; the
+  neighbourhoods of that land are among its `parts`, which sheets, names and threads go by. What takes two fingers for itself inside a note says so with `keepsPinch`.
 - What belongs to this device alone and is no `AppSettings` field (the order of notes someone arranged, `NoteOrder`) is a
   setting of the store, never part of a note.
 - A setting is one entry of `Setting` (`SettingsCatalog.kt`); its switch or value (`SettingsValues.kt`) serves its page, the

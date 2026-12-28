@@ -24,7 +24,13 @@ internal const val SHEET_HEIGHT = 92f
 /** How far an island's shore is from the sheets nearest it. */
 internal const val SHORE = 34f
 
-/** What an island stands for. [key] names it among the kept places. */
+/** The same for a neighbourhood, whose ground ends well inside its land's. */
+internal const val HOOD_SHORE = 20f
+
+/** The least room over a neighbourhood's ground for its name, which is on the land too. */
+internal const val HOOD_NAME = 40f
+
+/** What an island stands for, or a neighbourhood in the land of the notes in no folder. [key] names it among the kept places. */
 @Immutable
 internal sealed interface IslandKind {
     val key: String
@@ -33,38 +39,59 @@ internal sealed interface IslandKind {
         override val key: String get() = "folder:${folder.id.value}"
     }
 
-    /** Notes in no folder with this hashtag. */
+    /** Notes with this hashtag, in the land of those in no folder, as are the next three. */
     data class Tagged(val tag: String) : IslandKind {
         override val key: String get() = "tag:${tag.lowercase()}"
     }
 
-    /** Notes in no folder that link to one another, called after the one the others gather around. */
+    /** Notes that link to one another, called after the one the others gather around. */
     data class Around(val note: NoteId) : IslandKind {
         override val key: String get() = "around:${note.value}"
     }
 
-    /** Notes in no folder written from one month to another, both counted from the year 0: for the many who never sort. */
+    /** Notes written from one month to another, both counted from the year 0: for the many who never sort. */
     data class Written(val from: Int, val to: Int) : IslandKind {
         override val key: String get() = "written:$from"
     }
 
-    /** The rest. */
+    /** Those in no folder that none of the others holds. */
+    data object Rest : IslandKind {
+        override val key: String get() = "rest"
+    }
+
+    /** The land of the notes in no folder: one, whatever neighbourhoods it falls into. */
     data object Loose : IslandKind {
-        override val key: String get() = "loose"
+        override val key: String get() = LOOSE
     }
 }
 
-/** One note on the map: its middle, and how far it lies askew, in degrees. */
-@Immutable
-internal class MapSheet(val note: NoteSummary, val island: Int, val x: Float, val y: Float, val tilt: Float, val links: Int)
+private const val LOOSE = "loose"
+private const val IN_LOOSE = "$LOOSE>"
 
-/** An island: its [sheets] by their place in [NoteMap.sheets], and its shore as the corners a smooth line runs past. */
+/** What a neighbourhood goes by among the kept places, apart from the islands that such groups were before they shared a land. */
+internal val IslandKind.keyInLand: String get() = IN_LOOSE + key
+
+/** The group [note] was in, by its own key, whether that was a neighbourhood or, on an older map, an island. */
+internal fun MapPlaces.groupOf(note: NoteId): String? = notes[note]?.island?.removePrefix(IN_LOOSE)
+
+private fun MapPlaces.hadGroup(key: String): Boolean = key in islands || IN_LOOSE + key in islands
+
+/** One note on the map: its middle, and how far it lies askew, in degrees. [part] is where on its [island] it is, of [NoteMap.parts]. */
 @Immutable
-internal class MapIsland(val kind: IslandKind, val x: Float, val y: Float, val sheets: List<Int>, val shore: List<Float>) {
-    val left = xs(shore).min() - SHORE
-    val right = xs(shore).max() + SHORE
-    val top = ys(shore).min() - SHORE
-    val bottom = ys(shore).max() + SHORE
+internal class MapSheet(val note: NoteSummary, val island: Int, val part: Int, val x: Float, val y: Float, val tilt: Float, val links: Int)
+
+/**
+ * An island: its [sheets] by their place in [NoteMap.sheets], and its shore as the corners a smooth line runs past. A
+ * neighbourhood is one too, with the land it is [within] by its place in [NoteMap.islands].
+ */
+@Immutable
+internal class MapIsland(val kind: IslandKind, val x: Float, val y: Float, val sheets: List<Int>, val shore: List<Float>, val within: Int? = null) {
+    /** How far the ground goes on past the corners of [shore]. */
+    val edge = if (within == null) SHORE else HOOD_SHORE
+    val left = xs(shore).min() - edge
+    val right = xs(shore).max() + edge
+    val top = ys(shore).min() - edge
+    val bottom = ys(shore).max() + edge
 
     /** Where the threads to other islands end. */
     val middleX get() = (left + right) / 2
@@ -78,7 +105,7 @@ internal class MapIsland(val kind: IslandKind, val x: Float, val y: Float, val s
             val (xi, yi, xj, yj) = floatArrayOf(shore[i], shore[i + 1], shore[j], shore[j + 1])
             if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
             // The shore is that much further out than the sheets' corners.
-            if (distanceToLine(x, y, xi, yi, xj, yj) < SHORE) return true
+            if (distanceToLine(x, y, xi, yi, xj, yj) < edge) return true
             j = i
         }
         return inside
@@ -97,15 +124,20 @@ internal class MapThread(val a: Int, val b: Int, val link: NoteLink?, val back: 
 @Immutable
 internal class MapHint(val a: Int, val b: Int, val related: RelatedNotes)
 
-/** The threads between two islands as one, for seeing them from afar. */
+/** The threads between two parts of the map as one, for seeing them from afar. */
 @Immutable
 internal class MapBridge(val a: Int, val b: Int, val threads: Int)
 
-/** Everything that lies on the map. It is worked out once when notes change and only drawn after that. */
+/**
+ * Everything that lies on the map. It is worked out once when notes change and only drawn after that. [islands] are the
+ * folders and the land of the notes in none. [parts] are what the sheets lie together in: the neighbourhoods of that land, and
+ * every island that has none, itself.
+ */
 @Immutable
 internal class NoteMap(
     val sheets: List<MapSheet>,
     val islands: List<MapIsland>,
+    val parts: List<MapIsland>,
     val threads: List<MapThread>,
     val hints: List<MapHint>,
     val places: MapPlaces,
@@ -114,7 +146,7 @@ internal class NoteMap(
 
     val bridges: List<MapBridge> = threads
         .mapNotNull { thread ->
-            val (a, b) = sheets[thread.a].island to sheets[thread.b].island
+            val (a, b) = sheets[thread.a].part to sheets[thread.b].part
             if (a == b) null else minOf(a, b) to maxOf(a, b)
         }
         .groupingBy { it }.eachCount()
@@ -125,10 +157,10 @@ internal class NoteMap(
         compareByDescending<Int> { (if (sheets[it].note.pinned) 6 else 0) + sheets[it].links }.thenByDescending { sheets[it].note.updatedAt },
     )
 
-    /** Each sheet's place among the landmarks of its own island, 0 the first. */
+    /** Each sheet's place among the landmarks of its own part, 0 the first. */
     val ranks: IntArray = IntArray(sheets.size).also { ranks ->
-        val met = IntArray(islands.size)
-        for (i in landmarks) ranks[i] = met[sheets[i].island]++
+        val met = IntArray(parts.size)
+        for (i in landmarks) ranks[i] = met[sheets[i].part]++
     }
 
     private val threadsOf: List<List<MapThread>> = List(sheets.size) { ArrayList<MapThread>(2) }.also { of ->
@@ -137,6 +169,12 @@ internal class NoteMap(
     private val hintsOf: List<List<MapHint>> = List(sheets.size) { ArrayList<MapHint>(0) }.also { of ->
         hints.forEach { of[it.a] += it; of[it.b] += it }
     }
+
+    /** Whether part [i] is a neighbourhood with a name to show: what is left over has one only where the land itself has none. */
+    fun isNamedHood(i: Int): Boolean = parts[i].within != null && (parts[i].kind != IslandKind.Rest || islands.size == 1)
+
+    /** The island part [i] is, or is on. */
+    fun islandOf(i: Int): Int = sheets[parts[i].sheets.first()].island
 
     fun find(id: NoteId?): Int? = id?.let(index::get)
 
@@ -153,7 +191,7 @@ internal class NoteMap(
     fun bounds(some: Collection<Int>): MapBounds? = MapBounds.around(some.map { sheets[it] })
 
     companion object {
-        val Empty = NoteMap(emptyList(), emptyList(), emptyList(), emptyList(), MapPlaces())
+        val Empty = NoteMap(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), MapPlaces())
     }
 }
 
@@ -187,8 +225,11 @@ private fun distanceToLine(x: Float, y: Float, ax: Float, ay: Float, bx: Float, 
 
 internal fun hypot(x: Float, y: Float): Float = kotlin.math.sqrt(x * x + y * y)
 
-/** Which island each of [notes] is on, in the order of [notes]. */
-internal class Islands(val kinds: List<IslandKind>, val of: IntArray)
+/**
+ * Which island each note is on, in the notes' order, and which neighbourhood of [hoods] in the land of those in no folder; -1
+ * for one that is in a folder, and for all of them while that land is a single place.
+ */
+internal class Islands(val kinds: List<IslandKind>, val of: IntArray, val hoods: List<IslandKind>, val hoodOf: IntArray)
 
 /** With this many notes in no folder, they are worth telling apart. */
 private const val LOOSE_MANY = 9
@@ -199,24 +240,27 @@ private const val AROUND_MOST = 3
 
 /** So many in no folder and with nothing to hold them together are one grey heap, and are laid out by when they were written. */
 private const val HEAP = 24
-private const val HEAP_BESIDE_FOLDERS = 60
 private const val WRITTEN_LEAST = 8
 
 /**
- * Gives every note its island: its folder's, or for one in no folder that of a hashtag several of them have, or that of the
- * notes it is linked with. So a library without a single folder still falls into places with names. [before] is where they
- * were: a note stays on its island as long as there is a reason to be on it.
+ * Gives every note its island: its folder's, or the one land of those in no folder. In that land a note has a neighbourhood:
+ * that of a hashtag several of them have, or of the notes it is linked with, or of when it was written. So a library without a
+ * single folder still falls into places with names, and they don't depend on whether there are folders: the first one made
+ * moves nothing but what is put into it. [before] is where they were: a note stays where it is as long as there is a reason to
+ * be there.
  */
 internal fun islandsOf(notes: List<NoteSummary>, folders: List<Folder>, links: List<NoteLink>, before: MapPlaces, zone: TimeZone = TimeZone.currentSystemDefault()): Islands {
     val byId = folders.associateBy { it.id }
-    val kinds = LinkedHashMap<String, IslandKind>()
     val of = arrayOfNulls<IslandKind>(notes.size)
+    val hood = arrayOfNulls<IslandKind>(notes.size)
     val loose = ArrayList<Int>()
     notes.forEachIndexed { i, note ->
         val folder = note.folder?.let(byId::get)
         if (folder == null) loose += i else of[i] = IslandKind.InFolder(folder)
     }
-    if (loose.size >= LOOSE_MANY) {
+    // A note filed or thrown away at the limit doesn't undo the places there are.
+    val fell = before.notes.values.any { it.island.startsWith(IN_LOOSE) }
+    if (loose.size >= if (fell) LOOSE_MANY / 2 else LOOSE_MANY) {
         // By hashtag: a note with several goes with the one most of them share, unless it lay with another of its tags.
         val counts = HashMap<String, Int>()
         val written = HashMap<String, String>()
@@ -226,31 +270,39 @@ internal fun islandsOf(notes: List<NoteSummary>, folders: List<Folder>, links: L
         }
         fun tagOf(i: Int): String? {
             val its = notes[i].tags.map { it.lowercase() }.filter { counts.getValue(it) >= TAG_LEAST }
-            val was = before.notes[notes[i].id]?.island?.removePrefix("tag:")
+            val was = before.groupOf(notes[i].id)?.removePrefix("tag:")
             return its.firstOrNull { it == was } ?: its.maxWithOrNull(compareBy<String> { counts.getValue(it) }.thenByDescending { it })
         }
         val tagged = loose.mapNotNull { i -> tagOf(i)?.let { i to it } }.groupBy({ it.second }, { it.first }).entries.filter { it.value.size >= TAG_LEAST }
-            // The islands there were stay, and then the largest come: many small ones are no map.
-            .sortedWith(compareByDescending<Map.Entry<String, List<Int>>> { "tag:${it.key}" in before.islands }.thenByDescending { it.value.size }.thenBy { it.key }).take(TAGS_MOST)
-        for ((tag, held) in tagged) for (i in held) of[i] = IslandKind.Tagged(written.getValue(tag))
-        around(notes, loose.filter { of[it] == null }, links, before).forEach { (i, note) -> of[i] = IslandKind.Around(note) }
-        val heap = loose.filter { of[it] == null }
-        if (heap.size >= if (loose.size == notes.size) HEAP else HEAP_BESIDE_FOLDERS) written(notes, heap, zone).forEach { (i, kind) -> of[i] = kind }
+            // The places there were stay, and then the largest come: many small ones are no map.
+            .sortedWith(compareByDescending<Map.Entry<String, List<Int>>> { before.hadGroup("tag:${it.key}") }.thenByDescending { it.value.size }.thenBy { it.key }).take(TAGS_MOST)
+        for ((tag, held) in tagged) for (i in held) hood[i] = IslandKind.Tagged(written.getValue(tag))
+        around(notes, loose.filter { hood[it] == null }, links, before).forEach { (i, note) -> hood[i] = IslandKind.Around(note) }
+        val heap = loose.filter { hood[it] == null }
+        val dated = before.notes.values.any { it.island.startsWith(IN_LOOSE + "written:") }
+        if (heap.size >= if (dated) HEAP / 2 else HEAP) written(notes, heap, zone).forEach { (i, kind) -> hood[i] = kind }
+        if (loose.any { hood[it] != null }) for (i in loose) if (hood[i] == null) hood[i] = IslandKind.Rest
     }
-    val order = folders.map { "folder:${it.id.value}" }
-    for (i in notes.indices) (of[i] ?: IslandKind.Loose).let { kinds.getOrPut(it.key) { it } }
-    // The folders in their own order, then the rest as they are met, and what is loose last.
-    val sorted = kinds.values.sortedBy { kind ->
+    for (i in loose) of[i] = IslandKind.Loose
+    val order = folders.withIndex().associate { (n, folder) -> folder.id to n }
+    // The folders in their own order, and the land of those in none last, as in the drawer.
+    val islands = numbered(of) { kind -> (kind as? IslandKind.InFolder)?.let { order.getValue(it.folder.id) } ?: Int.MAX_VALUE }
+    val hoods = numbered(hood) { kind ->
         when (kind) {
-            is IslandKind.InFolder -> order.indexOf(kind.key)
-            IslandKind.Loose -> Int.MAX_VALUE
+            IslandKind.Rest -> Int.MAX_VALUE
             // Those of a time follow one another, the latest first.
             is IslandKind.Written -> Int.MAX_VALUE / 2 - kind.to
-            else -> order.size
+            else -> 0
         }
     }
+    return Islands(islands.first, islands.second, hoods.first, hoods.second)
+}
+
+/** The different ones of [kinds] in the [order] they are given, else as they are met, and which of them each is; -1 for none. */
+private fun numbered(kinds: Array<IslandKind?>, order: (IslandKind) -> Int): Pair<List<IslandKind>, IntArray> {
+    val sorted = kinds.filterNotNull().distinctBy { it.key }.sortedBy(order)
     val number = sorted.withIndex().associate { (n, kind) -> kind.key to n }
-    return Islands(sorted, IntArray(notes.size) { number.getValue((of[it] ?: IslandKind.Loose).key) })
+    return sorted to IntArray(kinds.size) { i -> kinds[i]?.let { number.getValue(it.key) } ?: -1 }
 }
 
 /**
@@ -291,7 +343,7 @@ private fun around(notes: List<NoteSummary>, loose: List<Int>, links: List<NoteL
     val group = HashMap<Int, Int>()
     val kept = HashSet<Int>()
     for (i in near.keys) {
-        val was = before.notes[notes[i].id]?.island?.takeIf { it.startsWith("around:") }?.removePrefix("around:")?.let { index[NoteId(it)] }
+        val was = before.groupOf(notes[i].id)?.takeIf { it.startsWith("around:") }?.removePrefix("around:")?.let { index[NoteId(it)] }
         if (was != null && was in near) {
             group[i] = was
             kept += i

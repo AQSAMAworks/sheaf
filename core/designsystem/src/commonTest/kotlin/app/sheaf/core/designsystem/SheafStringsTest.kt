@@ -103,4 +103,12 @@ class SheafStringsTest {
         assertEquals(Elapsed.Months(3), Elapsed.between(now - 95 * day, now))
         assertEquals(Elapsed.Years(2), Elapsed.between(now - 800 * day, now))
     }
+
+    @Test
+    fun aTimeOnTheMapIsShortAndKeepsItsYear() {
+        assertEquals("الربع الرابع 2026", ArabicStrings.writtenBetween(10, 2026, 12, 2026))
+        assertEquals("النصف الأول 2026", ArabicStrings.writtenBetween(1, 2026, 6, 2026))
+        // It breaks between the two and nowhere else.
+        for (strings in listOf(EnglishStrings, ArabicStrings)) assertEquals(1, strings.writtenBetween(10, 2025, 3, 2026).count { it == ' ' })
+    }
 }

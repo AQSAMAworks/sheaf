@@ -11,8 +11,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.EnglishStrings
@@ -37,12 +38,13 @@ class DragToFolderTest {
         fun folder() = runBlocking { app.notes.notes.first() }.first { it.id == note }.folder
     }
 
-    private fun onPhones(block: ComposeUiTest.(Phone, PlatformDrag) -> Unit) {
+    private fun onPhones(filed: Boolean = false, block: ComposeUiTest.(Phone, PlatformDrag) -> Unit) {
         for (s in listOf(EnglishStrings, ArabicStrings)) {
             val app = AppHarness { copy(defaultView = LibraryLayout.Gallery).let { if (s.rightToLeft) it.arabic() else it } }
-            runBlocking { app.notes.createFolder("Work", null) }
+            val work = runBlocking { app.notes.createFolder("Work", null) }
             repeat(3) { app.note("# Other $it\n\nWords") }
             val note = app.note("# Letter\n\nWords")
+            if (filed) runBlocking { app.notes.moveNote(note, work) }
             val phone = Phone(app, note, s)
             app.run {
                 val card = onNode(hasText("Letter", substring = true)).fetchSemanticsNode().boundsInRoot
@@ -83,6 +85,17 @@ class DragToFolderTest {
         assertTrue(drag.drop(work()))
         assertEquals("Work", runBlocking { phone.app.notes.folders.first() }.first { it.id == phone.folder() }.name)
         assertFalse(open())
+    }
+
+    @Test
+    fun aNoteGoesOutOfItsFolderAmongTheFoldersToo() = onPhones(filed = true) { phone, drag ->
+        assertFalse(phone.folder() == null)
+        val place = onNodeWithTag("drawer-no-folder").fetchSemanticsNode().boundsInRoot.center
+        drag.move(place)
+        keepShot("drag-no-folder-${phone.s.language}")
+        assertTrue(drag.drop(place))
+        assertEquals(null, phone.folder())
+        onNodeWithText(phone.s.movedToFolder(phone.s.noFolder)).assertExists()
     }
 
     @Test

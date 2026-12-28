@@ -298,7 +298,7 @@ internal object EnglishSettingsStrings : SettingsStrings {
         DockItem.Calendar -> "Your notes by day"
         DockItem.Pinned -> "The notes you keep at hand"
         DockItem.Pictures -> "Notes with pictures and recordings"
-        DockItem.Unfiled -> "Notes waiting for a folder"
+        DockItem.Unfiled -> "The notes you keep outside folders"
         DockItem.Search -> "Find a note by its words"
         DockItem.Map -> "Your notes and what links them"
     }
@@ -457,7 +457,7 @@ internal object ArabicSettingsStrings : SettingsStrings {
         DockItem.Calendar -> "ملاحظاتك بحسب الأيام"
         DockItem.Pinned -> "ملاحظاتك التي تريدها قريبة"
         DockItem.Pictures -> "ملاحظات فيها صور وتسجيلات"
-        DockItem.Unfiled -> "ملاحظات تنتظر مجلدًا"
+        DockItem.Unfiled -> "ملاحظات لم تضعها في مجلد"
         DockItem.Search -> "ابحث عن ملاحظة بكلماتها"
         DockItem.Map -> "ملاحظاتك وما يربط بينها"
     }

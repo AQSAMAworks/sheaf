@@ -1265,7 +1265,7 @@ fun viewTitle(view: NoteView, folders: Map<FolderId, Folder>, strings: SheafStri
     NoteView.All -> strings.allNotes
     NoteView.Pinned -> strings.pinnedSection
     NoteView.Todos -> strings.todos
-    NoteView.Unfiled -> strings.notInFolder
+    NoteView.Unfiled -> strings.noFolder
     NoteView.Pictures -> strings.picturesView
     NoteView.Calendar -> strings.calendar
     NoteView.Trash -> strings.trash
@@ -1424,7 +1424,7 @@ private fun EmptyList(view: NoteView, strings: SheafStrings, onTemplates: (() ->
         NoteView.Trash -> EmptyState(Icons.Outlined.Delete, strings.trashEmpty, null)
         is NoteView.InFolder -> EmptyState(Icons.Outlined.Folder, strings.noNotesHere, strings.folderEmpty, action = templates)
         is NoteView.Tagged -> EmptyState(Icons.Outlined.Tag, strings.noNotesWithTag, null)
-        NoteView.Unfiled -> EmptyState(Icons.AutoMirrored.Outlined.Notes, strings.noNotesHere, null)
+        NoteView.Unfiled -> EmptyState(viewIcon(view, null, selected = false), strings.noNotesHere, strings.emptyUnfiled)
         NoteView.Pictures -> EmptyState(Icons.Outlined.Image, strings.noNotesHere, strings.emptyPictures)
         // The line under its days says it.
         NoteView.Calendar -> Unit
@@ -1912,7 +1912,6 @@ private fun SearchResults(
                     add(SearchScope.Pinned to strings.pinnedSection)
                     add(SearchScope.Todos to strings.hasTodos)
                     add(SearchScope.Pictures to strings.hasPictures)
-                    if (hasFolders) add(SearchScope.Unfiled to strings.notInFolder)
                     if (ownView) add(SearchScope.ThisView to strings.scopeIn(viewTitle))
                 }
                 if (hasFolders) {
@@ -1923,6 +1922,8 @@ private fun SearchResults(
                             scopeFolder = id
                             scopeChoice = if (id == null) SearchScope.All else SearchScope.Folder
                         },
+                        unfiled = scopeChoice == SearchScope.Unfiled,
+                        onUnfiled = { scopeChoice = SearchScope.Unfiled },
                     )
                 }
                 options.forEach { (value, label) ->
@@ -2112,17 +2113,21 @@ private fun DropToImport() {
 
 /** A search filter for one folder: a chip that opens the folder list, and names the folder once one is chosen. */
 @Composable
-private fun FolderFilterChip(folders: List<Folder>, chosen: FolderId?, onChoose: (FolderId?) -> Unit) {
+private fun FolderFilterChip(folders: List<Folder>, chosen: FolderId?, onChoose: (FolderId?) -> Unit, unfiled: Boolean, onUnfiled: () -> Unit) {
     val strings = SheafTheme.strings
     var open by remember { mutableStateOf(false) }
     val folder = chosen?.let { id -> folders.firstOrNull { it.id == id } }
-    MenuBox({ open = it }, enabled = folder == null) {
+    val on = folder != null || unfiled
+    val outside = viewIcon(NoteView.Unfiled, null, selected = false)
+    MenuBox({ open = it }, enabled = !on) {
         FilterChip(
-            selected = folder != null,
-            onClick = { if (folder != null) onChoose(null) else open = true },
-            label = { Text(folder?.let { strings.scopeIn(it.name) } ?: strings.inFolderFilter, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { FolderGlyph(folder, size = FilterChipDefaults.IconSize, selected = folder != null) },
-            trailingIcon = { Icon(if (folder != null) Icons.Rounded.Close else Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+            selected = on,
+            onClick = { if (on) onChoose(null) else open = true },
+            label = { Text(folder?.let { strings.scopeIn(it.name) } ?: if (unfiled) strings.noFolder else strings.inFolderFilter, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = {
+                if (unfiled) Icon(outside, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) else FolderGlyph(folder, size = FilterChipDefaults.IconSize, selected = folder != null)
+            },
+            trailingIcon = { Icon(if (on) Icons.Rounded.Close else Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
             modifier = Modifier.widthIn(max = 240.dp),
         )
         SheafMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -2137,6 +2142,14 @@ private fun FolderFilterChip(folders: List<Folder>, chosen: FolderId?, onChoose:
                     modifier = Modifier.padding(start = (depth * 12).dp),
                 )
             }
+            SheafMenuItem(
+                text = { Text(strings.noFolder) },
+                leadingIcon = { Icon(outside, contentDescription = null) },
+                onClick = {
+                    open = false
+                    onUnfiled()
+                },
+            )
         }
     }
 }

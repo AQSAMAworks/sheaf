@@ -228,7 +228,8 @@ private fun MapCard(
     val open by rememberUpdatedState(onOpen)
     val hint = other?.hint
     val named = look.names.getOrElse(centre) { "" }
-    val island = look.islandNames.getOrNull(sheet.island).orEmpty()
+    val hood = state.map.isNamedHood(sheet.part)
+    val place = look.partNames.getOrNull(sheet.part).orEmpty()
     val move = onMoveTo?.let { CustomAccessibilityAction(strings.moveToFolder) { it(sheet.note.id); true } }
     val tied = other?.thread != null || hint != null
     val between = when {
@@ -254,10 +255,10 @@ private fun MapCard(
                 else IslandDot(state, look, i)
                 Text(
                     when {
-                        // With one island its name says nothing.
-                        other == null -> listOfNotNull(island.takeIf { state.map.islands.size > 1 }, strings.edited(elapsedSince(sheet.note.updatedAt, nowMs()))).joinToString(" · ")
+                        // With one place its name says nothing.
+                        other == null -> listOfNotNull(place.takeIf { hood || state.map.islands.size > 1 }, strings.edited(elapsedSince(sheet.note.updatedAt, nowMs()))).joinToString(" · ")
                         hint != null -> strings.suggestedLink
-                        other.thread == null -> if (state.round.isNotEmpty()) strings.keptApart else strings.alsoOn(island.takeIf { state.map.islands[sheet.island].kind != IslandKind.Loose })
+                        other.thread == null -> if (state.round.isNotEmpty()) strings.keptApart else strings.alsoOn(place.takeIf { state.map.parts[sheet.part].kind.let { it != IslandKind.Loose && it != IslandKind.Rest } })
                         else -> strings.linkedNote
                     },
                     style = type.labelLarge,
@@ -343,7 +344,7 @@ private fun MapCard(
 /** The colour of the island sheet [i] lies on. */
 @Composable
 private fun IslandDot(state: NoteMapState, look: MapLook, i: Int, modifier: Modifier = Modifier) {
-    val dot = state.map.sheets.getOrNull(i)?.let { look.islands.getOrNull(it.island)?.dot } ?: MaterialTheme.colorScheme.outline
+    val dot = state.map.sheets.getOrNull(i)?.let { look.parts.getOrNull(it.part)?.dot } ?: MaterialTheme.colorScheme.outline
     Box(modifier.size(10.dp).background(dot, CircleShape))
 }
 
@@ -356,8 +357,8 @@ private fun Tie(state: NoteMapState, look: MapLook, centre: Int, other: Int, sug
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(top = 2.dp, end = 8.dp).clearAndSetSemantics { contentDescription = says + ". " + look.names.getOrElse(other) { "" } }) {
-        val from = look.islands.getOrNull(state.map.sheets.getOrNull(centre)?.island ?: -1)?.dot ?: scheme.outline
-        val to = look.islands.getOrNull(state.map.sheets.getOrNull(other)?.island ?: -1)?.dot ?: scheme.outline
+        val from = look.parts.getOrNull(state.map.sheets.getOrNull(centre)?.part ?: -1)?.dot ?: scheme.outline
+        val to = look.parts.getOrNull(state.map.sheets.getOrNull(other)?.part ?: -1)?.dot ?: scheme.outline
         Canvas(Modifier.width(18.dp).fillMaxHeight()) {
             val r = 5.dp.toPx()
             val x = if (layoutDirection == LayoutDirection.Rtl) size.width - r else r

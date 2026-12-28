@@ -113,7 +113,7 @@ interface MapStrings {
     /** The island of the notes in no folder, for someone who has no folders. */
     val otherNotes: String
 
-    /** An island of notes written from one month to another: months 1 to 12. */
+    /** An island of notes written from one month to another: months 1 to 12. It breaks only between the two. */
     fun writtenBetween(fromMonth: Int, fromYear: Int, toMonth: Int, toYear: Int): String
 }
 
@@ -191,7 +191,7 @@ internal object EnglishMapStrings : MapStrings {
     override fun writtenBetween(fromMonth: Int, fromYear: Int, toMonth: Int, toYear: Int): String {
         fun short(month: Int) = EnglishCalendarStrings.monthName(month).take(3)
         return when {
-            fromYear != toYear -> "${short(fromMonth)} $fromYear – ${short(toMonth)} $toYear"
+            fromYear != toYear -> "${short(fromMonth)}\u00A0$fromYear\u00A0– ${short(toMonth)}\u00A0$toYear"
             fromMonth != toMonth -> "${short(fromMonth)} – ${short(toMonth)} $toYear"
             else -> "${short(toMonth)} $toYear"
         }
@@ -317,10 +317,22 @@ internal object ArabicMapStrings : MapStrings {
     }
     override val otherNotes = "باقي الملاحظات"
     override fun writtenBetween(fromMonth: Int, fromYear: Int, toMonth: Int, toYear: Int): String {
-        fun name(month: Int) = ArabicCalendarStrings.monthName(month)
+        fun name(month: Int) = ArabicCalendarStrings.monthName(month).replace(' ', '\u00A0')
+        // Its months have no short forms, and two of them with a year are wider than what they are the name of.
+        val part = if (fromYear != toYear) null else when (fromMonth to toMonth) {
+            1 to 3 -> "الربع الأول"
+            4 to 6 -> "الربع الثاني"
+            7 to 9 -> "الربع الثالث"
+            10 to 12 -> "الربع الرابع"
+            1 to 6 -> "النصف الأول"
+            7 to 12 -> "النصف الثاني"
+            1 to 12 -> "سنة"
+            else -> null
+        }
         return when {
-            fromYear != toYear -> "${name(fromMonth)} $fromYear – ${name(toMonth)} $toYear"
-            fromMonth != toMonth -> "${name(fromMonth)} – ${name(toMonth)} $toYear"
+            part != null -> "$part $toYear"
+            fromYear != toYear -> "${name(fromMonth)}\u00A0$fromYear\u00A0– ${name(toMonth)}\u00A0$toYear"
+            fromMonth != toMonth -> "${name(fromMonth)}\u00A0– ${name(toMonth)}\u00A0$toYear"
             else -> "${name(toMonth)} $toYear"
         }
     }
