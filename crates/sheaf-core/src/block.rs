@@ -1,7 +1,8 @@
 use loro::{LoroList, LoroMap, LoroValue};
 
-use crate::drawing::{self, Stroke};
+use crate::drawing::{self, InkColor, Stroke};
 use crate::table::{self, TableRow};
+use crate::todo::DONE;
 use crate::{SheafError, Style};
 
 /// What a block is. Its text lives beside it; these are the kind's own properties.
@@ -20,8 +21,10 @@ pub enum BlockKind {
         start: Option<u32>,
         goes_on: bool,
     },
+    /// `done_at` is when it was ticked, in milliseconds, or nothing where that isn't known; see `todo`.
     Todo {
         checked: bool,
+        done_at: Option<i64>,
     },
     Quote,
     Code {
@@ -30,13 +33,18 @@ pub enum BlockKind {
     Toggle,
     Callout,
     Divider,
-    /// A picture; its caption is the block's text. `attachment` is the content hash of the file in the attachment
-    /// store. `width` is how much of the note's width it takes, in hundredths ([`PICTURE_WIDTHS`]), or 0 to leave it to
-    /// the note, and `side` where it stands when it takes less.
+    /// A picture; its caption is the block's text, and `caption` how that is written. `attachment` is the content hash of
+    /// the file in the attachment store. `width` is how much of the note's width it takes, in hundredths
+    /// ([`PICTURE_WIDTHS`]), or 0 to leave it to the note, and `side` where it stands when it takes less. `layout` is how
+    /// it lies with the pictures right after it; the first of them decides for all. What is nested in a picture stands
+    /// beside it. `original` is the picture before it was cropped, turned or otherwise edited, or blank.
     Image {
         attachment: String,
         width: u8,
         side: PictureSide,
+        layout: PictureLayout,
+        caption: CaptionStyle,
+        original: String,
     },
     /// A sketch. Its strokes live in a list of their own under the block, so strokes added and erased on two
     /// devices merge; see `drawing`.
@@ -95,6 +103,119 @@ impl PictureSide {
     }
 }
 
+/// How pictures that follow each other lie together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum PictureLayout {
+    /// In rows, as their shapes fit.
+    #[default]
+    Grid,
+    /// All in one row, which slides when they need more room than there is.
+    Row,
+    /// One under another.
+    Column,
+    /// On top of each other, turned over like cards.
+    Stack,
+}
+
+impl PictureLayout {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            PictureLayout::Grid => "grid",
+            PictureLayout::Row => "row",
+            PictureLayout::Column => "column",
+            PictureLayout::Stack => "stack",
+        }
+    }
+
+    pub(crate) fn of(name: &str) -> PictureLayout {
+        match name {
+            "row" => PictureLayout::Row,
+            "column" => PictureLayout::Column,
+            "stack" => PictureLayout::Stack,
+            _ => PictureLayout::Grid,
+        }
+    }
+}
+
+/// Where a picture's caption is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum CaptionPlace {
+    #[default]
+    Below,
+    Above,
+    Beside,
+    /// On the picture, along its top, across its middle or along its bottom.
+    Top,
+    Middle,
+    Bottom,
+}
+
+/// What sets a caption off from what is behind it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum CaptionLook {
+    #[default]
+    Plain,
+    /// A soft light around the letters.
+    Halo,
+    Shadow,
+    /// A band of colour behind them.
+    Band,
+}
+
+/// How a picture's caption is written. `size` is 0 for a caption, 1 for larger letters and 2 for a title's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Record)]
+pub struct CaptionStyle {
+    pub place: CaptionPlace,
+    pub look: CaptionLook,
+    pub color: InkColor,
+    pub size: u8,
+}
+
+impl CaptionStyle {
+    /// As one value, so that two devices changing it at once never mix their halves.
+    pub(crate) fn encode(&self) -> String {
+        let place = match self.place {
+            CaptionPlace::Below => "below",
+            CaptionPlace::Above => "above",
+            CaptionPlace::Beside => "beside",
+            CaptionPlace::Top => "top",
+            CaptionPlace::Middle => "middle",
+            CaptionPlace::Bottom => "bottom",
+        };
+        let look = match self.look {
+            CaptionLook::Plain => "plain",
+            CaptionLook::Halo => "halo",
+            CaptionLook::Shadow => "shadow",
+            CaptionLook::Band => "band",
+        };
+        format!("{place},{look},{},{}", self.color.tag(), self.size.min(2))
+    }
+
+    /// What this version doesn't know of it is as it is without being asked for.
+    pub(crate) fn decode(text: &str) -> CaptionStyle {
+        let mut parts = text.split(',');
+        let mut next = || parts.next().unwrap_or("");
+        CaptionStyle {
+            place: match next() {
+                "above" => CaptionPlace::Above,
+                "beside" => CaptionPlace::Beside,
+                "top" => CaptionPlace::Top,
+                "middle" => CaptionPlace::Middle,
+                "bottom" => CaptionPlace::Bottom,
+                _ => CaptionPlace::Below,
+            },
+            look: match next() {
+                "halo" => CaptionLook::Halo,
+                "shadow" => CaptionLook::Shadow,
+                "band" => CaptionLook::Band,
+                _ => CaptionLook::Plain,
+            },
+            color: InkColor::from_tag(next()),
+            size: next().parse::<u8>().unwrap_or(0).min(2),
+        }
+    }
+}
+
 /// The widths a picture can be given, in hundredths of the note's.
 pub const PICTURE_WIDTHS: std::ops::RangeInclusive<u8> = 15..=100;
 /// The highest number a list can be given: Markdown's own limit is nine digits.
@@ -134,9 +255,12 @@ const START: &str = "start";
 const GOES_ON: &str = "goes_on";
 const WIDTH: &str = "width";
 const SIDE: &str = "side";
-const PROPS: [&str; 12] = [
+const LAYOUT: &str = "layout";
+const CAPTION: &str = "caption";
+const ORIGINAL: &str = "original";
+const PROPS: [&str; 16] = [
     LEVEL, CHECKED, LANGUAGE, ATTACHMENT, AT, ADDRESS, DURATION, LEVELS, START, WIDTH, SIDE,
-    GOES_ON,
+    GOES_ON, LAYOUT, CAPTION, ORIGINAL, DONE,
 ];
 const MAX_ADDRESS_CHARS: usize = 500;
 const MAX_LEVELS: usize = 512;
@@ -227,14 +351,21 @@ impl BlockKind {
     /// table past the size one edit allows.
     pub(crate) fn put(&self, meta: &LoroMap) -> Result<(), SheafError> {
         meta.insert(KIND, self.tag())?;
+        let mut picture = vec![ATTACHMENT];
         let keep: &[&str] = match self {
             BlockKind::Heading { level } => {
                 meta.insert(LEVEL, i64::from(*level))?;
                 &[LEVEL]
             }
-            BlockKind::Todo { checked } => {
+            BlockKind::Todo { checked, done_at } => {
                 meta.insert(CHECKED, *checked)?;
-                &[CHECKED]
+                match done_at {
+                    Some(at) if *checked => {
+                        meta.insert(DONE, *at)?;
+                        &[CHECKED, DONE]
+                    }
+                    _ => &[CHECKED],
+                }
             }
             BlockKind::Code { language } => {
                 meta.insert(LANGUAGE, language.as_str())?;
@@ -257,20 +388,33 @@ impl BlockKind {
                 attachment,
                 width,
                 side,
+                layout,
+                caption,
+                original,
             } => {
                 meta.insert(ATTACHMENT, attachment.as_str())?;
+                // Only what it was given is written: a note full of pictures stays small.
                 if *width != 0 {
                     meta.insert(WIDTH, i64::from(*width))?;
+                    picture.push(WIDTH);
                 }
                 if *side != PictureSide::Center {
                     meta.insert(SIDE, side.name())?;
+                    picture.push(SIDE);
                 }
-                match (*width != 0, *side != PictureSide::Center) {
-                    (true, true) => &[ATTACHMENT, WIDTH, SIDE],
-                    (true, false) => &[ATTACHMENT, WIDTH],
-                    (false, true) => &[ATTACHMENT, SIDE],
-                    (false, false) => &[ATTACHMENT],
+                if *layout != PictureLayout::Grid {
+                    meta.insert(LAYOUT, layout.name())?;
+                    picture.push(LAYOUT);
                 }
+                if *caption != CaptionStyle::default() {
+                    meta.insert(CAPTION, caption.encode())?;
+                    picture.push(CAPTION);
+                }
+                if !original.is_empty() {
+                    meta.insert(ORIGINAL, original.as_str())?;
+                    picture.push(ORIGINAL);
+                }
+                &picture
             }
             BlockKind::Drawing { strokes } => {
                 write_strokes(meta, strokes)?;
@@ -348,6 +492,10 @@ impl BlockKind {
             },
             "todo" => BlockKind::Todo {
                 checked: matches!(value(CHECKED), Some(LoroValue::Bool(true))),
+                done_at: match (value(CHECKED), value(DONE)) {
+                    (Some(LoroValue::Bool(true)), Some(LoroValue::I64(at))) => Some(at),
+                    _ => None,
+                },
             },
             "quote" => BlockKind::Quote,
             "code" => BlockKind::Code {
@@ -366,6 +514,9 @@ impl BlockKind {
                     _ => 0,
                 },
                 side: PictureSide::of(&string(SIDE)),
+                layout: PictureLayout::of(&string(LAYOUT)),
+                caption: CaptionStyle::decode(&string(CAPTION)),
+                original: string(ORIGINAL),
             },
             "drawing" => BlockKind::Drawing {
                 strokes: strokes_of(meta)

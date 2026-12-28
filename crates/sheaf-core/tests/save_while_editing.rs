@@ -38,7 +38,15 @@ fn a_save_never_cuts_an_edit_in_two_nor_stops_it() {
             .filter(|_| {
                 editing.new_undo_step().unwrap();
                 editing
-                    .insert_block(None, 1, BlockKind::Todo { checked: true }, "second".into())
+                    .insert_block(
+                        None,
+                        1,
+                        BlockKind::Todo {
+                            checked: true,
+                            done_at: None,
+                        },
+                        "second".into(),
+                    )
                     .unwrap();
                 editing.new_undo_step().unwrap();
                 editing.undo().unwrap();

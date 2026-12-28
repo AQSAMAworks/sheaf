@@ -1,5 +1,6 @@
 use sheaf_core::{
-    Block, BlockKind, NoteDetails, NoteDoc, NoteSort, NoteStore, NoteView, PictureSide, Span, Style,
+    Block, BlockKind, CaptionLook, CaptionPlace, CaptionStyle, InkColor, InkFill, NoteDetails,
+    NoteDoc, NoteSort, NoteStore, NoteView, PictureLayout, PictureSide, Span, Style,
 };
 
 /// Blocks without their ids, which a round trip can't keep.
@@ -25,11 +26,22 @@ fn sample() -> std::sync::Arc<NoteDoc> {
     note.add_style(intro.clone(), 0, 11, Style::Bold).unwrap();
     note.add_style(intro.clone(), 6, 11, Style::Italic).unwrap();
     add(None, 1, BlockKind::Heading { level: 1 }, "Packing");
-    let todo = add(None, 2, BlockKind::Todo { checked: false }, "Passport");
+    let todo = add(
+        None,
+        2,
+        BlockKind::Todo {
+            checked: false,
+            done_at: None,
+        },
+        "Passport",
+    );
     add(
         Some(todo),
         0,
-        BlockKind::Todo { checked: true },
+        BlockKind::Todo {
+            checked: true,
+            done_at: None,
+        },
         "Copy of it",
     );
     add(None, 3, BlockKind::Bullet, "Water");
@@ -216,6 +228,9 @@ fn a_drawing_round_trips_through_markdown() {
             width: 8,
             points: vec![100, 120, 104, 118, 110, 121],
             pressure: vec![40, 60, 55],
+            fill: InkFill::None,
+            dashed: false,
+            text: String::new(),
         },
     )
     .unwrap();
@@ -238,6 +253,9 @@ fn a_drawing_round_trips_through_markdown() {
             width: 40,
             points: vec![0, 0, 2000, 900],
             pressure: Vec::new(),
+            fill: InkFill::None,
+            dashed: false,
+            text: String::new(),
         },
     )
     .unwrap();
@@ -268,7 +286,10 @@ fn a_drawing_round_trips_through_markdown() {
         BlockKind::Image {
             attachment: hash,
             width: 0,
-            side: PictureSide::Center
+            side: PictureSide::Center,
+            layout: PictureLayout::Grid,
+            caption: CaptionStyle::default(),
+            original: String::new(),
         }
     );
 }
@@ -497,6 +518,9 @@ fn a_picture_keeps_its_size_and_its_side() {
         attachment: "ab12".into(),
         width,
         side,
+        layout: PictureLayout::Grid,
+        caption: CaptionStyle::default(),
+        original: String::new(),
     };
     for (i, kind) in [
         picture(0, PictureSide::Center),
@@ -569,4 +593,63 @@ fn covers_stand_under_the_title_and_come_back_to_the_cover() {
         })
         .is_err()
     );
+}
+
+#[test]
+fn a_picture_keeps_its_caption_layout_and_what_stands_beside_it() {
+    let hash = "ab".repeat(32);
+    let doc = NoteDoc::new(1).unwrap();
+    let add = |parent: Option<&String>, index, kind, text: &str| {
+        doc.insert_block(parent.cloned(), index, kind, text.into())
+            .unwrap()
+    };
+    let list = add(None, 0, BlockKind::Bullet, "Trip");
+    let picture = add(
+        None,
+        1,
+        BlockKind::Image {
+            attachment: hash.clone(),
+            width: 40,
+            side: PictureSide::Left,
+            layout: PictureLayout::Stack,
+            caption: CaptionStyle {
+                place: CaptionPlace::Bottom,
+                look: CaptionLook::Halo,
+                color: InkColor::Blue,
+                size: 2,
+            },
+            original: "cd".repeat(32),
+        },
+        "By the sea",
+    );
+    let beside = add(Some(&picture), 0, BlockKind::Bullet, "Warm");
+    add(Some(&beside), 0, BlockKind::Paragraph, "even at night");
+    add(
+        Some(&picture),
+        1,
+        BlockKind::Paragraph,
+        "We came back twice",
+    );
+    add(None, 2, BlockKind::Paragraph, "After it");
+    let markdown = doc.to_markdown();
+    assert!(markdown.contains(
+        "<!-- sheaf-picture 40 left layout=stack caption=bottom,halo,blue,2 beside=2 original="
+    ));
+    let back = NoteDoc::new(2).unwrap();
+    back.append_markdown(markdown.clone()).unwrap();
+    let shape = |doc: &NoteDoc| -> Vec<_> {
+        doc.blocks()
+            .into_iter()
+            .map(|b| (b.depth, b.kind, b.spans))
+            .collect()
+    };
+    assert_eq!(shape(&back), shape(&doc));
+    assert_eq!(back.to_markdown(), markdown);
+    // Taking the picture away from the line under it leaves what stood beside it.
+    let last = doc.blocks().last().unwrap().id.clone();
+    doc.move_block(beside.clone(), None, 0).unwrap();
+    doc.move_block(last.clone(), None, 3).unwrap();
+    doc.merge_into_previous(last).unwrap();
+    assert!(doc.block(list).is_ok());
+    assert_eq!(doc.blocks().len(), 5);
 }

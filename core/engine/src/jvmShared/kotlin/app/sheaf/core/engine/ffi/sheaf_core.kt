@@ -750,6 +750,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_can_undo(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_change_strokes(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_clear_drawing(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_delete_block(
@@ -806,6 +808,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_add_ink(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_change_ink(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_clear_ink(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_erase_ink(
@@ -829,6 +833,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sheaf_core_checksum_method_notedoc_move_table_row(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_set_table_cell(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_set_done_at(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_tick(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_tick_dates(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_soundreader_channels(
     ): Int
@@ -1007,6 +1017,8 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sheaf_core_fn_method_notedoc_can_undo(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_sheaf_core_fn_method_notedoc_change_strokes(`ptr`: Long,`id`: RustBuffer.ByValue,`gone`: RustBuffer.ByValue,`put`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_clear_drawing(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_delete_block(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1063,6 +1075,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_add_ink(`ptr`: Long,`id`: RustBuffer.ByValue,`stroke`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_change_ink(`ptr`: Long,`id`: RustBuffer.ByValue,`gone`: RustBuffer.ByValue,`put`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_clear_ink(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_erase_ink(`ptr`: Long,`ink`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1087,6 +1101,12 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notedoc_set_table_cell(`ptr`: Long,`id`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,`column`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_set_done_at(`ptr`: Long,`id`: RustBuffer.ByValue,`at`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_tick(`ptr`: Long,`id`: RustBuffer.ByValue,`checked`: Byte,`now`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_method_notedoc_tick_dates(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_clone_soundreader(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sheaf_core_fn_free_soundreader(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1903,6 +1923,12 @@ public interface NoteDocInterface {
     fun `canUndo`(): kotlin.Boolean
     
     /**
+     * Changes drawing `id` in one undo step: `gone` go, and each of `put` takes the place of the stroke with its id, or
+     * lies on top of all when there is none or it is among `gone`. Returns the ids of `put`.
+     */
+    fun `changeStrokes`(`id`: kotlin.String, `gone`: List<kotlin.String>, `put`: List<Stroke>): List<kotlin.String>
+    
+    /**
      * Erases every stroke of drawing `id` in one undoable change.
      */
     fun `clearDrawing`(`id`: kotlin.String)
@@ -2034,6 +2060,11 @@ public interface NoteDocInterface {
     fun `addInk`(`id`: kotlin.String, `stroke`: Stroke): kotlin.String
     
     /**
+     * Changes the ink over block `id` in one undo step, as [`NoteDoc::change_strokes`] does a drawing's.
+     */
+    fun `changeInk`(`id`: kotlin.String, `gone`: List<kotlin.String>, `put`: List<Stroke>): List<kotlin.String>
+    
+    /**
      * Erases all the ink over the note's blocks in one undoable change.
      */
     fun `clearInk`()
@@ -2099,6 +2130,22 @@ public interface NoteDocInterface {
      * in one cell on two devices merges. Edits close together in time undo as one step, as typing in a block does.
      */
     fun `setTableCell`(`id`: kotlin.String, `row`: kotlin.String, `column`: kotlin.String, `text`: kotlin.String)
+    
+    /**
+     * Gives the ticked to-do `id` the date `at` instead of the one it has, or none at all.
+     */
+    fun `setDoneAt`(`id`: kotlin.String, `at`: kotlin.Long?)
+    
+    /**
+     * Ticks or unticks the to-do `id` at `now` (milliseconds) and gives it its date; see the module for which one.
+     * A block that is no to-do, or is as asked already, stays as it is.
+     */
+    fun `tick`(`id`: kotlin.String, `checked`: kotlin.Boolean, `now`: kotlin.Long)
+    
+    /**
+     * Every date the to-do `id` was ticked on that is still known, oldest first.
+     */
+    fun `tickDates`(`id`: kotlin.String): List<kotlin.Long>
     
     companion object
 }
@@ -2367,6 +2414,27 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
     UniffiLib.uniffi_sheaf_core_fn_method_notedoc_can_undo(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Changes drawing `id` in one undo step: `gone` go, and each of `put` takes the place of the stroke with its id, or
+     * lies on top of all when there is none or it is among `gone`. Returns the ids of `put`.
+     */
+    @Throws(SheafException::class)override fun `changeStrokes`(`id`: kotlin.String, `gone`: List<kotlin.String>, `put`: List<Stroke>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_change_strokes(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterSequenceString.lower(`gone`),
+        FfiConverterSequenceTypeStroke.lower(`put`),_status)
 }
     }
     )
@@ -2856,6 +2924,26 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 
     
     /**
+     * Changes the ink over block `id` in one undo step, as [`NoteDoc::change_strokes`] does a drawing's.
+     */
+    @Throws(SheafException::class)override fun `changeInk`(`id`: kotlin.String, `gone`: List<kotlin.String>, `put`: List<Stroke>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_change_ink(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterSequenceString.lower(`gone`),
+        FfiConverterSequenceTypeStroke.lower(`put`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Erases all the ink over the note's blocks in one undoable change.
      */
     @Throws(SheafException::class)override fun `clearInk`()
@@ -3083,6 +3171,62 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 }
     }
     
+    
+
+    
+    /**
+     * Gives the ticked to-do `id` the date `at` instead of the one it has, or none at all.
+     */
+    @Throws(SheafException::class)override fun `setDoneAt`(`id`: kotlin.String, `at`: kotlin.Long?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_set_done_at(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterOptionalLong.lower(`at`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Ticks or unticks the to-do `id` at `now` (milliseconds) and gives it its date; see the module for which one.
+     * A block that is no to-do, or is as asked already, stays as it is.
+     */
+    @Throws(SheafException::class)override fun `tick`(`id`: kotlin.String, `checked`: kotlin.Boolean, `now`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_tick(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterBoolean.lower(`checked`),
+        FfiConverterLong.lower(`now`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Every date the to-do `id` was ticked on that is still known, oldest first.
+     */
+    @Throws(SheafException::class)override fun `tickDates`(`id`: kotlin.String): List<kotlin.Long> {
+            return FfiConverterSequenceLong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_tick_dates(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -5248,6 +5392,57 @@ public object FfiConverterTypeBlock: FfiConverterRustBuffer<Block> {
 
 
 /**
+ * How a picture's caption is written. `size` is 0 for a caption, 1 for larger letters and 2 for a title's.
+ */
+data class CaptionStyle (
+    var `place`: CaptionPlace
+    , 
+    var `look`: CaptionLook
+    , 
+    var `color`: InkColor
+    , 
+    var `size`: kotlin.UByte
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCaptionStyle: FfiConverterRustBuffer<CaptionStyle> {
+    override fun read(buf: ByteBuffer): CaptionStyle {
+        return CaptionStyle(
+            FfiConverterTypeCaptionPlace.read(buf),
+            FfiConverterTypeCaptionLook.read(buf),
+            FfiConverterTypeInkColor.read(buf),
+            FfiConverterUByte.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CaptionStyle) = (
+            FfiConverterTypeCaptionPlace.allocationSize(value.`place`) +
+            FfiConverterTypeCaptionLook.allocationSize(value.`look`) +
+            FfiConverterTypeInkColor.allocationSize(value.`color`) +
+            FfiConverterUByte.allocationSize(value.`size`)
+    )
+
+    override fun write(value: CaptionStyle, buf: ByteBuffer) {
+            FfiConverterTypeCaptionPlace.write(value.`place`, buf)
+            FfiConverterTypeCaptionLook.write(value.`look`, buf)
+            FfiConverterTypeInkColor.write(value.`color`, buf)
+            FfiConverterUByte.write(value.`size`, buf)
+    }
+}
+
+
+
+/**
  * Where the cursor should go after a split or a merge.
  */
 data class Caret (
@@ -6321,6 +6516,21 @@ data class Stroke (
      * Pressure at each point, 0 to 100 (50 is a normal press), or empty when the device gave none.
      */
     var `pressure`: kotlin.ByteArray
+    , 
+    /**
+     * What a rectangle, an ellipse or a diamond is filled with.
+     */
+    var `fill`: InkFill
+    , 
+    /**
+     * Whether the line of a shape is broken.
+     */
+    var `dashed`: kotlin.Boolean
+    , 
+    /**
+     * The words of an [`InkTool::Text`], and empty for anything else.
+     */
+    var `text`: kotlin.String
     
 ){
     
@@ -6343,6 +6553,9 @@ public object FfiConverterTypeStroke: FfiConverterRustBuffer<Stroke> {
             FfiConverterUShort.read(buf),
             FfiConverterSequenceInt.read(buf),
             FfiConverterByteArray.read(buf),
+            FfiConverterTypeInkFill.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -6352,7 +6565,10 @@ public object FfiConverterTypeStroke: FfiConverterRustBuffer<Stroke> {
             FfiConverterTypeInkColor.allocationSize(value.`color`) +
             FfiConverterUShort.allocationSize(value.`width`) +
             FfiConverterSequenceInt.allocationSize(value.`points`) +
-            FfiConverterByteArray.allocationSize(value.`pressure`)
+            FfiConverterByteArray.allocationSize(value.`pressure`) +
+            FfiConverterTypeInkFill.allocationSize(value.`fill`) +
+            FfiConverterBoolean.allocationSize(value.`dashed`) +
+            FfiConverterString.allocationSize(value.`text`)
     )
 
     override fun write(value: Stroke, buf: ByteBuffer) {
@@ -6362,6 +6578,9 @@ public object FfiConverterTypeStroke: FfiConverterRustBuffer<Stroke> {
             FfiConverterUShort.write(value.`width`, buf)
             FfiConverterSequenceInt.write(value.`points`, buf)
             FfiConverterByteArray.write(value.`pressure`, buf)
+            FfiConverterTypeInkFill.write(value.`fill`, buf)
+            FfiConverterBoolean.write(value.`dashed`, buf)
+            FfiConverterString.write(value.`text`, buf)
     }
 }
 
@@ -6537,8 +6756,12 @@ sealed class BlockKind {
         companion object
     }
     
+    /**
+     * `done_at` is when it was ticked, in milliseconds, or nothing where that isn't known; see `todo`.
+     */
     data class Todo(
-        val `checked`: kotlin.Boolean) : BlockKind()
+        val `checked`: kotlin.Boolean, 
+        val `doneAt`: kotlin.Long?) : BlockKind()
         
     {
         
@@ -6568,14 +6791,19 @@ sealed class BlockKind {
     
     
     /**
-     * A picture; its caption is the block's text. `attachment` is the content hash of the file in the attachment
-     * store. `width` is how much of the note's width it takes, in hundredths ([`PICTURE_WIDTHS`]), or 0 to leave it to
-     * the note, and `side` where it stands when it takes less.
+     * A picture; its caption is the block's text, and `caption` how that is written. `attachment` is the content hash of
+     * the file in the attachment store. `width` is how much of the note's width it takes, in hundredths
+     * ([`PICTURE_WIDTHS`]), or 0 to leave it to the note, and `side` where it stands when it takes less. `layout` is how
+     * it lies with the pictures right after it; the first of them decides for all. What is nested in a picture stands
+     * beside it. `original` is the picture before it was cropped, turned or otherwise edited, or blank.
      */
     data class Image(
         val `attachment`: kotlin.String, 
         val `width`: kotlin.UByte, 
-        val `side`: app.sheaf.core.engine.ffi.PictureSide) : BlockKind()
+        val `side`: app.sheaf.core.engine.ffi.PictureSide, 
+        val `layout`: app.sheaf.core.engine.ffi.PictureLayout, 
+        val `caption`: app.sheaf.core.engine.ffi.CaptionStyle, 
+        val `original`: kotlin.String) : BlockKind()
         
     {
         
@@ -6670,6 +6898,7 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 )
             5 -> BlockKind.Todo(
                 FfiConverterBoolean.read(buf),
+                FfiConverterOptionalLong.read(buf),
                 )
             6 -> BlockKind.Quote
             7 -> BlockKind.Code(
@@ -6682,6 +6911,9 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 FfiConverterString.read(buf),
                 FfiConverterUByte.read(buf),
                 FfiConverterTypePictureSide.read(buf),
+                FfiConverterTypePictureLayout.read(buf),
+                FfiConverterTypeCaptionStyle.read(buf),
+                FfiConverterString.read(buf),
                 )
             12 -> BlockKind.Drawing(
                 FfiConverterSequenceTypeStroke.read(buf),
@@ -6739,6 +6971,7 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
             (
                 4UL
                 + FfiConverterBoolean.allocationSize(value.`checked`)
+                + FfiConverterOptionalLong.allocationSize(value.`doneAt`)
             )
         }
         is BlockKind.Quote -> {
@@ -6779,6 +7012,9 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 + FfiConverterString.allocationSize(value.`attachment`)
                 + FfiConverterUByte.allocationSize(value.`width`)
                 + FfiConverterTypePictureSide.allocationSize(value.`side`)
+                + FfiConverterTypePictureLayout.allocationSize(value.`layout`)
+                + FfiConverterTypeCaptionStyle.allocationSize(value.`caption`)
+                + FfiConverterString.allocationSize(value.`original`)
             )
         }
         is BlockKind.Drawing -> {
@@ -6842,6 +7078,7 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
             is BlockKind.Todo -> {
                 buf.putInt(5)
                 FfiConverterBoolean.write(value.`checked`, buf)
+                FfiConverterOptionalLong.write(value.`doneAt`, buf)
                 Unit
             }
             is BlockKind.Quote -> {
@@ -6870,6 +7107,9 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 FfiConverterString.write(value.`attachment`, buf)
                 FfiConverterUByte.write(value.`width`, buf)
                 FfiConverterTypePictureSide.write(value.`side`, buf)
+                FfiConverterTypePictureLayout.write(value.`layout`, buf)
+                FfiConverterTypeCaptionStyle.write(value.`caption`, buf)
+                FfiConverterString.write(value.`original`, buf)
                 Unit
             }
             is BlockKind.Drawing -> {
@@ -6900,6 +7140,95 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * What sets a caption off from what is behind it.
+ */
+
+enum class CaptionLook {
+    
+    PLAIN,
+    /**
+     * A soft light around the letters.
+     */
+    HALO,
+    SHADOW,
+    /**
+     * A band of colour behind them.
+     */
+    BAND;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCaptionLook: FfiConverterRustBuffer<CaptionLook> {
+    override fun read(buf: ByteBuffer) = try {
+        CaptionLook.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CaptionLook) = 4UL
+
+    override fun write(value: CaptionLook, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Where a picture's caption is written.
+ */
+
+enum class CaptionPlace {
+    
+    BELOW,
+    ABOVE,
+    BESIDE,
+    /**
+     * On the picture, along its top, across its middle or along its bottom.
+     */
+    TOP,
+    MIDDLE,
+    BOTTOM;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCaptionPlace: FfiConverterRustBuffer<CaptionPlace> {
+    override fun read(buf: ByteBuffer) = try {
+        CaptionPlace.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CaptionPlace) = 4UL
+
+    override fun write(value: CaptionPlace, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -6957,6 +7286,51 @@ public object FfiConverterTypeInkColor: FfiConverterRustBuffer<InkColor> {
 
 
 /**
+ * What a closed shape is filled with.
+ */
+
+enum class InkFill {
+    
+    NONE,
+    /**
+     * A light wash of its colour, through which what is under it shows.
+     */
+    TINT,
+    /**
+     * The paper's colour, so that the shape covers what is under it.
+     */
+    PAPER,
+    SOLID;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkFill: FfiConverterRustBuffer<InkFill> {
+    override fun read(buf: ByteBuffer) = try {
+        InkFill.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: InkFill) = 4UL
+
+    override fun write(value: InkFill, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * What drew a stroke.
  */
 
@@ -6969,7 +7343,22 @@ enum class InkTool {
     /**
      * A translucent highlighter of even width.
      */
-    MARKER;
+    MARKER,
+    /**
+     * A straight line between its two points.
+     */
+    LINE,
+    /**
+     * A line with a head at its second point.
+     */
+    ARROW,
+    RECTANGLE,
+    ELLIPSE,
+    DIAMOND,
+    /**
+     * Words: the first point is the corner they start in, the second the opposite one, and the width the letters' size.
+     */
+    TEXT;
 
     
 
@@ -7224,6 +7613,57 @@ public object FfiConverterTypeNoteView : FfiConverterRustBuffer<NoteView>{
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * How pictures that follow each other lie together.
+ */
+
+enum class PictureLayout {
+    
+    /**
+     * In rows, as their shapes fit.
+     */
+    GRID,
+    /**
+     * All in one row, which slides when they need more room than there is.
+     */
+    ROW,
+    /**
+     * One under another.
+     */
+    COLUMN,
+    /**
+     * On top of each other, turned over like cards.
+     */
+    STACK;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePictureLayout: FfiConverterRustBuffer<PictureLayout> {
+    override fun read(buf: ByteBuffer) = try {
+        PictureLayout.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PictureLayout) = 4UL
+
+    override fun write(value: PictureLayout, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -7961,6 +8401,34 @@ public object FfiConverterSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>> 
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceLong: FfiConverterRustBuffer<List<kotlin.Long>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Long> {
+        val len = buf.getInt()
+        return List<kotlin.Long>(len) {
+            FfiConverterLong.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Long>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterLong.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Long>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterLong.write(it, buf)
         }
     }
 }

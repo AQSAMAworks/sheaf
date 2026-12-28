@@ -5,7 +5,10 @@
 //! both survive the merge, and each stroke added or erased is one change. A stroke is written compactly as
 //! `id|tool|colour|width|points|pressure`, its points as integers on a canvas [`CANVAS_WIDTH`] units wide, each
 //! after the first as the difference from the one before (`120,340,3,-2,4,1`), and its pressure (0 to 100 per
-//! point) the same way, or empty when the device gave none.
+//! point) the same way, or empty when the device gave none. A shape is a stroke of two points, the corners of the box it
+//! lies in or the ends of its line, and words are one too, so they merge, undo and erase as strokes do. What only some
+//! have (a fill, a broken line, the words themselves) stands at the end: `…|fill=tint;dash;text=Hello%20you`. A version
+//! that doesn't know a tool leaves the stroke out and never touches it.
 //!
 //! The canvas is always [`CANVAS_WIDTH`] wide; its height follows what is drawn (see [`drawing_height`]).
 //! Colours are names rather than values, so each screen can choose the tone that reads on its own paper: ink is
@@ -20,7 +23,8 @@ use std::sync::{Mutex, OnceLock};
 
 use loro::{LoroList, LoroValue};
 use tiny_skia::{
-    Color, FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke as Line, Transform,
+    Color, FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke as Line, StrokeDash,
+    Transform,
 };
 
 use crate::SheafError;
@@ -39,10 +43,14 @@ const BOTTOM_ROOM: i32 = 120;
 const MAX_WIDTH: u16 = 400;
 /// Points in one stroke, at most: a long scribble is a few thousand.
 const MAX_POINTS: usize = 20_000;
+/// The most characters in one piece of text on a drawing.
+const MAX_TEXT: usize = 2_000;
 /// The rendered picture's scale: 1000 pixels wide.
 const PREVIEW_SCALE: f32 = 0.5;
 /// How opaque a marker is.
 const MARKER_ALPHA: u8 = 0x55;
+/// How opaque a tinted shape's inside is.
+const TINT_ALPHA: u8 = 0x2E;
 
 /// Where a stroke's points may lie; one outside is moved to the edge.
 pub(crate) struct Area {
@@ -67,12 +75,34 @@ pub enum InkTool {
     Pen,
     /// A translucent highlighter of even width.
     Marker,
+    /// A straight line between its two points.
+    Line,
+    /// A line with a head at its second point.
+    Arrow,
+    Rectangle,
+    Ellipse,
+    Diamond,
+    /// Words: the first point is the corner they start in, the second the opposite one, and the width the letters' size.
+    Text,
+}
+
+/// What a closed shape is filled with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum InkFill {
+    #[default]
+    None,
+    /// A light wash of its colour, through which what is under it shows.
+    Tint,
+    /// The paper's colour, so that the shape covers what is under it.
+    Paper,
+    Solid,
 }
 
 /// A stroke's colour, by name: each screen picks the tone of it that reads on its paper.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, uniffi::Enum)]
 pub enum InkColor {
     /// Black on light paper, near white on dark.
+    #[default]
     Ink,
     /// The paper's own colour, to draw over other strokes.
     Paper,
@@ -97,6 +127,12 @@ pub struct Stroke {
     pub points: Vec<i32>,
     /// Pressure at each point, 0 to 100 (50 is a normal press), or empty when the device gave none.
     pub pressure: Vec<u8>,
+    /// What a rectangle, an ellipse or a diamond is filled with.
+    pub fill: InkFill,
+    /// Whether the line of a shape is broken.
+    pub dashed: bool,
+    /// The words of an [`InkTool::Text`], and empty for anything else.
+    pub text: String,
 }
 
 impl InkTool {
@@ -104,13 +140,30 @@ impl InkTool {
         match self {
             InkTool::Pen => "pen",
             InkTool::Marker => "marker",
+            InkTool::Line => "line",
+            InkTool::Arrow => "arrow",
+            InkTool::Rectangle => "rect",
+            InkTool::Ellipse => "ellipse",
+            InkTool::Diamond => "diamond",
+            InkTool::Text => "text",
         }
+    }
+
+    /// Whether the stroke is drawn from two points and not along a path.
+    fn is_shape(self) -> bool {
+        !matches!(self, InkTool::Pen | InkTool::Marker)
     }
 
     fn from_tag(tag: &str) -> Option<Self> {
         match tag {
             "pen" => Some(InkTool::Pen),
             "marker" => Some(InkTool::Marker),
+            "line" => Some(InkTool::Line),
+            "arrow" => Some(InkTool::Arrow),
+            "rect" => Some(InkTool::Rectangle),
+            "ellipse" => Some(InkTool::Ellipse),
+            "diamond" => Some(InkTool::Diamond),
+            "text" => Some(InkTool::Text),
             _ => None,
         }
     }
@@ -128,7 +181,7 @@ impl InkColor {
         InkColor::Purple,
     ];
 
-    fn tag(self) -> &'static str {
+    pub(crate) fn tag(self) -> &'static str {
         match self {
             InkColor::Ink => "ink",
             InkColor::Paper => "paper",
@@ -142,7 +195,7 @@ impl InkColor {
     }
 
     /// A colour this version doesn't know reads as ink, so the stroke still shows.
-    fn from_tag(tag: &str) -> Self {
+    pub(crate) fn from_tag(tag: &str) -> Self {
         Self::ALL
             .into_iter()
             .find(|c| c.tag() == tag)
@@ -207,6 +260,25 @@ impl Stroke {
         if self.id.contains(['|', ' ']) {
             return Err(SheafError::invalid("a stroke id can't hold '|' or a space"));
         }
+        if self.tool.is_shape() {
+            if self.points.len() != 4 {
+                return Err(SheafError::invalid("a shape has two points"));
+            }
+            self.pressure.clear();
+        } else {
+            self.fill = InkFill::None;
+            self.dashed = false;
+        }
+        if self.tool == InkTool::Text {
+            if self.text.trim().is_empty() {
+                return Err(SheafError::invalid("a text on a drawing needs words"));
+            }
+            if self.text.chars().count() > MAX_TEXT {
+                return Err(SheafError::invalid("a text on a drawing is too long"));
+            }
+        } else {
+            self.text.clear();
+        }
         for p in self.points.chunks_exact_mut(2) {
             p[0] = p[0].clamp(area.left, area.right);
             p[1] = p[1].clamp(area.top, area.bottom);
@@ -233,6 +305,23 @@ impl Stroke {
         );
         out.push('|');
         push_deltas(&mut out, self.pressure.iter().map(|&p| i32::from(p)), 1);
+        let mut more = Vec::new();
+        match self.fill {
+            InkFill::None => {}
+            InkFill::Tint => more.push("fill=tint".to_owned()),
+            InkFill::Paper => more.push("fill=paper".to_owned()),
+            InkFill::Solid => more.push("fill=solid".to_owned()),
+        }
+        if self.dashed {
+            more.push("dash".to_owned());
+        }
+        if !self.text.is_empty() {
+            more.push(format!("text={}", quote(&self.text)));
+        }
+        if !more.is_empty() {
+            out.push('|');
+            out.push_str(&more.join(";"));
+        }
         out
     }
 
@@ -253,6 +342,12 @@ impl Stroke {
             .into_iter()
             .map(|p| p.clamp(0, 100) as u8)
             .collect();
+        let more: HashMap<&str, &str> = parts
+            .next()
+            .unwrap_or("")
+            .split(';')
+            .map(|p| p.split_once('=').unwrap_or((p, "")))
+            .collect();
         Stroke {
             id,
             tool,
@@ -260,10 +355,57 @@ impl Stroke {
             width,
             points,
             pressure,
+            fill: match more.get("fill").copied() {
+                Some("tint") => InkFill::Tint,
+                Some("paper") => InkFill::Paper,
+                Some("solid") => InkFill::Solid,
+                _ => InkFill::None,
+            },
+            dashed: more.contains_key("dash"),
+            text: more.get("text").map(|t| unquote(t)).unwrap_or_default(),
         }
         .validated_in(area)
         .ok()
     }
+}
+
+/// Words as part of a stroke's line, which is split at `|`, `;` and `=`, and in Markdown at spaces and `-->`.
+fn quote(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        if c.is_ascii() && !c.is_ascii_alphanumeric() || c.is_control() || c.is_whitespace() {
+            let mut bytes = [0u8; 4];
+            for b in c.encode_utf8(&mut bytes).bytes() {
+                out.push_str(&format!("%{b:02X}"));
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn unquote(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = (bytes[i] == b'%')
+            .then(|| text.get(i + 1..i + 3))
+            .flatten()
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        match hex {
+            Some(b) => {
+                out.push(b);
+                i += 3;
+            }
+            None => {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Writes numbers as the first ones in full and the rest as differences, `stride` numbers to a point.
@@ -330,15 +472,52 @@ pub(crate) fn erase(list: &LoroList, ids: &[String]) -> Result<u32, SheafError> 
 
 /// The strokes in `list`, their points kept between `top` and `bottom`.
 pub(crate) fn read_strokes(list: &LoroList, area: &Area) -> Vec<Stroke> {
-    let mut out = Vec::new();
+    let mut out: Vec<Option<Stroke>> = Vec::new();
+    let mut places: HashMap<String, usize> = HashMap::new();
     for i in 0..list.len() {
         if let Some(Ok(LoroValue::String(s))) = list.get(i).map(|v| v.into_value())
             && let Some(stroke) = Stroke::decode_in(&s, area)
         {
-            out.push(stroke);
+            // Two devices that change the same shape at once leave it twice: the later one is what it is now.
+            if let Some(at) = places.insert(stroke.id.clone(), out.len()) {
+                out[at] = None;
+            }
+            out.push(Some(stroke));
         }
     }
-    out
+    out.into_iter().flatten().collect()
+}
+
+/// Takes the strokes `gone` out of `list` and puts each of `put` in: in the place of the one with its id, or on top of
+/// all others when there is none, or when that is among those that go. Returns the ids of `put`; the caller commits.
+pub(crate) fn change(
+    list: &LoroList,
+    gone: &[String],
+    put: Vec<Stroke>,
+) -> Result<Vec<String>, SheafError> {
+    erase(list, gone)?;
+    let mut ids = Vec::with_capacity(put.len());
+    for mut stroke in put {
+        if stroke.id.is_empty() {
+            stroke.id = new_stroke_id()?;
+        }
+        let text = stroke.encode();
+        let places: Vec<usize> = (0..list.len())
+            .filter(|&i| {
+                matches!(list.get(i).map(|v| v.into_value()), Some(Ok(LoroValue::String(s)))
+                    if s.split('|').next() == Some(stroke.id.as_str()))
+            })
+            .collect();
+        for &i in places.iter().rev() {
+            list.delete(i, 1)?;
+        }
+        match places.first() {
+            Some(&i) => list.insert(i, text)?,
+            None => list.push(text)?,
+        }
+        ids.push(stroke.id);
+    }
+    Ok(ids)
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -371,6 +550,9 @@ fn draw(pixmap: &mut Pixmap, stroke: &Stroke, transform: Transform) {
     paint.set_color_rgba8(r, g, b, alpha);
     paint.anti_alias = true;
     let width = f32::from(stroke.width);
+    if stroke.tool.is_shape() {
+        return draw_shape(pixmap, stroke, &mut paint, transform);
+    }
     let points: Vec<(f32, f32)> = stroke
         .points
         .chunks_exact(2)
@@ -412,6 +594,129 @@ fn draw(pixmap: &mut Pixmap, stroke: &Stroke, transform: Transform) {
             pixmap.stroke_path(&path, &paint, &line(w), transform, None);
         }
     }
+}
+
+/// A shape, as the app draws it. Words are drawn as the lines they fill: no letters are known here, and the picture is
+/// only a small one for a list; where the words must be read, the app draws the picture itself.
+fn draw_shape(pixmap: &mut Pixmap, stroke: &Stroke, paint: &mut Paint, transform: Transform) {
+    let p: Vec<f32> = stroke.points.iter().map(|&v| v as f32).collect();
+    let (x0, y0, x1, y1) = (p[0], p[1], p[2], p[3]);
+    let (left, top, right, bottom) = (x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1));
+    let width = f32::from(stroke.width);
+    let line = Line {
+        width,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        dash: stroke
+            .dashed
+            .then(|| StrokeDash::new(vec![width * 3.0, width * 2.5], 0.0))
+            .flatten(),
+        ..Line::default()
+    };
+    let mut path = PathBuilder::new();
+    match stroke.tool {
+        InkTool::Line | InkTool::Arrow => {
+            path.move_to(x0, y0);
+            path.line_to(x1, y1);
+        }
+        InkTool::Rectangle => {
+            let r = corner_radius(right - left, bottom - top);
+            path.move_to(left + r, top);
+            path.line_to(right - r, top);
+            path.quad_to(right, top, right, top + r);
+            path.line_to(right, bottom - r);
+            path.quad_to(right, bottom, right - r, bottom);
+            path.line_to(left + r, bottom);
+            path.quad_to(left, bottom, left, bottom - r);
+            path.line_to(left, top + r);
+            path.quad_to(left, top, left + r, top);
+            path.close();
+        }
+        InkTool::Diamond => {
+            let (x, y) = ((left + right) / 2.0, (top + bottom) / 2.0);
+            path.move_to(x, top);
+            path.line_to(right, y);
+            path.line_to(x, bottom);
+            path.line_to(left, y);
+            path.close();
+        }
+        InkTool::Ellipse => {
+            if let Some(rect) = tiny_skia::Rect::from_ltrb(left, top, right, bottom) {
+                path.push_oval(rect);
+            }
+        }
+        InkTool::Text => {
+            // One bar for each line, as long as its words.
+            let step = width * 1.35;
+            let most = ((right - left) / (width * 0.52)).max(1.0);
+            let mut y = top + width * 0.75;
+            for words in stroke.text.lines() {
+                let mut left_over = words.chars().count() as f32;
+                loop {
+                    let long = left_over.min(most) * width * 0.52;
+                    if long > 0.0 && y < bottom + width {
+                        path.move_to(left + width * 0.2, y);
+                        path.line_to((left + long - width * 0.2).max(left + width * 0.3), y);
+                    }
+                    y += step;
+                    left_over -= most;
+                    if left_over <= 0.0 {
+                        break;
+                    }
+                }
+            }
+            let bar = Line {
+                width: width * 0.36,
+                line_cap: LineCap::Round,
+                ..Line::default()
+            };
+            if let Some(path) = path.finish() {
+                pixmap.stroke_path(&path, paint, &bar, transform, None);
+            }
+            return;
+        }
+        InkTool::Pen | InkTool::Marker => return,
+    }
+    let Some(path) = path.finish() else {
+        return;
+    };
+    let [r, g, b] = stroke.color.on_white();
+    let closed = !matches!(stroke.tool, InkTool::Line | InkTool::Arrow);
+    if closed && stroke.fill != InkFill::None {
+        let mut inside = Paint {
+            anti_alias: true,
+            ..Paint::default()
+        };
+        match stroke.fill {
+            InkFill::Tint => inside.set_color_rgba8(r, g, b, TINT_ALPHA),
+            InkFill::Paper => inside.set_color_rgba8(0xFF, 0xFF, 0xFF, 0xFF),
+            _ => inside.set_color_rgba8(r, g, b, 0xFF),
+        }
+        pixmap.fill_path(&path, &inside, FillRule::Winding, transform, None);
+    }
+    pixmap.stroke_path(&path, paint, &line, transform, None);
+    if stroke.tool == InkTool::Arrow {
+        let along = (x1 - x0).hypot(y1 - y0);
+        if along > 0.0 {
+            let long = (width * 4.0 + 18.0).min(along * 0.6);
+            let turn = (y1 - y0).atan2(x1 - x0);
+            let mut head = PathBuilder::new();
+            for side in [-1.0f32, 1.0] {
+                let a = turn + std::f32::consts::PI - side * 0.45;
+                head.move_to(x1 + long * a.cos(), y1 + long * a.sin());
+                head.line_to(x1, y1);
+            }
+            let line = Line { dash: None, ..line };
+            if let Some(head) = head.finish() {
+                pixmap.stroke_path(&head, paint, &line, transform, None);
+            }
+        }
+    }
+}
+
+/// How round a rectangle's corners are; the app works out the same.
+fn corner_radius(width: f32, height: f32) -> f32 {
+    (width.min(height) * 0.18).min(40.0)
 }
 
 /// How much pressure widens a pen stroke: 0.4 times at the lightest touch, 1.6 at the hardest, 1 at 50.
@@ -505,6 +810,9 @@ mod tests {
             width: 8,
             points,
             pressure,
+            fill: InkFill::None,
+            dashed: false,
+            text: String::new(),
         }
     }
 
@@ -517,6 +825,33 @@ mod tests {
         let plain = stroke(vec![5, 5], vec![]);
         assert_eq!(plain.encode(), "abc|pen|blue|8|5,5|");
         assert_eq!(Stroke::decode(&plain.encode()), Some(plain));
+    }
+
+    #[test]
+    fn shapes_and_words_round_trip_through_their_text() {
+        let shape = Stroke {
+            tool: InkTool::Rectangle,
+            fill: InkFill::Tint,
+            dashed: true,
+            ..stroke(vec![10, 20, 300, 200], vec![])
+        };
+        assert_eq!(
+            shape.encode(),
+            "abc|rect|blue|8|10,20,290,180||fill=tint;dash"
+        );
+        assert_eq!(Stroke::decode(&shape.encode()), Some(shape));
+        let words = Stroke {
+            tool: InkTool::Text,
+            width: 60,
+            text: "اكتب here --> 50% | a=b;\nنعم".into(),
+            ..stroke(vec![10, 20, 900, 200], vec![])
+        };
+        let text = words.encode();
+        assert!(!text.contains(' ') && !text.contains("-->") && !text.contains('\n'));
+        assert_eq!(Stroke::decode(&text), Some(words));
+        assert_eq!(Stroke::decode("x|text|ink|60|1,2,30,40|"), None);
+        assert_eq!(Stroke::decode("x|rect|ink|8|1,2|"), None);
+        assert!(render_png(&[Stroke::decode(&text).unwrap()]).starts_with(b"\x89PNG"));
     }
 
     #[test]

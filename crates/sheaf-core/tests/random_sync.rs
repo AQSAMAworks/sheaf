@@ -1,6 +1,6 @@
 //! Three devices make random edits and sync in random pairs; at the end every copy must match.
 
-use sheaf_core::{BlockKind, InkColor, InkTool, NoteDoc, Stroke, Style};
+use sheaf_core::{BlockKind, InkColor, InkFill, InkTool, NoteDoc, Stroke, Style};
 
 struct Rng(u64);
 impl Rng {
@@ -114,6 +114,9 @@ fn random_edit(doc: &NoteDoc, rng: &mut Rng) {
                         width: 6,
                         points: vec![x, y, x + 5, y + 3],
                         pressure: Vec::new(),
+                        fill: InkFill::None,
+                        dashed: false,
+                        text: String::new(),
                     },
                 )
                 .unwrap();
@@ -159,6 +162,7 @@ fn random_edit(doc: &NoteDoc, rng: &mut Rng) {
             let _ = doc.set_kind(
                 pick(rng),
                 BlockKind::Todo {
+                    done_at: None,
                     checked: rng.below(2) == 0,
                 },
             );

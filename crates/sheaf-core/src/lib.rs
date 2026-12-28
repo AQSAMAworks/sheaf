@@ -25,13 +25,17 @@ mod style;
 mod sync;
 mod table;
 mod tags;
+mod todo;
 
 pub use backup::{RestorePlan, Restored};
-pub use block::{Block, BlockKind, MAX_LIST_NUMBER, PICTURE_WIDTHS, PictureSide, Span};
+pub use block::{
+    Block, BlockKind, CaptionLook, CaptionPlace, CaptionStyle, MAX_LIST_NUMBER, PICTURE_WIDTHS,
+    PictureLayout, PictureSide, Span,
+};
 pub use details::{MAX_COVERS, NoteDetails};
 pub use doc::{Caret, NoteDoc, UNDO_MERGE_MS};
 pub use drawing::{
-    CANVAS_WIDTH, InkColor, InkTool, MAX_HEIGHT, MIN_HEIGHT, Stroke, drawing_height,
+    CANVAS_WIDTH, InkColor, InkFill, InkTool, MAX_HEIGHT, MIN_HEIGHT, Stroke, drawing_height,
 };
 pub use error::SheafError;
 pub use ink::InkOnBlock;
@@ -46,5 +50,6 @@ pub use store::{
 pub use style::Style;
 pub use sync::{AttachmentInfo, FolderState, LibraryState, NoteState, OutgoingNote, SyncOutcome};
 pub use table::{MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, TableRow};
+pub use todo::SLIP_MS;
 
 uniffi::setup_scaffolding!();

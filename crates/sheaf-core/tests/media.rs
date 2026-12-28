@@ -1,6 +1,8 @@
 //! Pictures with captions, places and recordings: how they are kept, merged, written as Markdown and listed.
 
-use sheaf_core::{Block, BlockKind, NoteDetails, NoteDoc, NoteStore, PictureSide};
+use sheaf_core::{
+    Block, BlockKind, CaptionStyle, NoteDetails, NoteDoc, NoteStore, PictureLayout, PictureSide,
+};
 
 fn hash(letter: &str) -> String {
     letter.repeat(64)
@@ -49,6 +51,9 @@ fn they_survive_markdown_whatever_they_are_called() {
         attachment: hash("a"),
         width: 0,
         side: PictureSide::Center,
+        layout: PictureLayout::Grid,
+        caption: CaptionStyle::default(),
+        original: String::new(),
     };
     let original = note(&[
         (picture.clone(), "The bridge [at noon](really) *hot*"),
@@ -196,6 +201,9 @@ fn the_store_keeps_their_files_and_finds_their_words() {
             attachment: picture.clone(),
             width: 0,
             side: PictureSide::Center,
+            layout: PictureLayout::Grid,
+            caption: CaptionStyle::default(),
+            original: String::new(),
         },
         "The bridge at noon".into(),
     )

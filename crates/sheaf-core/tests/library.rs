@@ -1,7 +1,7 @@
 use super::slim_rows::with_wide_rows;
 use sheaf_core::{
-    BlockKind, LibraryCounts, NoteDetails, NoteDoc, NoteSort, NoteStore, NoteView, PictureSide,
-    Style,
+    BlockKind, CaptionStyle, LibraryCounts, NoteDetails, NoteDoc, NoteSort, NoteStore, NoteView,
+    PictureLayout, PictureSide, Style,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -110,7 +110,10 @@ fn a_duplicate_has_the_same_content_and_a_life_of_its_own() {
     doc.insert_block(
         None,
         1,
-        BlockKind::Todo { checked: false },
+        BlockKind::Todo {
+            checked: false,
+            done_at: None,
+        },
         "knead 🙂 well".into(),
     )
     .unwrap();
@@ -194,6 +197,9 @@ fn purging_the_trash_deletes_only_notes_trashed_before_the_cutoff() {
             attachment: hash,
             width: 0,
             side: PictureSide::Center,
+            layout: PictureLayout::Grid,
+            caption: CaptionStyle::default(),
+            original: String::new(),
         },
         String::new(),
     )
@@ -288,6 +294,9 @@ fn summaries_count_words_and_point_at_the_first_picture() {
             attachment: second.clone(),
             width: 0,
             side: PictureSide::Center,
+            layout: PictureLayout::Grid,
+            caption: CaptionStyle::default(),
+            original: String::new(),
         },
         String::new(),
     )
@@ -300,6 +309,9 @@ fn summaries_count_words_and_point_at_the_first_picture() {
                 attachment: first.clone(),
                 width: 0,
                 side: PictureSide::Center,
+                layout: PictureLayout::Grid,
+                caption: CaptionStyle::default(),
+                original: String::new(),
             },
             String::new(),
         )
@@ -321,8 +333,16 @@ fn library_counts_match_the_views() {
     let folder = store.create_folder("Work".into(), None).unwrap();
     let todo = store.create_note().unwrap();
     let doc = store.load_note(todo.clone(), 1).unwrap();
-    doc.insert_block(None, 0, BlockKind::Todo { checked: false }, "ship".into())
-        .unwrap();
+    doc.insert_block(
+        None,
+        0,
+        BlockKind::Todo {
+            checked: false,
+            done_at: None,
+        },
+        "ship".into(),
+    )
+    .unwrap();
     store.save_note(todo.clone(), doc).unwrap();
     store.set_pinned(todo.clone(), true).unwrap();
     let filed = note(&store, "filed", &[]);
@@ -481,6 +501,9 @@ fn opening_an_older_database_fills_in_word_counts_and_thumbnails() {
             attachment: hash.clone(),
             width: 0,
             side: PictureSide::Center,
+            layout: PictureLayout::Grid,
+            caption: CaptionStyle::default(),
+            original: String::new(),
         },
         String::new(),
     )
@@ -542,8 +565,16 @@ fn only_notes_with_nothing_in_them_are_removed_as_empty() {
     let blank_line = note(&store, "", &["  "]);
     let empty_todo = store.create_note().unwrap();
     let doc = store.load_note(empty_todo.clone(), 2).unwrap();
-    doc.insert_block(None, 0, BlockKind::Todo { checked: false }, String::new())
-        .unwrap();
+    doc.insert_block(
+        None,
+        0,
+        BlockKind::Todo {
+            checked: false,
+            done_at: None,
+        },
+        String::new(),
+    )
+    .unwrap();
     store.save_note(empty_todo.clone(), doc).unwrap();
     // A pin alone is not content: a note made with + in the pinned view and never written in goes too.
     let pinned = store.create_note().unwrap();
@@ -565,6 +596,9 @@ fn only_notes_with_nothing_in_them_are_removed_as_empty() {
             attachment: hash,
             width: 0,
             side: PictureSide::Center,
+            layout: PictureLayout::Grid,
+            caption: CaptionStyle::default(),
+            original: String::new(),
         },
         String::new(),
     )

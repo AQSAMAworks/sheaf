@@ -3,7 +3,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use sheaf_core::{
-    BlockKind, FolderState, NoteStore, NoteView, OutgoingNote, PictureSide, RestorePlan, Restored,
+    BlockKind, CaptionStyle, FolderState, NoteStore, NoteView, OutgoingNote, PictureLayout,
+    PictureSide, RestorePlan, Restored,
 };
 
 struct Device {
@@ -330,6 +331,9 @@ fn a_restored_note_goes_to_the_other_devices() {
             attachment: picture.clone(),
             width: 0,
             side: PictureSide::Center,
+            layout: PictureLayout::Grid,
+            caption: CaptionStyle::default(),
+            original: String::new(),
         },
         String::new(),
     )

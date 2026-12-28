@@ -1,4 +1,4 @@
-use sheaf_core::{BlockKind, InkColor, InkOnBlock, InkTool, NoteDoc, Stroke};
+use sheaf_core::{BlockKind, InkColor, InkFill, InkOnBlock, InkTool, NoteDoc, Stroke};
 
 fn stroke(id: &str, points: &[i32]) -> Stroke {
     Stroke {
@@ -8,6 +8,9 @@ fn stroke(id: &str, points: &[i32]) -> Stroke {
         width: 8,
         points: points.to_vec(),
         pressure: vec![],
+        fill: InkFill::None,
+        dashed: false,
+        text: String::new(),
     }
 }
 
@@ -100,7 +103,10 @@ fn ink_survives_markdown() {
         .insert_block(
             Some(item),
             0,
-            BlockKind::Todo { checked: false },
+            BlockKind::Todo {
+                checked: false,
+                done_at: None,
+            },
             "task".into(),
         )
         .unwrap();

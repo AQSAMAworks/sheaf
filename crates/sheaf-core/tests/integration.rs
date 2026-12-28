@@ -38,5 +38,7 @@ mod store;
 mod sync;
 #[path = "table.rs"]
 mod table;
+#[path = "todo.rs"]
+mod todo;
 #[path = "undo.rs"]
 mod undo;

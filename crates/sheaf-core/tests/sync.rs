@@ -44,8 +44,14 @@ fn concurrent_edits_converge() {
     a.split_block(q.clone(), 3).unwrap();
 
     b.insert_text(p.clone(), 11, " (b)".into()).unwrap();
-    b.set_kind(q.clone(), BlockKind::Todo { checked: true })
-        .unwrap();
+    b.set_kind(
+        q.clone(),
+        BlockKind::Todo {
+            checked: true,
+            done_at: None,
+        },
+    )
+    .unwrap();
     b.insert_block(Some(p.clone()), 0, BlockKind::Bullet, "nested by b".into())
         .unwrap();
 

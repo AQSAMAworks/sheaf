@@ -12,7 +12,10 @@
 //! Ink drawn over a block follows it on a line of its own in such a comment, `<!-- sheaf-ink <stroke> … -->`.
 //!
 //! A picture's caption is its alternative text. One given a size or a side of its own has them in a comment after it,
-//! `<!-- sheaf-picture <hundredths of the note's width, or 0> <left, center or right> -->`. The note's covers stand under
+//! `<!-- sheaf-picture <hundredths of the note's width, or 0> <left, center or right> -->`, and after those what else was
+//! chosen for it: `layout=row`, `caption=<place,look,colour,size>`, `original=<hash of the picture before it was edited>`
+//! and `beside=<how many of the blocks after it stand beside it>`. A ticked to-do ends with the date it was done,
+//! `<!-- sheaf-done <milliseconds> -->`. The note's covers stand under
 //! its title as pictures, each followed by `<!-- sheaf-cover <the cover's look, when it has one> -->`.
 //!
 //! A numbered list is written with the numbers it shows. One that begins again right after another is written with `)`
@@ -36,7 +39,9 @@ use crate::block::{PICTURE_WIDTHS, read_at};
 use crate::drawing::{self, Stroke};
 use crate::ink;
 use crate::table::{self, TableRow};
-use crate::{Block, BlockKind, NoteDoc, PictureSide, SheafError, Span, Style};
+use crate::{
+    Block, BlockKind, CaptionStyle, NoteDoc, PictureLayout, PictureSide, SheafError, Span, Style,
+};
 
 /// Scheme of an image block's link, followed by the attachment hash.
 const ATTACHMENT_SCHEME: &str = "sheaf:";
@@ -48,6 +53,8 @@ const INK_MARK: &str = "<!-- sheaf-ink";
 const PLACE_MARK: &str = "<!-- sheaf-place ";
 /// Opens the comment that carries how a picture stands in the note.
 const PICTURE_MARK: &str = "<!-- sheaf-picture ";
+/// Opens the comment that carries when a to-do was ticked.
+const DONE_MARK: &str = "<!-- sheaf-done ";
 /// Opens the comment that says the picture before it is on the note's cover.
 const COVER_MARK: &str = "<!-- sheaf-cover ";
 /// Opens the comment that carries how long a recording is and how loud.
@@ -121,8 +128,9 @@ pub(crate) fn write(note: &NoteDoc) -> String {
             }
             BlockKind::Bullet | BlockKind::Toggle => format!("- {text}"),
             BlockKind::Numbered { .. } => format!("{number}{point} {text}"),
-            BlockKind::Todo { checked } => {
-                format!("- [{}] {text}", if *checked { 'x' } else { ' ' })
+            BlockKind::Todo { checked, done_at } => {
+                let done = done_at.map_or(String::new(), |at| format!("{DONE_MARK}{at} -->"));
+                format!("- [{}] {text}{done}", if *checked { 'x' } else { ' ' })
             }
             BlockKind::Quote => format!("> {text}"),
             BlockKind::Callout => format!("> [!NOTE]\n{indent}> {text}"),
@@ -131,14 +139,37 @@ pub(crate) fn write(note: &NoteDoc) -> String {
                 attachment,
                 width,
                 side,
+                layout,
+                caption,
+                original,
             } => {
-                let caption = escape(&one_line(&block.spans));
-                let stands = if *width == 0 && *side == PictureSide::Center {
+                let words = escape(&one_line(&block.spans));
+                let beside = blocks
+                    .iter()
+                    .filter(|b| b.parent.as_deref() == Some(&block.id))
+                    .count();
+                let mut stands = Vec::new();
+                if *layout != PictureLayout::Grid {
+                    stands.push(format!("layout={}", layout.name()));
+                }
+                if *caption != CaptionStyle::default() {
+                    stands.push(format!("caption={}", caption.encode()));
+                }
+                if beside > 0 {
+                    stands.push(format!("beside={beside}"));
+                }
+                if !original.is_empty() {
+                    stands.push(format!("original={original}"));
+                }
+                if *width != 0 || *side != PictureSide::Center || !stands.is_empty() {
+                    stands.insert(0, format!("{width} {}", side.name()));
+                }
+                let stands = if stands.is_empty() {
                     String::new()
                 } else {
-                    format!("{PICTURE_MARK}{width} {} -->", side.name())
+                    format!("{PICTURE_MARK}{} -->", stands.join(" "))
                 };
-                format!("![{caption}]({ATTACHMENT_SCHEME}{attachment}){stands}")
+                format!("![{words}]({ATTACHMENT_SCHEME}{attachment}){stands}")
             }
             BlockKind::Place {
                 latitude,
@@ -625,6 +656,7 @@ pub(crate) fn read(note: &NoteDoc, markdown: &str) -> Result<(), SheafError> {
             continue;
         }
         if let Some((kind, rest)) = list_item(line) {
+            let (kind, rest) = done_item(kind, rest);
             builder.point = line.chars().find(|c| !c.is_ascii_digit()).unwrap_or('.');
             builder.block(indent, kind, parse_inline(rest))?;
             continue;
@@ -670,16 +702,11 @@ pub(crate) fn read(note: &NoteDoc, markdown: &str) -> Result<(), SheafError> {
         {
             continue;
         }
-        if let Some((hash, caption, width, side)) = picture_line(line) {
-            builder.block(
-                indent,
-                BlockKind::Image {
-                    attachment: hash.to_owned(),
-                    width,
-                    side,
-                },
-                Inline::plain(parse_inline(caption).text),
-            )?;
+        if let Some((kind, caption, beside)) = picture_line(line) {
+            builder.block(indent, kind, Inline::plain(parse_inline(caption).text))?;
+            if beside > 0 {
+                builder.stand_beside(beside);
+            }
             continue;
         }
         if !after_blank && builder.continues_text() {
@@ -704,6 +731,9 @@ struct Builder<'a> {
     /// What follows the number of the item being read.
     point: char,
     last: Option<(String, BlockKind)>,
+    /// The picture that the blocks read next stand beside: what it is nested in itself, its id, and how many are still
+    /// to come.
+    beside: Option<(Option<String>, String, usize)>,
     has_title: bool,
     count: usize,
     callout_open: bool,
@@ -722,6 +752,7 @@ impl<'a> Builder<'a> {
             above: HashMap::new(),
             point: '.',
             last: None,
+            beside: None,
             has_title: !note.title().trim().is_empty(),
             count: 0,
             callout_open: false,
@@ -739,7 +770,16 @@ impl<'a> Builder<'a> {
         while self.stack.last().is_some_and(|(i, _)| *i >= indent) {
             self.stack.pop();
         }
-        let parent = self.stack.last().map(|(_, id)| id.clone());
+        let mut parent = self.stack.last().map(|(_, id)| id.clone());
+        if let Some((level, picture, left)) = &mut self.beside
+            && *level == parent
+        {
+            parent = Some(picture.clone());
+            *left -= 1;
+            if *left == 0 {
+                self.beside = None;
+            }
+        }
         let kind = self.counted(&parent, kind);
         let index = self.children.entry(parent.clone()).or_insert(0);
         let id = self
@@ -756,6 +796,14 @@ impl<'a> Builder<'a> {
         self.count += 1;
         self.callout_open = false;
         Ok(())
+    }
+
+    /// The next `count` blocks at the level of the picture just read stand beside it.
+    fn stand_beside(&mut self, count: usize) {
+        if let Some((id, _)) = &self.last {
+            let level = self.stack.last().map(|(_, id)| id.clone());
+            self.beside = Some((level, id.clone(), count));
+        }
     }
 
     /// A numbered item with a number of its own only when that isn't the one it would have here anyway.
@@ -909,13 +957,20 @@ fn list_item(line: &str) -> Option<(BlockKind, &str)> {
         if let Some(rest) = line.strip_prefix(marker) {
             for (box_, checked) in [("[ ] ", false), ("[x] ", true), ("[X] ", true)] {
                 if let Some(text) = rest.strip_prefix(box_) {
-                    return Some((BlockKind::Todo { checked }, text));
+                    return Some((
+                        BlockKind::Todo {
+                            checked,
+                            done_at: None,
+                        },
+                        text,
+                    ));
                 }
             }
             if matches!(rest, "[ ]" | "[x]" | "[X]") {
                 return Some((
                     BlockKind::Todo {
                         checked: rest != "[ ]",
+                        done_at: None,
                     },
                     "",
                 ));
@@ -1082,23 +1137,60 @@ fn image(line: &str) -> Option<(&str, &str)> {
     Some((hash(target.strip_prefix(ATTACHMENT_SCHEME)?)?, caption))
 }
 
-/// A picture as it is written, with the size and side it was given: its hash, caption, width and side.
-fn picture_line(line: &str) -> Option<(&str, &str, u8, PictureSide)> {
+/// A ticked item without the comment at its end, which says when that was.
+fn done_item(kind: BlockKind, rest: &str) -> (BlockKind, &str) {
+    let BlockKind::Todo { checked: true, .. } = kind else {
+        return (kind, rest);
+    };
+    let at = rest
+        .strip_suffix("-->")
+        .and_then(|l| l.split_once(DONE_MARK))
+        .and_then(|(text, at)| Some((text, at.trim().parse::<i64>().ok()?)));
+    match at {
+        Some((text, at)) => (
+            BlockKind::Todo {
+                checked: true,
+                done_at: Some(at),
+            },
+            text,
+        ),
+        None => (kind, rest),
+    }
+}
+
+/// A picture as it is written, with the size, side and whatever else it was given, its caption, and how many of the
+/// blocks after it stand beside it.
+fn picture_line(line: &str) -> Option<(BlockKind, &str, usize)> {
     let Some((shown, kept)) = line
         .strip_suffix("-->")
         .and_then(|l| l.split_once(PICTURE_MARK))
     else {
-        return image(line).map(|(hash, caption)| (hash, caption, 0, PictureSide::Center));
+        let (attachment, words) = image(line)?;
+        let kind = BlockKind::Image {
+            attachment: attachment.to_owned(),
+            width: 0,
+            side: PictureSide::Center,
+            layout: PictureLayout::Grid,
+            caption: CaptionStyle::default(),
+            original: String::new(),
+        };
+        return Some((kind, words, 0));
     };
-    let (hash, caption) = image(shown)?;
+    let (attachment, words) = image(shown)?;
     let mut parts = kept.split_whitespace();
     let width = parts.next().and_then(|w| w.parse().ok());
-    Some((
-        hash,
-        caption,
-        width.filter(|w| PICTURE_WIDTHS.contains(w)).unwrap_or(0),
-        PictureSide::of(parts.next().unwrap_or_default()),
-    ))
+    let side = PictureSide::of(parts.next().unwrap_or_default());
+    let more: HashMap<&str, &str> = parts.filter_map(|p| p.split_once('=')).collect();
+    let said = |key| more.get(key).copied().unwrap_or_default();
+    let kind = BlockKind::Image {
+        attachment: attachment.to_owned(),
+        width: width.filter(|w| PICTURE_WIDTHS.contains(w)).unwrap_or(0),
+        side,
+        layout: PictureLayout::of(said("layout")),
+        caption: CaptionStyle::decode(said("caption")),
+        original: hash(said("original")).unwrap_or_default().to_owned(),
+    };
+    Some((kind, words, said("beside").parse().unwrap_or(0)))
 }
 
 /// The hash of a picture of the note's cover, and the cover's look.

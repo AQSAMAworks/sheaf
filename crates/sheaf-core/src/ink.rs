@@ -52,6 +52,26 @@ impl NoteDoc {
         Ok(stroke.id)
     }
 
+    /// Changes the ink over block `id` in one undo step, as [`NoteDoc::change_strokes`] does a drawing's.
+    pub fn change_ink(
+        &self,
+        id: String,
+        gone: Vec<String>,
+        put: Vec<Stroke>,
+    ) -> Result<Vec<String>, SheafError> {
+        let _turn = self.turn();
+        let list = self.meta(&id)?.ensure_mergeable_list(INK)?;
+        let put = put
+            .into_iter()
+            .map(checked)
+            .collect::<Result<Vec<_>, _>>()?;
+        self.new_undo_step()?;
+        let ids = drawing::change(&list, &gone, put)?;
+        self.commit();
+        self.new_undo_step()?;
+        Ok(ids)
+    }
+
     /// Erases strokes over any number of blocks, in one change and one undo step. Blocks and strokes that have gone
     /// meanwhile are skipped. Returns how many were erased.
     pub fn erase_ink(&self, ink: Vec<InkOnBlock>) -> Result<u32, SheafError> {
