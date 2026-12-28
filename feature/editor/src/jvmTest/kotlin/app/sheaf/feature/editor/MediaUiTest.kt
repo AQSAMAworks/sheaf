@@ -143,7 +143,8 @@ class MediaUiTest {
             val places = cells.map { it.boundsInRoot }
             assertEquals(1, places.map { it.top }.toSet().size, "one row: $places")
             assertEquals(places.sortedBy { it.left }, places)
-            onNodeWithContentDescription(strings.undo).performClick()
+            // The top bar's, or the writing bar's.
+            onAllNodesWithContentDescription(strings.undo).onFirst().performClick()
             settleUi()
             assertEquals(0, onAllNodesWithContentDescription(strings.picture).fetchSemanticsNodes().size, "one step takes them all back")
         }

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.data
 
+import app.sheaf.core.model.FileNaming
+import app.sheaf.core.model.GripSide
+import app.sheaf.core.model.EditorBarLayout
 import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.AppIcon
@@ -106,6 +109,8 @@ internal object SettingsCodec {
             "groupByDate" to groupByDate.toString(),
             "showPreviews" to showPreviews.toString(),
             "checkedToBottom" to checkedToBottom.toString(),
+            "todosInLists" to todosInLists.toString(),
+            "doneDates" to doneDates.toString(),
             "workOutSums" to workOutSums.toString(),
             "newNoteStartsWith" to newNoteStartsWith.name,
             "textSize" to textSize.name,
@@ -122,6 +127,8 @@ internal object SettingsCodec {
             "foldedFolders" to foldedFolders.joinToString(" ") { it.value },
             "sidebar" to sidebar.toString(),
             "dock" to dock.toString(),
+            "editorBar" to editorBar.toString(),
+            "gripSide" to gripSide.name,
             "haptics" to haptics.toString(),
             "fullRate" to fullRate.toString(),
             "motionPace" to motionPace.name,
@@ -136,6 +143,8 @@ internal object SettingsCodec {
             "showNoteDate" to showNoteDate.toString(),
             "hideBars" to hideBars.toString(),
             "saveTo" to saveTo.name,
+            "fileNaming" to fileNaming.name,
+            "askFileName" to askFileName.toString(),
             "saveFolder" to saveFolder.orEmpty(),
             "appLock" to appLock.toString(),
             "experiments" to experiments.sortedBy { it.ordinal }.joinToString(" ") { it.name },
@@ -173,6 +182,8 @@ internal object SettingsCodec {
             groupByDate = flag("groupByDate", defaults.groupByDate),
             showPreviews = flag("showPreviews", defaults.showPreviews),
             checkedToBottom = flag("checkedToBottom", defaults.checkedToBottom),
+            todosInLists = flag("todosInLists", defaults.todosInLists),
+            doneDates = flag("doneDates", defaults.doneDates),
             workOutSums = flag("workOutSums", defaults.workOutSums),
             newNoteStartsWith = stored.enum("newNoteStartsWith", NewNoteStyle.entries) ?: defaults.newNoteStartsWith,
             textSize = stored.enum("textSize", TextSize.entries) ?: defaults.textSize,
@@ -207,8 +218,12 @@ internal object SettingsCodec {
             latinFont = stored.enum("latinFont", LatinFont.entries),
             fontEverywhere = flag("fontEverywhere", defaults.fontEverywhere),
             showNoteDate = flag("showNoteDate", defaults.showNoteDate),
+            editorBar = stored["editorBar"]?.let(EditorBarLayout::parse) ?: defaults.editorBar,
+            gripSide = stored.enum("gripSide", GripSide.entries) ?: defaults.gripSide,
             hideBars = flag("hideBars", defaults.hideBars),
             saveTo = stored.enum("saveTo", SaveTo.entries) ?: defaults.saveTo,
+            fileNaming = stored.enum("fileNaming", FileNaming.entries) ?: defaults.fileNaming,
+            askFileName = flag("askFileName", defaults.askFileName),
             saveFolder = stored["saveFolder"]?.ifEmpty { null },
             appLock = flag("appLock", defaults.appLock),
             // A trial that has ended is no longer a name this version knows.

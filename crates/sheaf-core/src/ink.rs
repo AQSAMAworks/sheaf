@@ -13,7 +13,7 @@
 use loro::{LoroList, LoroMap};
 
 use crate::drawing::{self, Area, Stroke};
-use crate::{NoteDoc, SheafError};
+use crate::{BlockKind, NoteDoc, SheafError};
 
 /// A block's list of ink. Left in place when the block becomes another kind.
 pub(crate) const INK: &str = "ink";
@@ -50,6 +50,53 @@ impl NoteDoc {
         self.commit();
         self.new_undo_step()?;
         Ok(stroke.id)
+    }
+
+    /// Changes the ink over block `id` in one undo step, as [`NoteDoc::change_strokes`] does a drawing's.
+    pub fn change_ink(
+        &self,
+        id: String,
+        gone: Vec<String>,
+        put: Vec<Stroke>,
+    ) -> Result<Vec<String>, SheafError> {
+        let _turn = self.turn();
+        let list = self.meta(&id)?.ensure_mergeable_list(INK)?;
+        let put = put
+            .into_iter()
+            .map(checked)
+            .collect::<Result<Vec<_>, _>>()?;
+        self.new_undo_step()?;
+        let ids = drawing::change(&list, &gone, put)?;
+        self.commit();
+        self.new_undo_step()?;
+        Ok(ids)
+    }
+
+    /// Changes what a block is and the ink over it together, in one undo step: a picture that was cut has other
+    /// attachments, and its ink lies elsewhere. `gone` and `put` are as in [`NoteDoc::change_ink`].
+    pub fn change_with_ink(
+        &self,
+        id: String,
+        kind: BlockKind,
+        gone: Vec<String>,
+        put: Vec<Stroke>,
+    ) -> Result<Vec<String>, SheafError> {
+        let _turn = self.turn();
+        let meta = self.meta(&id)?;
+        let put = put
+            .into_iter()
+            .map(checked)
+            .collect::<Result<Vec<_>, _>>()?;
+        self.new_undo_step()?;
+        kind.write(&meta)?;
+        let ids = if gone.is_empty() && put.is_empty() {
+            Vec::new()
+        } else {
+            drawing::change(&meta.ensure_mergeable_list(INK)?, &gone, put)?
+        };
+        self.commit();
+        self.new_undo_step()?;
+        Ok(ids)
     }
 
     /// Erases strokes over any number of blocks, in one change and one undo step. Blocks and strokes that have gone

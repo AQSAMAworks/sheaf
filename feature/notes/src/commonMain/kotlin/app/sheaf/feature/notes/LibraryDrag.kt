@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import coil3.request.ImageRequest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.text.rememberTextMeasurer
 import app.sheaf.core.data.NoteRepository
-import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.confirm
 import app.sheaf.core.designsystem.step
@@ -33,12 +32,9 @@ import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropSourceModifierNode
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.DragAndDropTransferData
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
@@ -46,11 +42,6 @@ import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.NoteId
 import kotlinx.coroutines.CoroutineScope
@@ -59,9 +50,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import androidx.compose.ui.node.requireDensity
 
-/** Notes picked up to drag: their ids, and the title the drag chip shows (with "+N" for the others). */
+/** Notes picked up to drag: their ids, the held one first, what that one is called, and what all of them are ([titles]). */
 @Immutable
-data class NoteDragPayload(val ids: List<NoteId>, val title: String)
+data class NoteDragPayload(val ids: List<NoteId>, val title: String, val titles: List<String> = listOf(title)) {
+    /** What stands for the notes outside the app when there was no time to read them. */
+    internal val named: String get() = titles.joinToString("\n")
+}
 
 /** Where dragged notes can land. */
 sealed interface DropKey {
@@ -109,11 +103,14 @@ class LibraryDragState {
     /** Where the notes are in the window once the platform carries them, as long as it is over one of the app's targets. */
     var finger by mutableStateOf<Offset?>(null)
 
+    /** How the notes that may be dragged look in the small, from the list they are in. */
+    internal var minis by mutableStateOf<Map<NoteId, MiniNote>>(emptyMap())
+
     /** Files or text from another app are over the list. */
     var externalOver by mutableStateOf(false)
 
     /**
-     * Where to draw the drag chip, for the capture harness only: on a device the platform draws the chip under the
+     * Where to draw the dragged notes, for the capture harness only: on a device the platform draws them under the
      * finger or pointer, outside the app's own drawing.
      */
     var previewAt by mutableStateOf<Offset?>(null)
@@ -188,48 +185,6 @@ fun Modifier.noteDropTarget(key: DropKey, onHover: () -> Unit = {}): Modifier {
 @Composable
 fun isDropHovered(key: DropKey): Boolean = LocalLibraryDrag.current?.hovered == key
 
-/** The chip a dragged note shows: its title, and "+N" for the other notes picked with it. */
-@Immutable
-internal data class DragChipLook(
-    val container: Color,
-    val content: Color,
-    val outline: Color,
-    val badge: Color,
-    val onBadge: Color,
-    val title: TextStyle,
-    val count: TextStyle,
-)
-
-/**
- * Draws the drag chip with its centre at [at], kept inside this scope's bounds: a rounded card with the note's title
- * on one line and, for several notes, a badge counting the rest. Used for the platform's drag shadow and for the
- * capture harness's stand-in, so both show the same chip.
- */
-internal fun DrawScope.drawDragChip(measurer: TextMeasurer, look: DragChipLook, title: String, more: String?, at: Offset) {
-    val pad = 16.dp.toPx()
-    val height = 48.dp.toPx()
-    val maxText = 220.dp.toPx()
-    val text = measurer.measure(title, look.title, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = maxText.toInt()))
-    val badge = more?.let { measurer.measure(it, look.count, maxLines = 1) }
-    val badgeSize = 28.dp.toPx()
-    val badgeWidth = badge?.let { maxOf(badgeSize, it.size.width + 14.dp.toPx()) } ?: 0f
-    val width = pad + text.size.width + (if (badge != null) 10.dp.toPx() + badgeWidth else 0f) + pad
-    val left = (at.x - width / 2).coerceIn(0f, (size.width - width).coerceAtLeast(0f))
-    val top = (at.y - height / 2).coerceIn(0f, (size.height - height).coerceAtLeast(0f))
-    val radius = CornerRadius(height / 2)
-    // A soft shadow under the chip, so it reads as lifted off the list.
-    drawRoundRect(Color.Black.copy(alpha = 0.18f), Offset(left, top + 3.dp.toPx()), Size(width, height), radius)
-    drawRoundRect(look.container, Offset(left, top), Size(width, height), radius)
-    drawRoundRect(look.outline, Offset(left, top), Size(width, height), radius, style = Stroke(1.5.dp.toPx()))
-    drawText(text, color = look.content, topLeft = Offset(left + pad, top + (height - text.size.height) / 2))
-    if (badge != null) {
-        val bx = left + pad + text.size.width + 10.dp.toPx()
-        val by = top + (height - badgeSize) / 2
-        drawRoundRect(look.badge, Offset(bx, by), Size(badgeWidth, badgeSize), CornerRadius(badgeSize / 2))
-        drawText(badge, color = look.onBadge, topLeft = Offset(bx + (badgeWidth - badge.size.width) / 2, by + (badgeSize - badge.size.height) / 2))
-    }
-}
-
 /** What a note row needs to start a drag. */
 internal class NoteDragCallbacks(
     /** The notes to drag, picked as the drag starts (the selection when the row is in it, else the row's note). */
@@ -238,7 +193,7 @@ internal class NoteDragCallbacks(
     val prepare: (List<NoteId>) -> Deferred<String>,
     /** The platform's data for [text]: plain text other apps can take, and an end callback. */
     val transfer: (text: String, label: String) -> DragAndDropTransferData,
-    val drawChip: DrawScope.(NoteDragPayload, Offset) -> Unit,
+    val draw: DrawScope.(NoteDragPayload, Offset) -> Unit,
     /** Runs just before the platform drag is asked for, so drop targets know what is coming. */
     val onStart: (NoteDragPayload) -> Unit,
     /** Runs when the platform turned the drag down after all. */
@@ -251,14 +206,27 @@ internal class NoteDragCallbacks(
 internal class NoteDragOut {
     internal var node: NoteDragOutNode? = null
 
+    private var reading: Pair<List<NoteId>, Deferred<String>>? = null
+
+    /** The notes of [callbacks] are held and may be on their way out: reads their text, so that it is there by then. */
+    fun prepare(callbacks: NoteDragCallbacks) {
+        reading?.second?.cancel()
+        reading = callbacks.payload()?.let { it.ids to callbacks.prepare(it.ids) }
+    }
+
     /** Goes on with the drag at [at], with the notes and what draws them from [callbacks]. */
     fun start(callbacks: NoteDragCallbacks, at: Offset) {
         val node = node ?: return
         val payload = callbacks.payload() ?: return
-        // The finger is on its way: there is no time to read the note's text, so its title stands for it outside the app.
-        node.start(callbacks, payload, payload.title, at)
+        val text = reading?.takeIf { it.first.toSet() == payload.ids.toSet() }?.second
+        reading = null
+        // The platform's drag starts now, so what isn't read by now goes by its name outside the app.
+        node.start(callbacks, payload, text.ready() ?: payload.named, at)
     }
 }
+
+/** What was read by now, or null. */
+private fun Deferred<String>?.ready(): String? = this?.takeIf { it.isCompleted && !it.isCancelled }?.let { runCatching { it.getCompleted() }.getOrNull() }
 
 internal fun Modifier.noteDragOut(out: NoteDragOut): Modifier = this then NoteDragOutElement(out)
 
@@ -280,10 +248,10 @@ internal class NoteDragOutNode(var out: NoteDragOut? = null) : DelegatingNode() 
         DragAndDropSourceModifierNode { offset ->
             val (callbacks, payload, text) = pending ?: return@DragAndDropSourceModifierNode
             pending = null
-            // The chip is drawn centred in a box the platform places under the finger or pointer.
-            val box = with(requireDensity()) { Size(ChipBoxWidth.toPx(), ChipBoxHeight.toPx()) }
+            // The finger or pointer is at the middle of the box, and the notes hang over it.
+            val box = with(requireDensity()) { Size(StackBox.width.toPx(), StackBox.height.toPx()) }
             val centre = Offset(box.width / 2, box.height / 2)
-            val started = startDragAndDropTransfer(callbacks.transfer(text, payload.title), box) { callbacks.drawChip(this, payload, centre) }
+            val started = startDragAndDropTransfer(callbacks.transfer(text, payload.title), box) { callbacks.draw(this, payload, centre) }
             if (!started) callbacks.onCancel()
         },
     )
@@ -365,16 +333,12 @@ private class NoteDragNode(var callbacks: NoteDragCallbacks) : DelegatingNode() 
             }
             val payload = callbacks.payload() ?: return@awaitEachGesture
             // The platform's drag has to start while the gesture is live, so it takes the text if it is read by now,
-            // and the title otherwise.
-            val text = prepared?.takeIf { it.isCompleted && !it.isCancelled }?.let { runCatching { it.getCompleted() }.getOrNull() } ?: payload.title
+            // and the titles otherwise.
+            val text = prepared.ready() ?: payload.named
             drag.start(callbacks, payload, text, start)
         }
     }
 }
-
-/** The box the platform's drag chip is drawn in: room for the widest chip, its shadow and its badge. */
-private val ChipBoxWidth = 320.dp
-private val ChipBoxHeight = 64.dp
 
 /** Starts reading Markdown for [ids] in [scope]. */
 internal fun CoroutineScope.prepareMarkdown(ids: List<NoteId>, read: suspend (List<NoteId>) -> String): Deferred<String> = async { read(ids) }
@@ -397,6 +361,9 @@ internal expect fun DragAndDropEvent.placeInRoot(): Offset?
 /** The platform's drag data for a note's [text], labelled [label]. */
 internal expect fun noteTransferData(text: String, label: String, onEnd: () -> Unit): DragAndDropTransferData
 
+/** Asks for a picture that a canvas without the graphics chip can draw too, as the platform's own picture of a drag may be. */
+internal expect fun ImageRequest.Builder.drawnAnywhere(): ImageRequest.Builder
+
 /** Whether a file name looks like text a note can be made from. */
 internal fun isNoteFile(name: String): Boolean {
     val lower = name.lowercase()
@@ -407,16 +374,17 @@ internal fun isNoteFile(name: String): Boolean {
 internal const val MAX_DROPPED_CHARS = 1_000_000
 
 /**
- * How the notes of a list start a drag: the note under the finger, or the whole selection when it is part of it,
- * with the chip in the scheme's colours. Null where the shell has no drag state (nothing drags then).
+ * How the notes of a list start a drag: the note under the finger, or the whole selection when it is part of it, drawn as
+ * a stack of small notes. [onGather] hears of several about to go. Null where the shell has no drag state (nothing drags then).
  */
 @Composable
-internal fun rememberNoteDrag(notes: NoteRepository, state: NotesPaneState, list: List<NoteSummary>, staysInList: (NoteId) -> Boolean): ((NoteSummary) -> NoteDragCallbacks)? {
+internal fun rememberNoteDrag(notes: NoteRepository, state: NotesPaneState, list: List<NoteSummary>, staysInList: (NoteId) -> Boolean, onGather: (List<NoteId>) -> Unit = {}): ((NoteSummary) -> NoteDragCallbacks)? {
     val drag = LocalLibraryDrag.current ?: return null
     val scope = rememberCoroutineScope()
     val measurer = rememberTextMeasurer()
     val strings = SheafTheme.strings
-    val look = rememberDragChipLook()
+    val look = rememberStackLook()
+    val gather by rememberUpdatedState(onGather)
     val current by rememberUpdatedState(list)
     val stays by rememberUpdatedState(staysInList)
     return remember(drag, scope, measurer, strings, look, notes, state) {
@@ -424,19 +392,21 @@ internal fun rememberNoteDrag(notes: NoteRepository, state: NotesPaneState, list
             NoteDragCallbacks(
                 payload = {
                     val picked = state.selection
-                    val ids = if (note.id in picked) current.filter { it.id in picked }.map { it.id }.ifEmpty { listOf(note.id) } else listOf(note.id)
-                    NoteDragPayload(ids, noteName(note, strings))
+                    val ids = if (note.id in picked) listOf(note.id) + current.filter { it.id in picked && it.id != note.id }.map { it.id } else listOf(note.id)
+                    val known = current.associateBy { it.id }
+                    NoteDragPayload(ids, noteName(note, strings), ids.mapNotNull { known[it] }.map { noteName(it, strings) })
                 },
                 prepare = { ids ->
                     // A locked note moves between folders like any other, but its words don't leave with it.
                     val open = ids.filterNot { id -> current.any { it.id == id && it.details.locked } }
-                    scope.prepareMarkdown(ids) { if (open.isEmpty()) note.headline.ifBlank { strings.untitled } else notes.exportMarkdown(open) }
+                    scope.prepareMarkdown(ids) { if (open.isEmpty()) note.headline.ifBlank { strings.untitled } else notes.shareMarkdown(open) }
                 },
                 transfer = { text, label -> noteTransferData(text, label, onEnd = drag::end) },
-                drawChip = { payload, at -> drawDragChip(measurer, look, payload.title, dragMore(payload, strings), at) },
+                draw = { payload, at -> drawPayload(measurer, look, drag.minis, payload, at) },
                 onStart = { payload ->
                     drag.payload = payload
                     drag.haptics?.threshold()
+                    if (payload.ids.size > 1) gather(payload.ids)
                 },
                 onCancel = drag::end,
                 staysInList = { stays(note.id) },
@@ -445,30 +415,8 @@ internal fun rememberNoteDrag(notes: NoteRepository, state: NotesPaneState, list
     }
 }
 
-/** "+N" for the notes dragged along with the first, or null for one. */
-internal fun dragMore(payload: NoteDragPayload, strings: SheafStrings): String? =
-    (payload.ids.size - 1).takeIf { it > 0 }?.let(strings::moreTags)
-
-/** The drag chip's colours and type: a lifted surface with the primary colour's badge. */
-@Composable
-internal fun rememberDragChipLook(): DragChipLook {
-    val colors = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
-    return remember(colors, type) {
-        DragChipLook(
-            container = colors.surfaceContainerHighest,
-            content = colors.onSurface,
-            outline = colors.primary,
-            badge = colors.primary,
-            onBadge = colors.onPrimary,
-            title = type.titleSmall,
-            count = type.labelMedium,
-        )
-    }
-}
-
 /**
- * The chip the capture harness draws where [LibraryDragState.previewAt] says, standing in for the platform's own
+ * The stack the capture harness draws where [LibraryDragState.previewAt] says, standing in for the platform's own
  * drag shadow (which a screenshot of the window can't show).
  */
 @Composable
@@ -477,7 +425,12 @@ fun DragPreviewLayer(modifier: Modifier = Modifier) {
     val at = drag.previewAt ?: return
     val payload = drag.payload ?: return
     val measurer = rememberTextMeasurer()
-    val look = rememberDragChipLook()
-    val strings = SheafTheme.strings
-    Canvas(modifier.fillMaxSize()) { drawDragChip(measurer, look, payload.title, dragMore(payload, strings), at) }
+    val look = rememberStackLook()
+    Canvas(modifier.fillMaxSize()) { drawPayload(measurer, look, drag.minis, payload, at) }
+}
+
+/** The notes of [payload] as a stack; one whose look isn't known is only its title. */
+private fun DrawScope.drawPayload(measurer: TextMeasurer, look: StackLook, minis: Map<NoteId, MiniNote>, payload: NoteDragPayload, at: Offset) {
+    val held = minis[payload.ids.firstOrNull()] ?: MiniNote(payload.title, "", look.card, null)
+    drawNoteStack(measurer, look, (listOf(held) + payload.ids.drop(1).mapNotNull(minis::get)).take(STACK_CARDS), payload.ids.size, at)
 }

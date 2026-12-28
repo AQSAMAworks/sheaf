@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes.map
 
+import androidx.compose.material.icons.rounded.Close
+import app.sheaf.core.designsystem.elapsedSince
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -25,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -46,13 +54,17 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -62,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafTheme
@@ -72,16 +85,14 @@ import app.sheaf.core.model.NoteLink
 import app.sheaf.core.model.RelatedBy
 import app.sheaf.feature.notes.Gutter
 import app.sheaf.feature.notes.highlighted
-import app.sheaf.feature.notes.stamp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
 
 /** How tall the cards are, so that turning from one to the next moves nothing under them. */
 @Composable
-fun mapCardHeight(): Dp = (if (SheafTheme.strings.rightToLeft) 184.dp else 170.dp) * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+fun mapCardHeight(): Dp = (if (SheafTheme.strings.rightToLeft) 220.dp else 208.dp) * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
 
 /**
  * The chosen note as a card, and behind it one for each note around it, saying why it is there. A swipe goes round them
@@ -219,6 +230,15 @@ private fun MapCard(
     val named = look.names.getOrElse(centre) { "" }
     val island = look.islandNames.getOrNull(sheet.island).orEmpty()
     val move = onMoveTo?.let { CustomAccessibilityAction(strings.moveToFolder) { it(sheet.note.id); true } }
+    val tied = other?.thread != null || hint != null
+    val between = when {
+        other == null -> null
+        hint != null -> strings.mayBelongWith(named)
+        other.thread == null -> null
+        other.thread.back != null && other.thread.link != null -> strings.linkedBothWays(named)
+        (other.thread.a == centre) == (other.thread.link != null) -> strings.mentionedIn(named)
+        else -> strings.mentions(named)
+    }
     GlassSurface(shape = RoundedCornerShape(28.dp), solid = SheafTheme.extras.searchBar, elevation = 6.dp, modifier = Modifier.fillMaxSize().squish()) {
         Column(
             Modifier
@@ -226,70 +246,81 @@ private fun MapCard(
                 .clip(RoundedCornerShape(28.dp))
                 .clickable(role = Role.Button, onClickLabel = strings.openNote) { if (nowMs() - state.chosenAt > GHOST_TAP_MS) open(sheet.note.id) }
                 .semantics { customActions = listOfNotNull(move) }
-                .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
+                .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
         ) {
-            Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(10.dp).background(look.islands.getOrNull(sheet.island)?.dot ?: scheme.outline, CircleShape))
+            // What this card is: a note, or one that goes with it, and which of how many.
+            Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (tied) Icon(if (hint != null) Icons.Rounded.AddLink else Icons.Rounded.Link, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
+                else IslandDot(state, look, i)
                 Text(
                     when {
                         // With one island its name says nothing.
-                        other == null -> listOfNotNull(island.takeIf { state.map.islands.size > 1 }, strings.stamp(stamp(sheet.note.updatedAt, nowMs(), TimeZone.currentSystemDefault()))).joinToString(" · ")
-                        hint != null -> strings.mayBelongWith(named)
+                        other == null -> listOfNotNull(island.takeIf { state.map.islands.size > 1 }, strings.edited(elapsedSince(sheet.note.updatedAt, nowMs()))).joinToString(" · ")
+                        hint != null -> strings.suggestedLink
                         other.thread == null -> if (state.round.isNotEmpty()) strings.keptApart else strings.alsoOn(island.takeIf { state.map.islands[sheet.island].kind != IslandKind.Loose })
-                        other.thread.back != null && other.thread.link != null -> strings.linkedBothWays(named)
-                        (other.thread.a == centre) == (other.thread.link != null) -> strings.mentionedIn(named)
-                        else -> strings.mentions(named)
+                        else -> strings.linkedNote
                     },
                     style = type.labelLarge,
-                    color = scheme.onSurfaceVariant,
+                    color = if (tied) scheme.primary else scheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                // Beside two buttons there is no room for it.
-                if (hint != null) Text(count, style = type.labelLarge, color = scheme.onSurfaceVariant, maxLines = 1)
+                if (other == null && peeks && pages > 1) {
+                    // The way to what is behind this card, for whoever doesn't think of a swipe.
+                    Row(
+                        Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = strings.nextNeighbour) { onTurn(1) }.heightIn(min = 32.dp).padding(start = 10.dp, end = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(count, style = type.labelLarge, color = scheme.primary, maxLines = 1)
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+                    }
+                } else Text(count, style = type.labelLarge, color = scheme.onSurfaceVariant, maxLines = 1)
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button, onClick = state::forget).semantics { contentDescription = strings.closeCard },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Close, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
             }
-            Text(
-                look.names.getOrElse(i) { "" },
-                style = type.titleMedium.copy(fontWeight = FontWeight.SemiBold, textDirection = TextDirection.Content),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, end = 8.dp),
-            )
+            if (between != null) {
+                Tie(state, look, centre, i, suggested = hint != null, arrow = other?.thread?.let { thread -> if (thread.back != null && thread.link != null) 0 else if ((thread.a == centre) == (thread.link != null)) 1 else -1 } ?: 0, says = between)
+            } else {
+                Text(
+                    look.names.getOrElse(i) { "" },
+                    style = type.titleMedium.copy(fontWeight = FontWeight.SemiBold, textDirection = TextDirection.Content),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, end = 8.dp),
+                )
+            }
             Text(
                 if (other == null || other.thread == null && hint == null) AnnotatedString(look.words.getOrElse(i) { "" }) else reason(state, centre, other, look, scheme.primary),
                 style = type.bodyMedium.copy(textDirection = TextDirection.Content),
                 color = scheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = if (between == null) 3 else if (hint != null) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 2.dp, end = 8.dp),
+                modifier = (if (hint == null) Modifier.weight(1f) else Modifier).fillMaxWidth().padding(top = 4.dp, end = 8.dp),
             )
+            if (hint != null) {
+                val into = state.map.find(hint.related.from)?.let(look.names::getOrNull).orEmpty()
+                val to = state.map.find(hint.related.to)?.let(look.names::getOrNull).orEmpty()
+                Text(strings.linkWill(into, to, atEnd = hint.related.by !is RelatedBy.Named), style = type.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, end = 8.dp))
+                Spacer(Modifier.weight(1f))
+            }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // On a narrow card with large letters a number has to do.
-            val roomy = maxWidth / LocalDensity.current.fontScale > 260.dp
+            // On a narrow card, or with large letters, the icons have to do.
+            val roomy = maxWidth / LocalDensity.current.fontScale > 296.dp
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (!peeks && pages > 1) {
                     TurnButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, strings.previousNeighbour, page > 0) { onTurn(page - 1) }
                     TurnButton(Icons.AutoMirrored.Rounded.KeyboardArrowRight, strings.nextNeighbour, page < pages - 1) { onTurn(page + 1) }
                 }
-                if (other == null && peeks && pages > 1) {
-                    // The way to what is behind this card, for whoever doesn't think of a swipe.
-                    Row(
-                        Modifier.weight(1f).clip(CircleShape).clickable(role = Role.Button, onClickLabel = strings.nextNeighbour) { onTurn(1) }.heightIn(min = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(if (roomy) count else (pages - 1).toString(), style = type.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { contentDescription = count })
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                    }
-                } else {
-                    Text(if (hint == null) count else "", style = type.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                }
+                Spacer(Modifier.weight(1f))
                 if (other == null) {
-                    if (onMoveTo != null) CardButton(Icons.AutoMirrored.Outlined.DriveFileMove, strings.moveToFolder) { onMoveTo(sheet.note.id) }
-                    if (state.joins(sheet)) CardButton(Icons.Rounded.AddLink, strings.linkTo, Modifier.testTag("map-link")) { state.join(sheet.note.id) }
+                    if (onMoveTo != null) CardButton(Icons.AutoMirrored.Outlined.DriveFileMove, strings.moveToFolder, strings.moveNote.takeIf { roomy }) { onMoveTo(sheet.note.id) }
+                    if (state.joins(sheet)) CardButton(Icons.Rounded.AddLink, strings.linkTo, strings.linkNote.takeIf { roomy }, Modifier.testTag("map-link")) { state.join(sheet.note.id) }
                 } else if (other.thread == null && hint == null && state.round.isEmpty() && state.map.sheets.getOrNull(centre)?.let(state::joins) == true) {
                     val to = state.map.sheets[centre].note.id
-                    CardButton(Icons.Rounded.AddLink, strings.linkThem) {
+                    CardButton(Icons.Rounded.AddLink, strings.linkThem, strings.linkThem.takeIf { roomy }) {
                         state.linking = sheet.note.id
                         actions.link(to, sheet.note.id)
                     }
@@ -309,10 +340,58 @@ private fun MapCard(
     }
 }
 
+/** The colour of the island sheet [i] lies on. */
+@Composable
+private fun IslandDot(state: NoteMapState, look: MapLook, i: Int, modifier: Modifier = Modifier) {
+    val dot = state.map.sheets.getOrNull(i)?.let { look.islands.getOrNull(it.island)?.dot } ?: MaterialTheme.colorScheme.outline
+    Box(modifier.size(10.dp).background(dot, CircleShape))
+}
+
+/**
+ * The chosen note over the one that goes with it, with the line that is between them on the map: whole for a link, with an
+ * [arrow] to the one that is spoken of (1 down, -1 up, 0 both ways), in dots for a guess. [says] puts the same in words.
+ */
+@Composable
+private fun Tie(state: NoteMapState, look: MapLook, centre: Int, other: Int, suggested: Boolean, arrow: Int, says: String) {
+    val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(top = 2.dp, end = 8.dp).clearAndSetSemantics { contentDescription = says + ". " + look.names.getOrElse(other) { "" } }) {
+        val from = look.islands.getOrNull(state.map.sheets.getOrNull(centre)?.island ?: -1)?.dot ?: scheme.outline
+        val to = look.islands.getOrNull(state.map.sheets.getOrNull(other)?.island ?: -1)?.dot ?: scheme.outline
+        Canvas(Modifier.width(18.dp).fillMaxHeight()) {
+            val r = 5.dp.toPx()
+            val x = if (layoutDirection == LayoutDirection.Rtl) size.width - r else r
+            val a = size.height * 0.24f
+            val b = size.height * 0.74f
+            val gap = r + 2.dp.toPx()
+            drawLine(scheme.primary, Offset(x, a + gap), Offset(x, b - gap), 2.dp.toPx(), StrokeCap.Round, if (suggested) PathEffect.dashPathEffect(floatArrayOf(0.1f, 4.5.dp.toPx())) else null)
+            if (!suggested) {
+                val wing = 3.dp.toPx()
+                fun head(at: Float, way: Float) {
+                    drawLine(scheme.primary, Offset(x, at), Offset(x - wing, at - wing * way), 2.dp.toPx(), StrokeCap.Round)
+                    drawLine(scheme.primary, Offset(x, at), Offset(x + wing, at - wing * way), 2.dp.toPx(), StrokeCap.Round)
+                }
+                if (arrow >= 0) head(b - gap, 1f)
+                if (arrow <= 0) head(a + gap, -1f)
+            }
+            drawCircle(from, r, Offset(x, a))
+            drawCircle(to, r, Offset(x, b))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(look.names.getOrElse(centre) { "" }, style = type.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(look.names.getOrElse(other) { "" }, style = type.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
 /** What else can be done with the note of a card, beside opening it. */
 @Composable
-private fun CardButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = modifier.size(44.dp)) { Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+private fun CardButton(icon: ImageVector, label: String, word: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (word == null) return IconButton(onClick = onClick, modifier = modifier.size(44.dp)) { Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    TextButton(onClick = onClick, contentPadding = PaddingValues(start = 8.dp, end = 10.dp), modifier = modifier) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(ButtonDefaults.IconSize))
+        Text(word, maxLines = 1, modifier = Modifier.padding(start = 6.dp).clearAndSetSemantics { })
+    }
 }
 
 @Composable

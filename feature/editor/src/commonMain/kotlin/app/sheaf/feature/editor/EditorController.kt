@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.ui.geometry.Offset
+import app.sheaf.core.model.PictureLayout
+import app.sheaf.core.model.CaptionStyle
+import kotlin.time.Clock
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.model.Block
@@ -40,6 +44,8 @@ class EditorController(
     private val newNote: NewNoteStyle? = null,
     /** Opened only to be read (a note in the trash, or one whose state hasn't loaded yet): see [readOnly]. */
     readOnly: Boolean = false,
+    /** The device's clock, for the date a to-do is done on. */
+    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     val content: StateFlow<NoteRepository.NoteContent> get() = session.content
 
@@ -609,8 +615,8 @@ class EditorController(
         val siblings = blocks.filter { it.parent == block.parent }
         val index = siblings.indexOfFirst { it.id == id }
         if (index <= 0) return
-        // Only a line of text takes others under it: a picture or a table has nowhere to show that it does.
-        val newParent = siblings[index - 1].takeIf { it.kind.hasText } ?: return
+        // A line of text takes others under it, and a picture beside it; a table has nowhere to show that it does.
+        val newParent = siblings[index - 1].takeIf { it.kind.hasText || it.kind is BlockKind.Image } ?: return
         val children = blocks.count { it.parent == newParent.id }
         step(moved = id) { moveBlock(id, newParent.id, children) }
         _focus.value = Caret(id, caretFor(id))
@@ -641,10 +647,11 @@ class EditorController(
         // From the top down, so those that go to the bottom keep their order.
         val chosen = blocks.filter { it.id in ids && it.kind is BlockKind.Todo }
         if (chosen.isEmpty()) return
+        val now = clock()
         step {
             for (block in chosen) {
                 val target = if (toBottom) blocks.tickedPlace(block, checked) else null
-                setKind(block.id, BlockKind.Todo(checked))
+                tick(block.id, checked, now)
                 if (target != null) moveBlock(block.id, block.parent, target)
                 // The next one finds its place among the others as they are now.
                 val (siblings, rest) = blocks.partition { it.parent == block.parent }
@@ -653,6 +660,15 @@ class EditorController(
                 blocks = rest + others.take(at) + block.copy(kind = BlockKind.Todo(checked)) + others.drop(at)
             }
         }
+    }
+
+    /** Every date to-do [id] was ticked on, oldest first: a box ticked twice by mistake was done on one of them. */
+    fun doneDates(id: BlockId): List<Long> = session.tickDates(id)
+
+    /** Says when to-do [id] was done, or, with null, nothing about it. */
+    fun setDoneDate(id: BlockId, at: Long?) {
+        if (readOnly || (block(id)?.kind as? BlockKind.Todo)?.checked != true) return
+        step { setDoneAt(id, at) }
     }
 
     fun setKind(id: BlockId, kind: BlockKind) {
@@ -871,6 +887,12 @@ class EditorController(
         ink(id) { eraseStrokes(id, strokes) }
     }
 
+    /** Changes drawing [id]'s strokes, all in one step: see [NoteDocument.changeStrokes]. Returns the ids of [put]. */
+    fun changeStrokes(id: BlockId, gone: Collection<String>, put: List<Stroke>): List<String> {
+        if (readOnly || gone.isEmpty() && put.isEmpty() || block(id)?.kind !is BlockKind.Drawing) return emptyList()
+        return ink(id) { changeStrokes(id, gone, put) }
+    }
+
     /** Erases the whole drawing [id] in one undoable change. */
     fun clearDrawing(id: BlockId) {
         if (readOnly || block(id)?.kind !is BlockKind.Drawing) return
@@ -901,9 +923,10 @@ class EditorController(
     /**
      * Moves [id], with everything nested in it, to just before [before] as its sibling, or to the end of the note
      * when [before] is null: what dropping a dragged block does. One change and one undo step. A block can't go
-     * inside itself, so a drop onto its own children does nothing. With a [kind] it becomes that too. Returns whether anything changed.
+     * inside itself, so a drop onto its own children does nothing. With a [kind] it becomes that too. [under] a block it goes last
+     * of what is nested there: beside a picture. Returns whether anything changed.
      */
-    fun moveBlockBefore(id: BlockId, before: BlockId?, kind: BlockKind? = null): Boolean {
+    fun moveBlockBefore(id: BlockId, before: BlockId?, kind: BlockKind? = null, under: BlockId? = null): Boolean {
         if (readOnly) return false
         val blocks = content.value.blocks
         val block = blocks.find { it.id == id } ?: return false
@@ -912,7 +935,10 @@ class EditorController(
             if (changes) step { setKind(id, kind) }
             return changes
         }
-        val (parent, index) = if (before == null) {
+        val (parent, index) = if (under != null) {
+            if (under == id || isInside(blocks, under, id)) return false
+            under to blocks.count { it.parent == under && it.id != id }
+        } else if (before == null) {
             null to blocks.count { it.parent == null && it.id != id }
         } else {
             val anchor = blocks.find { it.id == before } ?: return false
@@ -936,6 +962,123 @@ class EditorController(
         val kind = block(id)?.kind as? BlockKind.Image ?: return
         val placed = kind.copy(width = if (width == 0) 0 else width.coerceIn(BlockKind.Image.WIDTHS), side = side)
         if (placed != kind) setKind(id, placed)
+    }
+
+    /** Lays the pictures [ids], which stand together, out as [layout]. Each of them says so, whichever comes to be the first. */
+    fun layOutPictures(ids: List<BlockId>, layout: PictureLayout) {
+        if (readOnly) return
+        val change = ids.mapNotNull { id -> (block(id)?.kind as? BlockKind.Image)?.takeIf { it.layout != layout }?.let { id to it.copy(layout = layout) } }
+        if (change.isNotEmpty()) step { for ((id, kind) in change) setKind(id, kind) }
+    }
+
+    /** How the caption of the picture [id] looks and where it stands. */
+    fun styleCaption(id: BlockId, style: CaptionStyle) {
+        val kind = block(id)?.kind as? BlockKind.Image ?: return
+        if (kind.caption != style) setKind(id, kind.copy(caption = style))
+    }
+
+    /**
+     * Gives the picture [id] what was made of it, in one step: [attachment] is the new picture, or null when only what is drawn
+     * on it changed, and [ink] what is left and new of the strokes [known], its y counted from the picture's top. The picture as it
+     * first came is remembered.
+     */
+    internal fun editPicture(id: BlockId, attachment: String?, ink: List<Stroke>, known: Set<String>, cut: PictureCut? = null) {
+        val block = block(id) ?: return
+        val kind = block.kind as? BlockKind.Image ?: return
+        if (readOnly) return
+        val put = ink.map { s -> s.mapped { it + Offset(0f, INK_ABOVE_PICTURE) }.let { if (it.id.startsWith(PictureEditing.NEW)) it.copy(id = "") else it } }
+        val were = block.ink.filter { it.id in known }.associateBy { it.id }
+        val left = put.mapTo(HashSet()) { it.id }
+        val gone = were.keys.filter { it !in left }
+        // Those that stay in their old order only change; put behind or before each other, all are laid down again.
+        val sameOrder = put.map { it.id }.filter { it in were } == were.keys.filter { it in left } && put.dropWhile { it.id in were }.none { it.id in were }
+        val changed = if (sameOrder) put.filter { were[it.id] != it } else put
+        if (attachment == null && gone.isEmpty() && changed.isEmpty()) return
+        val new = if (attachment == null || attachment == kind.attachment) kind else kind.copy(
+            attachment = attachment,
+            original = kind.original.ifEmpty { kind.attachment },
+            // Back to the picture as it first came, through every time it was cut since.
+            cut = cut?.let { now -> PictureCut.decode(kind.cut)?.let { now.copy(way = now.way.then(it.way)) } ?: now }?.encode() ?: kind.cut,
+        )
+        step { changeWithInk(id, new, if (sameOrder) gone else were.keys, changed) }
+    }
+
+    /** Brings back the picture [id] as it first came. What is drawn on it stays on what it was drawn on. */
+    fun restorePicture(id: BlockId) {
+        val block = block(id) ?: return
+        val kind = block.kind as? BlockKind.Image ?: return
+        if (readOnly || kind.original.isEmpty()) return
+        val cut = PictureCut.decode(kind.cut)
+        val onIt = if (cut == null) emptyList() else block.ink.filter { s -> trimmed(listOf(s.mapped { it - Offset(0f, INK_ABOVE_PICTURE) }), cut.tall).isNotEmpty() }
+        val back = cut?.way?.carry(onIt.map { s -> s.mapped { it - Offset(0f, INK_ABOVE_PICTURE) } }).orEmpty().map { s -> s.mapped { it + Offset(0f, INK_ABOVE_PICTURE) } }
+        step { changeWithInk(id, kind.copy(attachment = kind.original, original = "", cut = ""), emptyList(), back) }
+    }
+
+    /** Goes on writing next to the picture [id], which moves to [side] when it stood in the middle or somewhere else is given. */
+    fun writeBeside(id: BlockId, side: PictureSide) {
+        val kind = block(id)?.kind as? BlockKind.Image ?: return
+        if (readOnly) return
+        val beside = content.value.blocks.filter { it.parent == id }
+        val last = beside.lastOrNull()?.takeIf { it.kind == BlockKind.Paragraph && it.text.isEmpty() }
+        val line = step {
+            if (kind.side != side) setKind(id, kind.copy(side = side))
+            last?.id ?: insertBlock(id, beside.size, BlockKind.Paragraph)
+        }
+        _focus.value = Caret(line, 0)
+    }
+
+    /**
+     * Moves [ids] with what is nested in them to just before [before] (to the end of the note when null), keeping their
+     * order: several lines and pictures selected together. One undo step. Returns whether anything changed.
+     */
+    fun moveBlocks(ids: Collection<BlockId>, before: BlockId?): Boolean {
+        val blocks = content.value.blocks
+        val anchor = blocks.find { it.id == before }
+        if (before != null && anchor == null) return false
+        return place(ids, anchor?.parent, before)
+    }
+
+    /** Moves what is selected, or the line with the caret, past its neighbour: a line at a time however many they are. */
+    fun moveChosen(up: Boolean): Boolean {
+        val chosen = range.lines()?.blocks.orEmpty()
+        if (chosen.size < 2) return (chosen.singleOrNull()?.id ?: _selection.value?.block)?.let { if (up) moveUp(it) else moveDown(it) } == true
+        val blocks = content.value.blocks
+        val roots = roots(blocks, chosen.map { it.id })
+        val end = blocks.first { it.id == if (up) roots.first() else roots.last() }
+        val around = blocks.filter { it.parent == end.parent && (it.id !in roots || it.id == end.id) }.map { it.id }
+        val at = around.indexOf(end.id)
+        val parent = blocks.find { it.id == end.parent }
+        return when {
+            up && at > 0 -> place(roots, end.parent, around[at - 1])
+            up -> parent != null && place(roots, parent.parent, parent.id)
+            at < around.lastIndex -> place(roots, end.parent, around.getOrNull(at + 2))
+            else -> parent != null && place(roots, parent.parent, blocks.filter { it.parent == parent.parent }.map { it.id }.let { it.getOrNull(it.indexOf(parent.id) + 1) })
+        }
+    }
+
+    /** The ones of [ids] that aren't inside another of them, in the note's order. */
+    private fun roots(blocks: List<Block>, ids: Collection<BlockId>): List<BlockId> {
+        val all = ids.toSet()
+        return blocks.filter { b -> b.id in all && all.none { it != b.id && isInside(blocks, b.id, it) } }.map { it.id }
+    }
+
+    /** Puts [ids] under [parent], before the child [before] of it or last. */
+    private fun place(ids: Collection<BlockId>, parent: BlockId?, before: BlockId?): Boolean {
+        if (readOnly) return false
+        val blocks = content.value.blocks
+        val roots = roots(blocks, ids)
+        if (roots.isEmpty() || roots.any { root -> listOfNotNull(parent, before).any { isInside(blocks, it, root) } }) return false
+        val there = blocks.filter { it.parent == parent }.mapTo(ArrayList()) { it.id }
+        val was = there.toList()
+        val moves = roots.map { root ->
+            there.remove(root)
+            val at = there.indexOf(before).let { if (it < 0) there.size else it }
+            there.add(at, root)
+            root to at
+        }
+        if (there == was) return false
+        step { for ((root, at) in moves) moveBlock(root, parent, at) }
+        return true
     }
 
     /** Moves [id] above the block before it at its level, or out of its parent to just above it. */
@@ -1031,6 +1174,11 @@ class EditorController(
             step { setKind(block.id, BlockKind.Paragraph) }
             _focus.value = Caret(block.id, 0)
             return
+        }
+        // Beside a picture an empty last line is the way out from there, to under it.
+        if (change.inserted == "\n" && block.text.isEmpty() && block(block.parent ?: BlockId(""))?.kind is BlockKind.Image) {
+            val beside = content.value.blocks.filter { it.parent == block.parent }
+            if (beside.size > 1 && beside.last().id == block.id) return outdent(block.id)
         }
         if (change.inserted == "\n" && change.removed == 0) {
             session.newUndoStep()

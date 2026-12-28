@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.model.GripSide
+import app.sheaf.core.designsystem.title
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.Stamp
 import app.sheaf.core.model.AppLanguage
@@ -41,6 +43,9 @@ internal val Setting.onOff: OnOff?
         Setting.NoteDate -> OnOff({ it.showNoteDate }) { copy(showNoteDate = it) }
         Setting.HideBars -> OnOff({ it.hideBars }) { copy(hideBars = it) }
         Setting.CheckedToBottom -> OnOff({ it.checkedToBottom }) { copy(checkedToBottom = it) }
+        Setting.TodosInLists -> OnOff({ it.todosInLists }) { copy(todosInLists = it) }
+        Setting.DoneDates -> OnOff({ it.doneDates }) { copy(doneDates = it) }
+        Setting.AskFileName -> OnOff({ it.askFileName }) { copy(askFileName = it) }
         Setting.Sums -> OnOff({ it.workOutSums }) { copy(workOutSums = it) }
         Setting.ConfirmDelete -> OnOff({ it.confirmDelete }) { copy(confirmDelete = it) }
         else -> experiment?.let { trial -> OnOff({ trial in it.experiments }) { on -> trying(trial, on) } }
@@ -69,6 +74,7 @@ internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekSta
         SaveTo.Ask -> s.saveToAsk
     }
     Setting.SaveFolder -> settings.saveFolder?.let(folderName)
+    Setting.FileNaming -> s.fileNamings[settings.fileNaming.ordinal].first
     Setting.BackupEvery -> rhythmOptions(s).nameOf(settings.backups.every)
     Setting.BackupAt -> timeOfDay(settings.backups.at, s)
     Setting.BackupAfter -> backupAfterName(settings.backups.afterChanges, s)
@@ -77,6 +83,8 @@ internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekSta
     Setting.GlassKind -> glassOptions(s).nameOf(settings.glass)
     Setting.MotionPace -> paceOptions(s).nameOf(settings.motionPace)
     Setting.DockParts -> s.listed(settings.dock.shown.map { it.title(s) })
+    Setting.WritingBar -> s.listed(settings.editorBar.shown.map { it.title(s) })
+    Setting.GripSide -> gripOptions(s).nameOf(settings.gripSide)
     Setting.AppLock -> if (settings.appLock) s.lockOn else s.lockOff
     else -> null
 }
@@ -108,6 +116,8 @@ internal fun backupKeepName(count: Int, s: SheafStrings) = if (count == 0) s.bac
 
 /** A time of day as the clock's setting writes it. */
 internal fun timeOfDay(minutes: Int, s: SheafStrings) = s.stamp(Stamp.Time(minutes / 60, minutes % 60))
+
+internal fun gripOptions(s: SheafStrings) = listOf(GripSide.LineEnd to s.gripLineEnd, GripSide.Right to s.gripRight, GripSide.Left to s.gripLeft)
 
 internal fun glassOptions(s: SheafStrings) = listOf(GlassLook.Clear to s.glassClear, GlassLook.Frosted to s.glassFrosted)
 
@@ -141,9 +151,12 @@ internal fun Setting.taken(from: AppSettings, into: AppSettings): AppSettings {
         Setting.WeekStart -> into.copy(weekStart = from.weekStart)
         Setting.TimeFormat -> into.copy(timeFormat = from.timeFormat)
         Setting.SaveTo -> into.copy(saveTo = from.saveTo)
+        Setting.FileNaming -> into.copy(fileNaming = from.fileNaming)
         Setting.GlassKind -> into.copy(glass = from.glass)
         Setting.MotionPace -> into.copy(motionPace = from.motionPace)
         Setting.DockParts -> into.copy(dock = from.dock)
+        Setting.WritingBar -> into.copy(editorBar = from.editorBar)
+        Setting.GripSide -> into.copy(gripSide = from.gripSide)
         else -> into
     }
 }

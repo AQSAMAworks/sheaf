@@ -118,6 +118,10 @@ internal class NoteMapTest : MapWalk() {
             assertTrue(!inNote() && there("map-cards"), "back on the map")
             onNodeWithText(s.neighbourAt(1, 5)).assertExists()
             assertEquals(at, placeOf(project), "nothing moved")
+            // The first Back only puts the card away, and the next one leads out.
+            onNodeWithTag("map-close").performClick()
+            rest()
+            assertTrue(there("map-close") && !there("map-cards"))
             onNodeWithTag("map-close").performClick()
             rest()
             assertFalse(there("map-close"))
@@ -183,7 +187,7 @@ internal class NoteMapTest : MapWalk() {
             onNodeWithTag("map-offers").performClick()
             rest()
             // The surest first: a note that says another's title. The words that say it take the link.
-            onAllNodes(hasText(s.mayBelongWith("✈️ ${library.title(4)}"))).onFirst().assertExists()
+            onAllNodes(hasContentDescription(s.mayBelongWith("✈️ ${library.title(4)}"), substring = true)).onFirst().assertExists()
             onAllNodes(hasText(s.linkThem)).onFirst().performClick()
             rest()
             keepShot("walk-link")
@@ -207,7 +211,7 @@ internal class NoteMapTest : MapWalk() {
             onAllNodes(hasText(s.notRelated)).onFirst().performClick()
             rest()
             rest()
-            assertTrue(onAllNodes(hasText(s.mayBelongWith(library.title(4)))).fetchSemanticsNodes().isEmpty(), "the next one takes its place, or the whole map")
+            assertTrue(onAllNodes(hasContentDescription(s.mayBelongWith(library.title(4)), substring = true)).fetchSemanticsNodes().isEmpty(), "the next one takes its place, or the whole map")
             assertEquals(1, runBlocking { library.app.notes.apart.first() }.size)
             onNodeWithText(s.undoAction).performClick()
             rest()
@@ -432,7 +436,7 @@ internal class NoteMapWaysTest : MapWalk() {
             rest()
             keepShot("walk-by-hand")
             assertEquals(were + (plumber to simplicity), links().sortedBy { it !in were })
-            onAllNodes(hasText(s.mentionedIn(library.title(9)))).onFirst().assertExists()
+            onAllNodes(hasContentDescription(s.mentionedIn(library.title(9)), substring = true)).onFirst().assertExists()
             onNodeWithText(s.undoAction).performClick()
             rest()
             assertEquals(were.toSet(), links().toSet())
@@ -583,7 +587,8 @@ internal class NoteMapWaysTest : MapWalk() {
             runBlocking { library.app.settings.update { it.trying(Experiment.NoteMap, false) } }
             rest()
             assertFalse(there("map-close") || there("dock:map"))
-            onAllNodes(hasText(library.title(9))).onFirst().performClick()
+            // The first of those that are not pinned: what stands further down lies under the dock.
+            onAllNodes(hasText("Marcus the builder")).onFirst().performClick()
             rest()
             keepShot("walk-off")
             assertTrue(inNote() && !there("note-surroundings"))

@@ -435,7 +435,7 @@ class EditorControllerTest {
         editor.type(0, "[] call mum")
         val todo = editor.blocks.single()
         editor.setChecked(todo.id, true)
-        assertEquals(BlockKind.Todo(true), editor.blocks.single().kind)
+        assertTrue((editor.blocks.single().kind as BlockKind.Todo).checked)
 
         editor.delete(todo.id)
         assertEquals(BlockKind.Paragraph, editor.blocks.single().kind, "a note always keeps one block")
@@ -523,7 +523,7 @@ class EditorControllerTest {
 
         editor.setChecked(ids.getValue("a"), true, toBottom = true)
         assertEquals(listOf("b", "c", "a", "p"), editor.blocks.map { it.text }, "a ticked item goes to the end of its run")
-        assertEquals(BlockKind.Todo(true), editor.blocks[2].kind)
+        assertTrue((editor.blocks[2].kind as BlockKind.Todo).checked)
 
         editor.setChecked(ids.getValue("b"), true, toBottom = true)
         assertEquals(listOf("c", "a", "b", "p"), editor.blocks.map { it.text })
@@ -534,7 +534,7 @@ class EditorControllerTest {
 
         assertTrue(editor.undo())
         assertEquals(listOf("c", "a", "b", "p"), editor.blocks.map { it.text }, "one undo puts back the tick and the move")
-        assertEquals(BlockKind.Todo(true), editor.blocks[2].kind)
+        assertTrue((editor.blocks[2].kind as BlockKind.Todo).checked)
     }
 
     @Test
@@ -543,7 +543,7 @@ class EditorControllerTest {
         val ids = editor.checklist()
         editor.setChecked(ids.getValue("a"), true)
         assertEquals(listOf("a", "b", "c", "p"), editor.blocks.map { it.text })
-        assertEquals(BlockKind.Todo(true), editor.blocks[0].kind)
+        assertTrue((editor.blocks[0].kind as BlockKind.Todo).checked)
     }
 
     @Test
@@ -896,6 +896,35 @@ class EditorControllerTest {
         assertEquals("", (editor.blocks.first { it.id == id }.kind as BlockKind.Place).map)
         editor.keepMap(id, kind, "right")
         assertEquals("right", (editor.blocks.first { it.id == id }.kind as BlockKind.Place).map)
+    }
+
+    /** Lines and a picture selected together go together, as one step, and keep what is nested in them. */
+    @Test
+    fun whatIsSelectedMovesTogether() = runTest {
+        val notes = NoteRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler))
+        val picture = notes.putAttachment(byteArrayOf(1, 2, 3), "image/png")
+        val editor = EditorController(notes.open(notes.importMarkdown("one\n\n- two\n  - inner\n\n![](sheaf:$picture)\n\nthree\n\nfour")))
+        fun order() = editor.blocks.map { if (it.kind is BlockKind.Image) "picture" else it.text }
+        assertEquals(listOf("one", "two", "inner", "picture", "three", "four"), order())
+        val two = editor.blocks[1].id
+        val image = editor.blocks[3].id
+        editor.range.select(Caret(two, 1), Caret(image, 1))
+
+        assertTrue(editor.moveChosen(up = false))
+        assertEquals(listOf("one", "three", "two", "inner", "picture", "four"), order())
+        assertTrue(editor.moveChosen(up = false))
+        assertFalse(editor.moveChosen(up = false), "the end of the note")
+        repeat(3) { editor.moveChosen(up = true) }
+        assertFalse(editor.moveChosen(up = true), "its beginning")
+        assertEquals(listOf("two", "inner", "picture", "one", "three", "four"), order())
+        assertEquals(two, editor.blocks[1].parent)
+        assertTrue(editor.range.isActive, "still selected, to go on moving")
+
+        assertTrue(editor.moveBlocks(editor.range.lines()!!.blocks.map { it.id }, before = null))
+        assertEquals(listOf("one", "three", "four", "two", "inner", "picture"), order())
+        assertFalse(editor.moveBlocks(listOf(two), before = editor.blocks[4].id), "not into itself")
+        editor.undo()
+        assertEquals(listOf("two", "inner", "picture", "one", "three", "four"), order())
     }
 }
 

@@ -79,6 +79,18 @@ interface NoteDocument : AutoCloseable {
     fun setKind(id: BlockId, kind: BlockKind)
 
     /**
+     * Ticks or unticks to-do [id] at [now] and gives it its date. A box put right within ten minutes of being touched keeps
+     * the date it had, and one done again later gets the new one; see `todo.rs`.
+     */
+    fun tick(id: BlockId, checked: Boolean, now: Long)
+
+    /** Gives the ticked to-do [id] the date [at] instead of its own, or none. */
+    fun setDoneAt(id: BlockId, at: Long?)
+
+    /** Every date to-do [id] was ticked on that is still known, oldest first. */
+    fun tickDates(id: BlockId): List<Long>
+
+    /**
      * Adds [stroke] on top of drawing [id] and returns its id (a new one when the stroke's is empty). Each stroke is
      * an undo step of its own.
      */
@@ -86,6 +98,18 @@ interface NoteDocument : AutoCloseable {
 
     /** Erases the strokes of drawing [id] with these [strokes] ids, in one change; returns how many it held. */
     fun eraseStrokes(id: BlockId, strokes: Collection<String>): Int
+
+    /**
+     * Changes drawing [id] in one undo step: [gone] go, and each of [put] takes the place of the stroke with its id, or lies
+     * on top of all when there is none or it is among [gone]. Returns the ids of [put].
+     */
+    fun changeStrokes(id: BlockId, gone: Collection<String>, put: List<Stroke>): List<String>
+
+    /** [changeStrokes] for the ink over block [id]. */
+    fun changeInk(id: BlockId, gone: Collection<String>, put: List<Stroke>): List<String>
+
+    /** [setKind] and [changeInk] in one undo step. */
+    fun changeWithInk(id: BlockId, kind: BlockKind, gone: Collection<String>, put: List<Stroke>): List<String>
 
     /** Erases every stroke of drawing [id], in one undoable change. */
     fun clearDrawing(id: BlockId)
@@ -158,6 +182,9 @@ interface NoteDocument : AutoCloseable {
 
     /** The note as Markdown: `# Title`, then its blocks, with task lists, `==highlight==` and `> [!NOTE]` callouts. */
     fun toMarkdown(): String
+
+    /** [toMarkdown] for reading in another app: it doesn't say when each to-do was done. */
+    fun toSharedMarkdown(): String
 
     /** Appends blocks written in Markdown. A leading `# Title` becomes the title when the note has none. */
     fun appendMarkdown(markdown: String)

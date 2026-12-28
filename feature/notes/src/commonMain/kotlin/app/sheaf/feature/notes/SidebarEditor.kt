@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.ReorderRows
 import androidx.compose.animation.AnimatedVisibility
 import app.sheaf.core.designsystem.motion.animateColorAsState
 import androidx.compose.foundation.background

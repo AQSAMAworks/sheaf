@@ -150,7 +150,7 @@ class LookScreenshots : EditorHarness() {
             settle()
         }) { Screen(seeded, saves) }
         val file = saves.kept.single()
-        assertEquals("Weekend trip, drawing", file.title)
+        assertTrue(file.title.startsWith("Weekend trip, drawing 20") && file.title.endsWith(" 01"), file.title)
         File(out, "drawing-export.png").writeBytes(file.bytes)
     }
 }

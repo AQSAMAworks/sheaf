@@ -26,7 +26,15 @@ fn blocks_keep_order_nesting_and_kind() {
         .insert_block(None, 0, BlockKind::Heading { level: 2 }, "Market".into())
         .unwrap();
     let b = doc
-        .insert_block(None, 1, BlockKind::Todo { checked: false }, "Eggs".into())
+        .insert_block(
+            None,
+            1,
+            BlockKind::Todo {
+                checked: false,
+                done_at: None,
+            },
+            "Eggs".into(),
+        )
         .unwrap();
     let c = doc
         .insert_block(Some(b.clone()), 0, BlockKind::Bullet, "free range".into())
@@ -43,11 +51,20 @@ fn blocks_keep_order_nesting_and_kind() {
     assert_eq!(blocks[2].depth, 1);
     assert_eq!(blocks[2].spans, plain("free range"));
 
-    doc.set_kind(b.clone(), BlockKind::Todo { checked: true })
-        .unwrap();
+    doc.set_kind(
+        b.clone(),
+        BlockKind::Todo {
+            checked: true,
+            done_at: None,
+        },
+    )
+    .unwrap();
     assert_eq!(
         doc.block(b).unwrap().kind,
-        BlockKind::Todo { checked: true }
+        BlockKind::Todo {
+            checked: true,
+            done_at: None
+        }
     );
     assert_eq!(doc.plain_text(), "Groceries\nMarket\nEggs\nfree range");
 }
@@ -215,10 +232,24 @@ fn enter_splits_and_keeps_styles() {
 fn todo_continues_unchecked() {
     let doc = NoteDoc::new(1).unwrap();
     let a = doc
-        .insert_block(None, 0, BlockKind::Todo { checked: true }, "milk".into())
+        .insert_block(
+            None,
+            0,
+            BlockKind::Todo {
+                checked: true,
+                done_at: None,
+            },
+            "milk".into(),
+        )
         .unwrap();
     doc.split_block(a, 4).unwrap();
-    assert_eq!(doc.blocks()[1].kind, BlockKind::Todo { checked: false });
+    assert_eq!(
+        doc.blocks()[1].kind,
+        BlockKind::Todo {
+            checked: false,
+            done_at: None
+        }
+    );
 }
 
 #[test]

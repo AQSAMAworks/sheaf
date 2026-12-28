@@ -16,6 +16,10 @@ data class AppSettings(
     val showPreviews: Boolean = true,
     /** Move ticked to-dos to the bottom of their list. */
     val checkedToBottom: Boolean = true,
+    /** Show a note's next to-dos in the list, to tick there. */
+    val todosInLists: Boolean = true,
+    /** Show under a ticked to-do when it was done. */
+    val doneDates: Boolean = true,
     /** Offer the result of a sum such as `12*3=` as it is typed in a note. */
     val workOutSums: Boolean = true,
     /** What the first line of a new note is. */
@@ -45,6 +49,10 @@ data class AppSettings(
     val sidebar: SidebarLayout = SidebarLayout.Default,
     /** What the bar at the bottom of a phone holds, and in which order. */
     val dock: DockLayout = DockLayout.Default,
+    /** What the bar over the keyboard holds while a note is written, and in which order. */
+    val editorBar: EditorBarLayout = EditorBarLayout.Default,
+    /** Where a line's grip is on a phone. */
+    val gripSide: GripSide = GripSide.LineEnd,
     /** Small vibrations as the finger moves over choices, holds and swipes. */
     val haptics: Boolean = true,
     /** Ask the display for as many frames a second as it can show. */
@@ -73,6 +81,10 @@ data class AppSettings(
     val saveTo: SaveTo = SaveTo.Downloads,
     /** The folder for [SaveTo.Folder]: a path, or a document tree's address on Android. */
     val saveFolder: String? = null,
+    /** How a saved or shared file is named. */
+    val fileNaming: FileNaming = FileNaming.Numbered,
+    /** Ask for the name of each file before it is saved. */
+    val askFileName: Boolean = false,
     /** Ask for the device's unlock when the app opens. */
     val appLock: Boolean = false,
     /** Changes on trial, chosen in Settings; see `docs/design/craft.md`. */
@@ -114,6 +126,21 @@ enum class MotionPace(val times: Float) { Slow(0.4f), Usual(1f), Quick(1.5f), St
 enum class WeekStart { System, Saturday, Sunday, Monday }
 
 enum class TimeFormat { System, Hours12, Hours24 }
+
+/** What the name of a saved file is made of. */
+enum class FileNaming {
+    /** The note's title, the day, and a number that goes up: `Trip 2026-05-01 02`. */
+    Numbered,
+
+    /** The note's title, the day and the time: `Trip 2026-05-01 14.32`. */
+    Timed,
+
+    /** One number for every file: `Sheaf 0017`. */
+    Counted,
+
+    /** The note's title alone: `Trip`. */
+    Title,
+}
 
 /** Where a saved file goes. */
 enum class SaveTo {

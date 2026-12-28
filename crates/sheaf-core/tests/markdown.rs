@@ -1,5 +1,6 @@
 use sheaf_core::{
-    Block, BlockKind, NoteDetails, NoteDoc, NoteSort, NoteStore, NoteView, PictureSide, Span, Style,
+    Block, BlockKind, CaptionLook, CaptionPlace, CaptionStyle, InkColor, InkFill, NoteDetails,
+    NoteDoc, NoteSort, NoteStore, NoteView, PictureLayout, Span, Style,
 };
 
 /// Blocks without their ids, which a round trip can't keep.
@@ -25,11 +26,22 @@ fn sample() -> std::sync::Arc<NoteDoc> {
     note.add_style(intro.clone(), 0, 11, Style::Bold).unwrap();
     note.add_style(intro.clone(), 6, 11, Style::Italic).unwrap();
     add(None, 1, BlockKind::Heading { level: 1 }, "Packing");
-    let todo = add(None, 2, BlockKind::Todo { checked: false }, "Passport");
+    let todo = add(
+        None,
+        2,
+        BlockKind::Todo {
+            checked: false,
+            done_at: None,
+        },
+        "Passport",
+    );
     add(
         Some(todo),
         0,
-        BlockKind::Todo { checked: true },
+        BlockKind::Todo {
+            checked: true,
+            done_at: None,
+        },
         "Copy of it",
     );
     add(None, 3, BlockKind::Bullet, "Water");
@@ -216,6 +228,9 @@ fn a_drawing_round_trips_through_markdown() {
             width: 8,
             points: vec![100, 120, 104, 118, 110, 121],
             pressure: vec![40, 60, 55],
+            fill: InkFill::None,
+            dashed: false,
+            text: String::new(),
         },
     )
     .unwrap();
@@ -238,6 +253,9 @@ fn a_drawing_round_trips_through_markdown() {
             width: 40,
             points: vec![0, 0, 2000, 900],
             pressure: Vec::new(),
+            fill: InkFill::None,
+            dashed: false,
+            text: String::new(),
         },
     )
     .unwrap();
@@ -268,7 +286,11 @@ fn a_drawing_round_trips_through_markdown() {
         BlockKind::Image {
             attachment: hash,
             width: 0,
-            side: PictureSide::Center
+            side: 50,
+            layout: PictureLayout::Grid,
+            caption: CaptionStyle::default(),
+            original: String::new(),
+            cut: String::new(),
         }
     );
 }
@@ -497,12 +519,17 @@ fn a_picture_keeps_its_size_and_its_side() {
         attachment: "ab12".into(),
         width,
         side,
+        layout: PictureLayout::Grid,
+        caption: CaptionStyle::default(),
+        original: String::new(),
+        cut: String::new(),
     };
     for (i, kind) in [
-        picture(0, PictureSide::Center),
-        picture(50, PictureSide::Left),
-        picture(100, PictureSide::Center),
-        picture(0, PictureSide::Right),
+        picture(0, 50),
+        picture(50, 0),
+        picture(100, 50),
+        picture(0, 100),
+        picture(40, 27),
     ]
     .into_iter()
     .enumerate()
@@ -519,22 +546,16 @@ fn a_picture_keeps_its_size_and_its_side() {
     assert_eq!(back.to_markdown(), markdown);
 
     let id = note.blocks()[1].id.clone();
-    assert!(
-        note.set_kind(id.clone(), picture(3, PictureSide::Left))
-            .is_err()
-    );
-    assert!(
-        note.set_kind(id.clone(), picture(120, PictureSide::Left))
-            .is_err()
-    );
-    note.set_kind(id, picture(0, PictureSide::Center)).unwrap();
-    assert_eq!(note.blocks()[1].kind, picture(0, PictureSide::Center));
+    assert!(note.set_kind(id.clone(), picture(3, 0)).is_err());
+    assert!(note.set_kind(id.clone(), picture(120, 0)).is_err());
+    note.set_kind(id, picture(0, 50)).unwrap();
+    assert_eq!(note.blocks()[1].kind, picture(0, 50));
 
     // What can't be read as a size is no reason to lose the picture.
     let odd = NoteDoc::new(3).unwrap();
     odd.append_markdown("![](sheaf:ab12)<!-- sheaf-picture 900 up -->\n".into())
         .unwrap();
-    assert_eq!(odd.blocks()[0].kind, picture(0, PictureSide::Center));
+    assert_eq!(odd.blocks()[0].kind, picture(0, 50));
 }
 
 #[test]
@@ -569,4 +590,139 @@ fn covers_stand_under_the_title_and_come_back_to_the_cover() {
         })
         .is_err()
     );
+}
+
+#[test]
+fn a_picture_keeps_its_caption_layout_and_what_stands_beside_it() {
+    let hash = "ab".repeat(32);
+    let doc = NoteDoc::new(1).unwrap();
+    let add = |parent: Option<&String>, index, kind, text: &str| {
+        doc.insert_block(parent.cloned(), index, kind, text.into())
+            .unwrap()
+    };
+    let list = add(None, 0, BlockKind::Bullet, "Trip");
+    let picture = add(
+        None,
+        1,
+        BlockKind::Image {
+            attachment: hash.clone(),
+            width: 40,
+            side: 0,
+            layout: PictureLayout::Stack,
+            caption: CaptionStyle {
+                place: CaptionPlace::Bottom,
+                look: CaptionLook::Halo,
+                color: InkColor::Blue,
+                size: 2,
+            },
+            original: "cd".repeat(32),
+            cut: String::new(),
+        },
+        "By the sea",
+    );
+    let beside = add(Some(&picture), 0, BlockKind::Bullet, "Warm");
+    add(Some(&beside), 0, BlockKind::Paragraph, "even at night");
+    add(
+        Some(&picture),
+        1,
+        BlockKind::Paragraph,
+        "We came back twice",
+    );
+    add(None, 2, BlockKind::Paragraph, "After it");
+    let markdown = doc.to_markdown();
+    assert!(markdown.contains(
+        "<!-- sheaf-picture 40 left layout=stack caption=bottom,halo,blue,2 beside=2 original="
+    ));
+    let back = NoteDoc::new(2).unwrap();
+    back.append_markdown(markdown.clone()).unwrap();
+    let shape = |doc: &NoteDoc| -> Vec<_> {
+        doc.blocks()
+            .into_iter()
+            .map(|b| (b.depth, b.kind, b.spans))
+            .collect()
+    };
+    assert_eq!(shape(&back), shape(&doc));
+    assert_eq!(back.to_markdown(), markdown);
+    // Taking the picture away from the line under it leaves what stood beside it.
+    let last = doc.blocks().last().unwrap().id.clone();
+    doc.move_block(beside.clone(), None, 0).unwrap();
+    doc.move_block(last.clone(), None, 3).unwrap();
+    doc.merge_into_previous(last).unwrap();
+    assert!(doc.block(list).is_ok());
+    assert_eq!(doc.blocks().len(), 5);
+}
+
+/// Lines beside a picture that hold lines of their own, and a picture beside a picture that has lines beside it.
+#[test]
+fn what_stands_beside_pictures_comes_back_beside_them() {
+    let picture = |hash: &str| BlockKind::Image {
+        attachment: hash.repeat(32),
+        width: 40,
+        side: 0,
+        layout: PictureLayout::Grid,
+        caption: CaptionStyle::default(),
+        original: "ef".repeat(32),
+        cut: "120000,-5,100000,0,0,100000,75000000".to_owned(),
+    };
+    let doc = NoteDoc::new(1).unwrap();
+    let add = |parent: Option<&String>, index, kind, text: &str| {
+        doc.insert_block(parent.cloned(), index, kind, text.to_owned())
+            .unwrap()
+    };
+    let first = add(None, 0, picture("ab"), "");
+    let second = add(Some(&first), 0, picture("cd"), "");
+    add(Some(&second), 0, BlockKind::Paragraph, "x");
+    let list = add(Some(&first), 1, BlockKind::Bullet, "y");
+    add(Some(&list), 0, BlockKind::Paragraph, "in the list");
+    let nested = add(Some(&list), 1, picture("aa"), "");
+    add(Some(&nested), 0, BlockKind::Paragraph, "beside the third");
+    add(Some(&first), 2, BlockKind::Paragraph, "z");
+    add(None, 1, BlockKind::Paragraph, "after");
+    let shape = |doc: &NoteDoc| -> Vec<_> {
+        doc.blocks()
+            .into_iter()
+            .map(|b| (b.depth, b.kind, b.spans))
+            .collect()
+    };
+    let markdown = doc.to_markdown();
+    let back = NoteDoc::new(2).unwrap();
+    back.append_markdown(markdown.clone()).unwrap();
+    assert_eq!(shape(&back), shape(&doc), "{markdown}");
+    assert_eq!(back.to_markdown(), markdown);
+
+    // Text nested in text has no place of its own in Markdown, and still stands beside the picture.
+    let doc = NoteDoc::new(3).unwrap();
+    let add = |parent: Option<&String>, index, text: &str| {
+        doc.insert_block(
+            parent.cloned(),
+            index,
+            BlockKind::Paragraph,
+            text.to_owned(),
+        )
+        .unwrap()
+    };
+    let first = doc
+        .insert_block(None, 0, picture("ab"), String::new())
+        .unwrap();
+    let a = add(Some(&first), 0, "A");
+    add(Some(&a), 0, "A1");
+    add(Some(&first), 1, "B");
+    let back = NoteDoc::new(4).unwrap();
+    back.append_markdown(doc.to_markdown()).unwrap();
+    assert_eq!(
+        back.blocks().iter().map(|b| b.depth).collect::<Vec<_>>(),
+        [0, 1, 1, 1]
+    );
+}
+
+#[test]
+fn text_for_another_app_does_not_say_when_things_were_done() {
+    let doc = NoteDoc::new(1).unwrap();
+    let kind = BlockKind::Todo {
+        checked: true,
+        done_at: Some(1_777_000_000_000),
+    };
+    doc.insert_block(None, 0, kind, "Milk".to_owned()).unwrap();
+    assert!(doc.to_markdown().contains("1777000000000"));
+    assert_eq!(doc.to_shared_markdown().trim(), "- [x] Milk");
 }

@@ -1,5 +1,6 @@
 use sheaf_core::{
-    BlockKind, COMPACT_AFTER, NoteDoc, NoteSort, NoteStore, NoteView, PictureSide, Style,
+    BlockKind, COMPACT_AFTER, CaptionStyle, NoteDoc, NoteSort, NoteStore, NoteView, PictureLayout,
+    Style,
 };
 use std::sync::Arc;
 
@@ -231,7 +232,11 @@ fn attachments_are_stored_once_and_cleaned_up_when_unused() {
         BlockKind::Image {
             attachment: hash.clone(),
             width: 0,
-            side: PictureSide::Center,
+            side: 50,
+            layout: PictureLayout::Grid,
+            caption: CaptionStyle::default(),
+            original: String::new(),
+            cut: String::new(),
         },
         String::new(),
     )
@@ -263,14 +268,20 @@ fn hashtags_and_todos_are_indexed_and_filterable() {
     note.insert_block(
         None,
         2,
-        BlockKind::Todo { checked: false },
+        BlockKind::Todo {
+            checked: false,
+            done_at: None,
+        },
         "passport".into(),
     )
     .unwrap();
     note.insert_block(
         None,
         3,
-        BlockKind::Todo { checked: true },
+        BlockKind::Todo {
+            checked: true,
+            done_at: None,
+        },
         "tickets #travel".into(),
     )
     .unwrap();

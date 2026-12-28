@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.ui.graphics.drawscope.Fill
+import app.sheaf.core.model.InkColor
+import app.sheaf.core.model.CaptionStyle
+import app.sheaf.core.model.CaptionPlace
+import app.sheaf.core.model.CaptionLook
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -60,6 +65,8 @@ internal class PrintNote(
     val family: FontFamily? = null,
     /** The pictures on its cover, by attachment hash. */
     val covers: List<String> = emptyList(),
+    /** What stands under a to-do that was done at a time; null when it says nothing. */
+    val doneLine: (Long) -> String? = { null },
     /** What a place or a recording is called when nobody named it. */
     val unnamed: (BlockKind) -> String = { "" },
 )
@@ -112,6 +119,7 @@ internal class PrintLayout(
     val tallHeight: Float,
     /** Whether a tall page was cut short at [PageSpec.maxHeight]. */
     val cut: Boolean,
+    private val measurer: TextMeasurer,
     private val footer: (page: Int, total: Int) -> TextLayoutResult?,
 ) {
     val pageCount: Int get() = pages.size
@@ -139,10 +147,10 @@ internal class PrintLayout(
                 val top = if (placed.from == 0f && ink.from == 0f) -size.height else placed.from
                 val bottom = if (placed.to == placed.piece.height && !ink.goesOn) placed.to + size.height else placed.to
                 clipRect(left = -margin, top = top, right = size.width, bottom = bottom) {
-                    val (left, right) = placed.piece.inkSpan ?: (0f to spec.contentWidth * u)
+                    val (left, right) = ink.span ?: placed.piece.inkSpan ?: (0f to spec.contentWidth * u)
                     val page = InkPage(left, right, width = right + margin, dp = u * PRINT_PER_DP, pictures = placed.piece.pictures)
                     for ((place, strokes) in page.placed(ink.block)) {
-                        translate(place.x, place.y - ink.from) { drawInk(strokes, place.scale, Color.White) }
+                        translate(place.x, place.y - ink.from + ink.at) { drawInk(strokes, place.scale, Color.White, measurer) }
                     }
                 }
             }
@@ -192,9 +200,9 @@ internal class Placed(val piece: Piece, val from: Float, val to: Float, val y: F
 
 /**
  * The ink over [block], drawn with a piece whose top is [from] pixels under the block's. [goesOn] when another piece
- * carries the rest of it.
+ * carries the rest of it. In a piece that holds several, the block begins [at] pixels under its top, and its lines go over [span].
  */
-internal class PieceInk(val block: Block, val from: Float = 0f, val goesOn: Boolean = false)
+internal class PieceInk(val block: Block, val from: Float = 0f, val goesOn: Boolean = false, val at: Float = 0f, val span: Pair<Float, Float>? = null)
 
 /** Points on paper to one dp of the note on a screen: 11-point text for the screen's 16. */
 private const val PRINT_PER_DP = 11f / 16f
@@ -269,7 +277,7 @@ internal fun layoutNote(
     }
 
     // Pictures stand together on paper as they do on the screen.
-    val shape = PageShape(width / u / PRINT_PER_DP, note.pictures.mapValues { (_, it) -> it.width.toFloat() / it.height })
+    val shape = PageShape(width / u / PRINT_PER_DP, note.pictures.mapValues { (_, it) -> it.width.toFloat() / it.height }, paper = true)
     // Its cover comes first, all of it: paper can't be turned to the pictures that had no room.
     val covers = coverBlocks(note.covers)
     if (covers.isNotEmpty()) {
@@ -279,8 +287,8 @@ internal fun layoutNote(
         val most = width * .75f
         val opens = mutableListOf(if (whole.height > most) whole.shrunk(most) ?: whole else whole)
         for (row in shape.rows(covers.drop(1))) {
-            val rest = if (row.isMosaic) row else PageRow(row.blocks, listOf(3f))
-            opens += MosaicPiece(0f, width, rest, note, spec, u) { text, w -> measure(AnnotatedString(text), body, w) }.apply { before = MosaicGap * PRINT_PER_DP * u }
+            val rest = if (row.isMosaic) row else PageRow(row.blocks, listOf(note.pictures[(row.head.kind as BlockKind.Image).attachment]?.let { it.width.toFloat() / it.height } ?: 3f))
+            opens += MosaicPiece(0f, width, rest, note, spec, u) { _, _ -> null }.apply { before = MosaicGap * PRINT_PER_DP * u }
         }
         pieces.firstOrNull()?.before = 14 * u
         pieces.addAll(0, opens)
@@ -292,12 +300,128 @@ internal fun layoutNote(
     val reads = NoteDirection(note.title, blocks, if (note.rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr)
     var previous: BlockKind? = null
     val under = body.copy(color = PrintInk.muted, fontSize = 9.sp, lineHeight = 12.sp)
+
+    /** The caption of a picture in the look it was given, no wider than [w]; one [on] a picture keeps its size against it. */
+    fun caption(block: Block, w: Float, on: Boolean): Said {
+        val look = (block.kind as BlockKind.Image).caption
+        val pad = if (look.look == CaptionLook.Band) 6 * u else 0f
+        val size = (if (on) CaptionSizesOn else CaptionSizes)[look.size.coerceIn(0, 2)] * PRINT_PER_DP * if (on) 1f else 1.09f
+        val style = under.copy(
+            color = look.printed(on).let { if (look.look == CaptionLook.Band) it.against else it },
+            fontSize = size.sp,
+            lineHeight = (size * 1.35f).sp,
+            fontWeight = if (look.size == 2) FontWeight.Bold else if (on || look.size == 1) FontWeight.SemiBold else FontWeight.Normal,
+        )
+        return Said(measure(AnnotatedString(block.text), style, w - 2 * pad, fill = false), look.look, look.printed(on), pad, u)
+    }
+
+    /** What shows [block] in a column [width] wide. */
+    fun piece(block: Block, indent: Float, width: Float): Piece = when (val kind = block.kind) {
+        is BlockKind.Heading -> {
+            val size = when (kind.level) { 1 -> 17; 2 -> 14; else -> 12 }
+            val style = body.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = if (kind.level == 3) FontWeight.SemiBold else FontWeight.Bold)
+            TextPiece(indent, measure(block.printed(), style, width - indent), keep = true)
+        }
+        is BlockKind.Bullet, is BlockKind.Numbered, is BlockKind.Todo, BlockKind.Toggle -> {
+            val marker = 16 * u
+            val checked = kind is BlockKind.Todo && kind.checked
+            val style = if (checked) body.copy(color = PrintInk.muted, textDecoration = TextDecoration.LineThrough) else body
+            val text = measure(block.printed(), style.copy(textDirection = reads.of(block.id).asText()), width - indent - marker)
+            val number = (kind as? BlockKind.Numbered)?.let { measure(AnnotatedString("${numbers[block.id] ?: 1}."), body.copy(color = PrintInk.muted), marker * 2, fill = false) }
+            val done = (kind as? BlockKind.Todo)?.takeIf { it.checked }?.doneAt?.let(note.doneLine)
+                ?.let { measure(AnnotatedString(it), under.copy(fontSize = 8.sp, lineHeight = 11.sp, textDirection = if (text.rtl()) TextDirection.Rtl else TextDirection.Ltr), width - indent - marker) }
+            ListPiece(indent, width - indent, marker, text, kind, number, u, done)
+        }
+        BlockKind.Quote -> BoxPiece(indent, width - indent, measure(block.printed(), body.copy(color = Color(0xFF3B403D)), width - indent - 14 * u), u, bar = PrintInk.accent)
+        BlockKind.Callout -> BoxPiece(indent, width - indent, measure(block.printed(), body, width - indent - 24 * u), u, fill = PrintInk.callout)
+        is BlockKind.Code -> BoxPiece(
+            indent,
+            width - indent,
+            measure(AnnotatedString(block.text), body.copy(fontFamily = FontFamily.Monospace, fontSize = 9.5.sp, lineHeight = 14.sp, textDirection = TextDirection.Ltr), width - indent - 24 * u),
+            u,
+            fill = PrintInk.code,
+        )
+        BlockKind.Divider -> RulePiece(width - indent, 12 * u, .75f * u, width - indent, false, PrintInk.rule, x = indent)
+        is BlockKind.Image -> {
+            val picture = note.pictures[kind.attachment]
+            PicturePiece(indent, width - indent, block.id, kind, picture, spec, u, caption(block, (width - indent) * (if (kind.width > 0) kind.width / 100f else 1f) - 16 * u, on = true).takeIf { block.text.isNotBlank() && kind.caption.place.isOnPicture })
+        }
+        is BlockKind.Drawing -> DrawingPiece(indent, width - indent, kind, spec, u, measurer)
+        is BlockKind.Place -> {
+            val name = body.copy(fontWeight = FontWeight.SemiBold)
+            val room = width - indent - 24 * u
+            PlacePiece(
+                indent, width - indent, note.pictures[kind.map],
+                measure(AnnotatedString(block.text.ifBlank { note.unnamed(kind) }), name, room),
+                measure(AnnotatedString(kind.address.ifBlank { coordinates(kind.latitude, kind.longitude) }), under, room),
+                u,
+            )
+        }
+        is BlockKind.Audio -> SoundPiece(
+            indent, width - indent, kind.levels,
+            measure(AnnotatedString(block.text.ifBlank { note.unnamed(kind) }), body.copy(fontWeight = FontWeight.SemiBold), width - indent - 90 * u),
+            measure(AnnotatedString(clock(kind.durationMs)), under.copy(textDirection = TextDirection.Ltr), 60 * u, fill = false),
+            u,
+        )
+        is BlockKind.Table -> tablePiece(indent, width - indent, kind, spec, u, uiDirection, body) { t, style, w -> measure(t, style, w) }
+        BlockKind.Paragraph -> TextPiece(indent, measure(block.printed(), body, width - indent))
+    }
+
+    /** Between a block and the one before it. */
+    fun gap(kind: BlockKind, previous: BlockKind?): Float {
+        val inList = kind is BlockKind.Bullet || kind is BlockKind.Numbered || kind is BlockKind.Todo
+        return when {
+            kind is BlockKind.Heading -> if (kind.level == 1) 16 else 12
+            inList && (previous is BlockKind.Bullet || previous is BlockKind.Numbered || previous is BlockKind.Todo) -> 3
+            else -> 8
+        } * u
+    }
+
+    /** What is under a picture that stands alone, or over it. */
+    fun captionOf(block: Block, piece: Piece, indent: Float, width: Float): Piece? {
+        if (block.kind !is BlockKind.Image || block.text.isBlank() || (block.kind as BlockKind.Image).caption.place.isOnPicture) return null
+        // Under the picture, wherever that stands.
+        val over = piece as PicturePiece
+        val room = minOf(width - indent, maxOf(over.width, 150 * u))
+        val left = (over.left + over.width / 2 - room / 2).coerceIn(0f, width - indent - room)
+        return CaptionPiece(indent + left, room, caption(block, room, on = false), keep = (block.kind as BlockKind.Image).caption.place == CaptionPlace.Above).apply { before = 4 * u }
+    }
+
     for (row in shape.rows(blocks)) {
         val block = row.head
         val indent = block.depth * 18 * u
         val kind = block.kind
+        if (row.hasWordsBeside) {
+            val aspect = note.pictures[(kind as BlockKind.Image).attachment]?.let { it.width.toFloat() / it.height }
+            val dp = PRINT_PER_DP * u
+            val wide = besideSize(kind, aspect, (width - indent) / dp).first * dp
+            val picture = PicturePiece(0f, wide, block.id, kind.copy(width = 0), note.pictures[kind.attachment], spec, u, caption(block, wide - 16 * u, on = true).takeIf { block.text.isNotBlank() && kind.caption.place.isOnPicture })
+            val room = width - indent - picture.width - BesideGap * dp
+            val lines = ArrayList<Pair<Block, Piece>>()
+            val words = buildList {
+                if (block.captionStandsBeside) add(CaptionPiece(0f, room, caption(block, room, on = false), centred = false))
+                var last: BlockKind? = null
+                for (nested in row.beside) {
+                    val inset = (nested.depth - block.depth - 1) * 18 * u
+                    val shown = piece(nested, inset, room)
+                    shown.before = gap(nested.kind, last)
+                    lines += nested to shown
+                    val said = captionOf(nested, shown, inset, room)
+                    if (said != null && (nested.kind as BlockKind.Image).caption.place == CaptionPlace.Above) add(said)
+                    add(shown)
+                    if (said != null && (nested.kind as BlockKind.Image).caption.place != CaptionPlace.Above) add(said)
+                    last = nested.kind
+                }
+            }
+            pieces += BesidePiece(indent, width - indent, picture, words, onLeft = kind.side.leaves(note.rightToLeft), gap = BesideGap * dp).apply {
+                before = 8 * u
+                ink = (listOf(PieceInk(block)) + lines.map { (line, shown) -> PieceInk(line, at = topOf(shown), span = column) }).filter { it.block.ink.isNotEmpty() }
+            }
+            previous = kind
+            continue
+        }
         if (row.isMosaic) {
-            pieces += MosaicPiece(indent, width - indent, row, note, spec, u) { text, w -> measure(AnnotatedString(text), under, w) }
+            pieces += MosaicPiece(indent, width - indent, row, note, spec, u) { picture, w -> caption(picture, w, on = (picture.kind as BlockKind.Image).caption.place.isOnPicture) }
                 .apply {
                     before = (if (row.opens) 8f else MosaicGap * PRINT_PER_DP) * u
                     ink = row.blocks.filter { it.ink.isNotEmpty() }.map { PieceInk(it) }
@@ -305,69 +429,17 @@ internal fun layoutNote(
             previous = kind
             continue
         }
-        val inList = kind is BlockKind.Bullet || kind is BlockKind.Numbered || kind is BlockKind.Todo
-        val gap = when {
-            kind is BlockKind.Heading -> if (kind.level == 1) 16 else 12
-            inList && (previous is BlockKind.Bullet || previous is BlockKind.Numbered || previous is BlockKind.Todo) -> 3
-            else -> 8
-        } * u
-        val piece: Piece = when (kind) {
-            is BlockKind.Heading -> {
-                val size = when (kind.level) { 1 -> 17; 2 -> 14; else -> 12 }
-                val style = body.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = if (kind.level == 3) FontWeight.SemiBold else FontWeight.Bold)
-                TextPiece(indent, measure(block.printed(), style, width - indent), keep = true)
-            }
-            is BlockKind.Bullet, is BlockKind.Numbered, is BlockKind.Todo, BlockKind.Toggle -> {
-                val marker = 16 * u
-                val checked = kind is BlockKind.Todo && kind.checked
-                val style = if (checked) body.copy(color = PrintInk.muted, textDecoration = TextDecoration.LineThrough) else body
-                val text = measure(block.printed(), style.copy(textDirection = reads.of(block.id).asText()), width - indent - marker)
-                val number = (kind as? BlockKind.Numbered)?.let { measure(AnnotatedString("${numbers[block.id] ?: 1}."), body.copy(color = PrintInk.muted), marker * 2, fill = false) }
-                ListPiece(indent, width - indent, marker, text, kind, number, u)
-            }
-            BlockKind.Quote -> BoxPiece(indent, width - indent, measure(block.printed(), body.copy(color = Color(0xFF3B403D)), width - indent - 14 * u), u, bar = PrintInk.accent)
-            BlockKind.Callout -> BoxPiece(indent, width - indent, measure(block.printed(), body, width - indent - 24 * u), u, fill = PrintInk.callout)
-            is BlockKind.Code -> BoxPiece(
-                indent,
-                width - indent,
-                measure(AnnotatedString(block.text), body.copy(fontFamily = FontFamily.Monospace, fontSize = 9.5.sp, lineHeight = 14.sp, textDirection = TextDirection.Ltr), width - indent - 24 * u),
-                u,
-                fill = PrintInk.code,
-            )
-            BlockKind.Divider -> RulePiece(width - indent, 12 * u, .75f * u, width - indent, false, PrintInk.rule, x = indent)
-            is BlockKind.Image -> {
-                val picture = note.pictures[kind.attachment]
-                PicturePiece(indent, width - indent, block.id, kind, picture, spec, u)
-            }
-            is BlockKind.Drawing -> DrawingPiece(indent, width - indent, kind, spec, u)
-            is BlockKind.Place -> {
-                val name = body.copy(fontWeight = FontWeight.SemiBold)
-                val room = width - indent - 24 * u
-                PlacePiece(
-                    indent, width - indent, note.pictures[kind.map],
-                    measure(AnnotatedString(block.text.ifBlank { note.unnamed(kind) }), name, room),
-                    measure(AnnotatedString(kind.address.ifBlank { coordinates(kind.latitude, kind.longitude) }), under, room),
-                    u,
-                )
-            }
-            is BlockKind.Audio -> SoundPiece(
-                indent, width - indent, kind.levels,
-                measure(AnnotatedString(block.text.ifBlank { note.unnamed(kind) }), body.copy(fontWeight = FontWeight.SemiBold), width - indent - 90 * u),
-                measure(AnnotatedString(clock(kind.durationMs)), under.copy(textDirection = TextDirection.Ltr), 60 * u, fill = false),
-                u,
-            )
-            is BlockKind.Table -> tablePiece(indent, width - indent, kind, spec, u, uiDirection, body) { t, style, w -> measure(t, style, w) }
-            BlockKind.Paragraph -> TextPiece(indent, measure(block.printed(), body, width - indent))
+        val piece = piece(block, indent, width)
+        val said = captionOf(block, piece, indent, width)
+        piece.before = gap(kind, previous)
+        if (said != null && (kind as BlockKind.Image).caption.place == CaptionPlace.Above) {
+            said.before = piece.before
+            piece.before = 4 * u
+            pieces += said
         }
-        piece.before = gap
         pieces += piece
         previous = kind
-        if (kind is BlockKind.Image && block.text.isNotBlank()) {
-            // Under the picture, wherever that stands.
-            val over = (piece as PicturePiece).takeIf { kind.isPlaced }
-            val room = over?.width ?: (width - indent)
-            pieces += CaptionPiece(indent + (over?.left ?: 0f), room, measure(AnnotatedString(block.text), under, if (over == null) room - 40 * u else room, fill = false)).apply { before = 4 * u }
-        }
+        if (said != null && (kind as BlockKind.Image).caption.place != CaptionPlace.Above) pieces += said
         if (block.ink.isEmpty()) continue
         val span = piece.inkSpan ?: (0f to width)
         val page = InkPage(span.first, span.second, width = span.second + spec.margin * u, dp = u * PRINT_PER_DP, pictures = piece.pictures)
@@ -426,7 +498,7 @@ private fun paginate(
             placed += Placed(note, 0f, note.height, y + 16 * u)
             y += 16 * u + note.height
         }
-        return PrintLayout(spec, listOf(placed), tallHeight = y + 2 * spec.margin * u, cut = cut, footer = footer)
+        return PrintLayout(spec, listOf(placed), tallHeight = y + 2 * spec.margin * u, cut = cut, measurer = measurer, footer = footer)
     }
 
     val room = (spec.height - 2 * spec.margin) * u
@@ -506,7 +578,7 @@ private fun paginate(
         }
     }
     if (page.isNotEmpty() || pages.isEmpty()) pages += page
-    return PrintLayout(spec, pages, tallHeight = 0f, cut = false, footer = footer)
+    return PrintLayout(spec, pages, tallHeight = 0f, cut = false, measurer = measurer, footer = footer)
 }
 
 /** Room for the ink that hangs [height] pixels below the note's last block, [from] pixels under that block's top. */
@@ -558,13 +630,18 @@ private class ListPiece(
     private val kind: BlockKind,
     private val number: TextLayoutResult?,
     private val u: Float,
-) : Piece(x, text.size.height.toFloat()) {
+    /** When it was done, under it. */
+    private val done: TextLayoutResult?,
+) : Piece(x, text.size.height + (done?.size?.height ?: 0).toFloat()) {
     override val rtl = text.rtl() || (text.layoutInput.text.isEmpty() && text.layoutInput.style.textDirection == TextDirection.Rtl)
-    override val cuts: List<Float> = text.lineBottoms()
+
+    // The date never goes to a page of its own.
+    override val cuts: List<Float> = text.lineBottoms().let { if (done == null) it else it.dropLast(1) }
 
     override fun DrawScope.draw() {
         val textX = if (rtl) width - marker - text.size.width else marker
         drawText(text, topLeft = Offset(textX, 0f))
+        done?.let { drawText(it, topLeft = Offset(if (rtl) width - marker - it.size.width else marker, text.size.height.toFloat())) }
         // The mark sits centred on the first line.
         val lineMid = if (text.lineCount > 0) (text.getLineTop(0) + text.getLineBottom(0)) / 2 else height / 2
         val markCenter = if (rtl) width - marker / 2 else marker / 2
@@ -664,9 +741,11 @@ private class PicturePiece(
     private val picture: PrintPicture?,
     private val spec: PageSpec,
     private val u: Float,
+    /** Its caption when that is written on it. */
+    private val said: Said? = null,
     height: Float = pictureHeight(kind.printWidth(room), picture, spec, u),
 ) : Piece(x, height) {
-    override fun shrunk(height: Float): Piece? = picture?.let { PicturePiece(x, room, block, kind, it, spec, u, height) }
+    override fun shrunk(height: Float): Piece? = picture?.let { PicturePiece(x, room, block, kind, it, spec, u, said, height) }
 
     /** How wide it stands: less than it was given when it had to be made shorter. */
     val width: Float = kind.printWidth(room).let { most -> picture?.let { it.width * min(most / it.width, height / it.height) } ?: most }
@@ -687,18 +766,91 @@ private class PicturePiece(
             return
         }
         drawImage(image, dstOffset = IntOffset(left.toInt(), 0), dstSize = IntSize(w.toInt(), height.toInt()), filterQuality = FilterQuality.High)
+        said?.drawOver(this, kind.caption.place, left, w, height)
     }
 }
 
 /** How wide on paper a picture that was given a width stands in [room]. */
 private fun BlockKind.Image.printWidth(room: Float): Float = if (width > 0) room * width / 100 else room
 
-/** The words under a picture, centred on it. */
-private class CaptionPiece(x: Float, private val width: Float, private val text: TextLayoutResult) : Piece(x, text.size.height.toFloat()) {
-    override val rtl = text.rtl()
+/** A caption measured for paper, [pad] pixels inside the band behind it when it has one. */
+private class Said(val text: TextLayoutResult, private val look: CaptionLook, private val band: Color, private val pad: Float, private val u: Float) {
+    val width: Float = text.size.width + 2 * pad
+    val height: Float = text.size.height + pad
+
+    /** Draws it with its top left corner at [at]. A blurred shadow is none in a PDF, so a glow is a rim round the letters. */
+    fun draw(scope: DrawScope, at: Offset) = with(scope) {
+        val ink = text.layoutInput.style.color
+        val place = at + Offset(pad, pad / 2)
+        when (look) {
+            CaptionLook.Plain -> Unit
+            CaptionLook.Band -> drawRoundRect(band, at, Size(width, height), CornerRadius(4 * u))
+            CaptionLook.Shadow -> drawText(text, color = ink.against.copy(alpha = .55f), topLeft = place + Offset(.7f * u, .9f * u))
+            CaptionLook.Halo -> drawText(text, color = ink.against.copy(alpha = .8f), topLeft = place, drawStyle = LineStyle(width = 2.6f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        // The platform's paint keeps the last style it was given, so the letters themselves ask to be filled.
+        drawText(text, color = ink, topLeft = place, drawStyle = Fill)
+    }
+
+    /** Draws it on a picture [w] by [h] at [left], where its [place] says. */
+    fun drawOver(scope: DrawScope, place: CaptionPlace, left: Float, w: Float, h: Float) {
+        val rim = 6 * u
+        val y = when (place) {
+            CaptionPlace.Top -> rim
+            CaptionPlace.Middle -> (h - height) / 2
+            else -> h - height - rim
+        }
+        scope.clipRect(left, 0f, left + w, h) { draw(this, Offset(left + (w - width) / 2, y.coerceAtLeast(0f))) }
+    }
+}
+
+/** The colour of a caption on white paper, or [on] a picture: its letters', or its band's when it has one. */
+private fun CaptionStyle.printed(on: Boolean): Color = when {
+    on -> colorOn()
+    color == InkColor.Ink -> if (look == CaptionLook.Plain && size == 0) PrintInk.muted else PrintInk.text
+    color == InkColor.Paper -> if (look == CaptionLook.Plain) PrintInk.muted else Color.White
+    else -> Color(Ink.argb(color, darkPaper = false))
+}
+
+/** A caption outside of its picture: centred on it, or at the head of the words beside it. */
+private class CaptionPiece(x: Float, private val width: Float, private val said: Said, private val centred: Boolean = true, keep: Boolean = false) : Piece(x, said.height) {
+    override val rtl = !centred && said.text.rtl()
+    override val keepWithNext = keep
+
+    override fun DrawScope.draw() = said.draw(this, Offset(if (centred) (width - said.width) / 2 else if (rtl) width - said.width else 0f, 0f))
+}
+
+/** A picture with [words] of the note next to it, on its left when [onLeft]. What is longer than the picture goes on under it. */
+private class BesidePiece(x: Float, private val width: Float, private val picture: PicturePiece, private val words: List<Piece>, private val onLeft: Boolean, private val gap: Float) : Piece(x, 0f) {
+    private val tops = buildList {
+        var y = 0f
+        words.forEachIndexed { i, piece ->
+            if (i > 0) y += piece.before
+            add(y)
+            y += piece.height
+        }
+        add(y)
+    }
+    override val height = maxOf(picture.height, tops.last())
+
+    /** Never through the picture; past its foot, wherever its words may be. */
+    override val cuts: List<Float> = words.flatMapIndexed { i, piece -> (piece.cuts + piece.height).map { it + tops[i] } }.filter { it >= picture.height && it < height }.let { if (it.isEmpty()) it else (it + height) }
+
+    private val left = if (onLeft) width - picture.width else 0f
+
+    private val from = if (onLeft) 0f else picture.width + gap
+
+    /** From where to where its words go. */
+    val column: Pair<Float, Float> = x + from to x + from + width - picture.width - gap
+
+    fun topOf(word: Piece): Float = tops[words.indexOf(word)]
+
+    override val pictures: Map<BlockId, PicturePlace> =
+        picture.pictures.mapValues { (_, at) -> at.copy(x = x + left + at.x) } + words.flatMap { it.pictures.entries }.associate { (id, at) -> id to at.copy(x = x + from + at.x) }
 
     override fun DrawScope.draw() {
-        drawText(text, topLeft = Offset((width - text.size.width) / 2, 0f))
+        translate(left = left) { with(picture) { draw() } }
+        words.forEachIndexed { i, piece -> translate(from + if (piece.rtl) 0f else piece.x, tops[i]) { with(piece) { draw() } } }
     }
 }
 
@@ -710,16 +862,18 @@ private class MosaicPiece(
     private val note: PrintNote,
     spec: PageSpec,
     private val u: Float,
-    measure: (String, Float) -> TextLayoutResult,
+    measure: (Block, Float) -> Said?,
 ) : Piece(x, 0f) {
     private val gap = MosaicGap * PRINT_PER_DP * u
     private val tall = ((width - gap * (row.blocks.size - 1)) / row.aspects.sum()).let { if (spec.height.isInfinite()) it else min(it, (spec.height - 2 * spec.margin) * u * .8f) }
-    private val captions = row.blocks.mapIndexed { i, block -> block.text.ifBlank { null }?.let { measure(it, tall * row.aspects[i] - 8 * u) } }
-    override val height = tall + (captions.maxOfOrNull { it?.size?.height ?: 0 } ?: 0).let { if (it > 0) it + 6 * u else 0f }
+    private val captions = row.blocks.mapIndexed { i, block -> if (block.text.isBlank()) null else measure(block, (tall * row.aspects[i] - 8 * u).coerceAtLeast(30 * u)) }
+    private val on = row.blocks.map { (it.kind as BlockKind.Image).caption.place.isOnPicture }
+    override val height = tall + (captions.indices.maxOfOrNull { i -> captions[i]?.height?.takeIf { !on[i] } ?: 0f } ?: 0f).let { if (it > 0) it + 6 * u else 0f }
 
     /** Each picture's left edge. In a right-to-left app the first stands on the right, as it does on the screen. */
     private val lefts = buildList {
-        var at = 0f
+        // Made shorter to fit a page, they stand in the middle of it.
+        var at = (width - tall * row.aspects.sum() - gap * (row.blocks.size - 1)).coerceAtLeast(0f) / 2
         for (aspect in row.aspects) {
             val w = tall * aspect
             add(if (note.rightToLeft) width - at - w else at)
@@ -748,7 +902,7 @@ private class MosaicPiece(
             } else {
                 drawFilling(image, left, w, tall)
             }
-            captions[i]?.let { drawText(it, topLeft = Offset(left + (w - it.size.width) / 2, tall + 4 * u)) }
+            captions[i]?.let { if (on[i]) it.drawOver(this, (block.kind as BlockKind.Image).caption.place, left, w, tall) else it.draw(this, Offset(left + (w - it.width) / 2, tall + 4 * u)) }
         }
     }
 }
@@ -828,9 +982,10 @@ private class DrawingPiece(
     private val kind: BlockKind.Drawing,
     private val spec: PageSpec,
     private val u: Float,
+    private val measurer: TextMeasurer,
     height: Float = drawingHeight(width, kind, spec, u),
 ) : Piece(x, height) {
-    override fun shrunk(height: Float): Piece = DrawingPiece(x, width, kind, spec, u, height)
+    override fun shrunk(height: Float): Piece = DrawingPiece(x, width, kind, spec, u, measurer, height)
 
     override val inkSpan: Pair<Float, Float>
         get() {
@@ -845,7 +1000,7 @@ private class DrawingPiece(
         translate(left = (width - w) / 2) {
             drawRoundRect(PrintInk.rule, size = Size(w, height), cornerRadius = CornerRadius(6 * u), style = LineStyle(width = .75f * u))
             clipRect(0f, 0f, w, height) {
-                drawInk(kind.strokes, scale, Color.White)
+                drawInk(kind.strokes, scale, Color.White, measurer)
             }
         }
     }

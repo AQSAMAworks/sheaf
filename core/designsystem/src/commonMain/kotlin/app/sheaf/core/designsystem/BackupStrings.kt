@@ -200,7 +200,7 @@ internal object ArabicBackupStrings : BackupStrings {
     override val groupBackup = "النسخ الاحتياطي"
     override val backUpEllipsis = "إنشاء نسخة احتياطية…"
     override val restoreBackupEllipsis = "استعادة نسخة…"
-    override val restoreBackupHint = "من نسخة Sheaf، أو من ملف ZIP فيه ملفات Markdown"
+    override val restoreBackupHint = "من نسخة احتياطية أنشأها Sheaf، أو من ملف ZIP يحتوي على ملفات Markdown"
     override val backUpFolderEllipsis = "نسخة احتياطية للمجلد…"
     override fun lastBackup(time: String?) = if (time == null) "كل شيء أو مجلد واحد، في ملف ZIP يمكن استعادته" else "آخر نسخة: $time"
 
@@ -228,7 +228,7 @@ internal object ArabicBackupStrings : BackupStrings {
         ArabicPlural.Few -> "أحدث $count نسخ"
         else -> "أحدث $count نسخة"
     }
-    override val autoBackupAbout = "ينشئ Sheaf النسخ وحده: في موعد تحدده، أو بعد أن يتغير عدد من الملاحظات، أيهما أسبق."
+    override val autoBackupAbout = "ينشئ Sheaf النسخ الاحتياطية تلقائيًا: في موعد تحدده، أو بعد أن يتغير عدد من الملاحظات، أيهما أسبق."
     override val autoBackupOpen = "لا تُنشأ نسخة إلا إذا استجدّ شيء. الملفات غير مشفّرة، فمن يستطيع فتحها يستطيع قراءة ملاحظاتك."
     override fun autoBackupLocked(count: Int) =
         "لا تشمل ${if (arabicPlural(count.toLong()) == ArabicPlural.Two) "ملاحظتين مقفلتين" else locked(count)}، إذ لا أحد حاضر لفتح القفل."

@@ -55,7 +55,7 @@ internal suspend fun PointerInputScope.inkGestures(pen: PenSeen, surface: InkSur
 
     val down = awaitFirstDown(requireUnconsumed = false)
     fun kindOf(change: PointerInputChange) = when {
-        change.type == PointerType.Touch && pen.seen -> InkGesture.Move
+        change.type == PointerType.Touch && pen.seen && InkChoice.tool.marks -> InkGesture.Move
         change.type == PointerType.Eraser || InkChoice.tool == DrawTool.Eraser -> InkGesture.Erase
         else -> InkGesture.Draw
     }

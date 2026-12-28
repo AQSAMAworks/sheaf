@@ -117,6 +117,15 @@ internal fun writeImagePdf(width: Float, height: Float, pages: List<Triple<Int, 
 internal actual fun ImageBitmap.encodePng(): ByteArray =
     Image.makeFromBitmap(asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes
 
+internal actual fun ImageBitmap.encodeJpeg(): ByteArray =
+    Image.makeFromBitmap(asSkiaBitmap()).encodeToData(EncodedImageFormat.JPEG, JpegQuality)!!.bytes
+
+private const val JpegQuality = 92
+
+internal actual fun isPhoto(path: String): Boolean = runCatching {
+    Data.makeFromFileName(path).use { data -> Codec.makeFromData(data).use { it.encodedImageFormat != EncodedImageFormat.PNG && it.encodedImageFormat != EncodedImageFormat.GIF && it.imageInfo.isOpaque } }
+}.getOrDefault(false)
+
 internal actual fun pictureSize(path: String): IntSize? = runCatching {
     // Only the start of the file is read for it. A camera held upright writes the picture on its side and says so.
     Data.makeFromFileName(path).use { data ->
@@ -126,7 +135,7 @@ internal actual fun pictureSize(path: String): IntSize? = runCatching {
 
 internal actual fun decodePicture(bytes: ByteArray): ImageBitmap? = readPicture { Image.makeFromEncoded(bytes).toComposeImageBitmap() }
 
-internal actual fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): ImageBitmap? = readPicture {
+internal actual fun loadPicture(path: String, maxWidth: Int, maxHeight: Int, exact: Boolean): ImageBitmap? = readPicture {
     Image.makeFromEncoded(File(path).readBytes()).use { full ->
         val fit = minOf(1f, maxWidth.toFloat() / full.width, maxHeight.toFloat() / full.height)
         val w = (full.width * fit).roundToInt().coerceAtLeast(1)

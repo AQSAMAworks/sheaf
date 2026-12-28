@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import coil3.request.ImageRequest
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -29,6 +30,8 @@ internal actual fun noteTransferData(text: String, label: String, onEnd: () -> U
         supportedActions = listOf(DragAndDropTransferAction.Copy, DragAndDropTransferAction.Move),
         onTransferCompleted = { onEnd() },
     )
+
+internal actual fun ImageRequest.Builder.drawnAnywhere(): ImageRequest.Builder = this
 
 @Composable
 internal actual fun rememberDropReader(): DropReader = remember { DesktopDropReader }

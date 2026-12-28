@@ -252,7 +252,7 @@ private fun PinnedCard(
                     if (note.details.locked) {
                         LockedLine(Modifier.padding(top = 4.dp), ink = quiet)
                     } else if (total > 0) {
-                        val next = rememberTodos(notes, note)?.let { all -> remember(all) { ticks.inPlace(note.id, all) } }?.let { ticks.next(it, PINNED_TODOS) }
+                        val next = rememberTodos(notes, note, ticks)?.let { all -> remember(all) { ticks.inPlace(note.id, all) } }?.let { ticks.next(it, PINNED_TODOS) }
                         if (next != null && next.isEmpty()) {
                             // To-dos with nothing written in them yet are none to show, but they aren't done either.
                             Text(if (note.openTodos > 0) strings.blankTodos(note.openTodos) else strings.noTodosLeft, style = MaterialTheme.typography.bodyMedium, color = quiet, modifier = Modifier.padding(top = 6.dp))
@@ -265,7 +265,7 @@ private fun PinnedCard(
                     } else if (note.underHeadline.isNotBlank()) {
                         Text(
                             rowPreview(note.underHeadline, note.tags),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.ownWay(LocalLayoutDirection.current),
                             color = quiet,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,

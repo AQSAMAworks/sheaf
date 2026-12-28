@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.app
 
+import app.sheaf.core.designsystem.NoticeKind
+import app.sheaf.core.designsystem.say
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -36,9 +38,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.PermanentDrawerSheet
 import androidx.compose.material3.PermanentNavigationDrawer
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -170,8 +170,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Icon
 import app.sheaf.core.designsystem.motion.animateColorAsState
-import app.sheaf.core.designsystem.motion.scaleIn
-import app.sheaf.core.designsystem.motion.scaleOut
 import app.sheaf.core.designsystem.motion.spring
 import kotlinx.coroutines.flow.collectLatest
 import app.sheaf.core.designsystem.frames.FrameGauge
@@ -511,19 +509,19 @@ private fun Shell(
                         val target = (key as? DropKey.Folder)?.id
                         notes.moveNotes(ids, target)
                         val name = target?.let { id -> folders.firstOrNull { it.id == id }?.name } ?: strings.noFolder
-                        val result = snackbar.showSnackbar(strings.movedToFolder(name), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
-                        if (result == SnackbarResult.ActionPerformed) before.forEach { notes.moveNote(it.id, it.folder) }
+                        val result = snackbar.say(strings.movedToFolder(name), action = strings.undoAction, kind = NoticeKind.Moved)
+                        if (result) before.forEach { notes.moveNote(it.id, it.folder) }
                     }
                     DropKey.Pinned -> {
                         val newly = before.filterNot { it.pinned }.map { it.id }
                         notes.setPinned(newly, true)
-                        val result = snackbar.showSnackbar(strings.pinnedCount(ids.size), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
-                        if (result == SnackbarResult.ActionPerformed) notes.setPinned(newly, false)
+                        val result = snackbar.say(strings.pinnedCount(ids.size), action = strings.undoAction, kind = NoticeKind.Pinned)
+                        if (result) notes.setPinned(newly, false)
                     }
                     DropKey.Trash -> {
                         ids.forEach { notes.trash(it) }
-                        val result = snackbar.showSnackbar(strings.movedToTrash(ids.size), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
-                        if (result == SnackbarResult.ActionPerformed) ids.forEach { notes.restore(it) }
+                        val result = snackbar.say(strings.movedToTrash(ids.size), action = strings.undoAction, kind = NoticeKind.Trashed)
+                        if (result) ids.forEach { notes.restore(it) }
                     }
                     DropKey.DrawerEdge, DropKey.Page, DropKey.RailFolders -> Unit
                 }
@@ -536,7 +534,7 @@ private fun Shell(
                 val folder = (route.view.toView() as? NoteView.InFolder)?.id
                 val ids = texts.filter { it.isNotBlank() }.map { notes.importMarkdown(it) }
                 if (folder != null) notes.moveNotes(ids, folder)
-                if (ids.size == 1) open(ids.single()) else if (ids.isNotEmpty()) snackbar.showSnackbar(strings.importedCount(ids.size))
+                if (ids.size == 1) open(ids.single()) else if (ids.isNotEmpty()) snackbar.say(strings.importedCount(ids.size))
             }
         }
 
@@ -612,7 +610,7 @@ private fun Shell(
             scope.launch {
                 val files = pick() ?: return@launch
                 val ids = files.filter { it.isNotBlank() }.map { notes.importMarkdown(it) }
-                if (ids.size == 1) open(ids.single()) else snackbar.showSnackbar(strings.importedCount(ids.size))
+                if (ids.size == 1) open(ids.single()) else snackbar.say(strings.importedCount(ids.size))
             }
         }
 
@@ -626,12 +624,13 @@ private fun Shell(
                     if (withLocked && !lock.unlock(strings.unlockToExport)) return@launch
                     val all = notes.exportAllMarkdown(locked = withLocked)
                     val saved = runCatching { save(all) }.getOrDefault(false)
-                    snackbar.showSnackbar(
+                    snackbar.say(
                         when {
                             !saved -> strings.exportFailed
                             locked > 0 && !withLocked -> strings.exportedWithoutLocked(all.size, locked)
                             else -> strings.exportedCount(all.size)
                         },
+                        if (saved) NoticeKind.Saved else NoticeKind.Problem,
                     )
                 }
             }
@@ -679,7 +678,7 @@ private fun Shell(
         }
 
         val overMap = route.map && map.busy && (layout.twoPane || route.detail == null)
-        val backStep = backStep(drawer.isOpen, pane.selecting, pane.searching, route, menuOpen = pane.menuOpen, overMap = overMap)
+        val backStep = backStep(drawer.isOpen, pane.selecting, pane.searching, route, menuOpen = pane.menuOpen, overMap = overMap, chosenOnMap = map.holdsCard)
         BackHandler(enabled = backStep != BackStep.None) {
             when (backStep) {
                 BackStep.CloseDrawer -> scope.launch { drawer.close() }
@@ -687,6 +686,7 @@ private fun Shell(
                 BackStep.ClearSelection -> pane.clearSelection()
                 BackStep.CloseSearch -> pane.closeSearch()
                 BackStep.CloseOverMap -> map.closeTop()
+                BackStep.ForgetOnMap -> map.choose(null)
                 BackStep.Navigate -> route.back()?.let { route = it }
                 BackStep.None -> Unit
             }
@@ -856,17 +856,14 @@ private fun Shell(
                             onDuplicated = ::open,
                             media = media,
                             onMapKnown = { change { it.copy(knowsMap = true) } },
+                            onEditorBar = { bar -> change { it.copy(editorBar = bar) } },
                             wide = layout != ShellLayout.Compact,
                             onShowOnMap = if (mapped) ({ showOnMap(NoteId(entry.id)) }) else null,
                             surroundings = if (mapped && remember(map, entry.id) { derivedStateOf { map.hasAround(NoteId(entry.id)) } }.value) ({ NoteSurroundings(map, NoteId(entry.id), onClick = { showOnMap(NoteId(entry.id)) }) }) else null,
                             onTrashed = { id ->
                                 scope.launch {
-                                    val result = snackbar.showSnackbar(
-                                        strings.movedToTrash(1),
-                                        actionLabel = strings.undoAction,
-                                        duration = SnackbarDuration.Short,
-                                    )
-                                    if (result == SnackbarResult.ActionPerformed) {
+                                    val result = snackbar.say(strings.movedToTrash(1), NoticeKind.Trashed, action = strings.undoAction)
+                                    if (result) {
                                         notes.restore(id)
                                         open(id)
                                     }
@@ -991,6 +988,7 @@ private fun Shell(
                     besideAllNotes = route.view == ViewKey.All,
                     besideTodos = route.view == ViewKey.Todos,
                     checkedToBottom = settings.checkedToBottom,
+                    doneDates = settings.doneDates,
                 )
             }
         }

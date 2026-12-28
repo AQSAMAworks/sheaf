@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.designsystem.SheafSnackbarHost
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -47,7 +49,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -120,12 +121,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Which picture is open in the viewer, whether its caption is being written, and whether it is one of the cover's. */
-internal class Viewing(val block: BlockId, val captioning: Boolean = false, val cover: Boolean = false)
+/** Which picture is open in the viewer, and whether it is one of the cover's. */
+internal class Viewing(val block: BlockId, val cover: Boolean = false)
 
 /** What the viewer can do with the picture it shows. What is null isn't offered: a note in the trash is only read. */
 internal class ViewerActions(
     val caption: ((Block, String) -> Unit)?,
+    val edit: ((Block) -> Unit)?,
     val delete: ((Block) -> Unit)?,
     val save: ((Block) -> Unit)?,
     val share: ((Block) -> Unit)?,
@@ -133,8 +135,7 @@ internal class ViewerActions(
 
 /**
  * The note's [pictures] one at a time over a dark backdrop, from the one named by [start]: swiped or stepped through,
- * pinched or double-tapped closer, and thrown up or down to go back. A tap clears everything off the picture. With
- * [captioning] its caption is being written as it opens.
+ * pinched or double-tapped closer, and thrown up or down to go back. A tap clears everything off the picture.
  */
 @Composable
 internal fun PictureViewer(
@@ -142,7 +143,6 @@ internal fun PictureViewer(
     start: BlockId,
     attachmentPath: suspend (String) -> String?,
     actions: ViewerActions,
-    captioning: Boolean = false,
     messages: SnackbarHostState,
     onDismiss: () -> Unit,
 ) {
@@ -161,7 +161,7 @@ internal fun PictureViewer(
         if (to in pictures.indices) scope.launch { pager.animateScrollToPage(to) }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        LaunchedEffect(Unit) { if (!captioning) keys.requestFocus() }
+        LaunchedEffect(Unit) { keys.requestFocus() }
         // A picture viewer keeps its backdrop dark in either theme, as photos read best on black.
         Box(
             Modifier
@@ -205,11 +205,11 @@ internal fun PictureViewer(
                 TopActions(now, pager.currentPage, pictures.size, actions, onDismiss)
             }
             AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
-                Words(now, attachmentPath, actions.caption, captioning && now.id == start)
+                Words(now, attachmentPath, actions.caption)
             }
             // A mouse has no swipe.
             // The note's own messages are behind this window.
-            SnackbarHost(messages, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 72.dp))
+            SheafSnackbarHost(messages, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 72.dp))
             if (shown && hovering.value) {
                 if (pager.currentPage > 0) SideStep(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, strings.previousPicture, Modifier.align(Alignment.CenterStart)) { turn(-1) }
                 if (pager.currentPage < pictures.lastIndex) SideStep(Icons.AutoMirrored.Rounded.KeyboardArrowRight, strings.nextPicture, Modifier.align(Alignment.CenterEnd)) { turn(1) }
@@ -241,6 +241,7 @@ private fun TopActions(block: Block, at: Int, count: Int, actions: ViewerActions
         IconButton(onClick = onDismiss, colors = onImage) { Icon(Icons.Rounded.Close, contentDescription = strings.close) }
         if (count > 1) Text(strings.pictureNumber(at + 1, count), color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 4.dp))
         Spacer(Modifier.weight(1f))
+        actions.edit?.let { edit -> IconButton(onClick = { edit(block) }, colors = onImage) { Icon(Icons.Rounded.Crop, contentDescription = strings.editPicture) } }
         actions.share?.let { share -> IconButton(onClick = { share(block) }, colors = onImage) { Icon(Icons.Rounded.Share, contentDescription = strings.sharePicture) } }
         actions.save?.let { save -> IconButton(onClick = { save(block) }, colors = onImage) { Icon(Icons.Rounded.SaveAlt, contentDescription = strings.savePicture) } }
         actions.delete?.let { delete -> IconButton(onClick = { delete(block) }, colors = onImage) { Icon(Icons.Rounded.Delete, contentDescription = strings.deletePicture) } }
@@ -249,16 +250,14 @@ private fun TopActions(block: Block, at: Int, count: Int, actions: ViewerActions
 
 /** The caption, written where it is read, and under it the picture's size. */
 @Composable
-private fun Words(block: Block, attachmentPath: suspend (String) -> String?, onCaption: ((Block, String) -> Unit)?, writing: Boolean) {
+private fun Words(block: Block, attachmentPath: suspend (String) -> String?, onCaption: ((Block, String) -> Unit)?) {
     val strings = SheafTheme.strings
     val hash = (block.kind as BlockKind.Image).attachment
     val facts by produceState<String?>(null, hash) {
         value = attachmentPath(hash)?.let { path -> withContext(Dispatchers.Default) { pictureSize(path)?.let { strings.pictureFacts(it.width, it.height, fileBytes(path)) } } }
     }
     val focus = LocalFocusManager.current
-    val requester = remember { FocusRequester() }
     var words by remember(block.id) { mutableStateOf(block.text) }
-    LaunchedEffect(block.id, writing) { if (writing) requester.requestFocus() }
     Column(
         Modifier.fillMaxWidth().background(shade(top = false)).windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime)).padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -277,7 +276,7 @@ private fun Words(block: Block, attachmentPath: suspend (String) -> String?, onC
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                 maxLines = 4,
-                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 40.dp).focusRequester(requester).semantics { contentDescription = strings.addCaption },
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 40.dp).semantics { contentDescription = strings.addCaption },
                 decorationBox = { field ->
                     Box(contentAlignment = Alignment.Center) {
                         if (words.isEmpty()) Text(strings.addCaption, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = .7f))

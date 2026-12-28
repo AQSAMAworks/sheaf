@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package app.sheaf.feature.notes
+package app.sheaf.core.designsystem
 
 import app.sheaf.core.designsystem.motion.animateDpAsState
 import app.sheaf.core.designsystem.motion.animateFloatAsState
@@ -33,18 +33,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import app.sheaf.core.designsystem.SheafTheme
-import app.sheaf.core.designsystem.drop
-import app.sheaf.core.designsystem.threshold
-import app.sheaf.core.designsystem.tick
 import kotlin.math.roundToInt
 
 /** [this] with the item at [from] taken out and put back in at [to]. */
-internal fun <T> List<T>.moved(from: Int, to: Int): List<T> = if (from == to) this else toMutableList().apply { add(to, removeAt(from)) }
+fun <T> List<T>.moved(from: Int, to: Int): List<T> = if (from == to) this else toMutableList().apply { add(to, removeAt(from)) }
 
 /** A row of a short list being carried: which one, and how far down the list it is. The others make room as it goes. */
 @Stable
-internal class RowsReorder<T>(items: List<T>) {
+class RowsReorder<T>(items: List<T>) {
     /** The rows as they stand now, in the middle of a drag too. */
     var order by mutableStateOf(items)
         private set
@@ -104,7 +100,7 @@ internal class RowsReorder<T>(items: List<T>) {
  * with the modifier it is given, or by a hold anywhere on the row. [onOrder] gets the new order as the row is let go.
  */
 @Composable
-internal fun <T : Any> ReorderRows(items: List<T>, rowHeight: Dp, onOrder: (List<T>) -> Unit, modifier: Modifier = Modifier, row: @Composable (item: T, lifted: Boolean, handle: Modifier) -> Unit) {
+fun <T : Any> ReorderRows(items: List<T>, rowHeight: Dp, onOrder: (List<T>) -> Unit, modifier: Modifier = Modifier, row: @Composable (item: T, lifted: Boolean, handle: Modifier) -> Unit) {
     val strings = SheafTheme.strings
     val haptics = LocalHapticFeedback.current
     val rows = remember { RowsReorder(items) }

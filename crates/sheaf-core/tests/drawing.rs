@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use sheaf_core::{BlockKind, InkColor, InkTool, NoteDoc, NoteStore, Stroke, drawing_height};
+use sheaf_core::{
+    BlockKind, InkColor, InkFill, InkTool, NoteDoc, NoteStore, Stroke, drawing_height,
+};
 
 fn stroke(points: &[i32]) -> Stroke {
     Stroke {
@@ -10,6 +12,9 @@ fn stroke(points: &[i32]) -> Stroke {
         width: 8,
         points: points.to_vec(),
         pressure: Vec::new(),
+        fill: InkFill::None,
+        dashed: false,
+        text: String::new(),
     }
 }
 
@@ -212,4 +217,83 @@ fn a_drawing_from_another_device_gets_its_picture() {
         .unwrap();
     let thumbnail = store.note("remote".into()).unwrap().unwrap().thumbnail;
     assert!(store.attachment_path(thumbnail.unwrap()).is_some());
+}
+
+#[test]
+fn a_shape_is_moved_in_its_place_and_brought_to_the_front() {
+    let doc = NoteDoc::new(1).unwrap();
+    let kind = BlockKind::Drawing { strokes: vec![] };
+    let id = doc.insert_block(None, 0, kind, String::new()).unwrap();
+    let shape = |name: &str, points: Vec<i32>| Stroke {
+        id: name.into(),
+        tool: InkTool::Rectangle,
+        color: InkColor::Blue,
+        width: 8,
+        points,
+        pressure: vec![],
+        fill: InkFill::Tint,
+        dashed: false,
+        text: String::new(),
+    };
+    let read = |doc: &NoteDoc| match doc.block(id.clone()).unwrap().kind {
+        BlockKind::Drawing { strokes } => strokes,
+        _ => unreachable!(),
+    };
+    doc.change_strokes(
+        id.clone(),
+        vec![],
+        vec![
+            shape("a", vec![0, 0, 10, 10]),
+            shape("b", vec![5, 5, 20, 20]),
+        ],
+    )
+    .unwrap();
+    doc.change_strokes(id.clone(), vec![], vec![shape("a", vec![50, 0, 60, 10])])
+        .unwrap();
+    let ids = |s: &[Stroke]| s.iter().map(|s| s.id.clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&read(&doc)), ["a", "b"]);
+    assert_eq!(read(&doc)[0].points, [50, 0, 60, 10]);
+    let front = read(&doc)[0].clone();
+    doc.change_strokes(id.clone(), vec!["a".into()], vec![front])
+        .unwrap();
+    assert_eq!(ids(&read(&doc)), ["b", "a"]);
+    // Each of those was one step.
+    doc.undo().unwrap();
+    doc.undo().unwrap();
+    assert_eq!(read(&doc)[0].points, [0, 0, 10, 10]);
+    doc.undo().unwrap();
+    assert!(read(&doc).is_empty());
+}
+
+#[test]
+fn a_shape_moved_on_two_devices_is_there_once() {
+    let a = NoteDoc::new(1).unwrap();
+    let kind = BlockKind::Drawing { strokes: vec![] };
+    let id = a.insert_block(None, 0, kind, String::new()).unwrap();
+    let shape = |x: i32| Stroke {
+        id: "s".into(),
+        tool: InkTool::Ellipse,
+        color: InkColor::Red,
+        width: 8,
+        points: vec![x, 0, x + 10, 10],
+        pressure: vec![],
+        fill: InkFill::None,
+        dashed: true,
+        text: String::new(),
+    };
+    a.change_strokes(id.clone(), vec![], vec![shape(0)])
+        .unwrap();
+    let b = NoteDoc::open(2, a.export_snapshot().unwrap(), vec![]).unwrap();
+    a.change_strokes(id.clone(), vec![], vec![shape(100)])
+        .unwrap();
+    b.change_strokes(id.clone(), vec![], vec![shape(200)])
+        .unwrap();
+    a.import(b.export_snapshot().unwrap()).unwrap();
+    b.import(a.export_snapshot().unwrap()).unwrap();
+    let read = |doc: &NoteDoc| match doc.block(id.clone()).unwrap().kind {
+        BlockKind::Drawing { strokes } => strokes,
+        _ => unreachable!(),
+    };
+    assert_eq!(read(&a).len(), 1);
+    assert_eq!(read(&a), read(&b));
 }

@@ -2,7 +2,8 @@
 
 use rusqlite::Connection;
 use sheaf_core::{
-    BlockKind, COMPACT_AFTER, NoteDetails, NoteSort, NoteStore, NoteView, PictureSide,
+    BlockKind, COMPACT_AFTER, CaptionStyle, NoteDetails, NoteSort, NoteStore, NoteView,
+    PictureLayout,
 };
 use std::sync::Arc;
 
@@ -281,7 +282,11 @@ fn the_pictures_view_holds_the_notes_whose_list_shows_one() {
             BlockKind::Image {
                 attachment: picture.clone(),
                 width: 0,
-                side: PictureSide::Center,
+                side: 50,
+                layout: PictureLayout::Grid,
+                caption: CaptionStyle::default(),
+                original: String::new(),
+                cut: String::new(),
             },
             String::new(),
         )

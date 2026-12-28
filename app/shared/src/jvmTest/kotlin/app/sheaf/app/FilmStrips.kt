@@ -183,6 +183,8 @@ class FilmStrips {
             rest()
             film("film-map-note-back", every = 3) { onAllNodes(hasContentDescription(s.backToNotes)).onFirst().performClick() }
             rest()
+            onNodeWithTag("map-close").performClick()
+            rest()
             film("film-map-close", every = 3) { onNodeWithTag("map-close").performClick() }
             rest()
             film("film-map-again", every = 3) { onAllNodesWithTag("dock:map").onFirst().performClick() }

@@ -2,71 +2,80 @@
 // Compiled into both androidMain and jvmMain: the UniFFI bindings run on JNA on both.
 package app.sheaf.core.engine
 
+import app.sheaf.core.engine.ffi.Block as FfiBlock
+import app.sheaf.core.engine.ffi.BlockKind as FfiKind
+import app.sheaf.core.engine.ffi.CaptionLook as FfiCaptionLook
+import app.sheaf.core.engine.ffi.CaptionPlace as FfiCaptionPlace
+import app.sheaf.core.engine.ffi.CaptionStyle as FfiCaption
+import app.sheaf.core.engine.ffi.Caret as FfiCaret
+import app.sheaf.core.engine.ffi.Folder as FfiFolder
+import app.sheaf.core.engine.ffi.FolderState as FfiFolderState
+import app.sheaf.core.engine.ffi.Highlight as FfiHighlight
+import app.sheaf.core.engine.ffi.InkColor as FfiInkColor
+import app.sheaf.core.engine.ffi.InkFill as FfiInkFill
+import app.sheaf.core.engine.ffi.InkOnBlock as FfiInkOnBlock
+import app.sheaf.core.engine.ffi.InkTool as FfiInkTool
+import app.sheaf.core.engine.ffi.LibraryCounts as FfiCounts
+import app.sheaf.core.engine.ffi.LibraryState as FfiLibraryState
+import app.sheaf.core.engine.ffi.NoteDetails as FfiDetails
 import app.sheaf.core.engine.ffi.NoteDoc
+import app.sheaf.core.engine.ffi.NoteSort as FfiSort
+import app.sheaf.core.engine.ffi.NoteState as FfiNoteState
+import app.sheaf.core.engine.ffi.NoteStore as FfiStore
+import app.sheaf.core.engine.ffi.NoteSummary as FfiSummary
+import app.sheaf.core.engine.ffi.NoteView as FfiView
+import app.sheaf.core.engine.ffi.PictureLayout as FfiLayout
+import app.sheaf.core.engine.ffi.PlacedLink as FfiPlacedLink
+import app.sheaf.core.engine.ffi.RelatedBy as FfiRelatedBy
+import app.sheaf.core.engine.ffi.RestorePlan as FfiRestorePlan
+import app.sheaf.core.engine.ffi.Restored as FfiRestored
+import app.sheaf.core.engine.ffi.SearchHit as FfiHit
 import app.sheaf.core.engine.ffi.SheafException
+import app.sheaf.core.engine.ffi.Stroke as FfiStroke
+import app.sheaf.core.engine.ffi.Style as FfiStyle
+import app.sheaf.core.engine.ffi.TableRow as FfiTableRow
 import app.sheaf.core.model.AttachmentInfo
-import app.sheaf.core.model.FolderState
-import app.sheaf.core.model.InkOnBlock
-import app.sheaf.core.model.LibraryState
-import app.sheaf.core.model.NoteDetails
-import app.sheaf.core.model.NoteState
-import app.sheaf.core.model.OutgoingNote
-import app.sheaf.core.model.SyncOutcome
 import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.CaptionLook
+import app.sheaf.core.model.CaptionPlace
+import app.sheaf.core.model.CaptionStyle
 import app.sheaf.core.model.Caret
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.FolderState
+import app.sheaf.core.model.InkColor
+import app.sheaf.core.model.InkFill
+import app.sheaf.core.model.InkOnBlock
+import app.sheaf.core.model.InkTool
 import app.sheaf.core.model.LibraryCounts
+import app.sheaf.core.model.LibraryState
+import app.sheaf.core.model.NoteDetails
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.NoteLink
 import app.sheaf.core.model.NoteSort
+import app.sheaf.core.model.NoteState
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.core.model.NoteView
+import app.sheaf.core.model.OutgoingNote
+import app.sheaf.core.model.PictureLayout
 import app.sheaf.core.model.PictureSide
-import app.sheaf.core.model.RestorePlan
 import app.sheaf.core.model.PlacedLink
 import app.sheaf.core.model.RelatedBy
 import app.sheaf.core.model.RelatedNotes
+import app.sheaf.core.model.RestorePlan
 import app.sheaf.core.model.Restored
 import app.sheaf.core.model.SearchHit
-import app.sheaf.core.model.Tag
 import app.sheaf.core.model.Span
-import app.sheaf.core.model.InkColor
-import app.sheaf.core.model.InkTool
 import app.sheaf.core.model.Stroke
+import app.sheaf.core.model.SyncOutcome
 import app.sheaf.core.model.TableRow
+import app.sheaf.core.model.Tag
 import app.sheaf.core.model.TextStyle
 import kotlin.random.Random
 import kotlin.random.nextULong
-import app.sheaf.core.engine.ffi.Block as FfiBlock
-import app.sheaf.core.engine.ffi.BlockKind as FfiKind
-import app.sheaf.core.engine.ffi.Caret as FfiCaret
-import app.sheaf.core.engine.ffi.Folder as FfiFolder
-import app.sheaf.core.engine.ffi.Highlight as FfiHighlight
-import app.sheaf.core.engine.ffi.InkColor as FfiInkColor
-import app.sheaf.core.engine.ffi.InkTool as FfiInkTool
-import app.sheaf.core.engine.ffi.Stroke as FfiStroke
-import app.sheaf.core.engine.ffi.LibraryCounts as FfiCounts
-import app.sheaf.core.engine.ffi.FolderState as FfiFolderState
-import app.sheaf.core.engine.ffi.InkOnBlock as FfiInkOnBlock
-import app.sheaf.core.engine.ffi.LibraryState as FfiLibraryState
-import app.sheaf.core.engine.ffi.NoteDetails as FfiDetails
-import app.sheaf.core.engine.ffi.NoteState as FfiNoteState
-import app.sheaf.core.engine.ffi.NoteSort as FfiSort
-import app.sheaf.core.engine.ffi.NoteStore as FfiStore
-import app.sheaf.core.engine.ffi.NoteSummary as FfiSummary
-import app.sheaf.core.engine.ffi.NoteView as FfiView
-import app.sheaf.core.engine.ffi.PictureSide as FfiSide
-import app.sheaf.core.engine.ffi.RestorePlan as FfiRestorePlan
-import app.sheaf.core.engine.ffi.Restored as FfiRestored
-import app.sheaf.core.engine.ffi.SearchHit as FfiHit
-import app.sheaf.core.engine.ffi.PlacedLink as FfiPlacedLink
-import app.sheaf.core.engine.ffi.RelatedBy as FfiRelatedBy
-import app.sheaf.core.engine.ffi.Style as FfiStyle
-import app.sheaf.core.engine.ffi.TableRow as FfiTableRow
 
 actual fun noteEngine(): NoteEngine = FfiNoteEngine
 
@@ -174,6 +183,8 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
     override fun importMarkdown(markdown: String): NoteId = ffi { NoteId(store.importMarkdown(markdown)) }
 
     override fun exportMarkdown(id: NoteId): String = ffi { store.exportMarkdown(id.value) }
+
+    override fun shareMarkdown(id: NoteId): String = ffi { store.shareMarkdown(id.value) }
 
     override fun setPinned(id: NoteId, pinned: Boolean) = ffi { store.setPinned(id.value, pinned) }
 
@@ -298,6 +309,21 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
 
     override fun setKind(id: BlockId, kind: BlockKind) = ffi { doc.setKind(id.value, kind.toFfi()) }
 
+    override fun tick(id: BlockId, checked: Boolean, now: Long) = ffi { doc.tick(id.value, checked, now) }
+
+    override fun setDoneAt(id: BlockId, at: Long?) = ffi { doc.setDoneAt(id.value, at) }
+
+    override fun tickDates(id: BlockId): List<Long> = ffi { doc.tickDates(id.value) }
+
+    override fun changeStrokes(id: BlockId, gone: Collection<String>, put: List<Stroke>): List<String> =
+        ffi { doc.changeStrokes(id.value, gone.toList(), put.map { it.toFfi() }) }
+
+    override fun changeInk(id: BlockId, gone: Collection<String>, put: List<Stroke>): List<String> =
+        ffi { doc.changeInk(id.value, gone.toList(), put.map { it.toFfi() }) }
+
+    override fun changeWithInk(id: BlockId, kind: BlockKind, gone: Collection<String>, put: List<Stroke>): List<String> =
+        ffi { doc.changeWithInk(id.value, kind.toFfi(), gone.toList(), put.map { it.toFfi() }) }
+
     override fun addStroke(id: BlockId, stroke: Stroke): String = ffi { doc.addStroke(id.value, stroke.toFfi()) }
 
     override fun eraseStrokes(id: BlockId, strokes: Collection<String>): Int =
@@ -355,6 +381,8 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
     override fun plainText(): String = ffi { doc.plainText() }
 
     override fun toMarkdown(): String = ffi { doc.toMarkdown() }
+
+    override fun toSharedMarkdown(): String = ffi { doc.toSharedMarkdown() }
 
     override fun appendMarkdown(markdown: String) = ffi { doc.appendMarkdown(markdown) }
 
@@ -474,13 +502,21 @@ private fun FfiKind.toModel(): BlockKind = when (this) {
     is FfiKind.Heading -> BlockKind.Heading(level.toInt())
     FfiKind.Bullet -> BlockKind.Bullet
     is FfiKind.Numbered -> BlockKind.Numbered(start?.toInt(), goesOn)
-    is FfiKind.Todo -> BlockKind.Todo(checked)
+    is FfiKind.Todo -> BlockKind.Todo(checked, doneAt)
     FfiKind.Quote -> BlockKind.Quote
     is FfiKind.Code -> BlockKind.Code(language)
     FfiKind.Toggle -> BlockKind.Toggle
     FfiKind.Callout -> BlockKind.Callout
     FfiKind.Divider -> BlockKind.Divider
-    is FfiKind.Image -> BlockKind.Image(attachment, width.toInt(), PictureSide.entries[side.ordinal])
+    is FfiKind.Image -> BlockKind.Image(
+        attachment,
+        width.toInt(),
+        PictureSide(side.toInt()),
+        PictureLayout.entries[layout.ordinal],
+        CaptionStyle(CaptionPlace.entries[caption.place.ordinal], CaptionLook.entries[caption.look.ordinal], InkColor.entries[caption.color.ordinal], caption.size.toInt()),
+        original,
+        cut,
+    )
     is FfiKind.Drawing -> BlockKind.Drawing(strokes.map { it.toModel() })
     is FfiKind.Table -> BlockKind.Table(columns, rows.map { TableRow(it.id, it.cells) })
     is FfiKind.Place -> BlockKind.Place(latitude, longitude, zoom.toInt(), address, attachment)
@@ -492,13 +528,21 @@ private fun BlockKind.toFfi(): FfiKind = when (this) {
     is BlockKind.Heading -> FfiKind.Heading(level.toUByte())
     BlockKind.Bullet -> FfiKind.Bullet
     is BlockKind.Numbered -> FfiKind.Numbered(start?.u(), goesOn)
-    is BlockKind.Todo -> FfiKind.Todo(checked)
+    is BlockKind.Todo -> FfiKind.Todo(checked, doneAt)
     BlockKind.Quote -> FfiKind.Quote
     is BlockKind.Code -> FfiKind.Code(language)
     BlockKind.Toggle -> FfiKind.Toggle
     BlockKind.Callout -> FfiKind.Callout
     BlockKind.Divider -> FfiKind.Divider
-    is BlockKind.Image -> FfiKind.Image(attachment, width.coerceIn(0, 100).toUByte(), FfiSide.entries[side.ordinal])
+    is BlockKind.Image -> FfiKind.Image(
+        attachment,
+        width.coerceIn(0, 100).toUByte(),
+        side.at.toUByte(),
+        FfiLayout.entries[layout.ordinal],
+        FfiCaption(FfiCaptionPlace.entries[caption.place.ordinal], FfiCaptionLook.entries[caption.look.ordinal], FfiInkColor.entries[caption.color.ordinal], caption.size.coerceIn(0, 2).toUByte()),
+        original,
+        cut,
+    )
     is BlockKind.Drawing -> FfiKind.Drawing(strokes.map { it.toFfi() })
     is BlockKind.Table -> FfiKind.Table(columns, rows.map { FfiTableRow(it.id, it.cells) })
     is BlockKind.Place -> FfiKind.Place(latitude, longitude, zoom.toUByte(), address, map)
@@ -507,26 +551,26 @@ private fun BlockKind.toFfi(): FfiKind = when (this) {
 
 private fun FfiStroke.toModel() = Stroke(
     id = id,
-    tool = when (tool) {
-        FfiInkTool.PEN -> InkTool.Pen
-        FfiInkTool.MARKER -> InkTool.Marker
-    },
+    tool = InkTool.entries[tool.ordinal],
     color = InkColor.entries[color.ordinal],
     width = width.toInt(),
     points = points.toIntArray(),
     pressure = pressure.takeIf { it.isNotEmpty() },
+    fill = InkFill.entries[fill.ordinal],
+    dashed = dashed,
+    text = text,
 )
 
 private fun Stroke.toFfi() = FfiStroke(
     id = id,
-    tool = when (tool) {
-        InkTool.Pen -> FfiInkTool.PEN
-        InkTool.Marker -> FfiInkTool.MARKER
-    },
+    tool = FfiInkTool.entries[tool.ordinal],
     color = FfiInkColor.entries[color.ordinal],
     width = width.coerceIn(1, 400).toUShort(),
     points = points.toList(),
     pressure = pressure ?: ByteArray(0),
+    fill = FfiInkFill.entries[fill.ordinal],
+    dashed = dashed,
+    text = text,
 )
 
 private fun FfiStyle.toModel(): TextStyle = when (this) {

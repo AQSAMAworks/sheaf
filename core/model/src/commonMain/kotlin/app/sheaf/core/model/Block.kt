@@ -34,7 +34,8 @@ sealed interface BlockKind {
         }
     }
 
-    data class Todo(val checked: Boolean) : BlockKind
+    /** [doneAt] is when it was ticked, in milliseconds, or null while it is open or where that isn't known. */
+    data class Todo(val checked: Boolean, val doneAt: Long? = null) : BlockKind
 
     data object Quote : BlockKind
 
@@ -49,9 +50,20 @@ sealed interface BlockKind {
     /**
      * A picture. [attachment] is the content hash of the file in the attachment store, and the block's text its caption.
      * [width] is how much of the note's width it takes, in hundredths, or 0 to leave that to the note; [side] is where it
-     * stands when it takes less.
+     * stands when it takes less. [layout] is how it lies with the pictures right after it (the first of them decides for
+     * all), and [caption] how its caption is written. What is nested in a picture stands beside it. [original] is the
+     * picture before it was cropped, turned or otherwise edited, or blank, and [cut] how this one was cut from it, as the
+     * editor of pictures writes it.
      */
-    data class Image(val attachment: String, val width: Int = 0, val side: PictureSide = PictureSide.Center) : BlockKind {
+    data class Image(
+        val attachment: String,
+        val width: Int = 0,
+        val side: PictureSide = PictureSide.Center,
+        val layout: PictureLayout = PictureLayout.Grid,
+        val caption: CaptionStyle = CaptionStyle(),
+        val original: String = "",
+        val cut: String = "",
+    ) : BlockKind {
         /** Whether someone gave it a size or a side of its own; it then stands in a row by itself. */
         val isPlaced: Boolean get() = width != 0 || side != PictureSide.Center
 
@@ -102,8 +114,66 @@ sealed interface BlockKind {
     val isNamed: Boolean get() = this is Image || this is Place || this is Audio
 }
 
-/** Where a picture narrower than the note stands: a side of the page, whichever way the note reads. */
-enum class PictureSide { Left, Center, Right }
+/**
+ * Where a picture narrower than the note stands, in hundredths of the room it leaves: from the left of the page to its right,
+ * whichever way the note reads.
+ */
+@JvmInline
+value class PictureSide(val at: Int) {
+    companion object {
+        val Left = PictureSide(0)
+        val Center = PictureSide(50)
+        val Right = PictureSide(100)
+    }
+}
+
+/** How pictures that follow each other lie together. */
+enum class PictureLayout {
+    /** In rows, as their shapes fit. */
+    Grid,
+
+    /** All in one row, which slides when they need more room than there is. */
+    Row,
+
+    /** One under another. */
+    Column,
+
+    /** On top of each other, turned over like cards. */
+    Stack,
+}
+
+/** Where a picture's caption is written. */
+enum class CaptionPlace {
+    Below, Above, Beside,
+
+    /** On the picture, along its top, across its middle or along its bottom. */
+    Top, Middle, Bottom;
+
+    val isOnPicture: Boolean get() = this >= Top
+}
+
+/** What sets a caption off from what is behind it. */
+enum class CaptionLook {
+    Plain,
+
+    /** A soft light around the letters. */
+    Halo,
+    Shadow,
+
+    /** A band of colour behind them. */
+    Band,
+}
+
+/**
+ * How a picture's caption is written. On a picture [InkColor.Ink] is black and [InkColor.Paper] white, whatever the theme
+ * is; elsewhere they are the note's own. [size] is 0 for a caption, 1 for larger letters and 2 for a title's.
+ */
+data class CaptionStyle(
+    val place: CaptionPlace = CaptionPlace.Below,
+    val look: CaptionLook = CaptionLook.Plain,
+    val color: InkColor = InkColor.Ink,
+    val size: Int = 0,
+)
 
 /** One row of a [BlockKind.Table]: its [id], stable across devices, and the text of each cell in column order. */
 data class TableRow(val id: String, val cells: List<String>)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.data
 
+import app.sheaf.core.model.FileNaming
 import app.sheaf.core.engine.EngineException
 import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.engine.NoteStore
@@ -171,6 +172,16 @@ class NoteRepository(
         folders.first()
     }
 
+    /** The name a file of [title] gets now. It is only counted once the file is there: [countFile]. */
+    suspend fun nameFile(naming: FileNaming, title: String): FileName = withContext(io) { fileNameOf(naming, title, now(), FileNumbers.decode(store.setting(FILE_NUMBERS))) }
+
+    suspend fun countFile(name: FileName) {
+        val counts = name.counts ?: return
+        withContext(io) { counting.withLock { store.setSetting(FILE_NUMBERS, FileNumbers.decode(store.setting(FILE_NUMBERS)).counted(counts).encode()) } }
+    }
+
+    private val counting = Mutex()
+
     /** Someone's own order of their notes, read when it is first asked for. */
     @Volatile
     private var ownOrder: NoteOrder? = null
@@ -330,7 +341,7 @@ class NoteRepository(
         }
         blocks.mapNotNull { block ->
             val kind = block.kind as? BlockKind.Todo ?: return@mapNotNull null
-            if (block.text.isBlank()) null else TodoItem(block.id, block.text, kind.checked, block.depth)
+            if (block.text.isBlank()) null else TodoItem(block.id, block.text, kind.checked, block.depth, kind.doneAt)
         }
     }
 
@@ -341,12 +352,12 @@ class NoteRepository(
      */
     suspend fun tick(id: NoteId, block: BlockId, done: Boolean, toBottom: Boolean = false) = tick(id, listOf(block), done, toBottom)
 
-    /** [tick] for several to-dos of one note at once, as one undo step in its editor. */
-    suspend fun tick(id: NoteId, items: List<BlockId>, done: Boolean, toBottom: Boolean = false) {
+    /** [tick] for several to-dos of one note at once, as one undo step in its editor. Returns when it was through: an edit later than that is another. */
+    suspend fun tick(id: NoteId, items: List<BlockId>, done: Boolean, toBottom: Boolean = false): Long {
         fun List<Block>.toChange(id: BlockId) = firstOrNull { it.id == id }?.takeIf { (it.kind as? BlockKind.Todo)?.checked == !done }
         val session = open(id)
         try {
-            if (items.none { session.content.value.blocks.toChange(it) != null }) return
+            if (items.none { session.content.value.blocks.toChange(it) != null }) return now()
             // An undo step of its own: undoing it in the editor must not take typing with it.
             session.newUndoStep()
             session.edit {
@@ -355,12 +366,13 @@ class NoteRepository(
                     val blocks = blocks()
                     val now = blocks.toChange(item) ?: continue
                     val place = if (toBottom) blocks.tickedPlace(now, done) else null
-                    setKind(item, BlockKind.Todo(done))
+                    tick(item, done, this@NoteRepository.now())
                     if (place != null) moveBlock(item, now.parent, place)
                 }
             }
             session.newUndoStep()
             session.flush()
+            return now()
         } finally {
             session.release()
         }
@@ -434,7 +446,7 @@ class NoteRepository(
     suspend fun setPinned(ids: Collection<NoteId>, pinned: Boolean) = ids.forEach { setPinned(it, pinned) }
 
     /** The saved notes [ids] as one Markdown text, each after a blank line, for a note dragged out of the app. */
-    suspend fun exportMarkdown(ids: List<NoteId>): String = withContext(io) { ids.joinToString("\n\n") { store.exportMarkdown(it) } }
+    suspend fun shareMarkdown(ids: List<NoteId>): String = withContext(io) { ids.joinToString("\n\n") { store.shareMarkdown(it) } }
 
     /** Deletes the folder; what it held moves up a level. */
     suspend fun deleteFolder(id: FolderId) = write { store.deleteFolder(id) }
@@ -810,9 +822,15 @@ class NoteRepository(
             document.newUndoStep()
         }
 
+        fun tickDates(block: BlockId): List<Long> {
+            check(!closed) { "the note is closed" }
+            return document.tickDates(block)
+        }
+
+        /** The note as text for another app. */
         fun markdown(): String {
             check(!closed) { "the note is closed" }
-            return document.toMarkdown()
+            return document.toSharedMarkdown()
         }
 
         /** Saves now. A note deleted meanwhile counts as closed: nothing is saved, and nothing fails. */
@@ -919,6 +937,9 @@ class NoteRepository(
 
         /** Makes the next edit an undo step of its own, such as after Enter or a paste. */
         fun newUndoStep() = note.newUndoStep()
+
+        /** Every date to-do [block] was ticked on, oldest first. */
+        fun tickDates(block: BlockId): List<Long> = note.tickDates(block)
 
         /** The note as Markdown, for copying or sharing. */
         fun markdown(): String = note.markdown()
@@ -1077,6 +1098,7 @@ class NoteRepository(
     private companion object {
         /** Where this device's own order of its notes is kept, among its settings. */
         const val NOTE_ORDER = "note_order"
+        const val FILE_NUMBERS = "fileNumbers"
 
         /** Where this device's map of the notes is kept, among its settings. */
         const val MAP_PLACES = "map_places"

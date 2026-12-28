@@ -17,6 +17,8 @@ interface SheafStrings :
     MediaStrings,
     FrameStrings,
     LookStrings,
+    TodoStrings, PictureStrings, InkStrings,
+    EditorToolStrings,
     MapStrings {
     /** The BCP 47 language this catalog speaks. */
     val language: String
@@ -657,6 +659,8 @@ object EnglishStrings :
     MediaStrings by EnglishMediaStrings,
     FrameStrings by EnglishFrameStrings,
     LookStrings by EnglishLookStrings,
+    TodoStrings by EnglishTodoStrings, PictureStrings by EnglishPictureStrings, InkStrings by EnglishInkStrings,
+    EditorToolStrings by EnglishEditorToolStrings,
     MapStrings by EnglishMapStrings {
     override val language = "en"
     override val rightToLeft = false
@@ -1002,7 +1006,7 @@ object EnglishStrings :
     override val startWithHeading = "Heading"
     override val startWithBody = "Body"
     override val defaultView = "Default view"
-    override val checkedToBottom = "Move ticked items to the bottom"
+    override val checkedToBottom = "Move ticked to-dos to the bottom"
     override val deletedNotes = "Deleted notes"
     override val keepDeletedFor = "Keep deleted notes for"
     override fun keepDays(days: Int) = if (days == 1) "1 day" else "$days days"
@@ -1270,6 +1274,8 @@ object ArabicStrings :
     MediaStrings by ArabicMediaStrings,
     FrameStrings by ArabicFrameStrings,
     LookStrings by ArabicLookStrings,
+    TodoStrings by ArabicTodoStrings, PictureStrings by ArabicPictureStrings, InkStrings by ArabicInkStrings,
+    EditorToolStrings by ArabicEditorToolStrings,
     MapStrings by ArabicMapStrings {
     override val language = "ar"
     override val rightToLeft = true
@@ -1459,7 +1465,7 @@ object ArabicStrings :
     override val findNext = "النتيجة التالية"
     override val closeFind = "إغلاق البحث"
     override val noMatches = "لا نتائج"
-    override val duplicate = "إنشاء نسخة"
+    override val duplicate = "تكرار"
     override val noteInfo = "معلومات الملاحظة"
     override val created = "تاريخ الإنشاء"
     override val lastEdited = "آخر تعديل"
@@ -1511,7 +1517,7 @@ object ArabicStrings :
     }
     override val clearSelection = "إلغاء التحديد"
     override val selectAll = "تحديد الكل"
-    override val duplicateNotes = "إنشاء نسخة"
+    override val duplicateNotes = "تكرار"
     override val selected = "محددة"
     override val notSelected = "غير محددة"
     override fun movedToTrash(count: Int) = when (arabicPlural(count.toLong())) {
