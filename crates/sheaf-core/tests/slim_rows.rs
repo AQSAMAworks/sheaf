@@ -85,7 +85,7 @@ fn a_version_7_library_opens_with_everything_in_it() {
     drop(with_wide_rows(&dir));
     let store = NoteStore::open(path(&dir)).unwrap();
     assert_eq!(everything(&store), before);
-    assert_eq!(version(&dir), 10);
+    assert_eq!(version(&dir), 11);
     let summary = store.note(short.clone()).unwrap().unwrap();
     assert_eq!(summary.preview, "Pack the #bags\nbook ferry");
 
@@ -113,7 +113,7 @@ fn an_upgrade_that_stopped_part_way_is_finished() {
     let store = NoteStore::open(path(&dir)).unwrap();
     assert_eq!(store.note(id.clone()).unwrap().unwrap().preview, "words");
     assert_eq!(store.search("words".into(), 10).unwrap().len(), 1);
-    assert_eq!(version(&dir), 10);
+    assert_eq!(version(&dir), 11);
 }
 
 #[test]

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Place
@@ -24,12 +25,13 @@ import app.sheaf.core.designsystem.SheafMenu
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 
-/** Something the platform brings into the note, as the toolbar, the format panel and the "/" menu offer it. */
+/** Something brought into the note, by the platform or, as a [Drawing], by hand, as the toolbar, the format panel and the "/" menu offer it. */
 internal enum class Attachable(val icon: ImageVector) {
     Pictures(Icons.Rounded.AddPhotoAlternate),
     Photo(Icons.Rounded.PhotoCamera),
     Recording(Icons.Rounded.Mic),
     Place(Icons.Rounded.Place),
+    Drawing(Icons.Rounded.Draw),
     ;
 
     fun label(strings: SheafStrings): String = when (this) {
@@ -37,6 +39,7 @@ internal enum class Attachable(val icon: ImageVector) {
         Photo -> strings.takePicture
         Recording -> strings.recordVoice
         Place -> strings.addPlace
+        Drawing -> strings.insertDrawing
     }
 }
 

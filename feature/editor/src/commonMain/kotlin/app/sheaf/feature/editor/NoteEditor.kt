@@ -349,6 +349,10 @@ fun NoteEditor(
     val gridColor = paper.takeIf { settings.paper == PaperStyle.Grid }
     val gridStep = with(LocalDensity.current) { type.body.lineHeight.toDp() }
     val drag = remember(controller) { BlockDrag() }
+    // Where pictures begin across the page and how much room they have, in pixels, for one that is carried.
+    val pictureLeft = remember { floatArrayOf(0f) }
+    val pictureRoom = remember { floatArrayOf(0f) }
+    val dp by rememberUpdatedState(LocalDensity.current.density)
     val haptics = LocalHapticFeedback.current
     // What is selected across lines, and the hand that selects it.
     touch.shown = shown
@@ -368,7 +372,7 @@ fun NoteEditor(
     LaunchedEffect(drag.id) {
         if (drag.id == null) return@LaunchedEffect
         fun retarget() {
-            val target = dropTarget(listState, touch, drag)
+            val target = dropTarget(listState, touch, drag, pictureLeft[0], pictureRoom[0], dp)
             if (target != drag.target) {
                 // Where the line already is isn't a place it has moved to.
                 if (target != null && drag.target != null) haptics.tick()
@@ -401,6 +405,8 @@ fun NoteEditor(
     val textWidth = maxWidth - contentPadding.calculateLeftPadding(direction) - contentPadding.calculateRightPadding(direction)
     val rowWidth = (textWidth + sides.calculateStartPadding(direction) + sides.calculateEndPadding(direction) - even * 2).value
     if (pageWidth.floatValue != rowWidth) pageWidth.floatValue = rowWidth
+    pictureLeft[0] = with(density) { evenSides.calculateLeftPadding(direction).toPx() }
+    pictureRoom[0] = with(density) { rowWidth.dp.toPx() }
     val sizing = remember(controller) { PictureSizing(controller) }
     val sized = sizing.shown
     val rows = remember(shown, aspects, textWidth, sized) { rowsOf(sizing.over(shown)) }
@@ -456,8 +462,7 @@ fun NoteEditor(
                 val stroke = with(density) { 3.dp.toPx() }
                 if (target.side != null) {
                     // Between two lines, on the side of the page the picture will stand on.
-                    val left = (size.width - end) + (end - (size.width - end) - target.width) * target.side.share
-                    drawRoundRect(dropLine, Offset(left, target.y - stroke / 2), Size(target.width, stroke), CornerRadius(stroke / 2))
+                    drawRoundRect(dropLine, Offset(target.left, target.y - stroke / 2), Size(target.width, stroke), CornerRadius(stroke / 2))
                     return@drawWithContent
                 }
                 if (target.x != null) {
@@ -548,7 +553,7 @@ fun NoteEditor(
                             aspects[(block.kind as BlockKind.Image).attachment],
                             pictures,
                             within.padding(start = (block.depth * 36).dp),
-                            words = if (row.beside.isEmpty() || own == null) null else { onLeft ->
+                            beside = if (row.beside.isEmpty() || own == null) null else { onLeft ->
                                 // The lines go out into the page's own margin, where their grips are.
                                 Column(Modifier.reachesOut(if (onLeft) even else 0.dp, if (onLeft) 0.dp else even)) {
                                     val rim = PaddingValues.Absolute(
@@ -712,7 +717,7 @@ private class PageLines(val blocks: List<Block>) {
 
     private fun samePlace(a: Block, b: Block): Boolean = a === b ||
         a.id == b.id && a.parent == b.parent && a.depth == b.depth && a.kind == b.kind && a.ink == b.ink &&
-        a.text.let { was -> b.text.let { now -> was.isEmpty() == now.isEmpty() && directionOf(was) == directionOf(now) } }
+        a.text.let { was -> b.text.let { now -> was.isEmpty() == now.isEmpty() && was.isBlank() == now.isBlank() && directionOf(was) == directionOf(now) } }
 }
 
 /** The block [line] stands for, as it is now: what calls this is drawn again when that block changes, and only then. */
@@ -768,9 +773,6 @@ internal class BlockDrag {
     /** All that goes together, when what is dragged is one of several that are selected. */
     var group by mutableStateOf(emptyList<BlockId>())
 
-    /** How wide the picture is that it carries. */
-    val width: Float get() = cells[id]?.takeIf { it.isAttached }?.size?.width?.toFloat() ?: 0f
-
     /** Where the dragged row was in the viewport when the drag began. */
     var startOffset = 0f
     var startScrolled = 0f
@@ -818,9 +820,10 @@ internal data class DropTarget(
     val depth: Int,
     val x: Float? = null,
     val height: Float = 0f,
-    /** For a picture narrower than the page: where across it it will stand, and how wide it is there. */
+    /** For a picture narrower than the page: where across it it will stand, how wide it is there and where that begins. */
     val side: PictureSide? = null,
     val width: Float = 0f,
+    val left: Float = 0f,
     /** The picture it lands next to the words of, last of them unless [before] is one: a line put beside a picture. */
     val under: BlockId? = null,
     /** How the pictures lie that it joins. */
@@ -849,17 +852,26 @@ private fun besidePicture(touch: RangeTouch, drag: BlockDrag): DropTarget? {
     return null
 }
 
-/** Where what is carried would land: beside a picture, or in the nearest gap, on the side of the page it is held over. */
-private fun dropTarget(state: LazyListState, touch: RangeTouch, drag: BlockDrag): DropTarget? {
+/**
+ * Where what is carried would land: beside a picture, or in the nearest gap, on the side of the page it is held over. Pictures
+ * begin [left] pixels into the page and have [room], with [dp] pixels to one dp.
+ */
+private fun dropTarget(state: LazyListState, touch: RangeTouch, drag: BlockDrag, left: Float, room: Float, dp: Float): DropTarget? {
     besidePicture(touch, drag)?.let { return it }
     amongWords(state, touch, drag)?.let { return it }
     val gap = gapTarget(state, touch, drag) ?: return null
-    val wide = state.layoutInfo.viewportSize.width
-    val picture = drag.id?.let { id -> touch.shown.firstOrNull { it.id == id } }?.kind as? BlockKind.Image
-    if (picture == null || drag.pointerX < 0f || picture.width !in 1..99) return gap
-    // It stands where it is held, its middle under the finger.
-    val free = wide - drag.width
-    return gap.copy(side = pictureSide(if (free <= 0f) 50f else (drag.pointerX - drag.width / 2) / free * 100), width = drag.width)
+    if (drag.pointerX < 0f) return gap
+    val row = touch.rows.firstOrNull { it.head.id == drag.id && !it.isMosaic } ?: return gap
+    val picture = (row.head.kind as? BlockKind.Image)?.takeIf { it.isPlaced } ?: return gap
+    val indent = gap.depth * 36 * dp
+    val wide = room - indent
+    val width = row.pictureSize(picture, KnownAspects[picture.attachment], wide / dp).first * dp
+    if (width > wide * .94f) return gap
+    // It stands where it is held, its middle under the finger; one with words beside it at the side that is nearer.
+    val from = left + if (touch.rightToLeft) 0f else indent
+    val at = (drag.pointerX - from - width / 2) / (wide - width) * 100
+    val side = if (row.hasWordsBeside) nearerSide(at) else pictureSide(at)
+    return gap.copy(side = side, width = width, left = from + (wide - width) * side.share)
 }
 
 /** A line's place next to a picture: between the words there, or the first of them where the line is held over the picture's middle. */
@@ -1326,7 +1338,8 @@ private fun BlockRow(
                         TodoBox(block, kind, controller, settings.checkedToBottom, readOnly, paint)
                         Column(Modifier.weight(1f)) {
                             field(Modifier.fillMaxWidth().padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
-                            if (settings.doneDates) DoneDate(block.id, kind, controller, readOnly)
+                            // An empty box is nothing done, ticked or not.
+                            if (settings.doneDates && block.text.isNotBlank()) DoneDate(block.id, kind, controller, readOnly)
                         }
                     }
                     BlockKind.Toggle -> Row(

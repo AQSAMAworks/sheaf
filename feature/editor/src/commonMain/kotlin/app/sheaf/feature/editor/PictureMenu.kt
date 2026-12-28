@@ -109,7 +109,7 @@ internal fun PictureMenu(block: Block, kind: BlockKind.Image, tools: PictureTool
         if (kind.original.isNotEmpty() && tools.edit != null) item(strings.originalPictureBack, Icons.Rounded.Restore, false) { controller.restorePicture(block.id) }
         item(if (block.text.isBlank()) strings.addCaption else strings.editCaption, Icons.Rounded.Subtitles, false) { tools.caption(block) }
         item(strings.writeBeside, Icons.Rounded.EditNote, false) {
-            controller.writeBeside(block.id, if (kind.side == PictureSide.Center) (if (rtl) PictureSide.Right else PictureSide.Left) else kind.side)
+            controller.writeBeside(block.id, if (kind.side.leaves(rtl)) PictureSide.Right else PictureSide.Left)
         }
         item(strings.pictureSize, Icons.Rounded.PhotoSizeSelectLarge, false) { tools.sizing.begin(block, part) }
         if (kind.isPlaced) item(strings.pictureSizeAuto, Icons.Rounded.AutoFixHigh, false) { controller.placePicture(block.id, 0, PictureSide.Center) }

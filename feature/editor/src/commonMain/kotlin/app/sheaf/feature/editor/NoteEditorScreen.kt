@@ -475,6 +475,7 @@ private fun EditorScreen(
                 media.photograph?.let { put(Attachable.Photo) { bring(it) } }
                 media.recorder?.let { put(Attachable.Recording) { holder.record(it) { refused -> snackbar.say(if (refused == RecordingStart.Denied) said.microphoneDenied else said.recordingFailed, kind = NoticeKind.Problem) } } }
                 if (media.maps != null) put(Attachable.Place) { holder.placing = Placing(null) }
+                put(Attachable.Drawing) { holder.controller.value?.insertDrawing() }
             },
         )
     }

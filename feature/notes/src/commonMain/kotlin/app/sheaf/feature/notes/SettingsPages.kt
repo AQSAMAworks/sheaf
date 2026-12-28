@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.EditNote
@@ -196,7 +197,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
         s.groupSpeed to listOf(Setting.FullRate, Setting.MotionPace, Setting.LighterEffects),
         s.groupMeasure to listOf(Setting.TestSmoothness, Setting.FrameMeter, Setting.OpeningTime),
         s.groupStorage to listOf(Setting.SpaceUsed, Setting.RebuildSearch, Setting.ClearCache),
-        s.groupReport to listOf(Setting.CopyDetails),
+        s.groupReport to listOf(Setting.LastHold, Setting.CopyDetails),
     )
     SettingsPage.About -> listOf(null to listOf(Setting.Version, Setting.Licence))
     SettingsPage.Sync -> emptyList()
@@ -510,6 +511,7 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         Setting.SpaceUsed -> SpaceRow(title, actions.figures)
         Setting.RebuildSearch -> WorkRow(Icons.Outlined.ManageSearch, title, hint, s.rebuildingSearch, actions.onRebuildSearch) { notes, took -> s.searchRebuilt(notes, took) }
         Setting.ClearCache -> WorkRow(Icons.Outlined.CleaningServices, title, hint, hint, actions.figures.clearCache) { freed, _ -> s.cacheCleared(freed) }
+        Setting.LastHold -> ActionRow(Icons.Outlined.TouchApp, title, app.sheaf.feature.notes.LastHold.report?.let { holdSaid(it, s) } ?: hint, null)
         Setting.CopyDetails -> CopyDetailsRow(title, hint, settings, actions)
 
         Setting.Version -> ActionRow(Icons.Outlined.Info, title, if (actions.version.isBlank()) s.aboutTagline else s.version(actions.version) + "\n" + s.aboutTagline, null)

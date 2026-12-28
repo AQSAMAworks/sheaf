@@ -83,8 +83,13 @@ class NotesPaneState(
         selection = if (id in selection) selection - id else selection + id
     }
 
+    /** How many holds there have been, so that a press can tell that it has become one. */
+    internal var holds = 0
+        private set
+
     /** A hold on a note picks it. One that is picked stays so: the hold may be about to carry all that are. */
     fun hold(id: NoteId) {
+        holds++
         if (id !in selection) toggle(id)
     }
 

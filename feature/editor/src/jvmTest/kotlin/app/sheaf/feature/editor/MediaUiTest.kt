@@ -113,15 +113,9 @@ class MediaUiTest {
     }
 
     private fun ComposeUiTest.attach(way: String) {
-        // With only one thing to attach, the button is that and there is no menu.
-        val clip = onAllNodesWithContentDescription(strings.attach)
-        if (clip.fetchSemanticsNodes().isEmpty()) {
-            onNodeWithContentDescription(way).performClick()
-        } else {
-            clip.onFirst().performClick()
-            settleUi()
-            onNodeWithText(way).performClick()
-        }
+        onAllNodesWithContentDescription(strings.attach).onFirst().performClick()
+        settleUi()
+        onNode(hasText(way) and hasSetTextAction().not()).performClick()
         settleUi()
     }
 

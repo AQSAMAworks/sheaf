@@ -127,6 +127,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     SpaceUsed(SettingsPage.Developer, "storage size disk memory ram database تخزين حجم مساحة ذاكرة قرص"),
     RebuildSearch(SettingsPage.Developer, "search index repair fix missing results بحث إصلاح نتائج ناقصة"),
     ClearCache(SettingsPage.Developer, "cache free space delete temp storage map ذاكرة مؤقتة تفريغ مساحة حذف خريطة"),
+    LastHold(SettingsPage.Developer, "touch gesture long press drag carry debug لمس ضغط مطول سحب نقل إيماءة"),
     CopyDetails(SettingsPage.Developer, "diagnostics report bug log support device info تشخيص تقرير خطأ دعم جهاز معلومات"),
 
     Version(SettingsPage.About, "version update release number إصدار تحديث رقم"),
@@ -194,6 +195,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         SpaceUsed -> s.spaceUsed
         RebuildSearch -> s.rebuildSearch
         ClearCache -> s.clearCache
+        LastHold -> s.lastHold
         CopyDetails -> s.copyDetails
         TestSmoothness -> s.testSmoothness
         FrameMeter -> s.frameMeter
@@ -236,6 +238,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         LighterEffects -> s.lighterEffectsHint
         RebuildSearch -> s.rebuildSearchHint
         ClearCache -> s.clearCacheHint
+        LastHold -> s.lastHoldNone
         CopyDetails -> s.copyDetailsHint
         TestSmoothness -> s.testSmoothnessHint
         FrameMeter -> s.frameMeterHint

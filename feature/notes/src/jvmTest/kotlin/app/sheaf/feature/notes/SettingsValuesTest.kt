@@ -108,7 +108,7 @@ class SettingsValuesTest {
 
     @Test
     fun eachSettingIsASwitchOrSaysItsValueOrDoesSomething() {
-        val does = setOf(Setting.SidebarParts, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.TestSmoothness, Setting.OpeningTime, Setting.SpaceUsed, Setting.RebuildSearch, Setting.ClearCache, Setting.CopyDetails, Setting.Version, Setting.Licence)
+        val does = setOf(Setting.SidebarParts, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.TestSmoothness, Setting.OpeningTime, Setting.SpaceUsed, Setting.RebuildSearch, Setting.ClearCache, Setting.LastHold, Setting.CopyDetails, Setting.Version, Setting.Licence)
         val settings = changed.copy(saveFolder = "/home/sara/Papers/")
         for (s in listOf(EnglishStrings, ArabicStrings)) {
             for (setting in Setting.entries - does) {

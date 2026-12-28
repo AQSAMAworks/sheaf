@@ -2,11 +2,15 @@
 package app.sheaf.app
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
@@ -162,6 +166,89 @@ class HoldAndCarryTest {
                 holdThenCarry(at, at + Offset(0f, 24f), 560L)
                 assertEquals(before, app.order(), "$layout")
                 onNodeWithText(s.selectedCount(2)).assertExists()
+            }
+        }
+    }
+
+    /** A thumb that rolls askew goes further than a scroll takes and scrolls nothing: the note it picks is one it carries. */
+    @Test
+    fun aHoldThatPicksCarriesThoughTheThumbRolledAway() {
+        for ((layout, drift) in listOf(LibraryLayout.List to Offset(14f, 14f), LibraryLayout.List to Offset(-14f, -14f), LibraryLayout.Gallery to Offset(14f, 14f))) {
+            val app = AppHarness { copy(defaultView = layout) }
+            (12 downTo 1).forEach { app.note("# Note ${'a' + it}\n\nWords about it"); Thread.sleep(2) }
+            app.run {
+                val a = placeOf("Note b")
+                val b = placeOf("Note c")
+                val grab = if (layout == LibraryLayout.List) Offset(a.left + 60f, a.center.y) else a.center + Offset(0f, 10f)
+                val step = if (layout == LibraryLayout.List) Offset(0f, b.center.y - a.center.y + 20f) else b.center - a.center + Offset(0f, 8f)
+                holdThenCarry(grab, grab + step, 560L, drift)
+                assertEquals(listOf("Note c", "Note b"), app.order().take(2), "$layout after $drift")
+            }
+        }
+    }
+
+    /** Android tells a row of a firm press before the time for a hold is up, and the finger may set off as soon as it feels that. */
+    @Test
+    fun aHoldTheRowKnowsOfEarlyCarriesAtOnce() {
+        for (layout in LibraryLayout.entries) {
+            val app = AppHarness { copy(defaultView = layout) }
+            listOf("Ddd", "Ccc", "Bbb", "Aaa").forEach { app.note("# $it\n\nWords about it"); Thread.sleep(2) }
+            app.run {
+                val a = placeOf("Aaa")
+                val b = placeOf("Bbb")
+                val grab = if (layout == LibraryLayout.List) Offset(a.left + 60f, a.center.y) else a.center + Offset(0f, 10f)
+                val step = if (layout == LibraryLayout.List) Offset(0f, b.center.y - a.center.y + 8f) else b.center - a.center + Offset(0f, 8f)
+                firmPress(grab, "Aaa")
+                for (i in 1..12) {
+                    onRoot().performTouchInput { moveTo(grab + step * (i / 12f), delayMillis = 16) }
+                    mainClock.advanceTimeByFrame()
+                }
+                onRoot().performTouchInput { up() }
+                mainClock.autoAdvance = true
+                settleUi()
+                assertEquals(listOf("Bbb", "Aaa", "Ccc", "Ddd"), app.order(), "$layout")
+                onNodeWithText(s.selectedCount(1)).assertDoesNotExist()
+            }
+        }
+    }
+
+    /** Down on a note at [place], which is told of a hold well before its time. The clock stands still after it. */
+    private fun ComposeUiTest.firmPress(place: Offset, title: String) {
+        mainClock.autoAdvance = false
+        onRoot().performTouchInput { down(place) }
+        repeat(6) { mainClock.advanceTimeByFrame() }
+        onRoot().performTouchInput { moveBy(Offset(1f, 0f), delayMillis = 100) }
+        onAllNodes(hasText(title, substring = true) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
+        repeat(2) { mainClock.advanceTimeByFrame() }
+    }
+
+    /** Where notes have no order of their own to be put in, the first hold takes one straight to the platform's drag: in time, or early. */
+    @Test
+    fun theFirstHoldTakesANoteFromEveryOtherPage() {
+        val pages = mapOf(
+            "to-dos" to ShellStart(ShellRoute(ViewKey.Todos)),
+            "calendar" to ShellStart(ShellRoute(ViewKey.Calendar)),
+            "a single note" to ShellStart(),
+        )
+        for ((page, start) in pages) for (firm in listOf(false, true)) {
+            val app = AppHarness()
+            app.note("# Aaa\n\n- [ ] Bread")
+            if (page != "a single note") app.note("# Bbb\n\n- [ ] Milk")
+            app.run(start = start) {
+                val at = onAllNodes(hasText("Aaa", substring = true)).onFirst().fetchSemanticsNode().boundsInRoot.let { Offset(it.left + 20f, it.top + 12f) }
+                if (firm) {
+                    firmPress(at, "Aaa")
+                } else {
+                    onRoot().performTouchInput { down(at) }
+                    mainClock.advanceTimeBy(600)
+                    onRoot().performTouchInput { moveBy(Offset(1f, 0f), delayMillis = 600) }
+                    settleUi()
+                }
+                onRoot().performTouchInput { repeat(8) { moveBy(Offset(0f, 8f), delayMillis = 16) } }
+                mainClock.autoAdvance = true
+                settleUi()
+                // Accepted only while the app is dragging notes of its own.
+                PlatformDrag(this).begin(at)
             }
         }
     }

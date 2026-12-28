@@ -132,7 +132,7 @@ internal fun PictureStack(row: PageRow, tools: PictureTools, modifier: Modifier 
                                     alpha = (UNDER + 1f - depth).coerceIn(0f, 1f)
                                 }
                                 .size(sizes[i].first.dp, sizes[i].second.dp),
-                            mark = under == 0 && !back,
+                            mark = if (under == 0 && !back) MarkPlace.On else MarkPlace.None,
                             inked = true,
                         )
                     }

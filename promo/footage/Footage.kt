@@ -226,7 +226,7 @@ class FootageB : Footage() {
         w.film("draw", density = 2.6f, start = ShellStart(ShellRoute().open(id))) {
             roll(20); shot("0")
             ui.onAllNodes(SemanticsMatcher("any described") { it.config.getOrNull(SemanticsProperties.ContentDescription) != null }).fetchSemanticsNodes().forEach { println("DRAWDESC " + it.config[SemanticsProperties.ContentDescription]) }
-            tap(desc(s.insertDrawing)); roll(40); shot("a")
+            tap(desc(s.attach)); roll(12); tap(ui.onNode(hasText(s.insertDrawing))); roll(40); shot("a")
             val canvas = desc(s.drawingCanvas, true)
             val b = canvas.fetchSemanticsNode().boundsInRoot
             println("CANVAS $b")

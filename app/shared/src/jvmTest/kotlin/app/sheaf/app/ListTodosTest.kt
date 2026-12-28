@@ -6,7 +6,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isToggleable
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.doneLine
+import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.ThemeMode
@@ -166,6 +169,84 @@ class ListTodosTest {
                 settleUi()
                 assertTrue(app.todos(note).none { it.text == "Milk" && it.checked })
             }
+        }
+    }
+
+    /** What the to-dos' page says of a note, whose card stays there with nothing left to do. */
+    private fun ComposeUiTest.assertCount(done: Int, total: Int) =
+        onNode(hasContentDescription(s.todosDone(done, total)) or hasAnyDescendant(hasContentDescription(s.todosDone(done, total))) and hasClickAction(), useUnmergedTree = false).assertExists("$done/$total")
+
+    private val page = ShellStart(ShellRoute(ViewKey.Todos))
+
+    @Test
+    fun theCardOfAFinishedNoteCountsAllOfIt() {
+        val app = AppHarness()
+        val note = app.note("- [ ] Bread\n- [ ] Milk")
+        app.note("# Trip\n\n- [ ] Passport")
+        app.run(start = page) {
+            tick("Bread")
+            assertCount(1, 2)
+            tick("Milk")
+            assertCount(2, 2)
+            assertEquals(2, app.todos(note).count { it.checked })
+            tick("Bread")
+            assertCount(1, 2)
+            tick("Bread")
+            assertCount(2, 2)
+        }
+    }
+
+    /** One is taken out of the note, then all that are left are ticked, in the note as well as here. */
+    @Test
+    fun theCountFollowsTheNoteAfterAToDoIsRemoved() {
+        val app = AppHarness()
+        val note = app.note("# Shopping\n\n- [ ] Bread\n- [ ] Milk\n- [ ] Coffee\n- [ ] Sugar")
+        app.note("# Trip\n\n- [ ] Passport")
+        fun edit(change: NoteDocument.() -> Unit) = runBlocking { app.notes.open(note).let { it.edit(change); it.flush(); it.close() } }
+        app.run(start = page) {
+            tick("Bread")
+            assertCount(1, 4)
+            edit { deleteBlock(app.todos(note).first { it.text == "Sugar" }.block) }
+            settleUi()
+            assertCount(1, 3)
+            tick("Milk")
+            tick("Coffee")
+            assertCount(3, 3)
+            // Finished, and one more of it goes from the note.
+            edit { deleteBlock(app.todos(note).first { it.text == "Coffee" }.block) }
+            settleUi()
+            assertCount(2, 2)
+            onNode(isToggleable() and hasText("Coffee")).assertDoesNotExist()
+        }
+    }
+
+    /** Ticked, opened again and ticked once more within a slip of the finger, it keeps the first date: here as in the note. */
+    @Test
+    fun theDateOnThePageIsTheNotes() {
+        val app = AppHarness()
+        val note = app.note("# Shopping\n\n- [ ] Bread")
+        app.note("# Trip\n\n- [ ] Passport")
+        val earlier = System.currentTimeMillis() - 5 * 60_000
+        runBlocking {
+            app.notes.open(note).let { it.edit { tick(app.todos(note).single().block, true, earlier); tick(app.todos(note).single().block, false, earlier + 1000) }; it.flush(); it.close() }
+        }
+        app.run(start = page) {
+            tick("Bread")
+            assertEquals(earlier, app.todos(note).single().doneAt)
+            onNode(hasText(s.doneLine(earlier), substring = true)).assertExists()
+        }
+    }
+
+    @Test
+    fun aBoxWithNoWordsIsNeitherLeftNorDone() {
+        val app = AppHarness()
+        val note = app.note("# Plan\n\n- [ ]\n- [x]\n\nWords of it")
+        app.note("# Shopping\n\n- [ ] Bread\n- [x]")
+        assertEquals(0 to 0, app.all().first { it.id == note }.let { it.openTodos to it.doneTodos })
+        app.run(start = page) {
+            onNodeWithText("Plan").assertDoesNotExist()
+            tick("Bread")
+            assertCount(1, 1)
         }
     }
 }
