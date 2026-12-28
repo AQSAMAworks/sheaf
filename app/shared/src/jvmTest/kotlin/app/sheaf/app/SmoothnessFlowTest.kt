@@ -32,7 +32,7 @@ class SmoothnessFlowTest {
             val scope = rememberCoroutineScope()
             remember { ClockFrames(scope, { 60f }, listOf("device" to "Test")) }
         },
-        change = change,
+        change = { change().copy(developer = true) },
     ).apply { repeat(40) { note("# Note $it\n\nA line of words for note $it, long enough to fill the row it is in.") } }
 
     private fun ComposeUiTest.shown(text: String) = onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()

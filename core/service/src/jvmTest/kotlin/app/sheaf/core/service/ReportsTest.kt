@@ -141,7 +141,7 @@ class ReportsTest {
             val sender = sender(server)
             // Asked for by hand, it goes even while reports are off.
             sender.allow(Sharing(usage = false, crashes = false))
-            assertTrue(sender.sendCrashes())
+            assertTrue(sender.sendCrash())
             val event = Json.parseToJsonElement(server.asked.single().text).jsonObject.getValue("batch").jsonArray.single().jsonObject
             assertEquals("\$exception", event.getValue("event").jsonPrimitive.content)
             val thrown = event.getValue("properties").jsonObject.getValue("\$exception_list").jsonArray
@@ -169,7 +169,7 @@ class ReportsTest {
         repeat(3) { tally.did(Feature.NewNote) }
         tally.on("note")
         repeat(100) { i -> tally.frame(if (i < 5) 40_000_000 else 5_000_000, 8_000_000) }
-        listOf(50L, 10, 30).forEach(tally::openedNote)
+        listOf(50L, 10, 30).forEach(tally::opened)
         now = 62_000
         val said = tally.end()!!
         assertEquals(61L, said["seconds"])

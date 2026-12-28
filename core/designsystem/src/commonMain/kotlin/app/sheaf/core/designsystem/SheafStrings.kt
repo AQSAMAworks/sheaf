@@ -17,7 +17,8 @@ interface SheafStrings :
     MediaStrings,
     FrameStrings,
     LookStrings,
-    MapStrings {
+    MapStrings,
+    MakerStrings {
     /** The BCP 47 language this catalog speaks. */
     val language: String
 
@@ -657,7 +658,8 @@ object EnglishStrings :
     MediaStrings by EnglishMediaStrings,
     FrameStrings by EnglishFrameStrings,
     LookStrings by EnglishLookStrings,
-    MapStrings by EnglishMapStrings {
+    MapStrings by EnglishMapStrings,
+    MakerStrings by EnglishMakerStrings {
     override val language = "en"
     override val rightToLeft = false
 
@@ -1017,7 +1019,7 @@ object EnglishStrings :
     override fun importedCount(count: Int) = if (count == 1) "Imported 1 note" else "Imported $count notes"
     override val about = "About"
     override fun version(name: String) = "Version $name"
-    override val aboutTagline = "Local-first notes. Nothing leaves this device unless you send it or turn on sync."
+    override val aboutTagline = "Local-first notes: yours, and on your device."
     override val licence = "Free software under the GNU GPL, version 3 or later"
     override val menuFile = "File"
     override val menuView = "View"
@@ -1270,7 +1272,8 @@ object ArabicStrings :
     MediaStrings by ArabicMediaStrings,
     FrameStrings by ArabicFrameStrings,
     LookStrings by ArabicLookStrings,
-    MapStrings by ArabicMapStrings {
+    MapStrings by ArabicMapStrings,
+    MakerStrings by ArabicMakerStrings {
     override val language = "ar"
     override val rightToLeft = true
 
@@ -1687,7 +1690,7 @@ object ArabicStrings :
     }
     override val about = "حول التطبيق"
     override fun version(name: String) = "الإصدار $name"
-    override val aboutTagline = "ملاحظات محلية أولًا. لا يغادر شيء هذا الجهاز إلا إذا أرسلته أو فعّلت المزامنة."
+    override val aboutTagline = "ملاحظات محلية أولًا: لك، وعلى جهازك."
     override val licence = "برنامج حر بموجب رخصة GNU GPL، الإصدار 3 أو أحدث"
     override val menuFile = "ملف"
     override val menuView = "عرض"

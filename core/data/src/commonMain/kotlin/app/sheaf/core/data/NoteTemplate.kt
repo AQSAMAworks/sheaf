@@ -17,8 +17,8 @@ data class NoteTemplate(val title: String, val blocks: List<TemplateBlock>)
  * Makes a new note from [template] and saves it: the title, then the blocks in order, in place of the empty line a
  * new note starts with. The whole template is one edit, so a single undo in the editor takes it back.
  */
-suspend fun NoteRepository.createFromTemplate(template: NoteTemplate): NoteId {
-    val id = createNote()
+suspend fun NoteRepository.createFromTemplate(template: NoteTemplate, counted: Boolean = true): NoteId {
+    val id = createNote(counted)
     val session = open(id)
     try {
         session.edit {

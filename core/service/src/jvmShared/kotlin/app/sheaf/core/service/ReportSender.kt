@@ -81,9 +81,25 @@ class ReportSender internal constructor(
     override val sent: StateFlow<List<SentReport>> = shown.asStateFlow()
     override val offered: Boolean get() = place.set
 
-    /** Reads what was sent before. */
+    private val broken = MutableStateFlow<String?>(null)
+    override val crash: StateFlow<String?> = broken.asStateFlow()
+
+    /** Reads what was sent before, and whether the app broke since. */
     suspend fun open() = withContext(Dispatchers.IO) {
         turn.withLock { shown.value = past.events().asReversed().map { it.asSent() } }
+        lookAtCrashes()
+    }
+
+    /** Only what ended the app is worth a question; what went wrong behind the screen isn't. */
+    private fun lookAtCrashes() {
+        broken.value = if (place.set) crashes.waiting().lastOrNull { it.kind != CrashKind.Handled }?.text() else null
+    }
+
+    override suspend fun sendCrash(): Boolean = send(crashesToo = true)
+
+    override suspend fun dropCrash() = withContext(Dispatchers.IO) {
+        crashes.forget(crashes.waiting())
+        lookAtCrashes()
     }
 
     /** What the person lets through from now on. Taking it back also forgets what still waited, and the made-up number. */
@@ -115,9 +131,6 @@ class ReportSender internal constructor(
     /** Sends what waits. Whatever can't go now goes another time. */
     suspend fun send(): Boolean = send(crashesToo = sharing.crashes == true)
 
-    /** Sends the crash reports that were kept, asked for by the person themselves just now. */
-    suspend fun sendCrashes(): Boolean = send(crashesToo = true)
-
     private suspend fun send(crashesToo: Boolean): Boolean {
         if (!place.set) return false
         return withContext(Dispatchers.IO) {
@@ -136,6 +149,7 @@ class ReportSender internal constructor(
                 if (!reply.ok && reply.code !in setOf(400, 401, 413)) return@withLock false
                 queue.delete()
                 crashes.forget(broken)
+                lookAtCrashes()
                 if (reply.ok) remember(whole)
                 reply.ok
             }

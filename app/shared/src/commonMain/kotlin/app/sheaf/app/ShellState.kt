@@ -90,6 +90,12 @@ sealed interface DetailKey {
     data object Folders : DetailKey {
         override val key: String get() = "folders"
     }
+
+    /** A message to the makers: [thread], or with null the one being written. [from] is the note it was begun over, to go back to. */
+    @Serializable @SerialName("feedback")
+    data class Feedback(val thread: String? = null, val from: String? = null) : DetailKey {
+        override val key: String get() = "feedback:${thread.orEmpty()}"
+    }
 }
 
 /**
@@ -118,6 +124,13 @@ data class ShellRoute(
     /** Whether Back goes from a settings page to the hub. */
     val inSettingsPage: Boolean get() = detail == DetailKey.Settings && settingsPage != null
 
+    /** Opens a message to the makers over whatever is there; a settings page or a note is what it goes back to. */
+    fun writeFeedback(thread: String? = null): ShellRoute {
+        val from = (detail as? DetailKey.Feedback)?.from ?: (detail as? DetailKey.Note)?.id
+        val page = settingsPage.takeIf { detail == DetailKey.Settings || detail is DetailKey.Feedback }
+        return copy(detail = DetailKey.Feedback(thread, from), settingsPage = page)
+    }
+
     /** Opens [id] from a link in the open note, which Back then returns to. */
     fun follow(id: NoteId): ShellRoute {
         val from = detail as? DetailKey.Note ?: return open(id)
@@ -136,11 +149,13 @@ data class ShellRoute(
         ShellRoute(ViewKey.of(view), detail = detail.takeIf { twoPane && it is DetailKey.Note })
 
     /**
-     * One step back: the note whose link led to this one, or the settings hub from one of its pages, else close the
+     * One step back: the note whose link led to this one, what a message to the makers was begun over, or the settings hub from one of its pages, else close the
      * detail, else close the map, else return to All notes; null when there is nowhere left to go.
      */
     fun back(): ShellRoute? = when {
         detail is DetailKey.Note && followed -> copy(detail = DetailKey.Note(detail.trail.last(), detail.trail.dropLast(1)))
+        detail is DetailKey.Feedback && settingsPage != null -> copy(detail = DetailKey.Settings)
+        detail is DetailKey.Feedback && detail.from != null -> copy(detail = DetailKey.Note(detail.from))
         inSettingsPage -> copy(settingsPage = null)
         detail != null -> copy(detail = null, settingsPage = null)
         map -> copy(map = false)
@@ -253,7 +268,7 @@ fun escapeStep(
     overMap -> EscapeStep.CloseOverMap
     searching -> EscapeStep.CloseSearch
     selecting -> EscapeStep.ClearSelection
-    (route.detail != null && (!layout.twoPane || route.map)) || route.followed || route.inSettingsPage -> EscapeStep.CloseDetail
+    (route.detail != null && (!layout.twoPane || route.map)) || route.followed || route.inSettingsPage || route.detail is DetailKey.Feedback -> EscapeStep.CloseDetail
     route.map && chosenOnMap -> EscapeStep.ForgetOnMap
     route.map -> EscapeStep.CloseDetail
     else -> EscapeStep.None

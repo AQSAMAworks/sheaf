@@ -22,6 +22,8 @@ import app.sheaf.core.model.SyncSettings
 import app.sheaf.core.model.TextSize
 import app.sheaf.core.model.ThemeMode
 import app.sheaf.core.model.TimeFormat
+import app.sheaf.core.model.Sharing
+import app.sheaf.core.model.UpdatePlan
 import app.sheaf.core.model.WeekStart
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,7 +37,7 @@ import app.sheaf.core.model.MotionPace
 import app.sheaf.core.model.LatinFont
 
 class SettingsValuesTest {
-    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, autoBackups = true, autoBackupsOn = true, backupClock = true, frames = true, fullRate = true, fontChosen = true, opening = true, space = true, cache = true, searchIndex = true)
+    private val everything = SettingsOffer(dynamicColor = true, lock = true, sync = true, saveFolder = true, remindersOff = true, glass = true, autoBackups = true, autoBackupsOn = true, backupClock = true, frames = true, fullRate = true, fontChosen = true, opening = true, space = true, cache = true, searchIndex = true, developer = true, breaking = true, reports = true, feedback = true, shake = true, updates = true, news = true, source = true, policy = true, donate = true, works = true, learn = true, keep = true)
 
     /** Every setting away from where it starts. */
     private val changed = AppSettings().let { start ->
@@ -50,6 +52,7 @@ class SettingsValuesTest {
             language = AppLanguage.Arabic, weekStart = WeekStart.Monday, timeFormat = TimeFormat.Hours24,
             saveTo = SaveTo.Ask, backups = BackupPlan(BackupRhythm.Weekly, at = 22 * 60, afterChanges = 25, keep = 0, folder = "/home/sara/Copies/"), appLock = true, experiments = Experiment.entries.toSet(), glass = GlassLook.Frosted,
             dock = DockLayout.Default.show(DockItem.Pinned, true).show(DockItem.Map, true), motionPace = MotionPace.Quick, lighterEffects = true,
+            sharing = Sharing(usage = true, crashes = false), updates = UpdatePlan(check = false, betas = true, byItself = false), shake = true,
         )
     }
 
@@ -57,15 +60,16 @@ class SettingsValuesTest {
     fun aPagePutBackIsAsItStartedAndTouchesNoOtherPage() {
         val back = SettingsPage.entries.associateWith { pageTaken(it, AppSettings(), changed, everything) }
         val start = AppSettings()
-        assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, font = start.font, arabicFont = null, latinFont = null, fontEverywhere = false, textSize = start.textSize, paper = start.paper, haptics = start.haptics), back[SettingsPage.Appearance])
+        assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, font = start.font, arabicFont = null, latinFont = null, fontEverywhere = false, textSize = start.textSize, paper = start.paper, haptics = start.haptics, fullRate = start.fullRate, lighterEffects = false), back[SettingsPage.Appearance])
         assertEquals(changed.copy(experiments = emptySet(), glass = start.glass, dock = start.dock), back[SettingsPage.Experiments])
         // The language someone reads, and a lock or backups someone set, are not swept along.
         assertEquals(changed.copy(saveTo = start.saveTo), back[SettingsPage.Saving])
         assertEquals(changed.copy(weekStart = start.weekStart, timeFormat = start.timeFormat), back[SettingsPage.Time])
+        // Nor is what someone answered about what may be sent.
         assertEquals(changed, back[SettingsPage.Privacy])
         // All of them together leave nothing but those.
         val all = SettingsPage.entries.fold(changed) { now, page -> pageTaken(page, AppSettings(), now, everything) }
-        assertEquals(start.copy(language = AppLanguage.Arabic, appLock = true, backups = changed.backups), all)
+        assertEquals(start.copy(language = AppLanguage.Arabic, appLock = true, backups = changed.backups, sharing = changed.sharing), all)
     }
 
     @Test
@@ -108,7 +112,9 @@ class SettingsValuesTest {
 
     @Test
     fun eachSettingIsASwitchOrSaysItsValueOrDoesSomething() {
-        val does = setOf(Setting.SidebarParts, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.TestSmoothness, Setting.OpeningTime, Setting.SpaceUsed, Setting.RebuildSearch, Setting.ClearCache, Setting.CopyDetails, Setting.Version, Setting.Licence)
+        val does = setOf(Setting.SidebarParts, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.TestSmoothness, Setting.OpeningTime, Setting.SpaceUsed, Setting.RebuildSearch, Setting.ClearCache, Setting.CopyDetails, Setting.Version, Setting.Licence,
+            Setting.ImportKeep, Setting.WhatWasSent, Setting.BreakIt, Setting.WriteFeedback, Setting.Shake, Setting.UpdateNow, Setting.TryBetas, Setting.SendThanks, Setting.Star, Setting.Donate,
+            Setting.WhatsNew, Setting.Learn, Setting.SourceCode, Setting.PrivacyPolicy, Setting.Works)
         val settings = changed.copy(saveFolder = "/home/sara/Papers/")
         for (s in listOf(EnglishStrings, ArabicStrings)) {
             for (setting in Setting.entries - does) {

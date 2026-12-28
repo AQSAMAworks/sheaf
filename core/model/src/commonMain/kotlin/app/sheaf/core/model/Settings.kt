@@ -207,6 +207,8 @@ data class SyncSettings(
     val folder: String? = null,
     /** The account Google Drive is linked to, to show whose it is. */
     val driveAccount: String? = null,
+    /** Whether what goes there is encrypted, with a key only this person's devices have. */
+    val encrypted: Boolean = false,
     /** When a sync last finished, or null before the first. */
     val lastSync: Long? = null,
 )

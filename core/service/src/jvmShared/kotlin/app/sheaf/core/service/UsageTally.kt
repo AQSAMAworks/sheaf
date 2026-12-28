@@ -14,7 +14,7 @@ class UsageTally(private val trail: Trail, private val now: () -> Long = System:
     private var from = 0L
     private val done = java.util.EnumMap<Feature, Int>(Feature::class.java)
     private val frames = HashMap<String, Frames>()
-    private val opened = ArrayList<Long>()
+    private val waits = ArrayList<Long>()
     private var screen = "list"
 
     @Synchronized
@@ -40,10 +40,9 @@ class UsageTally(private val trail: Trail, private val now: () -> Long = System:
         if (took > f.worst) f.worst = took
     }
 
-    /** A note was opened, and could be read after [ms]. */
     @Synchronized
-    fun openedNote(ms: Long) {
-        if (opened.size < 200) opened += ms
+    override fun opened(ms: Long) {
+        if (waits.size < 200) waits += ms
     }
 
     @Synchronized
@@ -66,12 +65,12 @@ class UsageTally(private val trail: Trail, private val now: () -> Long = System:
                     put("worst_ms_$screen", f.worst / 1_000_000)
                 }
             }
-            if (opened.isNotEmpty()) put("open_note_ms", opened.sorted()[opened.size / 2])
+            if (waits.isNotEmpty()) put("open_note_ms", waits.sorted()[waits.size / 2])
         }
         from = 0
         done.clear()
         frames.clear()
-        opened.clear()
+        waits.clear()
         return said
     }
 

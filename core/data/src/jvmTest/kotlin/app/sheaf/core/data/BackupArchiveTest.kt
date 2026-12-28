@@ -242,6 +242,40 @@ class BackupArchiveTest {
     }
 
     @Test
+    fun googleKeepComesInOnce() = runBlocking {
+        val device = Device()
+        fun keep(more: String, edited: Long) = """{"userEditedTimestampUsec":$edited,"createdTimestampUsec":1577934245123000,$more}""".encodeToByteArray()
+        val file = zip(
+            "Takeout/Keep/Labels.txt" to "Home".encodeToByteArray(),
+            "Takeout/Keep/shop.json" to keep(""""title":"Shopping","isPinned":true,"color":"TEAL","listContent":[{"text":"Milk","isChecked":true},{"text":"Bread"}],"labels":[{"name":"at home"}]""", 3_000_000),
+            "Takeout/Keep/shop.html" to "<html>".encodeToByteArray(),
+            "Takeout/Keep/a_b.json" to keep(""""title":"","textContent":"# not *a* heading\nhttps://a_b.example","isArchived":true,"attachments":[{"filePath":"x.jpeg","mimetype":"image/jpeg"}]""", 2_000_000),
+            "Takeout/Keep/x.jpg" to png,
+            "Takeout/Keep/gone.json" to keep(""""title":"Gone","isTrashed":true""", 1_000_000),
+            "Takeout/archive.json" to "{}".encodeToByteArray(),
+        )
+        val backup = device.notes.openBackup(file, "Old")
+        assertTrue(backup.summary.fromKeep)
+        assertEquals(2, backup.summary.notes)
+        assertEquals(1, backup.summary.attachments)
+        assertEquals(RestoreOutcome(back = 2), backup.restore())
+        backup.close()
+        val notes = device.notes.view(NoteView.All, NoteSort.Edited).first()
+        val shopping = notes.single { it.title == "Shopping" }
+        assertTrue(shopping.pinned)
+        assertEquals("teal", shopping.details.color)
+        assertEquals(1577934245123, shopping.details.date)
+        assertEquals(listOf("Milk" to true, "Bread" to false), device.notes.todos(shopping.id).map { it.text to it.checked })
+        assertEquals(listOf("at_home"), device.notes.tags.first().map { it.label })
+        val other = notes.single { it.id != shopping.id }
+        assertEquals("Old", device.notes.folders.first().single { it.id == other.folder }.name)
+        val blocks = device.notes.open(other.id).run { content.value.blocks.also { close() } }
+        assertTrue(blocks[0].kind is BlockKind.Image)
+        assertEquals(listOf("# not *a* heading", "https://a_b.example"), blocks.drop(1).map { it.text })
+        assertEquals(RestoreOutcome(same = 2), device.restore(file), "again makes no copies")
+    }
+
+    @Test
     fun aFileThatIsNoBackupChangesNothing() = runBlocking {
         val device = Device()
         val id = "a".repeat(32)

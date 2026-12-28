@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.designsystem.LocalUsage
+import app.sheaf.core.model.Feature
 import app.sheaf.core.designsystem.motion.animateColorAsState
 import app.sheaf.core.designsystem.motion.animateDpAsState
 import app.sheaf.core.designsystem.motion.animateFloatAsState
@@ -78,6 +80,7 @@ internal fun ExportSheet(
     onShareText: (() -> Unit)? = null,
 ) {
     val strings = SheafTheme.strings
+    val usage = LocalUsage.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var format by remember { mutableStateOf(lastFormat) }
@@ -91,6 +94,7 @@ internal fun ExportSheet(
         scope.launch {
             try {
                 val file = export(format)
+                usage.did(if (format == ExportFormat.Pdf) Feature.ExportPdf else Feature.ExportPicture)
                 if (share) {
                     delivery.share(file)
                     sheetState.hide()

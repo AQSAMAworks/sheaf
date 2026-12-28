@@ -34,6 +34,8 @@ data class FeedbackThread(
     val replies: List<FeedbackReply> = emptyList(),
     /** There is an answer nobody has looked at. */
     val unread: Boolean = false,
+    /** As in [FeedbackDraft.about]. */
+    val about: String? = null,
 )
 
 /** What is being written. There is one at a time, kept until it is sent or thrown away. */

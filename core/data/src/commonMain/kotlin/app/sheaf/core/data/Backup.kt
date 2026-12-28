@@ -49,7 +49,7 @@ class BackupNote(val id: NoteId, val createdAt: Long, val updatedAt: Long)
 
 /** What someone is told about a backup before they take it back. */
 data class BackupSummary(
-    /** When it was made; null for a zip of Markdown files, which says nothing of the kind. */
+    /** When it was made; null for a zip of Markdown files or from another app, which says nothing of the kind. */
     val createdAt: Long?,
     /** The one folder it was made of. */
     val folder: String?,
@@ -58,6 +58,8 @@ data class BackupSummary(
     val attachments: Int,
     /** How many of its notes aren't here now, or are in the trash. */
     val coming: Int,
+    /** It is what Google Takeout made of someone's Google Keep. */
+    val fromKeep: Boolean = false,
 ) {
     val markdownOnly: Boolean get() = createdAt == null
 }

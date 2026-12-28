@@ -103,7 +103,7 @@ class SettingsLookTest {
 
     /** Nothing here measures itself on a computer that can't: the rows that would be empty aren't there. */
     @Test
-    fun theDeveloperPageOffersWhatTheDeviceCanTell() = AppHarness().run(start = at(SettingsPage.Developer)) {
+    fun theDeveloperPageOffersWhatTheDeviceCanTell() = AppHarness(change = { copy(developer = true) }).run(start = at(SettingsPage.Developer)) {
         onAllNodes(hasText(s.rebuildSearch)).onFirst().performScrollTo().assertIsDisplayed()
         assertEquals(0, onAllNodes(hasText(s.clearCache)).fetchSemanticsNodes(false).size)
     }

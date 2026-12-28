@@ -96,6 +96,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.Feature
+import app.sheaf.core.service.FeedbackPictures
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import app.sheaf.core.designsystem.frames.LocalFrameSource
@@ -141,6 +143,7 @@ class MainActivity : ComponentActivity() {
             askForPlace = { name -> picks.startExport().also { createZip.launch(name) }.await() },
             // Many file apps don't know a zip when they see one, and offer it as a file of no kind.
             askForFile = { picks.startBackup().also { openZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }.await() },
+            archive = { appStrings(Notes.ready()?.settings?.settings?.value?.language ?: AppLanguage.System, Locale.getDefault().toLanguageTag()).keepArchive },
         )
     }
 
@@ -159,7 +162,45 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val reports by lazy { (application as SheafApplication).reports }
+
+    /** What is on the screen is nobody else's to see: a locked note, or the app's lock. */
+    private var secret = true
+    private val shaking by lazy { Shaking(this, ::shaken) }
+
+    /** Begins a message to the makers, with a picture of what is on the screen where that is anyone's business. */
+    private fun shaken() {
+        val open = Notes.ready() ?: return
+        val now = open.settings.settings.value
+        val wanted = now.shake ?: ThisBuild.trial
+        if (!wanted || !now.welcomed || open.makers.makers.feedback == null || (now.appLock && !Lock.passed)) return
+        open.notes.did(Feature.Shake)
+        lifecycleScope.launch { arrivals.send(AppCommand.Feedback(if (secret || now.appLock) null else pictureOf(this@MainActivity))) }
+    }
+
+    private suspend fun chooseFeedbackPicture(): ByteArray? {
+        picturesFor = null
+        val request = picks.startPictures()
+        pickPictures.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        val uri = request.await().firstOrNull() ?: return null
+        val bytes = withContext(Dispatchers.IO) { runCatching { applicationContext.contentResolver.readAtMost(uri, MAX_IMAGE_BYTES) }.getOrNull() }
+        return bytes?.let { smallPicture(it) }.also { if (it == null) tooLarge() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (Starts.broken(this)) {
+            super.onCreate(savedInstanceState)
+            startActivity(Intent(this, RescueActivity::class.java))
+            return finish()
+        }
+        // Once for each process that comes to show the app, also where Android brings back one that broke.
+        if (!arrivals.kept) {
+            Starts.begin(this)
+            lifecycleScope.launch {
+                delay(Starts.SETTLED_MS)
+                Starts.settled(applicationContext)
+            }
+        }
         // The notes are opening on another thread already ([SheafApplication]), so neither waits for the other.
         Opened.screenComing()
         enableEdgeToEdge()
@@ -186,6 +227,13 @@ class MainActivity : ComponentActivity() {
             }
             val notes = ready.notes
             val settings = ready.settings
+            LaunchedEffect(ready) {
+                // The rescue page was asked to leave out what is on trial.
+                if (intent.getBooleanExtra(EXTRA_PLAIN, false)) {
+                    intent.removeExtra(EXTRA_PLAIN)
+                    settings.change { it.copy(experiments = emptySet(), lighterEffects = true) }
+                }
+            }
             DisposableEffect(ready) {
                 ready.allow = allowMedia
                 onDispose { if (ready.allow === allowMedia) ready.allow = null }
@@ -200,6 +248,7 @@ class MainActivity : ComponentActivity() {
                 val coming = lifecycleScope.launch {
                     ready.shown.await()
                     ready.sync.onForeground()
+                    ready.makers.onForeground()
                     withContext(Dispatchers.IO) { SyncJob.cancel(applicationContext) }
                 }
                 onStopOrDispose { coming.cancel() }
@@ -212,6 +261,11 @@ class MainActivity : ComponentActivity() {
                     statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                     navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                 )
+            }
+            // Frames are only looked at for someone who agreed to send how smooth it was.
+            LifecycleStartEffect(current.sharing.usage) {
+                val stop = if (current.sharing.usage == true && reports.sender.offered) frames.listen { reports.usage.frame(it.took, it.budget) } else null
+                onStopOrDispose { stop?.invoke() }
             }
             LaunchedEffect(current.fullRate) { askForFullRate(current.fullRate) }
             // The launcher's icon follows the setting, at every start too: settings moved to a new phone arrive without
@@ -252,7 +306,23 @@ class MainActivity : ComponentActivity() {
                 commands = arrivals.taken,
                 version = ready.version,
                 sync = ready.sync,
-                slots = remember(ready) { SettingsSlots(::pickSaveFolder, ::saveFolderName, backups, autoBackupPlace, ready::backUpNow, deviceFigures(applicationContext)) },
+                slots = remember(ready) {
+                    SettingsSlots(
+                        ::pickSaveFolder,
+                        ::saveFolderName,
+                        backups,
+                        autoBackupPlace,
+                        ready::backUpNow,
+                        deviceFigures(applicationContext),
+                        makers = ready.makers.makers,
+                        pictures = FeedbackPictures(::chooseFeedbackPicture, ::covered),
+                        welcome = true,
+                        onPlace = { place, hidden ->
+                            secret = hidden
+                            reports.usage.on(place.name.lowercase())
+                        },
+                    )
+                },
                 lock = Lock,
                 playLaunchAnimation = true,
             )
@@ -265,6 +335,7 @@ class MainActivity : ComponentActivity() {
                 Opened.screenShown()
                 withFrameNanos { }
                 ready.shown.complete(Unit)
+                ready.makers.follow()
                 ready.maintainOnce()
                 clearOldExports()
             }
@@ -275,10 +346,18 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // The phone's display settings may have changed meanwhile.
         Notes.ready()?.let { askForFullRate(it.settings.settings.value.fullRate) }
+        shaking.start()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        shaking.stop()
     }
 
     override fun onStart() {
         super.onStart()
+        inFront = true
+        SelfUpdate.coming(applicationContext)
         val on = Notes.ready()?.settings?.settings?.value?.appLock == true && deviceUnlock.available
         // The window still holds what it last drew. Compose would only cover it a frame later, so it is hidden here.
         if (Lock.appeared(on, asking = deviceUnlock.asking)) hideContent() else if (deviceUnlock.lockedShown > 0) hideForAMoment()
@@ -314,12 +393,19 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         Lock.disappeared()
+        if (!isChangingConfigurations) inFront = false
+        // Leaving is no crash, however soon.
+        if (!Starts.broken(this)) Starts.settled(applicationContext)
         // Going to the background saves what is open at once, in case the system ends the process.
         val open = Notes.ready() ?: return
         val context = applicationContext
         val leaving = !isChangingConfigurations
         // At once: by the time the saving is done, the app may be in front again.
-        if (leaving) open.sync.onLeavingForeground()
+        if (leaving) {
+            open.sync.onLeavingForeground()
+            open.makers.onBackground()
+            SelfUpdate.leaving(context)
+        }
         val saving = open.notes.flushAll()
         open.scope.launch {
             saving.join()
@@ -338,6 +424,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun take(intent: Intent?) {
+        if (intent?.getBooleanExtra(NotesWidget.EXTRA_WIDGET, false) == true) lifecycleScope.launch { Notes.open(applicationContext).notes.did(Feature.Widget) }
         when (intent?.action) {
             ACTION_NEW_NOTE -> arrivals.send(AppCommand.NewNote)
             ACTION_NEW_CHECKLIST -> arrivals.send(AppCommand.NewChecklist)
@@ -592,6 +679,13 @@ class MainActivity : ComponentActivity() {
     }
 
     internal companion object {
+        /** Someone is looking at the app. */
+        @Volatile var inFront = false
+            private set
+
+        /** From the rescue page: open without what is on trial. */
+        const val EXTRA_PLAIN = "plain"
+
         /** A reminder's notification sends this, with the note's id as its data. */
         const val ACTION_OPEN_NOTE = "app.sheaf.action.OPEN_NOTE"
 
@@ -606,9 +700,9 @@ class MainActivity : ComponentActivity() {
         private const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
 
         // The launcher shortcuts in res/xml/shortcuts.xml send these.
-        private const val ACTION_NEW_NOTE = "app.sheaf.action.NEW_NOTE"
-        private const val ACTION_NEW_CHECKLIST = "app.sheaf.action.NEW_CHECKLIST"
-        private const val ACTION_SEARCH = "app.sheaf.action.SEARCH"
+        const val ACTION_NEW_NOTE = "app.sheaf.action.NEW_NOTE"
+        const val ACTION_NEW_CHECKLIST = "app.sheaf.action.NEW_CHECKLIST"
+        const val ACTION_SEARCH = "app.sheaf.action.SEARCH"
     }
 }
 
@@ -653,9 +747,10 @@ internal object Notes {
         val autoBackups: AutoBackups,
         bell: ReminderBell,
         app: Context,
-        /** The app's version, as Android has it. */
         val version: String,
         val hasCamera: Boolean,
+        val makers: DeviceMakers,
+        failed: (Throwable) -> Unit,
         /** Sets when the next backup is made. */
         private val planBackup: suspend (AutoBackups) -> Unit,
     ) {
@@ -673,13 +768,21 @@ internal object Notes {
         val whereabouts = DeviceWhereabouts(app, asked)
 
         val sync = SyncManager(notes, settings, scope, syncPlatform)
-        val reminding = Reminding(notes, bell, System::currentTimeMillis) { e -> Log.e("Sheaf", "Reminders weren't checked: ${e.describe()}") }
+        val reminding = Reminding(notes, bell, System::currentTimeMillis) { e ->
+            Log.e("Sheaf", "Reminders weren't checked: ${e.describe()}")
+            failed(e)
+        }
 
         init {
             // For as long as the process lives, whichever screen is up: a reminder can be set, moved or synced in.
             scope.launch {
                 screenOrNone()
                 reminding.follow()
+            }
+            // The home screen shows the notes too.
+            scope.launch {
+                screenOrNone()
+                NotesWidget.follow(app, this@Open)
             }
             // A plan that changed counts from now on, wherever it was changed. How the last one went is no part of it.
             scope.launch {
@@ -730,19 +833,23 @@ internal object Notes {
             instance ?: run {
                 val store = noteEngine().openStore(File(context.filesDir, "notes").path)
                 // A failure in background work (a save, a query) is logged, without any note text, and the app goes on.
-                val failures = CoroutineExceptionHandler { _, e -> Log.e("Sheaf", "Background work failed: ${e.describe()}") }
+                val reports = (context.applicationContext as SheafApplication).reports
+                val failures = CoroutineExceptionHandler { _, e ->
+                    Log.e("Sheaf", "Background work failed: ${e.describe()}")
+                    reports.crashes.handled(e)
+                }
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
                 val settings = SettingsRepository(store, scope, Dispatchers.IO)
                 val app = context.applicationContext
                 val strings = { appStrings(settings.settings.value.language, Locale.getDefault().toLanguageTag()) }
-                val notes = NoteRepository(store, scope, Dispatchers.IO, edits = Dispatchers.Main)
+                val notes = NoteRepository(store, scope, Dispatchers.IO, edits = Dispatchers.Main, usage = reports.usage)
                 // Only a head start: the screen reads what it shows itself if this fails.
                 runCatching { runBlocking { notes.preload(settings.settings.value.sort) } }
                 // Asked here because each is a word with another process, which the first frame has no time for.
-                val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
                 val camera = runCatching { app.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }.getOrDefault(false)
-                val backups = AutoBackups(notes, settings, DeviceShelf(app.contentResolver, app.noBackupFilesDir), untitled = { strings().untitled })
-                Open(notes, settings, scope, AndroidSyncPlatform(app), backups, ReminderAlarms(app, strings), app, version, camera) { BackupJob.schedule(app, it) }
+                val backups = AutoBackups(notes, settings, DeviceShelf(app.contentResolver, app.noBackupFilesDir), untitled = { strings().untitled }, onFailure = reports.crashes::handled)
+                val makers = DeviceMakers(app, scope, notes, settings, reports, SelfUpdate.updater(app, notes, settings, backups))
+                Open(notes, settings, scope, AndroidSyncPlatform(app, BuildConfig.GOOGLE_CLIENT), backups, ReminderAlarms(app, strings), app, ThisBuild.version, camera, makers, reports.crashes::handled) { BackupJob.schedule(app, it) }
             }.also {
                 instance = it
                 Opened.notesReady()

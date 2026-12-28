@@ -48,6 +48,8 @@ class AutoBackups(
     private val shelf: BackupShelf,
     private val now: () -> Long = System::currentTimeMillis,
     private val zone: () -> TimeZone = TimeZone.Companion::currentSystemDefault,
+    /** Hears why one couldn't be made. */
+    private val onFailure: (Exception) -> Unit = {},
     /** What a note without a title is called in the readable copy. */
     private val untitled: () -> String,
 ) {
@@ -80,7 +82,8 @@ class AutoBackups(
             settings.update { it.copy(lastBackup = started, backups = it.backups.copy(failed = false)) }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            onFailure(e)
             // Said in the settings, and tried again next time.
             settings.update { it.copy(backups = it.backups.copy(failed = true)) }
             return@withLock

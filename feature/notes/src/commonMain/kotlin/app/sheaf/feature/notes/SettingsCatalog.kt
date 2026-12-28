@@ -31,6 +31,7 @@ enum class SettingsPage(internal val synonyms: String) {
     Privacy("security protect safe أمان حماية"),
     Experiments("beta labs try new features trial تجريبي جديد ميزات مختبر"),
     Developer("smoothness developer options advanced storage memory cache battery power diagnostics log خيارات المطور متقدم تخزين ذاكرة بطارية طاقة تشخيص performance speed fps frames jank lag stutter debug refresh rate hertz 120 أداء سرعة إطارات تقطيع بطء تعليق سلاسة هرتز معدل التحديث"),
+    Feedback("contact support help bug report problem suggest idea message shake تواصل دعم مساعدة بلاغ خلل مشكلة اقتراح فكرة رسالة هز"),
     About("info app contact معلومات تطبيق"),
     ;
 
@@ -45,6 +46,7 @@ enum class SettingsPage(internal val synonyms: String) {
         Privacy -> s.pagePrivacy
         Experiments -> s.pageExperiments
         Developer -> s.pageDeveloper
+        Feedback -> s.pageFeedback
         About -> s.about
     }
 }
@@ -66,6 +68,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     TextSize(SettingsPage.Appearance, "font big bigger small zoom scale accessibility reading خط كبير صغير تكبير تصغير قراءة"),
     Paper(SettingsPage.Appearance, "background ruled lined squares dots خلفية سطور خطوط مسطر"),
     Haptics(SettingsPage.Appearance, "haptic feedback vibration buzz touch اهتزاز رجاج لمس"),
+    FullRate(SettingsPage.Appearance, "refresh rate hertz 60 90 120 144 display screen fast smooth battery معدل التحديث هرتز شاشة سريع سلس بطارية"),
+    LighterEffects(SettingsPage.Appearance, "battery power saver blur glass reduce transparency performance energy بطارية طاقة توفير ضبابي شفافية تقليل أداء"),
 
     AppIcon(SettingsPage.Icon, "launcher logo shape themed squircle circle شعار شكل"),
     LaunchAnimation(SettingsPage.Icon, "splash motion open start animation حركة بداية فتح"),
@@ -100,8 +104,14 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     BackupKeep(SettingsPage.Saving, "backup retention old delete how many عدد القديمة حذف نسخ احتياطي"),
     Import(SettingsPage.Saving, "md files bring move ملفات جلب نقل"),
     Export(SettingsPage.Saving, "zip md download all ملف مضغوط تنزيل"),
+    ImportKeep(SettingsPage.Saving, "google keep takeout import move bring notes جوجل كيب استيراد نقل جلب"),
+    SpaceUsed(SettingsPage.Saving, "storage size disk memory ram database تخزين حجم مساحة ذاكرة قرص"),
+    ClearCache(SettingsPage.Saving, "cache free space delete temp storage map ذاكرة مؤقتة تفريغ مساحة حذف خريطة"),
 
     AppLock(SettingsPage.Privacy, "fingerprint face biometric pin password security hide protect بصمة وجه رمز كلمة مرور سر حماية إخفاء أمان"),
+    ShareUsage(SettingsPage.Privacy, "analytics statistics telemetry tracking data collect إحصائيات تحليلات تتبع بيانات جمع"),
+    ShareCrashes(SettingsPage.Privacy, "crash bug report diagnostics telemetry عطل انهيار تقرير خلل تشخيص"),
+    WhatWasSent(SettingsPage.Privacy, "log history transparency data analytics سجل شفافية بيانات إحصائيات"),
 
     DockParts(SettingsPage.Experiments, "dock bottom navigation tab customise personalize edit add remove hide reorder order calendar pinned شريط سفلي تنقل تخصيص تعديل إضافة إزالة ترتيب تقويم مثبتة"),
     LiquidGlass(SettingsPage.Experiments, "glass transparent translucent blur material shine light experiment زجاج شفاف شفافية ضبابي لمعان تجربة"),
@@ -110,18 +120,30 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     PaintTicks(SettingsPage.Experiments, "swipe checklist todo several gesture قائمة مهام عدة إيماءة تحديد"),
     NoteMap(SettingsPage.Experiments, "graph links connections network mind zoom overview island رسم بياني روابط شبكة علاقات خريطة ذهنية جزر"),
 
-    FullRate(SettingsPage.Developer, "refresh rate hertz 60 90 120 144 display screen fast smooth battery معدل التحديث هرتز شاشة سريع سلس بطارية"),
     MotionPace(SettingsPage.Developer, "animation speed duration scale transitions slow fast off reduce motion حركة رسوم متحركة انتقالات سرعة بطيء تقليل"),
-    LighterEffects(SettingsPage.Developer, "battery power saver blur glass reduce transparency performance energy بطارية طاقة توفير ضبابي شفافية تقليل أداء"),
     TestSmoothness(SettingsPage.Developer, "performance benchmark fps frames jank lag stutter slow report debug أداء قياس إطارات تقطيع بطء تقرير"),
     FrameMeter(SettingsPage.Developer, "fps frames counter overlay performance jank debug عداد إطارات أداء تقطيع"),
     OpeningTime(SettingsPage.Developer, "startup start launch cold open time slow speed بدء تشغيل إقلاع وقت سرعة"),
-    SpaceUsed(SettingsPage.Developer, "storage size disk memory ram database تخزين حجم مساحة ذاكرة قرص"),
     RebuildSearch(SettingsPage.Developer, "search index repair fix missing results بحث إصلاح نتائج ناقصة"),
-    ClearCache(SettingsPage.Developer, "cache free space delete temp storage map ذاكرة مؤقتة تفريغ مساحة حذف خريطة"),
     CopyDetails(SettingsPage.Developer, "diagnostics report bug log support device info تشخيص تقرير خطأ دعم جهاز معلومات"),
+    BreakIt(SettingsPage.Developer, "crash test exception تجربة عطل انهيار"),
+
+    WriteFeedback(SettingsPage.Feedback, "message contact bug problem idea suggestion support رسالة تواصل خلل مشكلة فكرة اقتراح دعم"),
+    Shake(SettingsPage.Feedback, "shake gesture screenshot report bug هز إيماءة لقطة شاشة بلاغ"),
 
     Version(SettingsPage.About, "version update release number إصدار تحديث رقم"),
+    UpdateNow(SettingsPage.About, "upgrade new version download install ترقية إصدار جديد تنزيل تثبيت"),
+    CheckUpdates(SettingsPage.About, "automatic upgrade new version daily تلقائي ترقية إصدار جديد يومي"),
+    UpdateByItself(SettingsPage.About, "automatic silent install upgrade تلقائي صامت ترقية"),
+    TryBetas(SettingsPage.About, "beta early access preview test تجريبي مبكر اختبار"),
+    SendThanks(SettingsPage.About, "thank you gratitude kudos شكر امتنان"),
+    Star(SettingsPage.About, "github star repository like نجمة إعجاب مستودع"),
+    Donate(SettingsPage.About, "sponsor money pay coffee support تبرع مال دعم رعاية"),
+    WhatsNew(SettingsPage.About, "changelog release notes changes سجل تغييرات إصدار جديد"),
+    Learn(SettingsPage.About, "tour guide help how to intro tutorial جولة دليل مساعدة شرح كيف"),
+    SourceCode(SettingsPage.About, "github repository open source مستودع مفتوح المصدر كود"),
+    PrivacyPolicy(SettingsPage.About, "gdpr data policy legal بيانات سياسة قانوني"),
+    Works(SettingsPage.About, "third party open source licenses credits fonts attributions خطوط مكتبات رخص شكر"),
     Licence(SettingsPage.About, "license open source free gpl legal رخصة مصدر مفتوح مجاني قانوني"),
     ;
 
@@ -183,6 +205,25 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         CopyDetails -> s.copyDetails
         TestSmoothness -> s.testSmoothness
         FrameMeter -> s.frameMeter
+        ImportKeep -> s.importKeep
+        ShareUsage -> s.shareUsage
+        ShareCrashes -> s.shareCrashes
+        WhatWasSent -> s.whatWasSent
+        BreakIt -> s.breakIt
+        WriteFeedback -> s.writeFeedback
+        Shake -> s.shakeToWrite
+        UpdateNow -> s.updateNow
+        CheckUpdates -> s.checkUpdates
+        UpdateByItself -> s.updateByItself
+        TryBetas -> s.tryBetas
+        SendThanks -> s.sendThanks
+        Star -> s.starOnGitHub
+        Donate -> s.donate
+        WhatsNew -> s.whatsNew
+        Learn -> s.learnTitle
+        SourceCode -> s.sourceCode
+        PrivacyPolicy -> s.privacyPolicy
+        Works -> s.licencesUsed
         Version -> s.appName
         Licence -> s.licence
     }
@@ -220,6 +261,23 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         CopyDetails -> s.copyDetailsHint
         TestSmoothness -> s.testSmoothnessHint
         FrameMeter -> s.frameMeterHint
+        ImportKeep -> s.importKeepHint
+        ShareUsage -> s.shareUsageHint
+        ShareCrashes -> s.shareCrashesHint
+        WhatWasSent -> s.whatWasSentHint
+        BreakIt -> s.breakItHint
+        WriteFeedback -> s.writeFeedbackHint
+        Shake -> s.shakeToWriteHint
+        CheckUpdates -> s.checkUpdatesHint
+        UpdateByItself -> s.updateByItselfHint
+        TryBetas -> s.tryBetasHint
+        SendThanks -> s.sendThanksHint
+        Star -> s.starOnGitHubHint
+        Donate -> s.donateHint
+        Learn -> s.learnAgainHint
+        SourceCode -> s.sourceCodeHint
+        PrivacyPolicy -> s.privacyPolicyHint
+        Works -> s.licencesUsedHint
         Version -> s.aboutTagline
         else -> null
     }
@@ -283,6 +341,25 @@ internal data class SettingsOffer(
     val cache: Boolean = false,
     /** The search index can be made anew from here. */
     val searchIndex: Boolean = false,
+    /** The Developer page was asked for, or this is a build on trial. */
+    val developer: Boolean = false,
+    /** The app can be broken on purpose. */
+    val breaking: Boolean = false,
+    /** Reports have somewhere to go. */
+    val reports: Boolean = false,
+    /** Messages to the makers do. */
+    val feedback: Boolean = false,
+    val shake: Boolean = false,
+    /** This copy can update itself. */
+    val updates: Boolean = false,
+    /** It is known what is new in it. */
+    val news: Boolean = false,
+    val source: Boolean = false,
+    val policy: Boolean = false,
+    val donate: Boolean = false,
+    val works: Boolean = false,
+    val learn: Boolean = false,
+    val keep: Boolean = false,
 ) {
     fun has(setting: Setting): Boolean = when (setting) {
         Setting.DynamicColor -> dynamicColor
@@ -303,11 +380,27 @@ internal data class SettingsOffer(
         Setting.SpaceUsed -> space
         Setting.ClearCache -> cache
         Setting.RebuildSearch -> searchIndex
+        Setting.BreakIt -> breaking
+        Setting.ShareUsage, Setting.ShareCrashes, Setting.WhatWasSent -> reports
+        Setting.WriteFeedback, Setting.SendThanks -> feedback
+        Setting.Shake -> feedback && shake
+        Setting.UpdateNow, Setting.CheckUpdates, Setting.UpdateByItself, Setting.TryBetas -> updates
+        Setting.WhatsNew -> news
+        Setting.SourceCode, Setting.Star -> source
+        Setting.PrivacyPolicy -> policy
+        Setting.Donate -> donate
+        Setting.Works -> works
+        Setting.Learn -> learn
+        Setting.ImportKeep -> keep
         else -> true
     }
 
     /** A page with nothing to show is left out of the hub: Privacy on a computer, Sync before there is any. */
-    fun has(page: SettingsPage): Boolean = if (page == SettingsPage.Sync) sync else Setting.entries.any { it.page == page && has(it) }
+    fun has(page: SettingsPage): Boolean = when (page) {
+        SettingsPage.Sync -> sync
+        SettingsPage.Developer -> developer && Setting.entries.any { it.page == page && has(it) }
+        else -> Setting.entries.any { it.page == page && has(it) }
+    }
 }
 
 /** One answer of the search: a setting on its page, or a page itself. */
@@ -439,6 +532,7 @@ internal fun pageSummary(
     SettingsPage.Experiments -> s.experimentsOn(settings.experiments.size + if (settings.dock.show(DockItem.Map, false) != DockLayout.Default) 1 else 0)
     // Mostly measured, not set; the page says it.
     SettingsPage.Developer -> null
+    SettingsPage.Feedback -> s.writeFeedbackHint
     SettingsPage.About -> if (version.isBlank()) null else s.version(version)
 }
 

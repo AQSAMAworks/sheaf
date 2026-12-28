@@ -16,7 +16,7 @@ private const val MAX_NATIVE_FRAMES = 40
  * signal_info (10: name 2, code_name 4), and in threads (16: key 1, thread 2) the current_backtrace (4) of the one that
  * broke, as frames of rel_pc (1), function_name (4), file_name (6) and build_id (8).
  */
-internal fun readTombstone(input: InputStream): CrashCause? = runCatching {
+fun readTombstone(input: InputStream): CrashCause? = runCatching {
     val bytes = input.use { it.readAtMost(MAX_TRACE_BYTES) }
     var broken = 0L
     var signal = "signal"
@@ -62,7 +62,7 @@ private fun Message?.frames(): List<CrashFrame> = buildList {
 }
 
 /** Where the main thread stood when the app stopped answering, from the text Android writes of all threads. */
-internal fun readFreeze(input: InputStream): CrashCause? = runCatching {
+fun readFreeze(input: InputStream): CrashCause? = runCatching {
     val lines = input.use { it.readAtMost(MAX_TRACE_BYTES) }.decodeToString().lineSequence()
     val main = lines.dropWhile { !it.startsWith("\"main\"") }.drop(1).takeWhile { it.isNotBlank() }
     CrashCause("NotAnswering", main.mapNotNull(::freezeFrame).take(60).toList()).takeIf { it.frames.isNotEmpty() }

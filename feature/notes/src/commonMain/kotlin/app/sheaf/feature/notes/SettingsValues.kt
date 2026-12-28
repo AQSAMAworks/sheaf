@@ -43,6 +43,11 @@ internal val Setting.onOff: OnOff?
         Setting.CheckedToBottom -> OnOff({ it.checkedToBottom }) { copy(checkedToBottom = it) }
         Setting.Sums -> OnOff({ it.workOutSums }) { copy(workOutSums = it) }
         Setting.ConfirmDelete -> OnOff({ it.confirmDelete }) { copy(confirmDelete = it) }
+        // What isn't answered yet isn't sent, so it reads as off.
+        Setting.ShareUsage -> OnOff({ it.sharing.usage == true }) { copy(sharing = sharing.copy(usage = it)) }
+        Setting.ShareCrashes -> OnOff({ it.sharing.crashes == true }) { copy(sharing = sharing.copy(crashes = it)) }
+        Setting.CheckUpdates -> OnOff({ it.updates.check }) { copy(updates = updates.copy(check = it)) }
+        Setting.UpdateByItself -> OnOff({ it.updates.byItself }) { copy(updates = updates.copy(byItself = it)) }
         else -> experiment?.let { trial -> OnOff({ trial in it.experiments }) { on -> trying(trial, on) } }
     }
 
@@ -121,9 +126,10 @@ internal fun trashDaysName(days: Int, s: SheafStrings) = if (days == 0) s.keepFo
 /**
  * [into] with this setting as it is in [from]. A few stay as they are: the lock, which changes only past an unlock; the
  * sidebar, which has a way back of its own; and the language, since a page put back into one that someone can't read
- * would leave them stranded.
+ * would leave them stranded; and what may be sent, which is an answer to a question and not a taste.
  */
 internal fun Setting.taken(from: AppSettings, into: AppSettings): AppSettings {
+    if (this == Setting.ShareUsage || this == Setting.ShareCrashes) return into
     onOff?.let { return it.turn(into, it.isOn(from)) }
     return when (this) {
         Setting.Theme -> into.copy(theme = from.theme)
@@ -144,6 +150,8 @@ internal fun Setting.taken(from: AppSettings, into: AppSettings): AppSettings {
         Setting.GlassKind -> into.copy(glass = from.glass)
         Setting.MotionPace -> into.copy(motionPace = from.motionPace)
         Setting.DockParts -> into.copy(dock = from.dock)
+        Setting.Shake -> into.copy(shake = from.shake)
+        Setting.TryBetas -> into.copy(updates = into.updates.copy(betas = from.updates.betas))
         else -> into
     }
 }

@@ -13,4 +13,12 @@ interface SharedReports {
 
     /** Whether this build has anywhere to send to. Without it nothing asks. */
     val offered: Boolean
+
+    /** How the app last broke, as it would be sent, while that waits for a yes; null when it didn't or was sent. */
+    val crash: StateFlow<String?>
+
+    /** Sends the reports that wait, because the person said so just now. */
+    suspend fun sendCrash(): Boolean
+
+    suspend fun dropCrash()
 }

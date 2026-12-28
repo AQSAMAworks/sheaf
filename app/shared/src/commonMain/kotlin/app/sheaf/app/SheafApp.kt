@@ -160,6 +160,15 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
+import app.sheaf.core.designsystem.LocalUsage
+import app.sheaf.core.model.Feature
+import app.sheaf.core.model.Hint
+import app.sheaf.core.service.FeedbackKind
+import app.sheaf.feature.notes.FeedbackScreen
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -339,8 +348,12 @@ internal fun SheafRoot(
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
             GlassWindow(Modifier.fillMaxSize()) {
                 AppLockGate(lock, on = current.appLock) {
-                    CompositionLocalProvider(LocalFrameWatch provides frames) {
-                        Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, media, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
+                    CompositionLocalProvider(LocalFrameWatch provides frames, LocalUsage provides notes) {
+                        val asked = remember { Channel<AppCommand>(Channel.BUFFERED) }
+                        val all = remember(commands) { merge(commands, asked.receiveAsFlow()) }
+                        Welcomed(notes, settings, current, slots, restore = { asked.trySend(AppCommand.RestoreBackup) }) {
+                            Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, media, pickMarkdownFiles, saveExport, all, version, start, keyShortcuts, sync, slots)
+                        }
                     }
                 }
                 if (showLaunchSplash && current.launchAnimation && !light) {
@@ -488,9 +501,20 @@ private fun Shell(
             pane.clearSelection()
         }
 
-        fun openSettings() {
-            route = route.openSettings()
+        fun openSettings(page: SettingsPage? = null) {
+            route = route.openSettings().copy(settingsPage = page?.name)
             scope.launch { drawer.close() }
+        }
+
+        val makers = slots.makers
+
+        fun writeFeedback(kind: FeedbackKind? = null, about: String? = null, picture: ByteArray? = null) {
+            val feedback = makers.feedback ?: return
+            scope.launch {
+                feedback.begin(picture, about, kind)
+                drawer.close()
+                route = route.writeFeedback()
+            }
         }
 
         fun manageFolders() {
@@ -595,7 +619,10 @@ private fun Shell(
                 fresh = fresh + id.value
                 when (kind) {
                     NewNoteKind.Text -> Unit
-                    NewNoteKind.Checklist -> startChecklist(notes, id)
+                    NewNoteKind.Checklist -> {
+                        startChecklist(notes, id)
+                        notes.did(Feature.NewChecklist)
+                    }
                     NewNoteKind.Drawing -> sketch = id.value
                 }
             }
@@ -604,13 +631,14 @@ private fun Shell(
         // A template's note is an ordinary one with its title already set, so it is never dropped as empty.
         fun fromTemplate(kind: NoteTemplateKind) {
             pane.choosingTemplate = false
-            startNote { notes.createFromTemplate(noteTemplate(kind, strings)) }
+            startNote { notes.createFromTemplate(noteTemplate(kind, strings)).also { notes.did(Feature.NewFromTemplate) } }
         }
 
         fun import() {
             val pick = pickMarkdownFiles ?: return run { pasting = true }
             scope.launch {
                 val files = pick() ?: return@launch
+                notes.did(Feature.ImportMarkdown)
                 val ids = files.filter { it.isNotBlank() }.map { notes.importMarkdown(it) }
                 if (ids.size == 1) open(ids.single()) else snackbar.showSnackbar(strings.importedCount(ids.size))
             }
@@ -626,6 +654,7 @@ private fun Shell(
                     if (withLocked && !lock.unlock(strings.unlockToExport)) return@launch
                     val all = notes.exportAllMarkdown(locked = withLocked)
                     val saved = runCatching { save(all) }.getOrDefault(false)
+                    if (saved) notes.did(Feature.ExportMarkdown)
                     snackbar.showSnackbar(
                         when {
                             !saved -> strings.exportFailed
@@ -653,6 +682,7 @@ private fun Shell(
                 AppCommand.NewChecklist -> newNote(NewNoteKind.Checklist)
                 AppCommand.Search -> search()
                 AppCommand.Settings -> openSettings()
+                is AppCommand.Feedback -> writeFeedback(picture = command.picture)
                 is AppCommand.OpenNote -> scope.launch {
                     // A reminder can outlast its note.
                     if (notes.summary(command.id).first() != null) {
@@ -674,6 +704,7 @@ private fun Shell(
         LaunchedEffect(sharedText) {
             if (sharedText.isNullOrBlank()) return@LaunchedEffect
             val id = notes.importMarkdown(sharedText)
+            notes.did(Feature.ShareIn)
             onSharedTextHandled()
             open(id)
         }
@@ -738,6 +769,17 @@ private fun Shell(
             else -> FramePlace.Library
         }
         SideEffect { frames?.place = place }
+        val openSummary by remember(route.openNote) { route.openNote?.let(notes::summary) ?: flowOf(null) }.collectAsState(initial = route.openNote?.let(notes::seenSummary))
+        // Until it is known whether a note is locked, it counts as if it were.
+        val secret = route.openNote != null && openSummary?.details?.locked != false
+        LaunchedEffect(place, secret) { slots.onPlace(place, secret) }
+        LaunchedEffect(route.view, route.map, pane.searching) {
+            when {
+                route.map -> notes.did(Feature.NoteMap)
+                route.view == ViewKey.Calendar -> notes.did(Feature.Calendar)
+                route.view == ViewKey.Todos -> notes.did(Feature.TodosView)
+            }
+        }
 
         // The test of smoothness uses the app by itself, then comes back to the page that started it.
         var walking by remember { mutableStateOf<Job?>(null) }
@@ -786,6 +828,7 @@ private fun Shell(
                 event.key == Key.Comma -> openSettings()
                 else -> return false
             }
+            notes.did(Feature.KeyboardShortcut)
             return true
         }
 
@@ -809,6 +852,33 @@ private fun Shell(
             return true
         }
 
+        fun learn() {
+            scope.launch { open(notes.createLearnNote(strings)) }
+        }
+
+        fun actOnHint(hint: Hint) {
+            when (hint) {
+                Hint.Templates -> pane.choosingTemplate = true
+                Hint.Backup -> openSettings(SettingsPage.Saving)
+                Hint.Shake -> writeFeedback()
+                else -> Unit
+            }
+        }
+        val news = homeCard(
+            notes,
+            settings,
+            change,
+            makers,
+            version,
+            HomeAsks(
+                onWrite = { writeFeedback() },
+                onThread = { route = route.writeFeedback(it) },
+                onHint = ::actOnHint,
+                onSupport = { openSettings(SettingsPage.About) },
+                say = { words -> scope.launch { snackbar.showSnackbar(words) } },
+            ),
+        )
+
         val listPane: @Composable (Modifier) -> Unit = { mod ->
             NotesPane(
                 notes = notes,
@@ -830,6 +900,7 @@ private fun Shell(
                 phone = layout == ShellLayout.Compact,
                 onImport = ::importDropped,
                 onManageFolders = ::manageFolders,
+                news = news,
                 map = if (mapped && layout == ShellLayout.Compact) PhoneMap(map, open = route.map || mapUnder, back = { mapBack }, onOpen = ::openMap, onClose = ::closeMap) else null,
             )
         }
@@ -873,6 +944,11 @@ private fun Shell(
                                 }
                             },
                         )
+                    }
+                }
+                is DetailKey.Feedback -> makers.feedback?.let { feedback ->
+                    EntryScope(stores, entry.key) {
+                        key(entry.thread) { FeedbackScreen(feedback, entry.thread, slots.pictures, snackbar, scope, onBack = ::leaveDetail, onSent = ::leaveDetail) }
                     }
                 }
                 DetailKey.Folders -> EntryScope(stores, entry.key) {
@@ -932,6 +1008,11 @@ private fun Shell(
                         onShareText = onShare,
                         figures = slots.figures,
                         onRebuildSearch = notes::rebuildSearch,
+                        makers = makers,
+                        onWrite = makers.feedback?.let { { kind, about -> writeFeedback(kind, about) } },
+                        onThread = { route = route.writeFeedback(it) },
+                        onLearn = ::learn,
+                        onImportKeep = backupFiles?.let { { backups.restore(it, fromKeep = true) } },
                     )
                 }
             }

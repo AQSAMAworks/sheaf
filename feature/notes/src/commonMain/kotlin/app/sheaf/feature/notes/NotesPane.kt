@@ -10,6 +10,9 @@ import kotlinx.datetime.yearMonth
 import kotlinx.datetime.LocalDate
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.designsystem.NoteTheme
+import app.sheaf.core.designsystem.LocalUsage
+import app.sheaf.core.model.Feature
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.animation.AnimatedVisibility
 import app.sheaf.core.designsystem.motion.animateDpAsState
@@ -270,6 +273,8 @@ fun NotesPane(
     onImport: ((List<String>) -> Unit)? = null,
     onManageFolders: (() -> Unit)? = null,
     map: PhoneMap? = null,
+    /** What Sheaf itself has to say, over all the notes. */
+    news: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val strings = SheafTheme.strings
     val paneScope = rememberCoroutineScope()
@@ -829,6 +834,7 @@ fun NotesPane(
                 val orderOf = remember(shownSections, carousel) {
                     shownSections.asSequence().flatMap { it.notes }.take(ARRIVING).withIndex().associate { (i, note) -> note.id to i + if (carousel) 2 else 0 }
                 }
+                val saying = news.takeIf { view == NoteView.All && list != null && !state.selecting && !state.searching && !arranging }
                 val cardWidth = 156.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                 if (gallery) {
                     LazyVerticalStaggeredGrid(
@@ -841,6 +847,7 @@ fun NotesPane(
                     ) {
                         fullLine("header") { Box(Modifier.bleed(Gutter)) { header(Gutter) } }
                         if (chips != null) fullLine("chips") { Box(Modifier.bleed(Gutter)) { chips() } }
+                        if (saying != null) fullLine("news") { saying(Modifier) }
                         if (leadIn != null) fullLine("lead-in") { Box(Modifier.bleed(Gutter)) { leadIn() } }
                         if (empty) fullLine("empty") { emptyContent() }
                         state.arrangement.arranged(shownSections).forEach { section ->
@@ -858,6 +865,7 @@ fun NotesPane(
                     ) {
                         item(key = "header", contentType = "header") { header(Gutter) }
                         if (chips != null) item(key = "chips", contentType = "chips") { chips() }
+                        if (saying != null) item(key = "news", contentType = "news") { saying(movingItem().padding(horizontal = Gutter)) }
                         if (leadIn != null) item(key = "lead-in", contentType = "lead-in") { leadIn() }
                         if (trash && !empty) {
                             item(key = "retention") {
@@ -1849,6 +1857,13 @@ private fun SearchResults(
         } else {
             hits.filter { hit -> (allowed == null || hit.id in allowed) && period.let { it == null || inPeriod(hit.updatedAt, it, now, zone) } }
         }
+    }
+    val usage = LocalUsage.current
+    LaunchedEffect(settled) {
+        if (settled.isBlank() || trash) return@LaunchedEffect
+        // Once it is what they looked for, and not on the way there.
+        delay(1_500)
+        usage.did(if (hits.isEmpty()) Feature.SearchEmpty else Feature.SearchFound)
     }
     // The index stopped at its limit, so there may be more than it gave back.
     val capped = !trash && hits.size >= limit

@@ -64,6 +64,11 @@
                 <data android:mimeType="text/x-markdown" />
             </intent-filter>
         </activity>
+        <!-- What comes up when the app broke at its start three times running: the notes can be saved from it. -->
+        <activity
+            android:name=".RescueActivity"
+            android:excludeFromRecents="true"
+            android:exported="false" />
         <!-- One launcher entry for each app icon (AppIcon), each with the launcher shortcuts: new note, new checklist,
              search. Exactly one is on at a time: LauncherIcon turns on the one picked in settings and the rest off.
              Never rename or remove an entry that has shipped: on a phone where it is the one turned on, the update
@@ -707,6 +712,18 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
+        </receiver>
+        <!-- The home screen's widget. Only the system may ask for it. -->
+        <receiver
+            android:name=".NotesWidget"
+            android:exported="false"
+            android:label="@string/widget_notes">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/notes_widget" />
         </receiver>
         <!-- Hands an exported note (a PDF, a picture or a recording) to the app it is shared with, read-only, for that
              share, and lends the camera app a file to put a photo in. -->

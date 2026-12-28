@@ -7,16 +7,19 @@ package app.sheaf.core.model
  */
 enum class Feature {
     NewNote, NewChecklist, NewFromTemplate, OpenNote, Typed, KeyboardShortcut,
-    TickTodo, Pin, MoveToFolder, NewFolder, Trash, Restore, Duplicate, SelectMany, Arrange, SwipeRow,
-    SearchFound, SearchEmpty, Calendar, TodosView, NoteMap, Gallery,
-    Picture, Photo, Recording, Place, Drawing, Ink, Table, NoteLink, Sum, Cover, NoteLook, Reminder, LockNote,
-    ExportPdf, ExportPicture, ExportMarkdown, Backup, RestoreBackup, ImportKeep, ImportMarkdown, ShareIn, Sync,
-    Widget, Shake, Feedback, Thanks, UpdateInstalled, WhatsNew,
+    TickTodo, Pin, MoveToFolder, NewFolder, Trash, Restore, Duplicate, SelectMany, Arrange,
+    SearchFound, SearchEmpty, Calendar, TodosView, NoteMap,
+    Picture, Recording, Place, Drawing, Ink, Table, NoteLink, Cover, NoteLook, Reminder, LockNote,
+    ExportPdf, ExportPicture, ExportMarkdown, Backup, RestoreBackup, ImportKeep, ImportMarkdown, ShareIn,
+    Widget, Shake, Feedback, Thanks, WhatsNew,
 }
 
 /** Hears what is done in the app. What it makes of that, if anything, is up to the person ([Sharing]). */
 fun interface Usage {
     fun did(feature: Feature)
+
+    /** A note was asked for, and could be read after [ms]. */
+    fun opened(ms: Long) = Unit
 
     companion object {
         val None = Usage { }
@@ -39,3 +42,16 @@ data class UpdatePlan(
     /** Install what was downloaded by itself while the app is out of sight, where Android allows it. */
     val byItself: Boolean = true,
 )
+
+/** Something worth knowing about the app, told once, at a moment it is of use. In the order they are told. */
+enum class Hint { Swipe, Templates, SelectMany, Backup, Sums, NoteLook, Shake }
+
+/** A line of the note that shows Sheaf by being used, and what ticks it. */
+enum class LearnStep(val by: Feature?) {
+    Write(Feature.NewNote),
+    Tick(null),
+    Pin(Feature.Pin),
+    Picture(Feature.Picture),
+    Search(Feature.SearchFound),
+    Folder(Feature.MoveToFolder),
+}

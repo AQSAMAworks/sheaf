@@ -18,6 +18,20 @@ val prepared = properties("version.properties")
 /** Where the app's own services are; nothing in it is a secret. */
 val services = properties("services.properties")
 
+/** What [language] says is new in the prepared version; empty before there is one. */
+fun news(language: String): String = rootProject.layout.projectDirectory.file("fastlane/metadata/android/$language/changelogs/${prepared["code"]}.txt")
+    .let { providers.fileContents(it).asText.orNull.orEmpty().trim() }
+
+/** [text] as Java writes it, with every letter it couldn't hold in its own file spelled out. */
+fun literal(text: String): String = text.map { c ->
+    when {
+        c == '"' || c == '\\' -> "\\$c"
+        c == '\n' -> "\\n"
+        c.code in 32..126 -> "$c"
+        else -> "\\u%04x".format(c.code)
+    }
+}.joinToString("", "\"", "\"")
+
 android {
     namespace = "app.sheaf.android"
     compileSdk {
@@ -34,6 +48,10 @@ android {
             buildConfigField("String", it.replace('.', '_').uppercase(), "\"${services[it].orEmpty()}\"")
         }
         buildConfigField("String", "GOOGLE_CLIENT", "\"${services["google.client"].orEmpty()}\"")
+        // What is new in the version that was prepared, in the words that stand on F-Droid's page of it.
+        mapOf("NEWS_EN" to "en-US", "NEWS_AR" to "ar").forEach { (field, language) ->
+            buildConfigField("String", field, literal(news(language)))
+        }
     }
 
     // A shared, public key for builds anyone can make, so a newer preview installs over an older one and keeps
@@ -70,6 +88,9 @@ android {
             applicationId = "io.github.aqsama.sheaf"
             signingConfig = signingConfigs.getByName("preview")
             buildConfigField("String", "GOOGLE_CLIENT", "\"${services["google.client.preview"].orEmpty()}\"")
+            // It is of no version yet.
+            buildConfigField("String", "NEWS_EN", "\"\"")
+            buildConfigField("String", "NEWS_AR", "\"\"")
             isDefault = true
         }
         // The releases page. It can update itself.
@@ -97,6 +118,9 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // What a copy that doesn't update itself has in the place of src/github's updater.
+    listOf("preview", "fdroid").forEach { sourceSets.named(it) { kotlin.directories.add("src/others/kotlin") } }
 
     // The app icons are drawn once, where settings and the desktop window read them too.
     sourceSets.named("main") {
@@ -229,4 +253,5 @@ androidComponents {
 dependencies {
     implementation(projects.app.shared)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.kotlinx.serialization.json)
 }

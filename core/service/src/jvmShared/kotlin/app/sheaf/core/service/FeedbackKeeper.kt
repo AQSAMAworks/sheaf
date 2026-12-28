@@ -132,7 +132,7 @@ class FeedbackKeeper internal constructor(
 
     private fun KeptThread.shown() = FeedbackThread(
         id, kind.kind(), text, at, status.status() ?: FeedbackStatus.Sent, picture?.let(::path),
-        replies.map { FeedbackReply(it.id, it.text, it.at, it.mine) }, unread,
+        replies.map { FeedbackReply(it.id, it.text, it.at, it.mine) }, unread, about,
     )
 
     override suspend fun begin(picture: ByteArray?, about: String?, kind: FeedbackKind?) {
@@ -174,7 +174,8 @@ class FeedbackKeeper internal constructor(
     override suspend fun send(): Boolean {
         var made: KeptThread? = null
         change { k ->
-            val draft = k.draft?.takeIf { it.text.isNotBlank() || it.picture != null } ?: return@change k
+            // Thanks need no words.
+            val draft = k.draft?.takeIf { it.text.isNotBlank() || it.picture != null || it.kind == FeedbackKind.Thanks.name } ?: return@change k
             val thread = KeptThread(random(16), random(32), draft.kind, draft.text.trim(), now(), draft.about, picture = draft.picture)
             made = thread
             k.copy(threads = k.threads + thread, draft = null)
