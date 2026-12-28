@@ -62,8 +62,19 @@ jobs:
           sdk: platforms;android-37.2
           fonts: true
 
+      - name: Name the build
+        if: steps.plan.outputs.check == 'true'
+        id: name
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 -B scripts/ship.py name --pull "$PR"
+
       - name: Build, lint and test
         if: steps.plan.outputs.check == 'true'
+        env:
+          VERSION: ${{ steps.name.outputs.version }}
+          CODE: ${{ steps.name.outputs.code }}
+          PULL: ${{ steps.name.outputs.pull }}
         run: scripts/ci.sh
 
       - name: Report
@@ -74,14 +85,11 @@ jobs:
         if: steps.plan.outputs.check == 'true'
         id: apk
         env:
-          PR: ${{ github.event.pull_request.number }}
-          REF: ${{ github.ref_name }}
+          VERSION: ${{ steps.name.outputs.version }}
         run: |
-          label="${PR:+pr-$PR}"
-          label=$(printf '%s' "${label:-$REF}" | tr -c 'A-Za-z0-9._-' '-')
-          name="sheaf-release-$label-$(git rev-parse --short HEAD).apk"
+          name="Sheaf-$VERSION-android-arm64.apk"
           rm -rf out && mkdir out
-          cp app/android/build/outputs/apk/release/*.apk "out/$name"
+          cp app/android/build/outputs/apk/preview/release/*.apk "out/$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
       - name: Link the APK
@@ -91,7 +99,7 @@ jobs:
           APK: ${{ steps.apk.outputs.name }}
         run: |
           python3 -B scripts/artifacts.py put apk "out/$APK"
-          echo "For arm64-v8a. Installs over earlier previews and keeps your notes." >> "$GITHUB_STEP_SUMMARY"
+          echo "Sheaf Preview, for arm64. It installs over earlier previews and keeps their notes; the official Sheaf beside it is another app, with notes of its own." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the reports of what failed
         if: failure() && steps.plan.outputs.check == 'true'

@@ -732,6 +732,12 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_sheaf_core_checksum_func_raise_fault(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_func_take_fault(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_func_watch_faults(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_details(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_set_details(
@@ -1221,6 +1227,12 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sheaf_core_fn_method_notestore_seen_files(`ptr`: Long,`remote`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_func_raise_fault(uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_func_take_fault(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_func_watch_faults(uniffi_out_err: Pointer, 
+    ): Unit
     external fun ffi_sheaf_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sheaf_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -8563,4 +8575,41 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         }
     }
 }
+        /**
+         * Breaks on purpose, to try that a fault in the core is caught and reported.
+         */ fun `raiseFault`()
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_func_raise_fault(
+    
+        _status)
+}
+    
+    
+
+        /**
+         * Where the last call from this thread broke, told once.
+         */ fun `takeFault`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_func_take_fault(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Starts noting where the core breaks, and stops it from printing what the panic says.
+         */ fun `watchFaults`()
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_func_watch_faults(
+    
+        _status)
+}
+    
+    
+
 

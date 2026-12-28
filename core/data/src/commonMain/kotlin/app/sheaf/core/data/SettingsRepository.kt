@@ -17,12 +17,14 @@ import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.PaperStyle
 import app.sheaf.core.model.SaveTo
+import app.sheaf.core.model.Sharing
 import app.sheaf.core.model.SidebarLayout
 import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.SyncSettings
 import app.sheaf.core.model.TextSize
 import app.sheaf.core.model.ThemeMode
 import app.sheaf.core.model.TimeFormat
+import app.sheaf.core.model.UpdatePlan
 import app.sheaf.core.model.WeekStart
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -157,6 +159,19 @@ internal object SettingsCodec {
             "backupKeep" to backups.keep.toString(),
             "backupFolder" to backups.folder.orEmpty(),
             "backupFailed" to backups.failed.toString(),
+            "shareUsage" to sharing.usage?.toString().orEmpty(),
+            "shareCrashes" to sharing.crashes?.toString().orEmpty(),
+            "updateCheck" to updates.check.toString(),
+            "updateBetas" to updates.betas?.toString().orEmpty(),
+            "updateByItself" to updates.byItself.toString(),
+            "shake" to shake?.toString().orEmpty(),
+            "developer" to developer.toString(),
+            "welcomed" to welcomed.toString(),
+            "hints" to hints.joinToString(" "),
+            "lastHint" to (lastHint?.toString() ?: ""),
+            "since" to (since?.toString() ?: ""),
+            "supportAsked" to supportAsked.toString(),
+            "newsSeen" to newsSeen.toString(),
         )
     }
 
@@ -236,6 +251,20 @@ internal object SettingsCodec {
                 folder = stored["backupFolder"]?.ifEmpty { null },
                 failed = flag("backupFailed", defaults.backups.failed),
             ),
+            sharing = Sharing(stored["shareUsage"]?.toBooleanStrictOrNull(), stored["shareCrashes"]?.toBooleanStrictOrNull()),
+            updates = UpdatePlan(
+                check = flag("updateCheck", defaults.updates.check),
+                betas = stored["updateBetas"]?.toBooleanStrictOrNull(),
+                byItself = flag("updateByItself", defaults.updates.byItself),
+            ),
+            shake = stored["shake"]?.toBooleanStrictOrNull(),
+            developer = flag("developer", defaults.developer),
+            welcomed = flag("welcomed", defaults.welcomed),
+            hints = stored["hints"]?.split(' ')?.filterTo(LinkedHashSet()) { it.isNotEmpty() } ?: defaults.hints,
+            lastHint = stored["lastHint"]?.toLongOrNull(),
+            since = stored["since"]?.toLongOrNull(),
+            supportAsked = flag("supportAsked", defaults.supportAsked),
+            newsSeen = stored["newsSeen"]?.toLongOrNull() ?: defaults.newsSeen,
         )
     }
 

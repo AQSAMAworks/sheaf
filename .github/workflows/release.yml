@@ -1,19 +1,23 @@
 name: Release
 run-name: >-
-  ${{ inputs.publish && format('Release {0}', inputs.version) || format('Build {0}', inputs.source || 'main') }}
+  ${{ (inputs.publish || github.event_name == 'push') && 'Release' || format('Build {0}', inputs.source || 'main') }}
 
-# Builds, signs and, when asked, publishes the app. Start it with `scripts/ship.py build` or `scripts/ship.py release`,
-# or from the Actions tab. The inputs are the same in sheaf, curiosity and FAndroidTerminal; docs/RELEASING.md explains.
+# Builds, signs and, when asked, publishes the app. Merging the pull request of "Prepare release" starts it; so do
+# `scripts/ship.py build` and the Actions tab. docs/RELEASING.md explains.
 
 on:
+  # The version changed on main: that is a release. One that is out already is passed over.
+  push:
+    branches: [main]
+    paths: [version.properties]
   workflow_dispatch:
     inputs:
       source:
         description: What to build - a branch, tag, commit or pull request number
         default: main
       version:
-        description: patch, minor, major, beta, or an exact version such as 1.4.0-beta.1
-        default: patch
+        description: What a build that is no release leads up to, such as 1.4.0 (a release takes version.properties)
+        default: ""
       publish:
         description: Publish it as a GitHub release (merged commits only)
         type: boolean
@@ -38,8 +42,11 @@ permissions:
   id-token: write # Shows scripts/artifacts.py's store which run this is.
   pull-requests: read
 
+env:
+  PUBLISH: ${{ inputs.publish || github.event_name == 'push' }}
+
 concurrency:
-  group: release-${{ inputs.publish && 'publish' || format('{0}-{1}', inputs.source, inputs.abis) }}
+  group: release-${{ (inputs.publish || github.event_name == 'push') && 'publish' || format('{0}-{1}', inputs.source, inputs.abis) }}
   cancel-in-progress: false
 
 jobs:
@@ -57,6 +64,7 @@ jobs:
       code: ${{ steps.build.outputs.code }}
       marker: ${{ steps.what.outputs.marker }}-${{ steps.plan.outputs.fingerprint }}
       reuse: ${{ steps.reuse.outputs.run }}
+      skip: ${{ steps.what.outputs.skip }}
     steps:
       # CI's disk, still warm from its last build. Nothing is written back, so CI never sees what is built here.
       - name: Mount the warm workspace
@@ -82,9 +90,8 @@ jobs:
         id: what
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE: ${{ inputs.source || 'main' }}
+          SOURCE: ${{ github.event_name == 'push' && github.sha || inputs.source || 'main' }}
           VERSION: ${{ inputs.version }}
-          PUBLISH: ${{ inputs.publish }}
           ABIS: ${{ inputs.abis }}
           BUNDLE: ${{ inputs.bundle }}
         run: |
@@ -103,21 +110,23 @@ jobs:
           ref: ${{ steps.what.outputs.commit }}
           clean: false
           persist-credentials: false
+        if: steps.what.outputs.skip != 'true'
 
       - name: Were these files built before?
         id: plan
+        if: steps.what.outputs.skip != 'true'
         run: python3 -B .ci/tools/scripts/ship.py plan "${{ steps.what.outputs.marker }}"
 
       - name: Then sign nothing anew
         id: reuse
-        if: ${{ !inputs.publish }}
+        if: ${{ env.PUBLISH != 'true' && steps.what.outputs.skip != 'true' }}
         env:
           OUTPUTS: ${{ toJSON(steps.plan.outputs) }}
           MARKER: ${{ steps.what.outputs.marker }}
         run: echo "run=$(jq -r --arg key "$MARKER-run" '.[$key] // ""' <<< "$OUTPUTS")" >> "$GITHUB_OUTPUT"
 
       - uses: ./.ci/tools/.github/actions/setup
-        if: steps.reuse.outputs.run == ''
+        if: ${{ steps.what.outputs.skip != 'true' && steps.reuse.outputs.run == '' }}
         with:
           java: 21
           rust: .
@@ -126,28 +135,27 @@ jobs:
 
       - name: Build
         id: build
-        if: steps.reuse.outputs.run == ''
+        if: ${{ steps.what.outputs.skip != 'true' && steps.reuse.outputs.run == '' }}
         env:
           NAME: ${{ steps.what.outputs.name }}
           VERSION: ${{ steps.what.outputs.version }}
           CODE: ${{ steps.what.outputs.code }}
-          PULL: ${{ steps.what.outputs.pull }}
+          PULL: ${{ steps.what.outputs.pull || steps.what.outputs.merged }}
           PREVIEW: ${{ steps.what.outputs.preview }}
           ABIS: ${{ inputs.abis }}
-          PUBLISH: ${{ inputs.publish || false }}
           BUNDLE: ${{ inputs.bundle || false }}
         run: .ci/tools/scripts/build-release.sh
 
       - name: Hand it to the job that signs
-        if: steps.reuse.outputs.run == ''
+        if: ${{ steps.what.outputs.skip != 'true' && steps.reuse.outputs.run == '' }}
         run: python3 -B .ci/tools/scripts/artifacts.py put unsigned out/unsigned --hours 6 --quiet
 
       # What turns a crash report of this build back into names.
       - name: Keep the mapping
-        if: steps.reuse.outputs.run == ''
+        if: ${{ steps.what.outputs.skip != 'true' && steps.reuse.outputs.run == '' }}
         env:
           NAME: ${{ steps.what.outputs.name }}
-          HOURS: ${{ inputs.publish && 2160 || 24 }}
+          HOURS: ${{ env.PUBLISH == 'true' && 2160 || 24 }}
         run: python3 -B .ci/tools/scripts/artifacts.py put "mapping-$NAME" out/mapping.txt --hours "$HOURS" --optional --quiet
 
       # The last step before the action that mounted the disk saves it.
@@ -161,8 +169,9 @@ jobs:
 
   # Apart from the build, so that no code of the app or its build ever runs beside the signing key.
   sign:
-    name: ${{ inputs.publish && 'Sign and publish' || 'Sign' }}
+    name: ${{ (inputs.publish || github.event_name == 'push') && 'Sign and publish' || 'Sign' }}
     needs: build
+    if: needs.build.outputs.skip != 'true'
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
     timeout-minutes: 10
     permissions:
@@ -205,15 +214,15 @@ jobs:
 
       - name: Keep and link it
         id: upload
-        continue-on-error: ${{ inputs.publish || false }} # A release carries its own files.
+        continue-on-error: ${{ env.PUBLISH == 'true' }} # A release carries its own files.
         env:
-          HOURS: ${{ inputs.publish && 336 || 24 }} # Previews are gone after a day.
+          HOURS: ${{ env.PUBLISH == 'true' && 336 || 24 }} # Previews are gone after a day.
         run: |
           python3 -B scripts/artifacts.py put "release-$NAME" out/signed/*.apk out/signed/*.aab out/signed/SHA256SUMS --hours "$HOURS"
           [ -z "$REUSE" ] || echo "Built before from the same files, in run ${REUSE%%/*}." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish
-        if: inputs.publish
+        if: env.PUBLISH == 'true'
         env:
           TAG: ${{ needs.build.outputs.tag }}
           COMMIT: ${{ needs.build.outputs.commit }}
@@ -225,8 +234,36 @@ jobs:
           python3 -B scripts/ship.py publish out/signed --tag "$TAG" --commit "$COMMIT" --code "$CODE" \
             --notes "$NOTES" "${draft[@]}"
 
+      # Crash reports come in with the short names R8 gave; this is what turns them back. Without the secret it is
+      # left out, and the mappings stay with the release.
+      - name: Give the crash reports their names back
+        if: env.PUBLISH == 'true'
+        continue-on-error: true
+        env:
+          HOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+          HOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+          HOG_HOST: https://eu.posthog.com
+          HOG_NO_TELEMETRY: "1"
+          CODE: ${{ needs.build.outputs.code }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          [ -n "$HOG_PERSONAL_API_KEY" ] || exit 0
+          for file in out/signed/*mapping.txt.gz; do
+            case "$file" in *fdroid*) from=fdroid;; *) from=github;; esac
+            gunzip -c "$file" > "mapping-$from.txt"
+            npx --yes hog@1.3.4 error-tracking upload "mapping-$from.txt" --kind proguard --map-id "$CODE-$from" \
+              --release-name sheaf --release-version "$VERSION"
+          done
+
+      # Copies that are installed hear of it. A stable version starts with a few of them; "Push update" does the rest.
+      - name: Offer it to installed copies
+        if: ${{ env.PUBLISH == 'true' && !inputs.draft }}
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: python3 -B scripts/ship.py announce "$TAG" --rollout "$([[ "$TAG" == *-* ]] && echo 100 || echo 20)"
+
       - name: Remember what was built
-        if: ${{ !inputs.publish }}
+        if: ${{ env.PUBLISH != 'true' }}
         continue-on-error: true
         env:
           MARKER: ${{ needs.build.outputs.marker }}

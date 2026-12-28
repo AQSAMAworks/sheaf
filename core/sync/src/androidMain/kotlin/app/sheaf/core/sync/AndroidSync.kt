@@ -20,11 +20,15 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Sync on Android. Its own files are where neither a backup nor a move to a new phone looks for them. */
-class AndroidSyncPlatform(private val context: Context) : SyncPlatform() {
+/**
+ * Sync on Android. Its own files are where neither a backup nor a move to a new phone looks for them.
+ *
+ * @param googleClient the id Google gave this app, which goes by its application id and key; empty where there is none.
+ */
+class AndroidSyncPlatform(private val context: Context, googleClient: String = "") : SyncPlatform() {
     override val directory = File(context.noBackupFilesDir, "sync")
     override val secrets: SecretStore = KeystoreSecrets(File(directory, "secrets"))
-    override val driveClient = DriveClients.ANDROID_ID.takeIf { it.isNotEmpty() }?.let { DriveClient(it) }
+    override val driveClient = googleClient.takeIf { it.isNotEmpty() }?.let { DriveClient(it) }
     override val browser: SignInBrowser = RedirectBrowser(context)
 
     /** Shows the system's folder picker. The activity on screen sets it, since only an activity can. */

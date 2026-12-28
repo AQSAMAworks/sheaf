@@ -5,7 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
 /** A sync can't go on. The message is only the kind of [problem]: never an address, a name or a password. */
-internal class SyncException(val problem: SyncProblem, val host: String? = null, cause: Throwable? = null) : Exception(problem.name, cause)
+class SyncException(val problem: SyncProblem, val host: String? = null, cause: Throwable? = null) : Exception(problem.name, cause)
 
 /**
  * A file on the remote. [path] counts from Sheaf's own folder there ("notes/…"). [tag] changes whenever the content

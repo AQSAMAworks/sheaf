@@ -3,15 +3,25 @@ name = "Sheaf"
 
 [ci]
 # Files that cannot change a build or a test. Everything else counts towards "these files already passed".
-ignore = ["*.md", "LICENSE", "renovate.json", "docs/*", "design/*", "reference/*", "agent-skills/*", ".agents/*", ".claude/*"]
+ignore = ["*.md", "fastlane/*/images/*", "LICENSE", "renovate.json", "docs/*", "design/*", "reference/*", "agent-skills/*", ".agents/*", ".claude/*"]
 
 [release]
 first_version = "0.1.0"
+# The version and its code are kept in a file, where F-Droid finds them; "Prepare release" changes it.
+version_file = "version.properties"
+# What is new in each version, by its code: for the releases page, the app and F-Droid alike.
+changelogs = "fastlane/metadata/android"
+# The branch installed copies ask about new versions.
+updates_branch = "updates"
+# Builds that are no release are an app of their own, "Sheaf Preview", which lives beside the real one.
+package = "io.github.aqsamaworks.sheaf"
+preview_package = "io.github.aqsama.sheaf"
+# The SHA-256 of the release certificate, once there is one (docs/RELEASING.md). Nothing signed otherwise is published.
+# certificate = "…"
 
-# A public key, kept in the repository so that anyone's build installs over any other. Releases use it too until the
-# ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets are set.
+# A public key, kept in the repository so that anyone's preview installs over any other. Never a release: without the
+# ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets none is made.
 [release.preview_key]
 file = "app/android/preview.keystore"
 password = "sheaf-preview"
 alias = "preview"
-released = true

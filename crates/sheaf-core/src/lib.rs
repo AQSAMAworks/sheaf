@@ -14,6 +14,7 @@ mod digest;
 mod doc;
 mod drawing;
 mod error;
+mod fault;
 mod ink;
 mod links;
 mod map;
@@ -34,6 +35,7 @@ pub use drawing::{
     CANVAS_WIDTH, InkColor, InkTool, MAX_HEIGHT, MIN_HEIGHT, Stroke, drawing_height,
 };
 pub use error::SheafError;
+pub use fault::{raise_fault, take_fault, watch_faults};
 pub use ink::InkOnBlock;
 pub use links::Backlink;
 pub use map::{MapLink, PlacedLink, RelatedBy, RelatedNotes};

@@ -29,9 +29,12 @@ rust() {
 (rust) > .ci/rust.log 2>&1 &
 rust=$!
 
+# The preview is what a phone gets from here; the two official builds are compiled, shrunk and linted all the same.
 ./gradlew --continue --stacktrace --profile -Psheaf.androidAbis=arm64-v8a \
-  :app:android:assembleDebug :app:android:lint :app:android:test \
-  :app:android:assembleRelease compileCommonMainKotlinMetadata -x lintVitalRelease \
+  ${VERSION:+-Psheaf.versionName="$VERSION" -Psheaf.versionCode="$CODE" -Psheaf.pull="$PULL"} \
+  :app:android:assemblePreviewDebug :app:android:lint :app:android:test :app:android:assemblePreviewRelease \
+  :app:android:assembleGithubRelease :app:android:assembleFdroidRelease compileCommonMainKotlinMetadata \
+  -x lintVitalPreviewRelease -x lintVitalGithubRelease -x lintVitalFdroidRelease \
   jvmTest allTests :app:desktop:build
 gradle=$?
 

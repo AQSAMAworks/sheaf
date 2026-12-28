@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The rules of ship.py that a wrong release would come from. The same file in sheaf, curiosity and FAndroidTerminal."""
+import base64
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ship  # noqa: E402
 
 COMMIT = "a" * 40
+NOON = 1_798_459_200  # 28 December 2026, 12:00 UTC
 
 
 def order(version):
@@ -31,6 +33,11 @@ class Versions(unittest.TestCase):
             ("minor", ["v1.9.0", "v1.10.0"], "1.11.0"),
             ("patch", ["v1.2.3", "nightly", "v2-old"], "1.2.4"),
             ("v3.0.0-rc.1", ["v1.2.3"], "3.0.0-rc.1"),
+            ("minor-beta", [], "0.1.0-beta.1"),
+            ("minor-beta", ["v1.2.3"], "1.3.0-beta.1"),
+            ("minor-beta", ["v1.2.3", "v1.3.0-beta.1"], "1.3.0-beta.2"),
+            ("minor-beta", ["v1.2.3", "v1.2.4-beta.7"], "1.3.0-beta.1"),
+            ("major-beta", ["v1.2.3", "v1.3.0-beta.1"], "2.0.0-beta.1"),
         ]:
             with self.subTest(asked=asked, tags=tags):
                 self.assertEqual(expected, ship.next_version(asked, tags, "0.1.0"))
@@ -48,20 +55,25 @@ class Versions(unittest.TestCase):
 class Resolving(unittest.TestCase):
     """`resolve`, with GitHub's answers made up."""
 
-    def resolve(self, source="main", version="patch", publish=False, tags=(), status="identical", head="me/app"):
+    def resolve(self, source="main", version="patch", publish=False, tags=(), status="identical", head="me/app",
+                kept=None, release=None):
         answers = {
             "repos/me/app/pulls/12": {"head": {"sha": COMMIT, "repo": {"full_name": head}}},
             f"repos/me/app/commits/{source}": {"sha": COMMIT},
             f"repos/me/app/compare/main...{COMMIT}": {"status": status},
             "repos/me/app/git/matching-refs/tags/v": [{"ref": f"refs/tags/{tag}"} for tag in tags],
+            f"repos/me/app/commits/{COMMIT}/pulls": [{"number": 40, "merged_at": "2026-12-27T20:24:22Z"}],
+            f"repos/me/app/contents/version.properties?ref={COMMIT}":
+                kept and {"content": base64.b64encode(kept.encode()).decode()},
         }
         given = {}
         arguments = mock.Mock(source=source, version=version, publish=publish)
-        settings = {"name": "App", "release": {"first_version": "0.1.0"}}
+        settings = {"name": "App", "release": {"first_version": "0.1.0", **(release or {})}}
         with mock.patch.dict("os.environ", {"GITHUB_REPOSITORY": "me/app"}), \
                 mock.patch.object(ship, "api", lambda path, *_, **__: answers[path]), \
                 mock.patch.object(ship, "config", lambda: settings), \
                 mock.patch.object(ship, "summary"), \
+                mock.patch.object(ship.time, "time", lambda: NOON), \
                 mock.patch.object(ship, "emit", lambda **values: given.update(values)):
             ship.command_resolve(arguments)
         return given
@@ -88,7 +100,78 @@ class Resolving(unittest.TestCase):
                 self.resolve(**source)
 
     def test_the_version_code_is_one_android_takes_and_above_earlier_ones(self):
-        self.assertTrue(3_000_000 < self.resolve()["code"] < 2_100_000_000)
+        self.assertEqual(261228360, self.resolve()["code"])
+        # Codes were once minutes since 2020, and Android takes none above 2,100,000,000.
+        self.assertTrue(3_700_000 < ship.version_code(NOON) < ship.version_code(NOON + 120) < ship.version_code(NOON + 86_400))
+        self.assertLess(ship.version_code(4_102_444_799), 2_100_000_000)
+
+    def test_a_build_says_its_day_and_its_pull_request(self):
+        self.assertEqual("0.1.0-dev.20261228.pr40", self.resolve()["version"])
+        self.assertEqual("0.1.0-pr12.20261228", self.resolve(source="12")["version"])
+        kept = {"release": {"version_file": "version.properties"}}
+        self.assertEqual("0.2.0-dev.20261228.pr40", self.resolve(kept="name=0.2.0-beta.3\ncode=261228000", **kept)["version"])
+        self.assertEqual("0.1.0-dev.20261228.pr40", self.resolve(kept="name=0.0.0\ncode=0", **kept)["version"])
+
+    def test_a_kept_version_is_released_once_and_as_it_was_prepared(self):
+        kept = {"publish": True, "release": {"version_file": "version.properties"}}
+        given = self.resolve(kept="# why\nname=0.2.0-beta.3\ncode=261227001\n", tags=["v0.2.0-beta.2"], **kept)
+        self.assertEqual(("0.2.0-beta.3", 261227001, False), (given["version"], given["code"], given["skip"]))
+        for nothing in ({"kept": "name=0.0.0\ncode=0"}, {"kept": "name=0.2.0\ncode=1", "tags": ["v0.2.0"]}):
+            with self.subTest(nothing=nothing):
+                self.assertTrue(self.resolve(**nothing, **kept)["skip"])
+        with self.assertRaises(SystemExit):
+            self.resolve(kept="name=soon\ncode=1", **kept)
+
+    def test_with_an_app_for_previews_only_releases_get_the_release_key(self):
+        apart = {"release": {"preview_package": "app.preview", "version_file": "version.properties"}, "kept": "name=1.0.0\ncode=5"}
+        self.assertTrue(self.resolve(**apart)["preview"])
+        self.assertFalse(self.resolve(publish=True, **apart)["preview"])
+
+
+class Announcing(unittest.TestCase):
+    RELEASE = {
+        "tag_name": "v0.2.0", "published_at": "2026-12-28T12:00:00Z", "body": "New\n<!-- version-code: 261228360 -->",
+        "assets": [{"name": name, "size": 5, "browser_download_url": f"https://github.com/me/app/{name}", "digest": digest}
+                   for name, digest in [("App-0.2.0-android-arm64-v8a.apk", "sha256:" + "b" * 64),
+                                        ("App-0.2.0-android-universal.apk", "sha256:" + "c" * 64),
+                                        ("App-0.2.0-fdroid.apk", "sha256:" + "d" * 64), ("SHA256SUMS", None)]],
+    }
+
+    def test_offers_what_was_published(self):
+        told = ship.update_of(self.RELEASE, {"en": "Faster", "ar": ""}, 25)
+        self.assertEqual({"arm64-v8a", "universal"}, set(told["files"]))
+        self.assertEqual("b" * 64, told["files"]["arm64-v8a"]["sha256"])
+        self.assertEqual((261228360, 25, {"en": "Faster"}), (told["code"], told["rollout"], told["notes"]))
+
+    def test_offers_nothing_without_a_code_or_a_digest(self):
+        for wrong in ({"body": "New"}, {"assets": [{**self.RELEASE["assets"][0], "digest": None}]}):
+            with self.subTest(wrong=wrong), self.assertRaises(SystemExit):
+                ship.update_of({**self.RELEASE, **wrong}, {}, 100)
+
+    def test_what_is_new_fits_a_store(self):
+        text = ship.bullets([f"Change number {i} of many" for i in range(60)])
+        self.assertLessEqual(len(text), 500)
+        self.assertTrue(text.startswith("- Change number 0 of many\n- "))
+
+
+class Preparing(unittest.TestCase):
+    def test_writes_the_version_and_the_words(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "version.properties").write_text("# why\nname=0.0.0\ncode=0\n")
+            settings = {"name": "App", "release": {"first_version": "0.1.0", "version_file": "version.properties", "changelogs": "words"}}
+            with mock.patch.object(ship, "ROOT", root), mock.patch.object(ship, "config", lambda: settings), \
+                    mock.patch.object(ship, "tags_of", lambda _: []), mock.patch.object(ship, "summary") as said, \
+                    mock.patch.object(ship, "output", lambda *_, **__: "Add a map (#41)\nFix a crash (#40)"), \
+                    mock.patch.object(ship, "emit"), mock.patch.object(ship.time, "time", lambda: NOON), \
+                    mock.patch.dict("os.environ", {"GITHUB_REPOSITORY": "me/app"}):
+                ship.command_prepare(mock.Mock(version="beta", notes="", notes_ar="خريطة"))
+                with self.assertRaises(SystemExit):
+                    ship.command_prepare(mock.Mock(version="beta", notes="x" * 501, notes_ar=""))
+            self.assertEqual("# why\nname=0.1.0-beta.1\ncode=261228360\n", (root / "version.properties").read_text())
+            self.assertEqual("- Add a map\n- Fix a crash\n", (root / "words/en-US/changelogs/261228360.txt").read_text())
+            self.assertEqual("خريطة\n", (root / "words/ar/changelogs/261228360.txt").read_text())
+            self.assertIn("compare/main...release/v0.1.0-beta.1?quick_pull=1", said.call_args[0][0])
 
 
 class Passing(unittest.TestCase):
