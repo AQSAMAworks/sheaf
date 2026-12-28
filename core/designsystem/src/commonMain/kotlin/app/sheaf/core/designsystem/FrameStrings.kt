@@ -45,6 +45,19 @@ interface FrameStrings {
     val copyDetails: String
     val copyDetailsHint: String
 
+    /** The last press on a note in a list: whether it carried the note, and what ended it if not. */
+    val lastHold: String
+    val lastHoldNone: String
+
+    /** In the order of `HoldEnd`. */
+    val holdEnds: List<String>
+
+    /** How long it took to become a hold, or lasted without becoming one, and how far the finger went. */
+    fun holdFigures(milliseconds: Long, distance: Int): String
+
+    /** The phone took it as a hold before its time, as it does for a firm press. */
+    val holdEarly: String
+
     val groupMeasure: String
     val fullRate: String
 
@@ -119,6 +132,21 @@ internal object EnglishFrameStrings : FrameStrings {
     override val groupReport = "For a report"
     override val copyDetails = "Copy the app’s details"
     override val copyDetailsHint = "Your device’s model, its display, these figures and the app’s settings. Nothing from your notes."
+
+    override val lastHold = "Last hold on a note"
+    override val lastHoldNone = "Hold a note in a list, then come back here to see what became of it"
+    override val holdEnds = listOf(
+        "Let go in place: it picked the note",
+        "Carried within the list",
+        "Carried out of the list",
+        "The phone didn’t begin the drag",
+        "The page or the row took it before it was a hold",
+        "The finger left the note before it was a hold",
+        "A second finger came down",
+        "The phone took the touch away",
+    )
+    override fun holdFigures(milliseconds: Long, distance: Int) = "$milliseconds ms, moved $distance dp"
+    override val holdEarly = "early, by a firm press"
 
     override val groupMeasure = "Measure"
     override val fullRate = "Full display speed"
@@ -198,6 +226,21 @@ internal object ArabicFrameStrings : FrameStrings {
     override val groupReport = "للتقرير"
     override val copyDetails = "نسخ تفاصيل التطبيق"
     override val copyDetailsHint = "طراز جهازك وشاشته وهذه الأرقام وإعدادات التطبيق. لا شيء من ملاحظاتك."
+
+    override val lastHold = "آخر ضغط مطوّل على ملاحظة"
+    override val lastHoldNone = "اضغط مطولًا على ملاحظة في القائمة ثم عد إلى هنا لترى ما حدث"
+    override val holdEnds = listOf(
+        "رُفع الإصبع في مكانه فحُدّدت الملاحظة",
+        "نُقلت داخل القائمة",
+        "خرجت من القائمة مع الإصبع",
+        "لم يبدأ الهاتف السحب",
+        "أخذته الصفحة أو الصف قبل أن يصير ضغطًا مطوّلًا",
+        "خرج الإصبع عن الملاحظة قبل أن يصير ضغطًا مطوّلًا",
+        "نزل إصبع ثانٍ",
+        "أوقف الهاتف اللمسة",
+    )
+    override fun holdFigures(milliseconds: Long, distance: Int) = "$milliseconds م.ث، وتحرّك $distance dp"
+    override val holdEarly = "مبكرًا، بضغطة قوية"
 
     override val groupMeasure = "قياس"
     override val fullRate = "سرعة الشاشة الكاملة"

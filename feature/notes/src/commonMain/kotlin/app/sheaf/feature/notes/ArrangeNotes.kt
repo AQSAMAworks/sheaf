@@ -299,6 +299,8 @@ internal class HoldToCarry(
     val lifts: (NoteId) -> Boolean,
     /** The hold is on this note, whatever of it is under the finger. */
     val onHeld: (NoteId) -> Unit = {},
+    /** How many times a row has picked its note for a hold. */
+    val holds: () -> Int = { 0 },
     /** The other picked notes that go with this one. */
     val with: (NoteId) -> List<NoteId> = { emptyList() },
     /** Where they come together. */
@@ -353,7 +355,12 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
             val grip = HandleReach.toPx()
             val fromEnd = if (here.rtl) down.position.x - slot.at.left else slot.at.right - down.position.x
             val byHandle = byHold == null && fromEnd < grip && (!here.gallery || down.position.y - slot.at.top < grip)
-            if (!lifts(down, atOnce = byHandle || down.type == PointerType.Mouse)) return@awaitEachGesture
+            val press = NotePress(down, byHold?.holds ?: { 0 })
+            if (byHandle || down.type == PointerType.Mouse) {
+                (leaves(down) ?: return@awaitEachGesture).consume()
+            } else if (!with(press) { isHeld { it in slot.at } }) {
+                return@awaitEachGesture
+            }
             landing?.cancel()
             // A hold is felt already, by what it picks.
             if (byHold == null) haptics.threshold()
@@ -365,7 +372,9 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
             val gathering = byHold?.gathering?.takeIf { with.isNotEmpty() }
             var kept = false
             var moved = byHold == null
-            var gone = Offset.Zero
+            // Where the hold was felt; what the finger crept before that isn't the way it goes.
+            val origin = press.at
+            var end: HoldEnd? = HoldEnd.Stopped
             var set = down.position
             var last = down.position
             val wayOut = WayOut(down.position, slot.at, size.width, here.rtl, density)
@@ -374,13 +383,15 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     var by = change.positionChange()
+                    press.moved(change.position)
                     if (!moved) {
-                        gone += by
+                        val gone = change.position - origin
                         // What it has crept is this hold's: the page mustn't count it towards a scroll.
                         event.changes.forEach { it.consume() }
                         if (change.pressed && gone.getDistance() <= viewConfiguration.touchSlop) continue
                         if (!change.pressed) {
                             kept = true
+                            end = HoldEnd.LetGo
                             break
                         }
                         moved = true
@@ -400,6 +411,7 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
                     last = change.position
                     if (!change.pressed) {
                         kept = true
+                        end = HoldEnd.Carried
                         break
                     }
                     carrying.carry(by)
@@ -409,12 +421,16 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
                     if (byHold != null && out >= 1f) {
                         carrying.cancel()
                         gathering?.end()
+                        // Said first: the platform may turn it down.
+                        press.end(HoldEnd.TakenOut, density)
+                        end = null
                         byHold.onTakenOut(note, change.position)
                         return@awaitEachGesture
                     }
                     if (here.settle()) haptics.tick()
                 }
             } finally {
+                if (byHold != null) end?.let { press.end(it, density) }
                 if (!kept) {
                     carrying.cancel()
                     gathering?.end()
@@ -488,22 +504,6 @@ internal class WayOut(from: Offset, card: Rect, private val width: Int, private 
 /** How far sideways a finger takes a note before it is meant, and how far up or down it may stray on the way, in dp. */
 private const val FarEnough = 40f
 private const val SidewaysBand = 56f
-
-/** Waits for the finger that went [down] to take hold: by moving, [atOnce], or by staying where it is. */
-private suspend fun AwaitPointerEventScope.lifts(down: PointerInputChange, atOnce: Boolean): Boolean {
-    if (!atOnce) {
-        return staysDown(down)
-    }
-    val change = leaves(down) ?: return false
-    change.consume()
-    return true
-}
-
-/** Whether the finger that went [down] stays where it is for the length of a hold. */
-internal suspend fun AwaitPointerEventScope.staysDown(down: PointerInputChange): Boolean = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-    leaves(down)
-    false
-} == null
 
 /** Waits for the finger that went [down] to go somewhere; null when it lifts, or another joins it, first. */
 private suspend fun AwaitPointerEventScope.leaves(down: PointerInputChange): PointerInputChange? {

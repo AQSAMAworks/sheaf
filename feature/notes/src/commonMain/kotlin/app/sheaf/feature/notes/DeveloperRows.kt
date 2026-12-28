@@ -16,11 +16,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.frames.AppFigures
 import app.sheaf.core.designsystem.frames.AppSpace
 import app.sheaf.core.designsystem.frames.LocalFrameWatch
 import app.sheaf.core.model.AppSettings
+import kotlin.math.roundToInt
 import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -79,12 +81,17 @@ internal fun CopyDetailsRow(title: String, hint: String?, settings: AppSettings,
     }
 }
 
+/** What became of the last hold, and how it went until then. */
+internal fun holdSaid(report: HoldReport, s: SheafStrings): String =
+    s.holdEnds[report.end.ordinal] + "\n" + s.holdFigures(report.afterMs, report.moved.roundToInt()) + if (report.early) " · " + s.holdEarly else ""
+
 /** The same words in every language, since they are for whoever looks into it. Nothing here comes from a note, and nothing says where its files are kept. */
 internal suspend fun appDetails(version: String, device: List<Pair<String, String>>, figures: AppFigures, settings: AppSettings): String {
     val lines = buildList {
         addAll(device)
         figures.opening()?.let { add("opened" to "first screen ${it.screen} ms, notes ${it.notes} ms") }
         figures.space?.invoke()?.let { add("space" to "notes ${it.notes / KB} KB, media ${it.media / KB} KB, cache ${it.cache / KB} KB, memory ${it.memory / KB} of ${it.memoryMost / KB} KB") }
+        LastHold.report?.let { add("last hold" to "${it.end.name} after ${it.afterMs} ms${if (it.early) " (early)" else ""}, moved ${it.moved.roundToInt()} dp") }
         add("theme" to listOf(settings.theme.name, if (settings.dynamicColor) "wallpaper" else settings.accent.name, if (settings.pureBlack) "black" else "").filter { it.isNotEmpty() }.joinToString(", "))
         add("text" to listOf(settings.font.name, settings.arabicFont?.name ?: "system", settings.latinFont?.name ?: "system", settings.textSize.name).joinToString(", "))
         add("list" to listOf(settings.defaultView.name, settings.sort.name).joinToString(", "))

@@ -631,6 +631,7 @@ fun NotesPane(
             var listTop by remember { mutableFloatStateOf(0f) }
             val hold = HoldToCarry(
                 lifts = liftsNote,
+                holds = { state.holds },
                 onHeld = { id ->
                     state.hold(id)
                     current.firstOrNull { it.id == id }?.let { note -> noteDrag?.let { dragOut.prepare(it(note)) } }
