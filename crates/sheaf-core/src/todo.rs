@@ -4,6 +4,9 @@
 //! ticked again, and there the rule follows what most likely happened: a box touched by mistake is put right within
 //! [`SLIP_MS`], and then nothing has happened, so the earlier date comes back; later than that the to-do was opened again
 //! and done again, so the new date counts. The dates before it are kept, and any of them can be chosen instead.
+//!
+//! An app from before these dates ticks a box without touching them, so a to-do opened here, ticked there and seen here
+//! again shows the date it had before. Known and left: nothing in the note says that it happened.
 
 use loro::{LoroMap, LoroValue};
 

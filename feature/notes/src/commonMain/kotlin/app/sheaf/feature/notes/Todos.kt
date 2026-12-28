@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.material3.ripple
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.indication
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.text
 import androidx.compose.foundation.layout.Box
@@ -96,11 +100,23 @@ internal class TodoTicks(private val notes: NoteRepository, private val scope: C
     private val edited = mutableStateMapOf<NoteId, Long>()
     private var latest: Map<NoteId, Long> = emptyMap()
 
+    /** When the last tick here in each note was through: one edited after that was written in, and goes by it. */
+    private val through = HashMap<NoteId, Long>()
+
+    /** The notes a tick is being written to, by how many. */
+    private val writing = HashMap<NoteId, Int>()
+
+    /** Notes whose only to-dos left are empty lines, as of this edit: their cards show their words. */
+    private val bare = mutableStateMapOf<NoteId, Long>()
+
+    /** The edit [note] goes by in the list, when that isn't its last, [updatedAt]: one that only ticked a box here. */
+    private fun before(note: NoteId, updatedAt: Long): Long? = edited[note]?.takeIf { note in writing || updatedAt <= (through[note] ?: Long.MAX_VALUE) }
+
     /** [list] with the notes ticked here where they were, in a list that goes by when notes were edited ([byEdit]). */
     fun steady(list: List<NoteSummary>, byEdit: Boolean): List<NoteSummary> {
         latest = list.associate { it.id to it.updatedAt }
         if (edited.isEmpty() || list.none { it.id in edited }) return list
-        val kept = list.map { note -> edited[note.id]?.let { note.copy(updatedAt = it) } ?: note }
+        val kept = list.map { note -> before(note.id, note.updatedAt)?.let { note.copy(updatedAt = it) } ?: note }
         return if (byEdit) kept.sortedByDescending { it.updatedAt } else kept
     }
 
@@ -108,7 +124,26 @@ internal class TodoTicks(private val notes: NoteRepository, private val scope: C
     fun letGo() = edited.clear()
 
     /** Whether [note] shows to-dos on its card: some are left, or the last one was ticked just now. */
-    fun onCard(note: NoteSummary): Boolean = note.openTodos > 0 || note.id in lingering
+    fun onCard(note: NoteSummary): Boolean = note.id in lingering || note.openTodos > 0 && bare[note.id] != note.updatedAt
+
+    /** How often a tick was written here so far: what was read of a note while that changed is of no use to [heard]. */
+    var writes = 0
+        private set
+
+    /**
+     * [note] was read, and has these [items]. What was ticked here holds until the note says otherwise: unticked in its
+     * editor or on another device, a to-do is open here too.
+     */
+    fun heard(note: NoteSummary, items: List<TodoItem>) {
+        read[note.id] = items
+        if (note.id !in writing) {
+            items.filter { item -> touched[item.block].let { it != null && it != item.checked } }.forEach {
+                touched.remove(it.block)
+                settled.remove(it.block)
+            }
+        }
+        if (note.openTodos > 0 && items.all { it.checked }) bare[note.id] = note.updatedAt else bare.remove(note.id)
+    }
 
     /** What each to-do touched here was last set to. */
     private val touched = mutableStateMapOf<BlockId, Boolean>()
@@ -159,11 +194,19 @@ internal class TodoTicks(private val notes: NoteRepository, private val scope: C
         val before = items.associate { it.block to touched[it.block] }
         items.forEach { touched[it.block] = done }
         held += note
-        if (note !in edited) latest[note]?.let { edited[note] = it }
+        latest[note]?.let { if (before(note, it) == null) edited[note] = it }
+        writing[note] = (writing[note] ?: 0) + 1
+        writes++
         scope.launch {
             lingering[note] = (lingering[note] ?: 0) + 1
             try {
-                notes.tick(note, items.map { it.block }, done, toBottom())
+                try {
+                    through[note] = notes.tick(note, items.map { it.block }, done, toBottom())
+                } finally {
+                    writes++
+                    val more = (writing[note] ?: 1) - 1
+                    if (more > 0) writing[note] = more else writing.remove(note)
+                }
                 if (done) {
                     delay(SETTLE_MS)
                     items.forEach { if (touched[it.block] == true) settled[it.block] = Unit }
@@ -191,14 +234,19 @@ private const val SETTLE_MS = 1_200L
 internal fun rememberTodos(notes: NoteRepository, note: NoteSummary, ticks: TodoTicks? = null): List<TodoItem>? {
     var items by remember(note.id) { mutableStateOf(ticks?.read?.get(note.id)) }
     LaunchedEffect(note.id, note.updatedAt, note.openTodos, note.doneTodos) {
-        items = try {
-            notes.todos(note.id)
+        try {
+            var writes: Int?
+            do {
+                writes = ticks?.writes
+                val fresh = notes.todos(note.id)
+                items = fresh
+            } while (writes != ticks?.writes)
+            items?.let { ticks?.heard(note, it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            items ?: emptyList()
+            if (items == null) items = emptyList()
         }
-        items?.let { ticks?.read?.put(note.id, it) }
     }
     return items
 }
@@ -233,17 +281,22 @@ private val CompactTodo = 40.dp
 @Composable
 internal fun TodoLine(item: TodoItem, done: Boolean, onSet: (Boolean) -> Unit, modifier: Modifier = Modifier, maxLines: Int = 3, enabled: Boolean = true, gap: Dp = 12.dp, box: Modifier = Modifier, compact: Boolean = false, doneAt: Long? = null) {
     val haptics = LocalHapticFeedback.current
-    val ticks = Modifier.clip(MaterialTheme.shapes.small).toggleable(done, enabled = enabled, role = Role.Checkbox) {
-        haptics.toggle(it)
-        onSet(it)
+    val set = { on: Boolean ->
+        haptics.toggle(on)
+        onSet(on)
     }
     if (compact) {
         Box(modifier.fillMaxWidth()) {
             TodoWords(item, done, maxLines, gap, box, Modifier.heightIn(min = CompactTodo), compact = true, doneAt)
-            if (enabled) Box(Modifier.size(CompactTodo + 8.dp, CompactTodo).then(ticks).semantics { text = AnnotatedString(item.text) })
+            if (enabled) {
+                // The press shows round the box and not on the words, which open the note.
+                val touch = remember { MutableInteractionSource() }
+                Box(Modifier.size(CompactTodo + 8.dp, CompactTodo).toggleable(done, touch, indication = null, role = Role.Checkbox, onValueChange = set).semantics { text = AnnotatedString(item.text) })
+                Box(Modifier.size(20.dp, CompactTodo).indication(touch, ripple(bounded = false, radius = 20.dp)))
+            }
         }
     } else {
-        TodoWords(item, done, maxLines, gap, box, modifier.fillMaxWidth().then(ticks).heightIn(min = 48.dp), compact = false, doneAt)
+        TodoWords(item, done, maxLines, gap, box, modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).toggleable(done, enabled = enabled, role = Role.Checkbox, onValueChange = set).heightIn(min = 48.dp), compact = false, doneAt)
     }
 }
 
@@ -259,7 +312,7 @@ private fun TodoWords(item: TodoItem, done: Boolean, maxLines: Int, gap: Dp, box
         Column(Modifier.weight(1f)) {
             Text(
                 item.text,
-                style = (if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge).copy(textDecoration = if (done) TextDecoration.LineThrough else null),
+                style = (if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge).copy(textDecoration = if (done) TextDecoration.LineThrough else null).ownWay(LocalLayoutDirection.current),
                 color = if (done) SheafTheme.extras.checkedText else colors.onSurface,
                 maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
@@ -318,7 +371,7 @@ internal fun TodoCard(
     modifier: Modifier = Modifier,
     onPaint: ((List<TodoItem>, Boolean) -> Unit)? = null,
     /** Whether a done one says when it was done. */
-    dates: Boolean = true,
+    dates: Boolean,
 ) {
     // The outline and the badges lie outside the fill, so they keep the theme's own colour.
     val accent = MaterialTheme.colorScheme.primary
@@ -330,6 +383,7 @@ internal fun TodoCard(
         val finished = every?.filterNot(ticks::shows)?.sortedByDescending { it.doneAt ?: 0L }.orEmpty()
         var past by rememberSaveable(note.id.value) { mutableStateOf(false) }
         var all by rememberSaveable(note.id.value) { mutableStateOf(false) }
+        var room by rememberSaveable(note.id.value) { mutableStateOf(DONE_SHOWN) }
         val highlighted = selected || active
         Card(
             modifier = modifier.fillMaxWidth(),
@@ -403,9 +457,10 @@ internal fun TodoCard(
                             Text(strings.doneCount(finished.size))
                             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(18.dp).graphicsLayer { rotationZ = turn })
                         }
-                        if (past) finished.take(DONE_SHOWN).forEach { item ->
+                        if (past) finished.take(room).forEach { item ->
                             TodoLine(item, ticks.done(item), onSet = { ticks.set(note.id, item, it) }, enabled = !selecting, modifier = Modifier.padding(start = (item.depth * 20).dp), doneAt = item.doneAt.takeIf { dates })
                         }
+                        if (past && finished.size > room) TextButton(onClick = { room += DONE_SHOWN }) { Text(strings.moreTodos(finished.size - room)) }
                     }
                 }
             }
@@ -413,7 +468,7 @@ internal fun TodoCard(
     }
 }
 
-/** Done to-dos a card opens to: enough to look back on. */
+/** Done to-dos a card opens to at a time: enough to look back on. */
 private const val DONE_SHOWN = 30
 
 /** To-dos a card shows before it folds the rest. */

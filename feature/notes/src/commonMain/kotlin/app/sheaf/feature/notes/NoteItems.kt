@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -312,7 +316,7 @@ internal fun NoteRow(
                         } else if (body != null && body.isNotEmpty()) {
                             Text(
                                 body,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.ownWay(LocalLayoutDirection.current),
                                 color = colors.onSurfaceVariant,
                                 maxLines = if (tight) 3 else 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -357,7 +361,10 @@ private val PickedShape = RoundedCornerShape(24.dp)
  * titleMedium, with its tuning for Arabic.
  */
 @Composable
-internal fun rowTitleStyle(): TextStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+internal fun rowTitleStyle(): TextStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).ownWay(LocalLayoutDirection.current)
+
+/** For someone's own words in a list: read their own way, so a cut or a full stop falls at their end, and stood at the side the list begins on. */
+internal fun TextStyle.ownWay(page: LayoutDirection): TextStyle = copy(textDirection = TextDirection.Content, textAlign = if (page == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left)
 
 /** The most tags a row tries to fit under a note; the rest are counted in "+N". */
 internal const val MAX_ROW_TAGS = 4
@@ -638,7 +645,7 @@ internal fun GalleryCard(
                             } else if (preview.isNotBlank()) {
                                 Text(
                                     preview,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.ownWay(LocalLayoutDirection.current),
                                     color = colors.onSurfaceVariant,
                                     maxLines = if (note.thumbnail != null) 3 else 7,
                                     overflow = TextOverflow.Ellipsis,

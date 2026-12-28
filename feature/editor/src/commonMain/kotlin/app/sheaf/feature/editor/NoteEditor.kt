@@ -12,8 +12,6 @@ import app.sheaf.core.model.GripSide
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.outlined.Wallpaper
-import app.sheaf.core.model.NoteDetails
 import androidx.compose.animation.core.Animatable
 import app.sheaf.core.designsystem.motion.LocalPageMoment
 import app.sheaf.core.designsystem.motion.animateFloatAsState
@@ -56,8 +54,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
@@ -69,9 +65,6 @@ import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.EditLocationAlt
 import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
-import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -285,6 +278,7 @@ fun NoteEditor(
         if (listState.layoutInfo.visibleItemsInfo.none { it.index == item }) listState.scrollToItem(item, scrollOffset = -cover.top)
     }
 
+    val touch = remember(controller, listState, cover) { RangeTouch(controller, listState, cover) }
     // When the page gets shorter (the format panel or the keyboard opens), the line being written keeps clear of the
     // new edge. A block taller than half the page is left to its text field, which follows the caret itself.
     val clearance = with(LocalDensity.current) { CaretClearance.roundToPx() }
@@ -298,7 +292,14 @@ fun NoteEditor(
             // The height can change while the page is being measured, when it can't be scrolled.
             withFrameNanos { }
             val info = listState.layoutInfo
-            val row = info.visibleItemsInfo.firstOrNull { it.key == block.value } ?: return@collectLatest
+            val row = info.visibleItemsInfo.firstOrNull { it.key == block.value }
+            if (row == null) {
+                // One beside a picture is in the picture's row, which may be far taller.
+                val at = touch.placeOf(block)?.takeIf { touch.besides[block]?.first?.isAttached == true && it.height < height / 2 } ?: return@collectLatest
+                val over = at.bottom + clearance - (height - cover.bottom)
+                if (over > 0) listState.scrollBy(over)
+                return@collectLatest
+            }
             val under = row.offset + row.size + clearance - (info.viewportEndOffset - cover.bottom)
             if (under > 0 && row.size < height / 2) listState.scrollBy(under.toFloat())
         }
@@ -350,7 +351,6 @@ fun NoteEditor(
     val drag = remember(controller) { BlockDrag() }
     val haptics = LocalHapticFeedback.current
     // What is selected across lines, and the hand that selects it.
-    val touch = remember(controller, listState, cover) { RangeTouch(controller, listState, cover) }
     touch.shown = shown
     touch.rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     val range by controller.range.range.collectAsState()
@@ -587,7 +587,10 @@ fun NoteEditor(
                     }
                 }
             }
-            besides = { nested, inset, rim, side -> entry(nested, inset, rim, side, Modifier, Modifier) }
+            besides = { nested, inset, rim, side ->
+                val (left, right) = with(density) { rim.calculateLeftPadding(direction).toPx() to rim.calculateRightPadding(direction).toPx() }
+                entry(nested, inset, rim, side, Modifier.onPlaced { touch.besides[nested.id] = Triple(it, left, right) }, Modifier)
+            }
             entry(
                 line,
                 0,
@@ -619,7 +622,7 @@ fun NoteEditor(
         if (footer != null) item(key = "footer", contentType = "footer") { Box(Modifier.padding(sides).fillMaxWidth()) { footer() } }
     }
     }
-    NoteInk(controller, rows, listState, headerItems, page, pictures::places, drawing = inking && !readOnly, Modifier.matchParentSize())
+    NoteInk(controller, rows, listState, headerItems, page, pictures::places, touch::besideAt, drawing = inking && !readOnly, Modifier.matchParentSize())
     }
     CompositionLocalProvider(LocalGlassScene provides bared.takeIf { recorded }) { RangeBar(controller, touch, listState, readOnly) }
     // What is being dragged, lifted beside the pointer: the block's first words, or what it is.
@@ -1197,7 +1200,8 @@ private fun TitleField(
     onNext: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val textStyle = style.copy(color = colors.onSurface).withDirectionOf(title, reads)
+    // Without a name it stands with the app's own words around it, the date under it above all.
+    val textStyle = style.copy(color = colors.onSurface).withDirectionOf(title, if (title.isEmpty()) LocalLayoutDirection.current else reads)
     val requester = remember { FocusRequester() }
     // The field keeps its own copy so the keyboard's state survives; the note is told of every change.
     var value by remember { mutableStateOf(title) }

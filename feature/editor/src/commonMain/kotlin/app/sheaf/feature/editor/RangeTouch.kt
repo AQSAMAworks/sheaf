@@ -152,6 +152,16 @@ internal class RangeTouch(private val controller: EditorController, private val 
     }
 
     /** Where the words of [id] are in the note's box; null when they aren't on screen. */
+    /** The lines beside pictures as they lie in the page, each with the margins it reaches into on its left and right. */
+    val besides = HashMap<BlockId, Triple<LayoutCoordinates, Float, Float>>()
+
+    /** From where to where a line beside a picture goes, and its top, in the note's box. */
+    fun besideAt(id: BlockId): Rect? {
+        val (at, left, right) = besides[id]?.takeIf { it.first.isAttached } ?: return null
+        val box = root?.takeIf { it.isAttached }?.localBoundingBoxOf(at, clipBounds = false) ?: return null
+        return Rect(box.left + left, box.top, box.right - right, box.bottom)
+    }
+
     fun placeOf(id: BlockId): Rect? {
         val place = fields[id]?.at?.takeIf { it.isAttached } ?: return null
         return root?.takeIf { it.isAttached }?.localBoundingBoxOf(place, clipBounds = false)

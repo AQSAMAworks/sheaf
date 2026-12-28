@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import kotlin.math.roundToLong
 import app.sheaf.core.model.Block
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -116,18 +117,69 @@ internal data class PictureEdit(val shape: PictureShape = PictureShape(), val lo
 }
 
 /** [ink] drawn on a picture of [size] cut as [from], where it lies on the same picture cut as [to]. */
-internal fun carried(ink: List<Stroke>, size: IntSize, from: PictureShape, to: PictureShape): List<Stroke> {
-    val (a, b) = from.kept(size) to to.kept(size)
-    val (perA, perB) = a.width / DrawingCanvas.WIDTH to DrawingCanvas.WIDTH / b.width
-    fun carry(p: Offset) = (to.toFrame(from.fromFrame(p * perA + a.topLeft, size), size) - b.topLeft) * perB
-    val scale = perA * perB * to.grown(size) / from.grown(size)
+internal fun carried(ink: List<Stroke>, size: IntSize, from: PictureShape, to: PictureShape): List<Stroke> = InkWay.between(size, from, to).carry(ink)
+
+/**
+ * Where ink goes when its picture is cut another way: from [corner], [right] for each unit to the right and [down] for each
+ * down. Pictures are turned, mirrored and cut, never stretched.
+ */
+internal data class InkWay(val corner: Offset, val right: Offset, val down: Offset) {
+    val scale: Float get() = right.getDistance()
+
+    fun carry(p: Offset): Offset = corner + right * p.x + down * p.y
+
+    /** This way, and then [next]. */
+    fun then(next: InkWay) = InkWay(next.carry(corner), next.turned(right), next.turned(down))
+
+    private fun turned(p: Offset) = right * p.x + down * p.y
+
+    fun carry(ink: List<Stroke>): List<Stroke> = ink.along(this)
+
+    companion object {
+        val Same = InkWay(Offset.Zero, Offset(1f, 0f), Offset(0f, 1f))
+
+        /** From a picture of [size] cut as [from] to the same picture cut as [to]. */
+        fun between(size: IntSize, from: PictureShape, to: PictureShape): InkWay {
+            val (a, b) = from.kept(size) to to.kept(size)
+            val (perA, perB) = a.width / DrawingCanvas.WIDTH to DrawingCanvas.WIDTH / b.width
+            fun carry(p: Offset) = (to.toFrame(from.fromFrame(p * perA + a.topLeft, size), size) - b.topLeft) * perB
+            // Over the whole width, so that what a float leaves out doesn't tell.
+            val (corner, right, down) = Triple(carry(Offset.Zero), carry(Offset(WIDE, 0f)), carry(Offset(0f, WIDE)))
+            return InkWay(corner, (right - corner) / WIDE, (down - corner) / WIDE)
+        }
+
+        private const val WIDE = DrawingCanvas.WIDTH.toFloat()
+    }
+}
+
+/**
+ * How an edited picture was cut from the one it was made from: the [way] of ink back to that one, and how [tall] the edited one
+ * is in units of ink, below which nothing lies on it. Kept with the picture, as whole numbers of [FINE] to one.
+ */
+internal data class PictureCut(val way: InkWay, val tall: Float) {
+    fun encode(): String = with(way) { listOf(corner.x, corner.y, right.x, right.y, down.x, down.y, tall) }.joinToString(",") { (it.toDouble() * FINE).roundToLong().toString() }
+
+    companion object {
+        private const val FINE = 100_000
+
+        /** What was kept, or null when there is nothing in it to go by. It may come from anywhere. */
+        fun decode(kept: String): PictureCut? {
+            val n = kept.split(',').map { ((it.toLongOrNull() ?: return null).toDouble() / FINE).toFloat() }
+            if (n.size != 7 || n.any { abs(it) > 1_000_000f } || n[6] <= 0f) return null
+            val way = InkWay(Offset(n[0], n[1]), Offset(n[2], n[3]), Offset(n[4], n[5]))
+            return PictureCut(way, n[6]).takeIf { way.scale in .001f..1000f }
+        }
+    }
+}
+
+private fun List<Stroke>.along(way: InkWay): List<Stroke> {
+    val scale = way.scale
     // A box can't stand askew, so one goes by its middle; on its side it swaps its sides, but words are always read upright.
-    val along = carry(Offset(100f, 0f)) - carry(Offset.Zero)
-    val sideways = abs(along.y) > abs(along.x)
-    return ink.map { s ->
-        if (!s.tool.isClosed && s.tool != InkTool.Text) return@map s.mapped(::carry).copy(width = (s.width * scale).roundToInt().coerceIn(1, MAX_WIDTH))
+    val sideways = abs(way.right.y) > abs(way.right.x)
+    return map { s ->
+        if (!s.tool.isClosed && s.tool != InkTool.Text) return@map s.mapped(way::carry).copy(width = (s.width * scale).roundToInt().coerceIn(1, MAX_WIDTH))
         val box = s.box
-        val at = carry(box.center)
+        val at = way.carry(box.center)
         val half = if (sideways && s.tool != InkTool.Text) Offset(box.height, box.width) * scale / 2f else Offset(box.width, box.height) * scale / 2f
         val width = if (s.tool == InkTool.Text) (s.width * scale).roundToInt().coerceIn(MIN_LETTERS, MAX_LETTERS) else (s.width * scale).roundToInt().coerceIn(1, MAX_WIDTH)
         val (tl, br) = at - half to at + half
@@ -221,8 +273,8 @@ internal fun Rect.pulled(handle: CropHandle, to: Offset, all: Rect, ratio: Float
 internal fun Rect.shaped(ratio: Float, all: Rect): Rect {
     val w = minOf(all.width, all.height * ratio)
     val h = w / ratio
-    val x = (center.x - w / 2).coerceIn(all.left, all.right - w)
-    val y = (center.y - h / 2).coerceIn(all.top, all.bottom - h)
+    val x = (center.x - w / 2).coerceIn(all.left, maxOf(all.left, all.right - w))
+    val y = (center.y - h / 2).coerceIn(all.top, maxOf(all.top, all.bottom - h))
     return Rect(x, y, x + w, y + h)
 }
 

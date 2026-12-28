@@ -135,6 +135,8 @@ class InkCanvasTest {
                 tap(Offset(if (strings.rightToLeft) 240f else 140f, 170f), strings)
                 onNode(isFocused()).performTextInput(words[0])
                 shot("canvas-words-${strings.language}")
+                val field = onNode(isFocused()).fetchSemanticsNode().boundsInRoot
+                assertTrue(field.left >= 50f && field.right <= 330f, "the words are written in their box, not $field")
                 // A touch beside them ends the writing and does nothing else.
                 tap(Offset(600f, 60f), strings)
                 tap(Offset(if (strings.rightToLeft) 620f else 520f, 500f), strings)

@@ -78,6 +78,7 @@ fun QuickStart(
     besideAllNotes: Boolean = false,
     besideTodos: Boolean = false,
     checkedToBottom: Boolean = true,
+    doneDates: Boolean = true,
 ) {
     val strings = SheafTheme.strings
     val all by notes.notes.collectAsState(initial = emptyList())
@@ -205,6 +206,7 @@ fun QuickStart(
                                 active = false,
                                 onOpen = { onOpen(note.id) },
                                 onLongClick = { onOpen(note.id) },
+                                dates = doneDates,
                             )
                         }
                     }

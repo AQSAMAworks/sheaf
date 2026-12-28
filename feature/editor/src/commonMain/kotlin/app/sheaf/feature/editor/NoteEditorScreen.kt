@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
-import app.sheaf.core.designsystem.Notice
+import app.sheaf.core.designsystem.keepSaying
 import app.sheaf.core.data.FileName
 import app.sheaf.core.designsystem.NoticeKind
 import app.sheaf.core.designsystem.say
@@ -104,7 +104,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -388,8 +387,6 @@ private fun EditorScreen(
     var exporting by remember(id) { mutableStateOf(false) }
     val exportDelivery = LocalExportDelivery.current
     var picking by remember(id) { mutableStateOf(false) }
-    var customising by remember(id) { mutableStateOf(false) }
-    var captioning by remember(id) { mutableStateOf<BlockId?>(null) }
     val haptics = LocalHapticFeedback.current
 
     val arrivedFiles by notes.arrivedAttachments.collectAsState()
@@ -456,7 +453,7 @@ private fun EditorScreen(
     holder.player = media.player
     val unstored = holder.unstored
     LaunchedEffect(unstored) {
-        if (unstored != null && snackbar.showSnackbar(Notice(said.notStored, NoticeKind.Problem, actionLabel = said.tryAgain, duration = SnackbarDuration.Indefinite, withDismissAction = true)) == SnackbarResult.ActionPerformed) holder.storeAgain()
+        if (unstored != null && snackbar.keepSaying(said.notStored, NoticeKind.Problem, said.tryAgain)) holder.storeAgain()
     }
     val placeTools = remember(media, holder, settings.knowsMap) {
         val maps = media.maps ?: return@remember PlaceTools()
@@ -614,7 +611,10 @@ private fun EditorScreen(
         editing.saving = true
         holder.launch {
             try {
+                // As it is now: whatever is done meanwhile isn't in the file.
                 val edit = editing.now
+                val ink = editing.inkLeft()
+                val cut = editing.cut()
                 val made = if (editing.cover || edit.shape != editing.begun.shape || edit.look != editing.begun.look) {
                     val path = notes.attachmentPath(editing.attachment) ?: throw IllegalStateException("the picture isn't here")
                     // A cover has no ink of its own: what is drawn on it becomes part of it.
@@ -625,7 +625,7 @@ private fun EditorScreen(
                 }
                 holder.editing = null
                 if (!editing.cover) {
-                    into.editPicture(editing.block, made, editing.inkLeft(), editing.begun.ink.mapTo(HashSet()) { it.id })
+                    into.editPicture(editing.block, made, ink, editing.begun.ink.mapTo(HashSet()) { it.id }, cut)
                 } else if (made != null && made != editing.attachment) {
                     fun swap(from: String, to: String) = into.changeDetails { d -> d.copy(covers = d.covers.map { if (it == from) to else it }.distinct()) }
                     swap(editing.attachment, made)
@@ -641,7 +641,6 @@ private fun EditorScreen(
         }
     }
 
-    var naming by remember(id) { mutableStateOf<NamingFile?>(null) }
     fun deliver(alone: Block?, format: ExportFormat, share: Boolean) {
         val delivery = exportDelivery ?: return
         scope.launch {
@@ -657,7 +656,7 @@ private fun EditorScreen(
                     delivery.share(file.named(name.name))
                     notes.countFile(name)
                 } else if (settings.askFileName && settings.saveTo != SaveTo.Ask) {
-                    naming = NamingFile(file, name)
+                    holder.naming = NamingFile(file, name)
                 } else {
                     keep(file.named(name.name), name)
                 }
@@ -1030,7 +1029,7 @@ private fun EditorScreen(
                                             attachmentPath = notes::attachmentPath,
                                             arrivedFiles = arrivedFiles,
                                             onOpenImage = { holder.viewing = Viewing(it.id) },
-                                            onCaption = { captioning = it.id },
+                                            onCaption = { holder.captioning = it.id },
                                             onEditImage = { editPicture(it, cover = false) },
                                             // They go with the bars as someone reads on.
                                             marked = { !under || bars.gone < .5f },
@@ -1074,7 +1073,7 @@ private fun EditorScreen(
                                             compactPanel = compactPanel,
                                             panelMaxHeight = panelMaxHeight,
                                             bar = settings.editorBar,
-                                            onCustomise = onEditorBar?.let { { customising = true } },
+                                            onCustomise = onEditorBar?.let { { holder.customising = true } },
                                         )
                                     }
                                 }
@@ -1120,7 +1119,7 @@ private fun EditorScreen(
                                     scrollBehavior = toolbarScroll,
                                     bottomMargin = FloatingToolbarMargin,
                                     bar = settings.editorBar,
-                                    onCustomise = onEditorBar?.let { { customising = true } },
+                                    onCustomise = onEditorBar?.let { { holder.customising = true } },
                                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarMargin),
                                 )
                             }
@@ -1221,8 +1220,8 @@ private fun EditorScreen(
     }
     }
 
-    captioning?.let { asked -> if (editor != null && !readOnly) CaptionSheet(editor, asked, notes::attachmentPath, onDismiss = { captioning = null }) }
-    if (customising && onEditorBar != null) EditorBarSheet(settings.editorBar, onChange = onEditorBar, onDismiss = { customising = false })
+    holder.captioning?.let { asked -> if (editor != null && !readOnly) CaptionSheet(editor, asked, notes::attachmentPath, onDismiss = { holder.captioning = null }) }
+    if (holder.customising && onEditorBar != null) EditorBarSheet(settings.editorBar, onChange = onEditorBar, onDismiss = { holder.customising = false })
     val open = controller
     if (picking && folderPicker != null && open != null && !readOnly) {
         folderPicker(
@@ -1234,11 +1233,11 @@ private fun EditorScreen(
             { picking = false },
         )
     }
-    naming?.let { asked ->
+    holder.naming?.let { asked ->
         FileNameDialog(
             asked,
             onSave = { chosen ->
-                naming = null
+                holder.naming = null
                 scope.launch {
                     try {
                         keep(asked.file.named(chosen), asked.name.takeIf { it.name == chosen })
@@ -1249,7 +1248,7 @@ private fun EditorScreen(
                     }
                 }
             },
-            onDismiss = { naming = null },
+            onDismiss = { holder.naming = null },
         )
     }
     if (exporting && open != null && known && exportDelivery != null) {

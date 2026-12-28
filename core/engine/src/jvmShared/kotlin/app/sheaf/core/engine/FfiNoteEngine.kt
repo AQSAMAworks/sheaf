@@ -184,6 +184,8 @@ private class FfiNoteStore(private val store: FfiStore, private val peer: () -> 
 
     override fun exportMarkdown(id: NoteId): String = ffi { store.exportMarkdown(id.value) }
 
+    override fun shareMarkdown(id: NoteId): String = ffi { store.shareMarkdown(id.value) }
+
     override fun setPinned(id: NoteId, pinned: Boolean) = ffi { store.setPinned(id.value, pinned) }
 
     override fun setDetails(id: NoteId, details: NoteDetails) = ffi { store.setDetails(id.value, details.toFfi()) }
@@ -380,6 +382,8 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
 
     override fun toMarkdown(): String = ffi { doc.toMarkdown() }
 
+    override fun toSharedMarkdown(): String = ffi { doc.toSharedMarkdown() }
+
     override fun appendMarkdown(markdown: String) = ffi { doc.appendMarkdown(markdown) }
 
     override fun exportSnapshot(): ByteArray = ffi { doc.exportSnapshot() }
@@ -511,6 +515,7 @@ private fun FfiKind.toModel(): BlockKind = when (this) {
         PictureLayout.entries[layout.ordinal],
         CaptionStyle(CaptionPlace.entries[caption.place.ordinal], CaptionLook.entries[caption.look.ordinal], InkColor.entries[caption.color.ordinal], caption.size.toInt()),
         original,
+        cut,
     )
     is FfiKind.Drawing -> BlockKind.Drawing(strokes.map { it.toModel() })
     is FfiKind.Table -> BlockKind.Table(columns, rows.map { TableRow(it.id, it.cells) })
@@ -536,6 +541,7 @@ private fun BlockKind.toFfi(): FfiKind = when (this) {
         FfiLayout.entries[layout.ordinal],
         FfiCaption(FfiCaptionPlace.entries[caption.place.ordinal], FfiCaptionLook.entries[caption.look.ordinal], FfiInkColor.entries[caption.color.ordinal], caption.size.coerceIn(0, 2).toUByte()),
         original,
+        cut,
     )
     is BlockKind.Drawing -> FfiKind.Drawing(strokes.map { it.toFfi() })
     is BlockKind.Table -> FfiKind.Table(columns, rows.map { FfiTableRow(it.id, it.cells) })

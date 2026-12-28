@@ -584,7 +584,13 @@ impl NoteDoc {
     /// The note as Markdown: the title as `# Title`, then its blocks. See `markdown` for the dialect.
     pub fn to_markdown(&self) -> String {
         let _turn = self.turn();
-        crate::markdown::write(self)
+        crate::markdown::write(self, false)
+    }
+
+    /// [`Self::to_markdown`] for reading in another app, without when each to-do was done.
+    pub fn to_shared_markdown(&self) -> String {
+        let _turn = self.turn();
+        crate::markdown::write(self, true)
     }
 
     /// Appends the blocks written in `markdown`. A leading `# Title` becomes the title if the note has none.

@@ -286,6 +286,7 @@ fn the_pictures_view_holds_the_notes_whose_list_shows_one() {
                 layout: PictureLayout::Grid,
                 caption: CaptionStyle::default(),
                 original: String::new(),
+                cut: String::new(),
             },
             String::new(),
         )

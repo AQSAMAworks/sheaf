@@ -147,10 +147,10 @@ internal class PrintLayout(
                 val top = if (placed.from == 0f && ink.from == 0f) -size.height else placed.from
                 val bottom = if (placed.to == placed.piece.height && !ink.goesOn) placed.to + size.height else placed.to
                 clipRect(left = -margin, top = top, right = size.width, bottom = bottom) {
-                    val (left, right) = placed.piece.inkSpan ?: (0f to spec.contentWidth * u)
+                    val (left, right) = ink.span ?: placed.piece.inkSpan ?: (0f to spec.contentWidth * u)
                     val page = InkPage(left, right, width = right + margin, dp = u * PRINT_PER_DP, pictures = placed.piece.pictures)
                     for ((place, strokes) in page.placed(ink.block)) {
-                        translate(place.x, place.y - ink.from) { drawInk(strokes, place.scale, Color.White, measurer) }
+                        translate(place.x, place.y - ink.from + ink.at) { drawInk(strokes, place.scale, Color.White, measurer) }
                     }
                 }
             }
@@ -200,9 +200,9 @@ internal class Placed(val piece: Piece, val from: Float, val to: Float, val y: F
 
 /**
  * The ink over [block], drawn with a piece whose top is [from] pixels under the block's. [goesOn] when another piece
- * carries the rest of it.
+ * carries the rest of it. In a piece that holds several, the block begins [at] pixels under its top, and its lines go over [span].
  */
-internal class PieceInk(val block: Block, val from: Float = 0f, val goesOn: Boolean = false)
+internal class PieceInk(val block: Block, val from: Float = 0f, val goesOn: Boolean = false, val at: Float = 0f, val span: Pair<Float, Float>? = null)
 
 /** Points on paper to one dp of the note on a screen: 11-point text for the screen's 16. */
 private const val PRINT_PER_DP = 11f / 16f
@@ -397,6 +397,7 @@ internal fun layoutNote(
             val wide = besideSize(kind, aspect, (width - indent) / dp).first * dp
             val picture = PicturePiece(0f, wide, block.id, kind.copy(width = 0), note.pictures[kind.attachment], spec, u, caption(block, wide - 16 * u, on = true).takeIf { block.text.isNotBlank() && kind.caption.place.isOnPicture })
             val room = width - indent - picture.width - BesideGap * dp
+            val lines = ArrayList<Pair<Block, Piece>>()
             val words = buildList {
                 if (block.captionStandsBeside) add(CaptionPiece(0f, room, caption(block, room, on = false), centred = false))
                 var last: BlockKind? = null
@@ -404,6 +405,7 @@ internal fun layoutNote(
                     val inset = (nested.depth - block.depth - 1) * 18 * u
                     val shown = piece(nested, inset, room)
                     shown.before = gap(nested.kind, last)
+                    lines += nested to shown
                     val said = captionOf(nested, shown, inset, room)
                     if (said != null && (nested.kind as BlockKind.Image).caption.place == CaptionPlace.Above) add(said)
                     add(shown)
@@ -413,7 +415,7 @@ internal fun layoutNote(
             }
             pieces += BesidePiece(indent, width - indent, picture, words, onLeft = kind.side.leaves(note.rightToLeft), gap = BesideGap * dp).apply {
                 before = 8 * u
-                ink = (row.blocks + row.beside).filter { it.ink.isNotEmpty() }.map { PieceInk(it) }
+                ink = (listOf(PieceInk(block)) + lines.map { (line, shown) -> PieceInk(line, at = topOf(shown), span = column) }).filter { it.block.ink.isNotEmpty() }
             }
             previous = kind
             continue
@@ -836,11 +838,18 @@ private class BesidePiece(x: Float, private val width: Float, private val pictur
 
     private val left = if (onLeft) width - picture.width else 0f
 
-    override val pictures: Map<BlockId, PicturePlace> = picture.pictures.mapValues { (_, at) -> at.copy(x = x + left + at.x) }
+    private val from = if (onLeft) 0f else picture.width + gap
+
+    /** From where to where its words go. */
+    val column: Pair<Float, Float> = x + from to x + from + width - picture.width - gap
+
+    fun topOf(word: Piece): Float = tops[words.indexOf(word)]
+
+    override val pictures: Map<BlockId, PicturePlace> =
+        picture.pictures.mapValues { (_, at) -> at.copy(x = x + left + at.x) } + words.flatMap { it.pictures.entries }.associate { (id, at) -> id to at.copy(x = x + from + at.x) }
 
     override fun DrawScope.draw() {
         translate(left = left) { with(picture) { draw() } }
-        val from = if (onLeft) 0f else picture.width + gap
         words.forEachIndexed { i, piece -> translate(from + if (piece.rtl) 0f else piece.x, tops[i]) { with(piece) { draw() } } }
     }
 }

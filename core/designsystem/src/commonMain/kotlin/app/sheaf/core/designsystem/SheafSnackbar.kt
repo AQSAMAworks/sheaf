@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.designsystem
 
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
@@ -8,7 +10,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,16 +93,39 @@ class Notice(
     override val actionLabel: String? = null,
     override val duration: SnackbarDuration = SnackbarDuration.Short,
     override val withDismissAction: Boolean = false,
-) : SnackbarVisuals
+) : SnackbarVisuals {
+    /** Whether it left because something newer was to be said, not because someone was done with it. */
+    internal var madeWay = false
+}
 
 /**
  * Says what just happened, at once: what was said before makes room, since a notice read long after its moment only confuses.
- * One that waits for an answer stays until it has it. Returns whether [action] was pressed.
+ * One that stays until it has an answer ([keepSaying]) comes back after it. Returns whether [action] was pressed.
  */
 suspend fun SnackbarHostState.say(message: String, kind: NoticeKind = NoticeKind.Done, action: String? = null, detail: String? = null, duration: SnackbarDuration = SnackbarDuration.Short): Boolean {
-    currentSnackbarData?.takeIf { it.visuals.duration != SnackbarDuration.Indefinite }?.dismiss()
+    currentSnackbarData?.let {
+        (it.visuals as? Notice)?.madeWay = true
+        it.dismiss()
+    }
     return showSnackbar(Notice(message, kind, detail, action, duration)) == SnackbarResult.ActionPerformed
 }
+
+/** Says something that stays until it is answered: a word on something else goes first, and then this is there again. Returns whether [action] was pressed. */
+suspend fun SnackbarHostState.keepSaying(message: String, kind: NoticeKind, action: String): Boolean {
+    while (true) {
+        val notice = Notice(message, kind, actionLabel = action, duration = SnackbarDuration.Indefinite, withDismissAction = true)
+        if (showSnackbar(notice) == SnackbarResult.ActionPerformed) return true
+        if (!notice.madeWay) return false
+        do {
+            delay(QUIET)
+            snapshotFlow { currentSnackbarData }.first { it == null }
+            delay(QUIET)
+        } while (currentSnackbarData != null)
+    }
+}
+
+/** How long nothing else is said before a notice that made way comes back. */
+private const val QUIET = 300L
 
 private val NoticeKind.icon: ImageVector
     get() = when (this) {
@@ -222,8 +246,14 @@ private fun FlickedAway(data: SnackbarData, held: BooleanArray, content: @Compos
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     held[0] = true
-                    // Until it is up, or a drag has taken it over and ends it itself.
-                    if (waitForUpOrCancellation() != null) held[0] = false
+                    try {
+                        // Wherever it has gone meanwhile, and whatever it has set off.
+                        do {
+                            val event = awaitPointerEvent()
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        held[0] = false
+                    }
                 }
             }
             .pointerInput(data) {
@@ -231,7 +261,6 @@ private fun FlickedAway(data: SnackbarData, held: BooleanArray, content: @Compos
                 detectDragGestures(
                     onDragStart = { speed.resetTracking() },
                     onDragCancel = {
-                        held[0] = false
                         scope.launch { at.animateTo(Offset.Zero, spring(dampingRatio = .7f, stiffness = 500f)) }
                     },
                     onDragEnd = {
@@ -239,7 +268,6 @@ private fun FlickedAway(data: SnackbarData, held: BooleanArray, content: @Compos
                         val now = at.value
                         val aside = abs(now.x) > size[0] * .3f || (abs(v.x) > FLICK && sign(v.x) == sign(now.x))
                         val down = now.y > size[1] * .45f || (v.y > FLICK && now.y > 0)
-                        held[0] = false
                         scope.launch {
                             when {
                                 aside -> at.animateTo(Offset(sign(now.x) * size[0] * 1.1f, now.y), spring(stiffness = 700f), Offset(v.x, 0f))

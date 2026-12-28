@@ -9,8 +9,8 @@ class EditorBarTest {
 
     @Test
     fun whatIsAddedComesLastAndFormatAlwaysStays() {
-        val changed = bar.show(EditorTool.Undo, true).show(EditorTool.Numbers, false).show(EditorTool.Format, false)
-        assertEquals(listOf(EditorTool.Format, EditorTool.Checklist, EditorTool.Bullets, EditorTool.Attach, EditorTool.MoveLine, EditorTool.Undo), changed.shown)
+        val changed = bar.show(EditorTool.Bold, true).show(EditorTool.Checklist, false).show(EditorTool.Format, false)
+        assertEquals(listOf(EditorTool.Format, EditorTool.Bullets, EditorTool.Attach, EditorTool.MoveLine, EditorTool.Undo, EditorTool.Bold), changed.shown)
         assertEquals(changed, EditorBarLayout.parse(changed.toString()))
     }
 

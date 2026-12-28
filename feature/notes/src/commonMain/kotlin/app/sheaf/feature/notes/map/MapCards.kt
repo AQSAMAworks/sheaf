@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes.map
 
+import androidx.compose.material.icons.rounded.Close
+import app.sheaf.core.designsystem.elapsedSince
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,12 +85,10 @@ import app.sheaf.core.model.NoteLink
 import app.sheaf.core.model.RelatedBy
 import app.sheaf.feature.notes.Gutter
 import app.sheaf.feature.notes.highlighted
-import app.sheaf.feature.notes.stamp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
 
 /** How tall the cards are, so that turning from one to the next moves nothing under them. */
 @Composable
@@ -246,16 +246,16 @@ private fun MapCard(
                 .clip(RoundedCornerShape(28.dp))
                 .clickable(role = Role.Button, onClickLabel = strings.openNote) { if (nowMs() - state.chosenAt > GHOST_TAP_MS) open(sheet.note.id) }
                 .semantics { customActions = listOfNotNull(move) }
-                .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+                .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
         ) {
             // What this card is: a note, or one that goes with it, and which of how many.
-            Row(Modifier.heightIn(min = 28.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (tied) Icon(if (hint != null) Icons.Rounded.AddLink else Icons.Rounded.Link, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
                 else IslandDot(state, look, i)
                 Text(
                     when {
                         // With one island its name says nothing.
-                        other == null -> listOfNotNull(island.takeIf { state.map.islands.size > 1 }, strings.stamp(stamp(sheet.note.updatedAt, nowMs(), TimeZone.currentSystemDefault()))).joinToString(" · ")
+                        other == null -> listOfNotNull(island.takeIf { state.map.islands.size > 1 }, strings.edited(elapsedSince(sheet.note.updatedAt, nowMs()))).joinToString(" · ")
                         hint != null -> strings.suggestedLink
                         other.thread == null -> if (state.round.isNotEmpty()) strings.keptApart else strings.alsoOn(island.takeIf { state.map.islands[sheet.island].kind != IslandKind.Loose })
                         else -> strings.linkedNote
@@ -276,6 +276,10 @@ private fun MapCard(
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
                     }
                 } else Text(count, style = type.labelLarge, color = scheme.onSurfaceVariant, maxLines = 1)
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button, onClick = state::forget).semantics { contentDescription = strings.closeCard },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Close, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
             }
             if (between != null) {
                 Tie(state, look, centre, i, suggested = hint != null, arrow = other?.thread?.let { thread -> if (thread.back != null && thread.link != null) 0 else if ((thread.a == centre) == (thread.link != null)) 1 else -1 } ?: 0, says = between)

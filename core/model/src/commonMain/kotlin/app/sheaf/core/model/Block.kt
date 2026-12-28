@@ -52,7 +52,8 @@ sealed interface BlockKind {
      * [width] is how much of the note's width it takes, in hundredths, or 0 to leave that to the note; [side] is where it
      * stands when it takes less. [layout] is how it lies with the pictures right after it (the first of them decides for
      * all), and [caption] how its caption is written. What is nested in a picture stands beside it. [original] is the
-     * picture before it was cropped, turned or otherwise edited, or blank.
+     * picture before it was cropped, turned or otherwise edited, or blank, and [cut] how this one was cut from it, as the
+     * editor of pictures writes it.
      */
     data class Image(
         val attachment: String,
@@ -61,6 +62,7 @@ sealed interface BlockKind {
         val layout: PictureLayout = PictureLayout.Grid,
         val caption: CaptionStyle = CaptionStyle(),
         val original: String = "",
+        val cut: String = "",
     ) : BlockKind {
         /** Whether someone gave it a size or a side of its own; it then stands in a row by itself. */
         val isPlaced: Boolean get() = width != 0 || side != PictureSide.Center

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.ui.test.performScrollTo
+import app.sheaf.core.model.BlockId
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -150,6 +152,45 @@ class PictureEditTest {
         assertEquals(Rect(150f, 75f, 250f, 125f), Rect(100f, 50f, 300f, 150f).moved(Offset.Zero, 2f, all, 20f))
     }
 
+    /** A float comes out a hair over what it was taken from now and then, and a picture must open all the same. */
+    @Test
+    fun noSizeIsTooExactForAFrameOrARow() {
+        for (h in 100..3000 step 7) for (w in listOf(h, h * 8 / 5, h * 16 / 9 + 1, 4000)) for (ratio in listOf(1f, 4f / 3, 3f / 4, 16f / 9, 9f / 16, w.toFloat() / h)) {
+            val all = Rect(0f, 0f, w.toFloat(), h.toFloat())
+            val kept = all.shaped(ratio, all)
+            assertTrue(kept.left >= 0f && kept.top >= 0f && kept.right <= w + .01f && kept.bottom <= h + .01f, "$w $h $ratio: $kept")
+        }
+        for (px in 300..3000) for (density in listOf(1.5f, 2.25f, 2.625f, 3f, 3.375f)) {
+            val room = px / density
+            assertTrue(loneSize(BlockKind.Image("a", width = 100), 1.5f, room).first <= room, "$px at $density")
+        }
+    }
+
+    @Test
+    fun whatIsDrawnOnAMirroredPictureIsMirroredBackWithIt() {
+        val old = Stroke("old", InkTool.Line, InkColor.Ink, 10, intArrayOf(100, 100, 300, 100))
+        val editing = PictureEditing(BlockId("b"), "hash", cover = false, size, listOf(old))
+        val flip = { editing.keep(editing.now.copy(shape = editing.now.shape.flipped())) }
+        flip()
+        editing.ink.add(Stroke("", InkTool.Line, InkColor.Ink, 10, intArrayOf(200, 500, 400, 500)))
+        flip()
+        assertEquals(editing.begun.shape, editing.now.shape)
+        assertEquals(listOf(listOf(100, 100, 300, 100), listOf(1800, 500, 1600, 500)), editing.inkLeft().map { it.points.toList() })
+    }
+
+    @Test
+    fun howAPictureWasCutIsKeptThroughSeveralCuts() {
+        val right = PictureShape(crop = Rect(.5f, 0f, 1f, 1f))
+        val first = PictureCut(InkWay.between(size, right, PictureShape()), 2000f)
+        val then = PictureCut(InkWay.between(IntSize(200, 200), PictureShape().turned(), PictureShape()), 2000f)
+        val kept = PictureCut.decode(then.copy(way = then.way.then(PictureCut.decode(first.encode())!!.way)).encode())!!
+        // The middle of the right half, whichever way it was turned.
+        val at = kept.way.carry(Offset(1000f, 1000f))
+        assertEquals(1500f, at.x, 1f)
+        assertEquals(500f, at.y, 1f)
+        for (broken in listOf("", "1,2", "a,b,c,d,e,f,g", "0,0,0,0,0,0,100000", "0,0,100000,0,0,100000,-5", "9999999999999999,0,100000,0,0,100000,100000")) assertEquals(null, PictureCut.decode(broken), broken)
+    }
+
     private val notes = NoteRepository(
         noteEngine().openStore(Files.createTempDirectory("sheaf-picture-edit").toString()),
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
@@ -245,6 +286,16 @@ class PictureEditTest {
             press(strings.undo)
             assertEquals(hash, (picture(id).kind as BlockKind.Image).attachment)
             assertEquals(emptyList(), picture(id).ink)
+            // The picture as it came, with the mark where it was made: on the middle of it.
+            press(strings.redo)
+            onAllNodes(hasContentDescription(strings.pictureOptions)).onFirst().performClick()
+            settleUi()
+            onNodeWithText(strings.originalPictureBack).performScrollTo().performClick()
+            settleUi()
+            val back = picture(id)
+            assertEquals(BlockKind.Image(hash), back.kind)
+            assertEquals(1000f, back.ink.single().box.center.x, 60f)
+            assertEquals(667f + INK_ABOVE_PICTURE, back.ink.single().box.center.y, 60f)
         }
     }
 

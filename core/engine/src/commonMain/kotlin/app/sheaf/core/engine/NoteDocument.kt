@@ -183,6 +183,9 @@ interface NoteDocument : AutoCloseable {
     /** The note as Markdown: `# Title`, then its blocks, with task lists, `==highlight==` and `> [!NOTE]` callouts. */
     fun toMarkdown(): String
 
+    /** [toMarkdown] for reading in another app: it doesn't say when each to-do was done. */
+    fun toSharedMarkdown(): String
+
     /** Appends blocks written in Markdown. A leading `# Title` becomes the title when the note has none. */
     fun appendMarkdown(markdown: String)
 

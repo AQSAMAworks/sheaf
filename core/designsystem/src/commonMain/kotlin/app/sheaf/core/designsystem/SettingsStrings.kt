@@ -391,8 +391,8 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val checkedToBottomHint = "يبقى ما لم يُنجز في الأعلى"
     override val showNoteDate = "التفاصيل تحت العنوان"
     override val showNoteDateHint = "يوم الملاحظة ومجلدها ووسومها"
-    override val hideBars = "إخفاء الشريطين لتتسع الصفحة"
-    override val hideBarsHint = "أثناء القراءة، والعلوي أثناء الكتابة. مرّر عائدًا أو المس مكانه ليعود"
+    override val hideBars = "إخفاء الأشرطة أثناء التمرير"
+    override val hideBarsHint = "وأثناء الكتابة يختفي العلوي. مرّر للخلف أو اضغط أعلى الشاشة لإظهاره"
 
     override val weekStart = "يبدأ الأسبوع يوم"
     override fun systemIs(day: String) = "حسب النظام ($day)"

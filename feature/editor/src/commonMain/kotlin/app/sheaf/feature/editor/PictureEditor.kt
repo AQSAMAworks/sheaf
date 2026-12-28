@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
@@ -178,8 +182,11 @@ internal class PictureEditing(val block: BlockId, val attachment: String, val co
     /** What is left on the picture of what was drawn, once it is cut. */
     fun inkLeft(): List<Stroke> {
         val tall = now.tall(size)
-        return if (now.shape != begun.shape) trimmed(now.inkNow(size), tall) else now.ink.flatMap { if (it.id.startsWith(NEW)) trimmed(listOf(it), tall) else listOf(it) }
+        return if (now.shape != begun.shape) trimmed(now.inkNow(size), tall) else now.inkNow(size).flatMap { if (it.id.startsWith(NEW)) trimmed(listOf(it), tall) else listOf(it) }
     }
+
+    /** How the picture is cut now, from the one that was opened. */
+    fun cut() = PictureCut(InkWay.between(size, now.shape, begun.shape), now.tall(size))
 
     /** Where what is drawn on the picture is kept. */
     val ink = object : InkTarget {
@@ -230,8 +237,12 @@ internal fun PictureEditorScreen(editing: PictureEditing, attachmentPath: suspen
         board.bounds = Rect(0f, 0f, DrawingCanvas.WIDTH.toFloat(), now.tall(size))
         board.show(now.inkNow(size))
     }
-    var leaving by remember { mutableStateOf(false) }
-    val leave = { if (editing.isChanged) leaving = true else onClose() }
+    // Whatever takes the page down, as when the phone is turned, words being written are kept with the rest.
+    DisposableEffect(board) { onDispose { board.keepWriting() } }
+    // What to do once it is known that the changes may go.
+    var leaving by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val asking = { then: () -> Unit -> if (editing.isChanged) leaving = then else then() }
+    val leave = { asking(onClose) }
     val inHand = board.writing != null || board.chosen.isNotEmpty()
     EditorBackHandler(enabled = !inHand) { if (!editing.saving) leave() }
     EditorBackHandler(enabled = inHand) { board.putDown() }
@@ -267,7 +278,7 @@ internal fun PictureEditorScreen(editing: PictureEditing, attachmentPath: suspen
                 ToolButton(Icons.AutoMirrored.Rounded.Undo, strings.undo, enabled = editing.canUndo && !editing.saving) { editing.undo() }
                 ToolButton(Icons.AutoMirrored.Rounded.Redo, strings.redo, enabled = editing.canRedo && !editing.saving) { editing.redo() }
                 Spacer(Modifier.weight(1f))
-                if (onOriginal != null) TextButton(onClick = onOriginal, enabled = !editing.saving) {
+                if (onOriginal != null) TextButton(onClick = { asking(onOriginal) }, enabled = !editing.saving) {
                     Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(strings.originalPicture, Modifier.padding(start = 6.dp), maxLines = 1)
                 }
@@ -282,7 +293,7 @@ internal fun PictureEditorScreen(editing: PictureEditing, attachmentPath: suspen
                 }
             }
             val shown = picture
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxWidth().deaf(editing.saving), contentAlignment = Alignment.Center) {
                 when {
                     missing -> Text(strings.pictureNotEditable, color = colors.onSurfaceVariant)
                     shown == null -> CircularProgressIndicator()
@@ -300,7 +311,7 @@ internal fun PictureEditorScreen(editing: PictureEditing, attachmentPath: suspen
                 }
             }
             if (shown != null) {
-                Box(Modifier.widthIn(max = 560.dp).padding(horizontal = 12.dp).padding(top = 8.dp), contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.widthIn(max = 560.dp).padding(horizontal = 12.dp).padding(top = 8.dp).deaf(editing.saving), contentAlignment = Alignment.BottomCenter) {
                     when (editing.tab) {
                         PictureTab.Crop -> CropTools(editing, size)
                         PictureTab.Adjust -> LookTools(editing)
@@ -333,19 +344,24 @@ internal fun PictureEditorScreen(editing: PictureEditing, attachmentPath: suspen
             }
         }
     }
-    if (leaving) {
+    leaving?.let { then ->
         AlertDialog(
-            onDismissRequest = { leaving = false },
+            onDismissRequest = { leaving = null },
             title = { Text(strings.leavePictureQuestion) },
             confirmButton = {
                 TextButton(onClick = {
-                    leaving = false
-                    onClose()
+                    leaving = null
+                    then()
                 }) { Text(strings.discardChanges) }
             },
-            dismissButton = { TextButton(onClick = { leaving = false }) { Text(strings.keepEditing) } },
+            dismissButton = { TextButton(onClick = { leaving = null }) { Text(strings.keepEditing) } },
         )
     }
+}
+
+/** Takes no touch while [on]: what is being saved is what was there when it began. */
+private fun Modifier.deaf(on: Boolean): Modifier = if (!on) this else pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
 }
 
 /** The longest side of the copy of a picture that is seen while it is edited. */
@@ -357,6 +373,9 @@ private val PictureTab.icon: ImageVector
         PictureTab.Adjust -> Icons.Rounded.Tune
         PictureTab.Draw -> Icons.Rounded.Draw
     }
+
+/** What a screen reader does with the frame: a tenth of it to a side, or larger and smaller. */
+private enum class CropStep(val x: Int, val y: Int, val zoom: Float = 1f) { Left(-1, 0), Right(1, 0), Up(0, -1), Down(0, 1), Larger(0, 0, 1 / 1.1f), Smaller(0, 0, 1.1f) }
 
 /** How far from a corner or a side of the frame a finger still has hold of it. */
 private val Grip = 28.dp
@@ -410,6 +429,15 @@ private fun CropStage(editing: PictureEditing, picture: ImageBitmap, size: IntSi
                 .semantics {
                     contentDescription = strings.cropFrame
                     stateDescription = percent
+                    if (cutting) customActions = CropStep.entries.map { step ->
+                        CustomAccessibilityAction(strings.cropStep(step.ordinal)) {
+                            val frame = editing.now.shape.frame(size)
+                            val was = editing.now.shape.kept(size)
+                            val next = was.moved(Offset(step.x * was.width, step.y * was.height) / 10f, step.zoom, Rect(Offset.Zero, frame), maxOf(minOf(frame.width, frame.height) / 24, 1f))
+                            editing.keep(editing.now.copy(shape = editing.now.shape.copy(crop = Rect(next.left / frame.width, next.top / frame.height, next.right / frame.width, next.bottom / frame.height))))
+                            true
+                        }
+                    }
                 }
                 .pointerInput(editing, size, cutting) {
                     if (!cutting) return@pointerInput

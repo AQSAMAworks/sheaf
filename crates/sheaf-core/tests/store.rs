@@ -236,6 +236,7 @@ fn attachments_are_stored_once_and_cleaned_up_when_unused() {
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),
+            cut: String::new(),
         },
         String::new(),
     )

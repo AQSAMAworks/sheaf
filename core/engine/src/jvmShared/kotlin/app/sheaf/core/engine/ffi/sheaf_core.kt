@@ -802,6 +802,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_to_markdown(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_to_shared_markdown(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_undo(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_version(
@@ -940,6 +942,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_set_settings(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notestore_share_markdown(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_trash_note(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notestore_attachments_to_send(
@@ -1070,6 +1074,8 @@ internal object UniffiLib {
     external fun uniffi_sheaf_core_fn_method_notedoc_title(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_to_markdown(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_to_shared_markdown(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_undo(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
@@ -1221,6 +1227,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_set_settings(`ptr`: Long,`values`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sheaf_core_fn_method_notestore_share_markdown(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notestore_trash_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sheaf_core_fn_method_notestore_attachments_to_send(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -2046,6 +2054,11 @@ public interface NoteDocInterface {
      * The note as Markdown: the title as `# Title`, then its blocks. See `markdown` for the dialect.
      */
     fun `toMarkdown`(): kotlin.String
+    
+    /**
+     * [`Self::to_markdown`] for reading in another app, without when each to-do was done.
+     */
+    fun `toSharedMarkdown`(): kotlin.String
     
     /**
      * Reverts this session's most recent undo step. Returns false when there was nothing to undo.
@@ -2881,6 +2894,22 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
 
     
     /**
+     * [`Self::to_markdown`] for reading in another app, without when each to-do was done.
+     */override fun `toSharedMarkdown`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_to_shared_markdown(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Reverts this session's most recent undo step. Returns false when there was nothing to undo.
      */
     @Throws(SheafException::class)override fun `undo`(): kotlin.Boolean {
@@ -3650,6 +3679,11 @@ public interface NoteStoreInterface {
      * Sets several settings at once: all of them are stored, or none.
      */
     fun `setSettings`(`values`: Map<kotlin.String, kotlin.String>)
+    
+    /**
+     * A note as Markdown for reading in another app: see [`NoteDoc::to_shared_markdown`].
+     */
+    fun `shareMarkdown`(`id`: kotlin.String): kotlin.String
     
     /**
      * Moves a note to the trash. A note already there keeps the time it went, so trashing it again (an editor
@@ -4645,6 +4679,24 @@ open class NoteStore: Disposable, AutoCloseable, NoteStoreInterface
 }
     }
     
+    
+
+    
+    /**
+     * A note as Markdown for reading in another app: see [`NoteDoc::to_shared_markdown`].
+     */
+    @Throws(SheafException::class)override fun `shareMarkdown`(`id`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notestore_share_markdown(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -6827,7 +6879,8 @@ sealed class BlockKind {
      * the file in the attachment store. `width` is how much of the note's width it takes, in hundredths
      * ([`PICTURE_WIDTHS`]), or 0 to leave it to the note, and `side` where it stands when it takes less, 0 at the left of the page to 100 at its right. `layout` is how
      * it lies with the pictures right after it; the first of them decides for all. What is nested in a picture stands
-     * beside it. `original` is the picture before it was cropped, turned or otherwise edited, or blank.
+     * beside it. `original` is the picture before it was cropped, turned or otherwise edited, or blank, and `cut` how
+     * this one was cut from it: whole numbers with commas between, which only the picture editor reads.
      */
     data class Image(
         val `attachment`: kotlin.String, 
@@ -6835,7 +6888,8 @@ sealed class BlockKind {
         val `side`: kotlin.UByte, 
         val `layout`: app.sheaf.core.engine.ffi.PictureLayout, 
         val `caption`: app.sheaf.core.engine.ffi.CaptionStyle, 
-        val `original`: kotlin.String) : BlockKind()
+        val `original`: kotlin.String, 
+        val `cut`: kotlin.String) : BlockKind()
         
     {
         
@@ -6946,6 +7000,7 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 FfiConverterTypePictureLayout.read(buf),
                 FfiConverterTypeCaptionStyle.read(buf),
                 FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
                 )
             12 -> BlockKind.Drawing(
                 FfiConverterSequenceTypeStroke.read(buf),
@@ -7047,6 +7102,7 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 + FfiConverterTypePictureLayout.allocationSize(value.`layout`)
                 + FfiConverterTypeCaptionStyle.allocationSize(value.`caption`)
                 + FfiConverterString.allocationSize(value.`original`)
+                + FfiConverterString.allocationSize(value.`cut`)
             )
         }
         is BlockKind.Drawing -> {
@@ -7142,6 +7198,7 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 FfiConverterTypePictureLayout.write(value.`layout`, buf)
                 FfiConverterTypeCaptionStyle.write(value.`caption`, buf)
                 FfiConverterString.write(value.`original`, buf)
+                FfiConverterString.write(value.`cut`, buf)
                 Unit
             }
             is BlockKind.Drawing -> {

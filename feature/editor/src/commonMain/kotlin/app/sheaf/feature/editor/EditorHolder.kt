@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.model.BlockId
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -80,6 +81,11 @@ internal class EditorHolder(private val notes: NoteRepository, id: NoteId, newNo
     var viewing by mutableStateOf<Viewing?>(null)
     var placing by mutableStateOf<Placing?>(null)
     var editing by mutableStateOf<PictureEditing?>(null)
+
+    /** A file that is made and waits for its name, the picture whose caption is written, and whether the tools are being chosen. */
+    var naming by mutableStateOf<NamingFile?>(null)
+    var captioning by mutableStateOf<BlockId?>(null)
+    var customising by mutableStateOf(false)
 
     private var left: TimeMark? = null
 

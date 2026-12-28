@@ -290,6 +290,7 @@ fn a_drawing_round_trips_through_markdown() {
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),
+            cut: String::new(),
         }
     );
 }
@@ -521,6 +522,7 @@ fn a_picture_keeps_its_size_and_its_side() {
         layout: PictureLayout::Grid,
         caption: CaptionStyle::default(),
         original: String::new(),
+        cut: String::new(),
     };
     for (i, kind) in [
         picture(0, 50),
@@ -614,6 +616,7 @@ fn a_picture_keeps_its_caption_layout_and_what_stands_beside_it() {
                 size: 2,
             },
             original: "cd".repeat(32),
+            cut: String::new(),
         },
         "By the sea",
     );
@@ -647,4 +650,79 @@ fn a_picture_keeps_its_caption_layout_and_what_stands_beside_it() {
     doc.merge_into_previous(last).unwrap();
     assert!(doc.block(list).is_ok());
     assert_eq!(doc.blocks().len(), 5);
+}
+
+/// Lines beside a picture that hold lines of their own, and a picture beside a picture that has lines beside it.
+#[test]
+fn what_stands_beside_pictures_comes_back_beside_them() {
+    let picture = |hash: &str| BlockKind::Image {
+        attachment: hash.repeat(32),
+        width: 40,
+        side: 0,
+        layout: PictureLayout::Grid,
+        caption: CaptionStyle::default(),
+        original: "ef".repeat(32),
+        cut: "120000,-5,100000,0,0,100000,75000000".to_owned(),
+    };
+    let doc = NoteDoc::new(1).unwrap();
+    let add = |parent: Option<&String>, index, kind, text: &str| {
+        doc.insert_block(parent.cloned(), index, kind, text.to_owned())
+            .unwrap()
+    };
+    let first = add(None, 0, picture("ab"), "");
+    let second = add(Some(&first), 0, picture("cd"), "");
+    add(Some(&second), 0, BlockKind::Paragraph, "x");
+    let list = add(Some(&first), 1, BlockKind::Bullet, "y");
+    add(Some(&list), 0, BlockKind::Paragraph, "in the list");
+    let nested = add(Some(&list), 1, picture("aa"), "");
+    add(Some(&nested), 0, BlockKind::Paragraph, "beside the third");
+    add(Some(&first), 2, BlockKind::Paragraph, "z");
+    add(None, 1, BlockKind::Paragraph, "after");
+    let shape = |doc: &NoteDoc| -> Vec<_> {
+        doc.blocks()
+            .into_iter()
+            .map(|b| (b.depth, b.kind, b.spans))
+            .collect()
+    };
+    let markdown = doc.to_markdown();
+    let back = NoteDoc::new(2).unwrap();
+    back.append_markdown(markdown.clone()).unwrap();
+    assert_eq!(shape(&back), shape(&doc), "{markdown}");
+    assert_eq!(back.to_markdown(), markdown);
+
+    // Text nested in text has no place of its own in Markdown, and still stands beside the picture.
+    let doc = NoteDoc::new(3).unwrap();
+    let add = |parent: Option<&String>, index, text: &str| {
+        doc.insert_block(
+            parent.cloned(),
+            index,
+            BlockKind::Paragraph,
+            text.to_owned(),
+        )
+        .unwrap()
+    };
+    let first = doc
+        .insert_block(None, 0, picture("ab"), String::new())
+        .unwrap();
+    let a = add(Some(&first), 0, "A");
+    add(Some(&a), 0, "A1");
+    add(Some(&first), 1, "B");
+    let back = NoteDoc::new(4).unwrap();
+    back.append_markdown(doc.to_markdown()).unwrap();
+    assert_eq!(
+        back.blocks().iter().map(|b| b.depth).collect::<Vec<_>>(),
+        [0, 1, 1, 1]
+    );
+}
+
+#[test]
+fn text_for_another_app_does_not_say_when_things_were_done() {
+    let doc = NoteDoc::new(1).unwrap();
+    let kind = BlockKind::Todo {
+        checked: true,
+        done_at: Some(1_777_000_000_000),
+    };
+    doc.insert_block(None, 0, kind, "Milk".to_owned()).unwrap();
+    assert!(doc.to_markdown().contains("1777000000000"));
+    assert_eq!(doc.to_shared_markdown().trim(), "- [x] Milk");
 }

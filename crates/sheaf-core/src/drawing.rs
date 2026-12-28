@@ -18,7 +18,8 @@
 //! Markdown and for anything that can't draw strokes. It is derived from the strokes, so it never needs syncing:
 //! the same strokes always render to the same bytes and the same content hash.
 
-use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 
 use loro::{LoroList, LoroValue};
@@ -456,13 +457,14 @@ pub(crate) fn read_list(list: &LoroList) -> Vec<Stroke> {
 
 /// Deletes from `list` the strokes whose ids are in `ids`. Returns how many it held; the caller commits.
 pub(crate) fn erase(list: &LoroList, ids: &[String]) -> Result<u32, SheafError> {
+    let ids: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let mut erased = 0;
     for i in (0..list.len()).rev() {
         let Some(Ok(LoroValue::String(s))) = list.get(i).map(|v| v.into_value()) else {
             continue;
         };
         let id = s.split('|').next().unwrap_or("");
-        if ids.iter().any(|e| e == id) {
+        if ids.contains(id) {
             list.delete(i, 1)?;
             erased += 1;
         }
@@ -496,26 +498,44 @@ pub(crate) fn change(
     put: Vec<Stroke>,
 ) -> Result<Vec<String>, SheafError> {
     erase(list, gone)?;
+    // Read once: a drawing may have thousands of strokes, and all of them may change at once.
+    let mut places: HashMap<String, usize> = HashMap::new();
+    let mut again = Vec::new();
+    for i in 0..list.len() {
+        if let Some(Ok(LoroValue::String(s))) = list.get(i).map(|v| v.into_value()) {
+            let id = s.split('|').next().unwrap_or("").to_owned();
+            match places.entry(id) {
+                Entry::Occupied(there) => again.push((i, there.key().clone())),
+                Entry::Vacant(free) => {
+                    free.insert(i);
+                }
+            }
+        }
+    }
     let mut ids = Vec::with_capacity(put.len());
     for mut stroke in put {
         if stroke.id.is_empty() {
             stroke.id = new_stroke_id()?;
         }
         let text = stroke.encode();
-        let places: Vec<usize> = (0..list.len())
-            .filter(|&i| {
-                matches!(list.get(i).map(|v| v.into_value()), Some(Ok(LoroValue::String(s)))
-                    if s.split('|').next() == Some(stroke.id.as_str()))
-            })
-            .collect();
-        for &i in places.iter().rev() {
-            list.delete(i, 1)?;
-        }
-        match places.first() {
-            Some(&i) => list.insert(i, text)?,
-            None => list.push(text)?,
+        match places.get(&stroke.id) {
+            Some(&i) => {
+                list.delete(i, 1)?;
+                list.insert(i, text)?;
+            }
+            None => {
+                places.insert(stroke.id.clone(), list.len());
+                list.push(text)?;
+            }
         }
         ids.push(stroke.id);
+    }
+    // One that was there twice is what it is now, once.
+    let now: HashSet<&String> = ids.iter().collect();
+    for (i, id) in again.iter().rev() {
+        if now.contains(id) {
+            list.delete(*i, 1)?;
+        }
     }
     Ok(ids)
 }

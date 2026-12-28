@@ -32,6 +32,9 @@ interface InkStrings {
     val cropFrame: String
     fun keptPart(width: Int, height: Int): String
 
+    /** Moving the frame left, right, up or down, and making it larger or smaller, from 0. */
+    fun cropStep(which: Int): String
+
     /** Brightness, contrast, colour and warmth, from 0. */
     fun pictureLight(which: Int): String
     fun resetTo(what: String): String
@@ -74,6 +77,7 @@ object EnglishInkStrings : InkStrings {
     override val cropAsItWas = "Original"
     override val cropFrame = "Crop frame"
     override fun keptPart(width: Int, height: Int) = "$width% of the width, $height% of the height"
+    override fun cropStep(which: Int) = listOf("Move the frame left", "Move the frame right", "Move the frame up", "Move the frame down", "Larger frame", "Smaller frame")[which]
     override fun pictureLight(which: Int) = listOf("Brightness", "Contrast", "Colour", "Warmth")[which]
     override fun resetTo(what: String) = "Reset: $what"
     override val originalPicture = "Original"
@@ -105,7 +109,7 @@ object ArabicInkStrings : InkStrings {
     }
     override val toFront = "إلى الأمام"
     override val toBack = "إلى الخلف"
-    override fun pictureTab(tab: Int) = listOf("قص", "ضبط", "رسم")[tab]
+    override fun pictureTab(tab: Int) = listOf("قص", "تعديل", "رسم")[tab]
     override val straighten = "تعديل الميل"
     override val turnPicture = "تدوير لليمين"
     override val flipPicture = "عكس"
@@ -113,7 +117,8 @@ object ArabicInkStrings : InkStrings {
     override val cropAsItWas = "الأصلي"
     override val cropFrame = "إطار القص"
     override fun keptPart(width: Int, height: Int) = "$width% من العرض و$height% من الارتفاع"
-    override fun pictureLight(which: Int) = listOf("الإضاءة", "التباين", "الألوان", "الدفء")[which]
+    override fun cropStep(which: Int) = listOf("نقل الإطار لليسار", "نقل الإطار لليمين", "نقل الإطار لأعلى", "نقل الإطار لأسفل", "تكبير الإطار", "تصغير الإطار")[which]
+    override fun pictureLight(which: Int) = listOf("السطوع", "التباين", "تشبّع الألوان", "الدفء")[which]
     override fun resetTo(what: String) = "إعادة ضبط: $what"
     override val originalPicture = "الأصل"
     override val originalPictureBack = "الرجوع إلى الصورة الأصلية"

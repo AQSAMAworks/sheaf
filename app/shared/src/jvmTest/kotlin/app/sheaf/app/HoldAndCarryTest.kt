@@ -145,4 +145,24 @@ class HoldAndCarryTest {
             }
         }
     }
+
+    /** A stack picked up and put back where it was is still picked, and the list keeps its order. */
+    @Test
+    fun aStackPutBackChangesNothing() {
+        for (layout in LibraryLayout.entries) {
+            val app = AppHarness { copy(defaultView = layout) }
+            listOf("Ddd", "Ccc", "Bbb", "Aaa").forEach { app.note("# $it\n\nWords about it"); Thread.sleep(2) }
+            app.run {
+                val before = app.order()
+                onRoot().performTouchInput { longClick(placeOf("Aaa").center) }
+                settleUi()
+                onNode(hasText("Bbb", substring = true)).performTouchInput { click() }
+                settleUi()
+                val at = placeOf("Bbb").center
+                holdThenCarry(at, at + Offset(0f, 24f), 560L)
+                assertEquals(before, app.order(), "$layout")
+                onNodeWithText(s.selectedCount(2)).assertExists()
+            }
+        }
+    }
 }

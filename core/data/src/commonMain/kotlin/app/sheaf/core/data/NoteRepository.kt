@@ -352,12 +352,12 @@ class NoteRepository(
      */
     suspend fun tick(id: NoteId, block: BlockId, done: Boolean, toBottom: Boolean = false) = tick(id, listOf(block), done, toBottom)
 
-    /** [tick] for several to-dos of one note at once, as one undo step in its editor. */
-    suspend fun tick(id: NoteId, items: List<BlockId>, done: Boolean, toBottom: Boolean = false) {
+    /** [tick] for several to-dos of one note at once, as one undo step in its editor. Returns when it was through: an edit later than that is another. */
+    suspend fun tick(id: NoteId, items: List<BlockId>, done: Boolean, toBottom: Boolean = false): Long {
         fun List<Block>.toChange(id: BlockId) = firstOrNull { it.id == id }?.takeIf { (it.kind as? BlockKind.Todo)?.checked == !done }
         val session = open(id)
         try {
-            if (items.none { session.content.value.blocks.toChange(it) != null }) return
+            if (items.none { session.content.value.blocks.toChange(it) != null }) return now()
             // An undo step of its own: undoing it in the editor must not take typing with it.
             session.newUndoStep()
             session.edit {
@@ -372,6 +372,7 @@ class NoteRepository(
             }
             session.newUndoStep()
             session.flush()
+            return now()
         } finally {
             session.release()
         }
@@ -445,7 +446,7 @@ class NoteRepository(
     suspend fun setPinned(ids: Collection<NoteId>, pinned: Boolean) = ids.forEach { setPinned(it, pinned) }
 
     /** The saved notes [ids] as one Markdown text, each after a blank line, for a note dragged out of the app. */
-    suspend fun exportMarkdown(ids: List<NoteId>): String = withContext(io) { ids.joinToString("\n\n") { store.exportMarkdown(it) } }
+    suspend fun shareMarkdown(ids: List<NoteId>): String = withContext(io) { ids.joinToString("\n\n") { store.shareMarkdown(it) } }
 
     /** Deletes the folder; what it held moves up a level. */
     suspend fun deleteFolder(id: FolderId) = write { store.deleteFolder(id) }
@@ -826,9 +827,10 @@ class NoteRepository(
             return document.tickDates(block)
         }
 
+        /** The note as text for another app. */
         fun markdown(): String {
             check(!closed) { "the note is closed" }
-            return document.toMarkdown()
+            return document.toSharedMarkdown()
         }
 
         /** Saves now. A note deleted meanwhile counts as closed: nothing is saved, and nothing fails. */

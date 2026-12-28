@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.Stroke as LineStyle
 import kotlin.math.abs
@@ -428,7 +430,8 @@ internal fun InkPaper(board: InkBoard, letters: TextMeasurer, modifier: Modifier
                 drawChosen(board, scale, accent, sheetColor)
             }
         }
-        if (writing != null) WordsField(board, writing, sheet.unit * zoom, Offset(sheet.originX + panX, sheet.originY + panY), paper)
+        // The paper's corner is counted from the left, whichever way the app reads.
+        if (writing != null) Box(Modifier.align(AbsoluteAlignment.TopLeft)) { WordsField(board, writing, sheet.unit * zoom, Offset(sheet.originX + panX, sheet.originY + panY), paper) }
     }
 }
 

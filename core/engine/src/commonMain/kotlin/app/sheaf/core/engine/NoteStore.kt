@@ -116,6 +116,9 @@ interface NoteStore : AutoCloseable {
     /** A note as Markdown. */
     fun exportMarkdown(id: NoteId): String
 
+    /** [exportMarkdown] for reading in another app: it doesn't say when each to-do was done. */
+    fun shareMarkdown(id: NoteId): String
+
     /** Pins or unpins a note. The pin lives in the note, so it syncs. */
     fun setPinned(id: NoteId, pinned: Boolean)
 

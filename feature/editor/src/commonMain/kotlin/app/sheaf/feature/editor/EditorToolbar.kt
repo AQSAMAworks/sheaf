@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -216,8 +215,8 @@ internal fun selectionStyles(content: NoteRepository.NoteContent, selection: Sel
 
 /**
  * The phone's toolbar: a pill at the bottom, above the keyboard, with room of its own so it never covers a line being
- * written or read. While typing it holds Aa, checklist, bulleted and numbered lists, a picture, a grip that moves the
- * line it is on (see [MoveLineGrip]) and a key that hides
+ * written or read. While typing it holds Aa, a checklist, a bulleted list, what can be attached, a grip that moves the
+ * line it is on (see [MoveLineGrip]), undo, whatever else someone put there, and a key that hides
  * the keyboard (with text selected, bold, italic, underline and strikethrough take the lists' place); otherwise the
  * ways to continue the note, and the new-note button when the app gives one ([onNew]). Aa
  * swaps the row for the format panel in place. One finger can slide along the row, or be held on it, and choose by letting go
@@ -339,7 +338,7 @@ private fun BarTool(tool: EditorTool, editor: EditorController, caret: CaretStat
     val kind = caret.kind
 
     @Composable
-    fun kindTool(on: Boolean, to: BlockKind) = ToolToggle(icon, name, checked = on, enabled = kind?.hasText == true) { editor.toggleKind(to) }
+    fun kindTool(on: Boolean, to: BlockKind) = ToolToggle(icon, name, checked = on, enabled = caret.canStyle) { editor.toggleKind(to) }
 
     @Composable
     fun styleTool(style: InlineStyle) = ToolToggle(icon, name, checked = style in caret.styles, enabled = caret.canStyle) { editor.toggleStyle(style) }
@@ -576,13 +575,13 @@ internal fun FormatPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(Modifier.weight(3f), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                GroupIcon(Icons.AutoMirrored.Rounded.FormatListBulleted, strings.bulletedList, kind == BlockKind.Bullet, kind != null, 0, 3) {
+                GroupIcon(Icons.AutoMirrored.Rounded.FormatListBulleted, strings.bulletedList, kind == BlockKind.Bullet, kind != null || caret.manyLines, 0, 3) {
                     editor.toggleKind(BlockKind.Bullet)
                 }
-                GroupIcon(numberedListIcon(), strings.numberedList, kind is BlockKind.Numbered, kind != null, 1, 3) {
+                GroupIcon(numberedListIcon(), strings.numberedList, kind is BlockKind.Numbered, kind != null || caret.manyLines, 1, 3) {
                     editor.toggleKind(BlockKind.Numbered())
                 }
-                GroupIcon(Icons.Rounded.Checklist, strings.checklist, kind is BlockKind.Todo, kind != null, 2, 3) {
+                GroupIcon(Icons.Rounded.Checklist, strings.checklist, kind is BlockKind.Todo, kind != null || caret.manyLines, 2, 3) {
                     editor.toggleKind(BlockKind.Todo(false))
                 }
             }
@@ -603,10 +602,10 @@ internal fun FormatPanel(
             // Each group as wide as its buttons need, so all of them are the same size.
             val count = if (LocalAttaching.current.offered.isNotEmpty()) 4 else 3
             Row(Modifier.weight(2f), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                GroupIcon(Icons.Rounded.Lightbulb, strings.callout, kind == BlockKind.Callout, kind != null, 0, 2) {
+                GroupIcon(Icons.Rounded.Lightbulb, strings.callout, kind == BlockKind.Callout, kind != null || caret.manyLines, 0, 2) {
                     editor.toggleKind(BlockKind.Callout)
                 }
-                GroupIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, strings.toggleList, kind == BlockKind.Toggle, kind != null, 1, 2) {
+                GroupIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, strings.toggleList, kind == BlockKind.Toggle, kind != null || caret.manyLines, 1, 2) {
                     editor.toggleKind(BlockKind.Toggle)
                 }
             }

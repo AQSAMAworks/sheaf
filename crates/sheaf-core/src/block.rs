@@ -37,7 +37,8 @@ pub enum BlockKind {
     /// the file in the attachment store. `width` is how much of the note's width it takes, in hundredths
     /// ([`PICTURE_WIDTHS`]), or 0 to leave it to the note, and `side` where it stands when it takes less, 0 at the left of the page to 100 at its right. `layout` is how
     /// it lies with the pictures right after it; the first of them decides for all. What is nested in a picture stands
-    /// beside it. `original` is the picture before it was cropped, turned or otherwise edited, or blank.
+    /// beside it. `original` is the picture before it was cropped, turned or otherwise edited, or blank, and `cut` how
+    /// this one was cut from it: whole numbers with commas between, which only the picture editor reads.
     Image {
         attachment: String,
         width: u8,
@@ -45,6 +46,7 @@ pub enum BlockKind {
         layout: PictureLayout,
         caption: CaptionStyle,
         original: String,
+        cut: String,
     },
     /// A sketch. Its strokes live in a list of their own under the block, so strokes added and erased on two
     /// devices merge; see `drawing`.
@@ -253,9 +255,10 @@ const SIDE: &str = "side";
 const LAYOUT: &str = "layout";
 const CAPTION: &str = "caption";
 const ORIGINAL: &str = "original";
-const PROPS: [&str; 16] = [
+const CUT: &str = "cut";
+const PROPS: [&str; 17] = [
     LEVEL, CHECKED, LANGUAGE, ATTACHMENT, AT, ADDRESS, DURATION, LEVELS, START, WIDTH, SIDE,
-    GOES_ON, LAYOUT, CAPTION, ORIGINAL, DONE,
+    GOES_ON, LAYOUT, CAPTION, ORIGINAL, CUT, DONE,
 ];
 const MAX_ADDRESS_CHARS: usize = 500;
 const MAX_LEVELS: usize = 512;
@@ -386,6 +389,7 @@ impl BlockKind {
                 layout,
                 caption,
                 original,
+                cut,
             } => {
                 meta.insert(ATTACHMENT, attachment.as_str())?;
                 // Only what it was given is written: a note full of pictures stays small.
@@ -408,6 +412,10 @@ impl BlockKind {
                 if !original.is_empty() {
                     meta.insert(ORIGINAL, original.as_str())?;
                     picture.push(ORIGINAL);
+                }
+                if !cut.is_empty() {
+                    meta.insert(CUT, cut.as_str())?;
+                    picture.push(CUT);
                 }
                 &picture
             }
@@ -512,6 +520,7 @@ impl BlockKind {
                 layout: PictureLayout::of(&string(LAYOUT)),
                 caption: CaptionStyle::decode(&string(CAPTION)),
                 original: string(ORIGINAL),
+                cut: string(CUT),
             },
             "drawing" => BlockKind::Drawing {
                 strokes: strokes_of(meta)

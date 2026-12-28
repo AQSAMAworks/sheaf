@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +51,6 @@ import coil3.compose.LocalPlatformContext
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import okio.Path.Companion.toPath
-import kotlin.math.abs
 
 /** A note in the small, as a finger carries it: its name, the start of its text, and its picture if it has one. */
 @Immutable
@@ -75,7 +75,8 @@ internal fun rememberStackLook(): StackLook {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val card = SheafTheme.extras.listContainer
-    return remember(colors, type, card) {
+    val page = LocalLayoutDirection.current
+    return remember(colors, type, card, page) {
         StackLook(
             card = card,
             ink = colors.onSurface,
@@ -83,8 +84,8 @@ internal fun rememberStackLook(): StackLook {
             outline = colors.outlineVariant,
             badge = colors.primary,
             onBadge = colors.onPrimary,
-            name = type.titleSmall,
-            words = type.labelSmall,
+            name = type.titleSmall.ownWay(page),
+            words = type.labelSmall.ownWay(page),
             count = type.labelLarge,
         )
     }
@@ -101,7 +102,7 @@ internal fun rememberMiniNotes(notes: NoteRepository, list: List<NoteSummary>): 
         key(note.id) {
             val hash = note.thumbnail
             val path by produceState<String?>(null, hash) { value = hash?.let { runCatching { notes.attachmentPath(it) }.getOrNull() } }
-            val painter = path?.let { at -> rememberAsyncImagePainter(remember(at, px) { ImageRequest.Builder(context).data(at.toPath()).size(px).build() }) }
+            val painter = path?.let { at -> rememberAsyncImagePainter(remember(at, px) { ImageRequest.Builder(context).data(at.toPath()).size(px).drawnAnywhere().build() }) }
             val ground = noteWash(washColor(note))
             val name = noteName(note, strings)
             val words = if (note.details.locked) "" else rowPreview(note.underHeadline, note.tags)

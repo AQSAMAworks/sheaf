@@ -628,7 +628,10 @@ fun NotesPane(
             var listTop by remember { mutableFloatStateOf(0f) }
             val hold = HoldToCarry(
                 lifts = liftsNote,
-                onHeld = state::hold,
+                onHeld = { id ->
+                    state.hold(id)
+                    current.firstOrNull { it.id == id }?.let { note -> noteDrag?.let { dragOut.prepare(it(note)) } }
+                },
                 onLifted = {
                     library?.lifted = it && phone
                     // Taken out, it goes on to the folders from where it was.
@@ -994,7 +997,7 @@ fun NotesPane(
             }
             // Over the fade and over the results of a search, clear of what is under the thumb.
             val cardUp = mapOpen && map?.state?.chosen != null
-            SheafSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = phoneBottomRoom() + if (cardUp) mapCardHeight() + 12.dp else 0.dp))
+            ListNotices(snackbar, covered, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = phoneBottomRoom() + if (cardUp) mapCardHeight() + 12.dp else 0.dp))
             PhoneDock(
                 state = state,
                 layout = settings.dock,
@@ -2274,3 +2277,9 @@ internal fun jumpBackIn(list: List<NoteSummary>, byEdit: Boolean, count: Int = J
 
 /** How many notes Jump back in offers. */
 private const val JUMP_BACK_COUNT = 3
+
+/** The list's notices, while it is the page on top: under another one, which shows them itself, they would keep a clock of their own. */
+@Composable
+private fun ListNotices(snackbar: SnackbarHostState, covered: () -> Boolean, modifier: Modifier) {
+    if (!covered()) SheafSnackbarHost(snackbar, modifier)
+}

@@ -265,7 +265,7 @@ private fun PinnedCard(
                     } else if (note.underHeadline.isNotBlank()) {
                         Text(
                             rowPreview(note.underHeadline, note.tags),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.ownWay(LocalLayoutDirection.current),
                             color = quiet,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,

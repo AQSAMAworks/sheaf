@@ -42,6 +42,7 @@ A document with thirteen screenshots, from daily use of the phone build: English
 | A to-do ticked on its card in the list | The card's boxes are real, and only they tick: its words open the note like the rest of it. The note keeps its place in the list until the list is seen anew | The next box must not jump from under the thumb | Sorting at once |
 | When was it done? | The core keeps the day of the tick in the block, so it syncs; the line and paper say it, shorter the nearer it is. A setting turns it off | It belongs to the to-do, not the device | A second list of done things |
 | The writing bar's tools should be mine | Its tools and their order are chosen from its own format panel or in the settings | They are missed while writing, not in Settings | A page of switches |
+| | Undo is among the first of them; numbers wait in the format panel and come by typing "1. " | While someone writes, the top bar with its own Undo is away. A blind reviewer looked for it and found nothing | Keeping the top bar up for one button |
 | The top bar takes room while writing | It leaves with the first letter; a small pill brings it back | On a phone with a keyboard three lines were left | A smaller bar |
 | The grip is on the wrong side of an Arabic line | It stands where the line ends, whichever language the app is in; a setting fixes it to one side | A line is read by its own direction | The app's direction |
 | Moving several lines | A selection is carried by any of its grips | It looks like one thing | A menu |
@@ -51,6 +52,7 @@ A document with thirteen screenshots, from daily use of the phone build: English
 | Pictures cut in the PDF | On paper a picture is never cut; it goes to the next page, or shrinks to one | | Splitting it over pages |
 | "A small, suitable Excalidraw" | Shapes, lines, arrows that hold on, words, choosing and moving, and a held pen that tidies its mark, in the drawing block and, but for words in shapes, over a note | The strokes stay each its own change in the note, so drawings still merge | Embedding a web whiteboard: another file format, and no merging |
 | Crop, turn and draw on a picture | One editor with three tabs. The result is a new file, and the block remembers the first one, so "Back to the original" is always there. What is drawn stays ink and can still be moved | Nothing done to a photo may be final | Baking everything into the pixels |
+| | Going back to the original takes the ink with it: the block remembers how the picture was cut (`cut`), so a mark lies again on what it was drawn on | A ring round a face that ends up on the sky is worse than none | Leaving the ink where it was; asking first |
 | Messages "out of tune and ugly" | A small piece of the same surface as the dock, no wider than its words, with a picture for what it is about. The ring round it empties with the time left to undo, a finger stops the clock, a flick sends it off, and a new one takes the place of the last | The inverse bar of Material was the one thing on the page of another colour | A bar over the full width, or a queue |
 | A saved file needs a name of its own, with the day | Title, day and a number by default; three other ways in the settings; the name can be changed before it is saved, and asked for each time. A number is used up only when the file is there | Two files never share a name, and they sort by day in any file app | Leaving it to the system's "(1)" |
 
@@ -270,6 +272,7 @@ On trial, off until turned on in the settings' Experimental page. Decide each by
   - A sheet held and carried to another island changes its note's folder, with Undo. A chosen note's card has a button for the same on every width and with the largest letters, and the sheet an action for a screen reader.
   - Without folders, islands form around hashtags and well-linked notes, and the rest by the quarter it was written in, counted from the oldest so that they never shift.
   - In the code a note is its id and never its number: the map is numbered by when notes were last changed, so a save or a sync changes every number under a finger that is already down.
+  - A chosen note's card has a ✕. Back lets go of it too, but two blind reviewers looked for a way to close it and saw none.
   - One Back that closed it whatever was chosen was tried, and the owner turned it round on 28 December 2026.
   - Rejected: a live physics layout, and a dark sky of dots.
 

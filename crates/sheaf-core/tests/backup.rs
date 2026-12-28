@@ -334,6 +334,7 @@ fn a_restored_note_goes_to_the_other_devices() {
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),
+            cut: String::new(),
         },
         String::new(),
     )

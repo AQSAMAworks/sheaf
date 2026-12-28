@@ -52,6 +52,7 @@ fn they_survive_markdown_whatever_they_are_called() {
         layout: PictureLayout::Grid,
         caption: CaptionStyle::default(),
         original: String::new(),
+        cut: String::new(),
     };
     let original = note(&[
         (picture.clone(), "The bridge [at noon](really) *hot*"),
@@ -202,6 +203,7 @@ fn the_store_keeps_their_files_and_finds_their_words() {
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),
+            cut: String::new(),
         },
         "The bridge at noon".into(),
     )
@@ -326,4 +328,27 @@ fn a_cover_is_the_picture_a_list_shows_and_its_files_are_kept() {
         store.note(copy).unwrap().unwrap().details.covers,
         covered.covers
     );
+}
+
+/// What a picture was before stays with it no longer than the kind says.
+#[test]
+fn a_picture_put_back_forgets_how_it_was_cut() {
+    let picture = |original: String, cut: &str| BlockKind::Image {
+        attachment: hash("a"),
+        width: 0,
+        side: 50,
+        layout: PictureLayout::Grid,
+        caption: CaptionStyle::default(),
+        original,
+        cut: cut.into(),
+    };
+    let note = NoteDoc::new(1).unwrap();
+    let cut = picture(hash("c"), "1,2,100000,0,0,100000,200000000");
+    let id = note
+        .insert_block(None, 0, cut.clone(), String::new())
+        .unwrap();
+    assert_eq!(note.blocks()[0].kind, cut);
+    let plain = picture(String::new(), "");
+    note.set_kind(id, plain.clone()).unwrap();
+    assert_eq!(note.blocks()[0].kind, plain);
 }

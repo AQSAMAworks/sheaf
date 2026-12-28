@@ -31,6 +31,7 @@ import app.sheaf.core.designsystem.Notice
 import app.sheaf.core.designsystem.NoticeKind
 import app.sheaf.core.designsystem.SheafSnackbarHost
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.keepSaying
 import app.sheaf.core.designsystem.say
 import java.io.File
 import javax.imageio.ImageIO
@@ -74,29 +75,38 @@ class NoticeTest {
     }
 
     @Test
-    fun oneThatWaitsForAnAnswerIsNotPushedAway() = runDesktopComposeUiTest(width = 400, height = 300) {
+    fun oneThatWaitsForAnAnswerComesBackAfterOthers() = runDesktopComposeUiTest(width = 400, height = 300) {
         val state = SnackbarHostState()
         lateinit var scope: CoroutineScope
         setContent {
             scope = rememberCoroutineScope()
             SheafTheme { SheafSnackbarHost(state) }
         }
-        runOnIdle {
-            scope.launch { state.say("not stored", NoticeKind.Problem, action = "Again", duration = SnackbarDuration.Indefinite) }
-            scope.launch { state.say("copied") }
-        }
-        mainClock.advanceTimeBy(1_000)
+        val answers = ArrayList<Boolean>()
+        runOnIdle { scope.launch { answers += state.keepSaying("not stored", NoticeKind.Problem, "Again") } }
+        mainClock.advanceTimeBy(6_000)
         onNodeWithText("not stored").assertExists()
+        // What happens meanwhile is said when it happens.
+        for (word in listOf("copied", "deleted")) {
+            runOnIdle { scope.launch { state.say(word) } }
+            mainClock.advanceTimeBy(700)
+            onNodeWithText(word).assertExists()
+            onNodeWithText("not stored").assertDoesNotExist()
+        }
+        assertEquals(emptyList(), answers)
+        mainClock.advanceTimeBy(5_000)
+        onNodeWithText("deleted").assertDoesNotExist()
         onNodeWithText("Again").performClick()
         mainClock.advanceTimeBy(1_000)
-        onNodeWithText("copied").assertExists()
+        assertEquals(listOf(true), answers)
+        onNodeWithText("not stored").assertDoesNotExist()
     }
 
     @Test
     fun captureNotices() {
         val only = System.getProperty("sheaf.shots") ?: return
         if (only !in "notices") return
-        for ((strings, dark) in listOf(EnglishStrings to false, ArabicStrings to true)) runDesktopComposeUiTest(width = 780, height = 900) {
+        for ((strings, dark) in listOf(EnglishStrings to false, ArabicStrings to true)) runDesktopComposeUiTest(width = 780, height = 1100) {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) {
                     SheafTheme(darkTheme = dark, strings = strings) {

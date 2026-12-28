@@ -200,6 +200,7 @@ fn purging_the_trash_deletes_only_notes_trashed_before_the_cutoff() {
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),
+            cut: String::new(),
         },
         String::new(),
     )
@@ -297,6 +298,7 @@ fn summaries_count_words_and_point_at_the_first_picture() {
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),
+            cut: String::new(),
         },
         String::new(),
     )
@@ -312,6 +314,7 @@ fn summaries_count_words_and_point_at_the_first_picture() {
                 layout: PictureLayout::Grid,
                 caption: CaptionStyle::default(),
                 original: String::new(),
+                cut: String::new(),
             },
             String::new(),
         )
@@ -504,6 +507,7 @@ fn opening_an_older_database_fills_in_word_counts_and_thumbnails() {
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),
+            cut: String::new(),
         },
         String::new(),
     )
@@ -599,6 +603,7 @@ fn only_notes_with_nothing_in_them_are_removed_as_empty() {
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),
+            cut: String::new(),
         },
         String::new(),
     )

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import coil3.request.ImageRequest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.text.rememberTextMeasurer
 import app.sheaf.core.data.NoteRepository
-import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.confirm
 import app.sheaf.core.designsystem.step
@@ -50,9 +50,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import androidx.compose.ui.node.requireDensity
 
-/** Notes picked up to drag: their ids, the held one first, and what that one is called. */
+/** Notes picked up to drag: their ids, the held one first, what that one is called, and what all of them are ([titles]). */
 @Immutable
-data class NoteDragPayload(val ids: List<NoteId>, val title: String)
+data class NoteDragPayload(val ids: List<NoteId>, val title: String, val titles: List<String> = listOf(title)) {
+    /** What stands for the notes outside the app when there was no time to read them. */
+    internal val named: String get() = titles.joinToString("\n")
+}
 
 /** Where dragged notes can land. */
 sealed interface DropKey {
@@ -203,14 +206,27 @@ internal class NoteDragCallbacks(
 internal class NoteDragOut {
     internal var node: NoteDragOutNode? = null
 
+    private var reading: Pair<List<NoteId>, Deferred<String>>? = null
+
+    /** The notes of [callbacks] are held and may be on their way out: reads their text, so that it is there by then. */
+    fun prepare(callbacks: NoteDragCallbacks) {
+        reading?.second?.cancel()
+        reading = callbacks.payload()?.let { it.ids to callbacks.prepare(it.ids) }
+    }
+
     /** Goes on with the drag at [at], with the notes and what draws them from [callbacks]. */
     fun start(callbacks: NoteDragCallbacks, at: Offset) {
         val node = node ?: return
         val payload = callbacks.payload() ?: return
-        // The finger is on its way: there is no time to read the note's text, so its title stands for it outside the app.
-        node.start(callbacks, payload, payload.title, at)
+        val text = reading?.takeIf { it.first.toSet() == payload.ids.toSet() }?.second
+        reading = null
+        // The platform's drag starts now, so what isn't read by now goes by its name outside the app.
+        node.start(callbacks, payload, text.ready() ?: payload.named, at)
     }
 }
+
+/** What was read by now, or null. */
+private fun Deferred<String>?.ready(): String? = this?.takeIf { it.isCompleted && !it.isCancelled }?.let { runCatching { it.getCompleted() }.getOrNull() }
 
 internal fun Modifier.noteDragOut(out: NoteDragOut): Modifier = this then NoteDragOutElement(out)
 
@@ -317,8 +333,8 @@ private class NoteDragNode(var callbacks: NoteDragCallbacks) : DelegatingNode() 
             }
             val payload = callbacks.payload() ?: return@awaitEachGesture
             // The platform's drag has to start while the gesture is live, so it takes the text if it is read by now,
-            // and the title otherwise.
-            val text = prepared?.takeIf { it.isCompleted && !it.isCancelled }?.let { runCatching { it.getCompleted() }.getOrNull() } ?: payload.title
+            // and the titles otherwise.
+            val text = prepared.ready() ?: payload.named
             drag.start(callbacks, payload, text, start)
         }
     }
@@ -344,6 +360,9 @@ internal expect fun DragAndDropEvent.placeInRoot(): Offset?
 
 /** The platform's drag data for a note's [text], labelled [label]. */
 internal expect fun noteTransferData(text: String, label: String, onEnd: () -> Unit): DragAndDropTransferData
+
+/** Asks for a picture that a canvas without the graphics chip can draw too, as the platform's own picture of a drag may be. */
+internal expect fun ImageRequest.Builder.drawnAnywhere(): ImageRequest.Builder
 
 /** Whether a file name looks like text a note can be made from. */
 internal fun isNoteFile(name: String): Boolean {
@@ -374,12 +393,13 @@ internal fun rememberNoteDrag(notes: NoteRepository, state: NotesPaneState, list
                 payload = {
                     val picked = state.selection
                     val ids = if (note.id in picked) listOf(note.id) + current.filter { it.id in picked && it.id != note.id }.map { it.id } else listOf(note.id)
-                    NoteDragPayload(ids, noteName(note, strings))
+                    val known = current.associateBy { it.id }
+                    NoteDragPayload(ids, noteName(note, strings), ids.mapNotNull { known[it] }.map { noteName(it, strings) })
                 },
                 prepare = { ids ->
                     // A locked note moves between folders like any other, but its words don't leave with it.
                     val open = ids.filterNot { id -> current.any { it.id == id && it.details.locked } }
-                    scope.prepareMarkdown(ids) { if (open.isEmpty()) note.headline.ifBlank { strings.untitled } else notes.exportMarkdown(open) }
+                    scope.prepareMarkdown(ids) { if (open.isEmpty()) note.headline.ifBlank { strings.untitled } else notes.shareMarkdown(open) }
                 },
                 transfer = { text, label -> noteTransferData(text, label, onEnd = drag::end) },
                 draw = { payload, at -> drawPayload(measurer, look, drag.minis, payload, at) },

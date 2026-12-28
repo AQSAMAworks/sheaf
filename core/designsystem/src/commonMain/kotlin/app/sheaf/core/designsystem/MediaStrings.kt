@@ -219,7 +219,7 @@ internal object ArabicMediaStrings : MediaStrings {
     override val discardRecordingQuestion = "هل تريد تجاهل هذا التسجيل؟"
     override val discard = "تجاهل"
     override val microphoneDenied = "لا يستطيع التطبيق استخدام الميكروفون. اسمح له من إعدادات النظام لتتمكن من التسجيل."
-    override val notStored = "تعذّر حفظه. ربما امتلأت ذاكرة الجهاز."
+    override val notStored = "تعذّر الحفظ. قد تكون مساحة الجهاز ممتلئة."
     override val tryAgain = "حاول مجددًا"
     override val recordingFailed = "تعذّر التسجيل. ربما يستخدم تطبيق آخر الميكروفون."
     override val recordingMissing = "هذا التسجيل ليس على هذا الجهاز بعد"

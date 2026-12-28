@@ -53,7 +53,7 @@ internal object ArabicTodoStrings : TodoStrings {
     override val noDoneDate = "بلا تاريخ"
     override fun doneCount(count: Int) = when (arabicPlural(count.toLong())) {
         ArabicPlural.Zero -> "لا مهام منجزة"
-        ArabicPlural.One -> "مهمة منجزة"
+        ArabicPlural.One -> "مهمة واحدة منجزة"
         ArabicPlural.Two -> "مهمتان منجزتان"
         ArabicPlural.Few -> "$count مهام منجزة"
         else -> "$count مهمة منجزة"

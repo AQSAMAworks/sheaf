@@ -9,10 +9,10 @@ enum class EditorTool {
     Format,
     Checklist,
     Bullets,
-    Numbers,
     Attach,
     MoveLine,
     Undo,
+    Numbers,
     Redo,
     Heading,
     Bold,
@@ -33,7 +33,7 @@ enum class EditorTool {
 
     val canHide: Boolean get() = this != Format
 
-    val shownByDefault: Boolean get() = ordinal <= MoveLine.ordinal
+    val shownByDefault: Boolean get() = ordinal <= Undo.ordinal
 }
 
 /** The writing bar's tools in order, each once, hidden ones keeping their place. What doesn't fit the screen scrolls. */

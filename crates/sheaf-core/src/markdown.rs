@@ -13,7 +13,8 @@
 //!
 //! A picture's caption is its alternative text. One given a size or a side of its own has them in a comment after it,
 //! `<!-- sheaf-picture <hundredths of the note's width, or 0> <left, center or right> -->`, and after those what else was
-//! chosen for it: `layout=row`, `caption=<place,look,colour,size>`, `original=<hash of the picture before it was edited>`
+//! chosen for it: `layout=row`, `caption=<place,look,colour,size>`, `original=<hash of the picture before it was edited>`,
+//! `cut=<how it was cut from that one>`
 //! and `beside=<how many of the blocks after it stand beside it>`. A ticked to-do ends with the date it was done,
 //! `<!-- sheaf-done <milliseconds> -->`. The note's covers stand under
 //! its title as pictures, each followed by `<!-- sheaf-cover <the cover's look, when it has one> -->`.
@@ -64,7 +65,8 @@ const INDENT: &str = "    ";
 // Export
 // ---------------------------------------------------------------------------------------------------------
 
-pub(crate) fn write(note: &NoteDoc) -> String {
+/// The note as Markdown. For `reading`, in another app, it doesn't say when each to-do was done.
+pub(crate) fn write(note: &NoteDoc, reading: bool) -> String {
     let mut out = String::new();
     let title = note.title();
     if !title.trim().is_empty() {
@@ -127,7 +129,9 @@ pub(crate) fn write(note: &NoteDoc) -> String {
             BlockKind::Bullet | BlockKind::Toggle => format!("- {text}"),
             BlockKind::Numbered { .. } => format!("{number}{point} {text}"),
             BlockKind::Todo { checked, done_at } => {
-                let done = done_at.map_or(String::new(), |at| format!("{DONE_MARK}{at} -->"));
+                let done = done_at
+                    .filter(|_| !reading)
+                    .map_or(String::new(), |at| format!("{DONE_MARK}{at} -->"));
                 format!("- [{}] {text}{done}", if *checked { 'x' } else { ' ' })
             }
             BlockKind::Quote => format!("> {text}"),
@@ -140,12 +144,10 @@ pub(crate) fn write(note: &NoteDoc) -> String {
                 layout,
                 caption,
                 original,
+                cut,
             } => {
                 let words = escape(&one_line(&block.spans));
-                let beside = blocks
-                    .iter()
-                    .filter(|b| b.parent.as_deref() == Some(&block.id))
-                    .count();
+                let beside = beside_at(block, level, &blocks, &kinds);
                 let mut stands = Vec::new();
                 if *layout != PictureLayout::Grid {
                     stands.push(format!("layout={}", layout.name()));
@@ -158,6 +160,9 @@ pub(crate) fn write(note: &NoteDoc) -> String {
                 }
                 if !original.is_empty() {
                     stands.push(format!("original={original}"));
+                    if cut_from(cut).is_some() {
+                        stands.push(format!("cut={cut}"));
+                    }
                 }
                 if *width != 0 || *side != MIDDLE || !stands.is_empty() {
                     stands.insert(0, format!("{width} {}", side_name(*side)));
@@ -344,6 +349,22 @@ fn list_ancestors(block: &Block, blocks: &[Block], kinds: &HashMap<&str, &BlockK
         at = parents.get(id).copied().flatten();
     }
     level
+}
+
+/// How many of the blocks after the picture `block` are nested in it, at any depth, and written at its own `level`: those
+/// are the ones whose indent doesn't say that they stand beside it.
+fn beside_at(
+    block: &Block,
+    level: usize,
+    blocks: &[Block],
+    kinds: &HashMap<&str, &BlockKind>,
+) -> usize {
+    let at = blocks.iter().position(|b| b.id == block.id).unwrap_or(0);
+    blocks[at + 1..]
+        .iter()
+        .take_while(|b| b.depth > block.depth)
+        .filter(|b| list_ancestors(b, blocks, kinds) == level)
+        .count()
 }
 
 /// A code fence longer than any run of backticks in the code.
@@ -731,7 +752,7 @@ struct Builder<'a> {
     last: Option<(String, BlockKind)>,
     /// The picture that the blocks read next stand beside: what it is nested in itself, its id, and how many are still
     /// to come.
-    beside: Option<(Option<String>, String, usize)>,
+    beside: Vec<(Option<String>, String, usize)>,
     has_title: bool,
     count: usize,
     callout_open: bool,
@@ -750,7 +771,7 @@ impl<'a> Builder<'a> {
             above: HashMap::new(),
             point: '.',
             last: None,
-            beside: None,
+            beside: Vec::new(),
             has_title: !note.title().trim().is_empty(),
             count: 0,
             callout_open: false,
@@ -769,14 +790,15 @@ impl<'a> Builder<'a> {
             self.stack.pop();
         }
         let mut parent = self.stack.last().map(|(_, id)| id.clone());
-        if let Some((level, picture, left)) = &mut self.beside
-            && *level == parent
-        {
-            parent = Some(picture.clone());
-            *left -= 1;
-            if *left == 0 {
-                self.beside = None;
+        // The nearest picture that still has blocks to come at this level; those it stands beside itself count it too.
+        if let Some(at) = self.beside.iter().rposition(|(level, ..)| *level == parent) {
+            let level = parent.clone();
+            self.beside.truncate(at + 1);
+            parent = Some(self.beside[at].1.clone());
+            for (_, _, left) in self.beside.iter_mut().filter(|(l, ..)| *l == level) {
+                *left -= 1;
             }
+            self.beside.retain(|(.., left)| *left > 0);
         }
         let kind = self.counted(&parent, kind);
         let index = self.children.entry(parent.clone()).or_insert(0);
@@ -800,7 +822,7 @@ impl<'a> Builder<'a> {
     fn stand_beside(&mut self, count: usize) {
         if let Some((id, _)) = &self.last {
             let level = self.stack.last().map(|(_, id)| id.clone());
-            self.beside = Some((level, id.clone(), count));
+            self.beside.push((level, id.clone(), count));
         }
     }
 
@@ -1171,6 +1193,7 @@ fn picture_line(line: &str) -> Option<(BlockKind, &str, usize)> {
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),
+            cut: String::new(),
         };
         return Some((kind, words, 0));
     };
@@ -1187,8 +1210,14 @@ fn picture_line(line: &str) -> Option<(BlockKind, &str, usize)> {
         layout: PictureLayout::of(said("layout")),
         caption: CaptionStyle::decode(said("caption")),
         original: hash(said("original")).unwrap_or_default().to_owned(),
+        cut: cut_from(said("cut")).unwrap_or_default().to_owned(),
     };
     Some((kind, words, said("beside").parse().unwrap_or(0)))
+}
+
+/// `kept` when it is what a picture editor writes of a cut: a few whole numbers.
+fn cut_from(kept: &str) -> Option<&str> {
+    (kept.len() <= 200 && kept.split(',').all(|n| n.parse::<i64>().is_ok())).then_some(kept)
 }
 
 /// The hash of a picture of the note's cover, and the cover's look.

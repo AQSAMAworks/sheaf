@@ -666,7 +666,7 @@ class NoteMapState internal constructor(
         private const val LATELY_MS = 7 * 86_400_000L
 
         /** How bright a sheet is while others are lit. */
-        private const val DIM = 0.38f
+        private const val DIM = 0.5f
         private const val GLIDE_MS = 700
         private const val GLIDE_FAR = 0.26f
 

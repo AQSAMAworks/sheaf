@@ -185,7 +185,8 @@ private const val LoneAspect = 1 / .6f
 internal fun loneSize(kind: BlockKind.Image, aspect: Float?, room: Float): Pair<Float, Float> {
     val shown = loneShape(aspect, room)
     val width = when {
-        kind.width > 0 -> room * kind.width / 100
+        // All of it can come out a hair over it.
+        kind.width > 0 -> minOf(room * kind.width / 100, room)
         // One that would stop just short of the margins goes all the way: a hair's difference looks like a mistake.
         LoneHeight * shown > room * .9f -> room
         else -> LoneHeight * shown

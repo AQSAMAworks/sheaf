@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.draw.drawWithContent
 import app.sheaf.core.designsystem.moved
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -60,7 +62,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.sheaf.core.designsystem.GlassSurface
@@ -110,6 +111,9 @@ internal class NotesArranging {
     var travelled = false
         private set
 
+    /** Whether the page has moved under it, so that the same place on screen is another in the list. */
+    var paged = false
+
     /** The card it last traded places with, while its middle is still over that one. */
     private var passed: NoteId? = null
 
@@ -122,6 +126,7 @@ internal class NotesArranging {
         at = slot
         passed = null
         travelled = false
+        paged = false
     }
 
     fun carry(by: Offset) {
@@ -333,6 +338,7 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
                 if (speed == 0f) break
                 withFrameNanos { }
                 if (here.scrollBy(speed) == 0f) break
+                carrying.paged = true
                 if (here.settle()) haptics.tick()
             }
         }
@@ -360,6 +366,8 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
             var kept = false
             var moved = byHold == null
             var gone = Offset.Zero
+            var set = down.position
+            var last = down.position
             val wayOut = WayOut(down.position, slot.at, size.width, here.rtl, density)
             try {
                 while (true) {
@@ -378,6 +386,7 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
                         moved = true
                         by = gone
                         if (gathering != null) {
+                            set = change.position
                             // The list closes up behind them, so what counts is where the finger is, not where the note lay.
                             carrying.lift(note, here.section(note), slot.at.translate(change.position - slot.at.center), with)
                             by = Offset.Zero
@@ -388,6 +397,7 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
                         }
                     }
                     event.changes.forEach { it.consume() }
+                    last = change.position
                     if (!change.pressed) {
                         kept = true
                         break
@@ -413,6 +423,12 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
             }
             if (!kept) return@awaitEachGesture
             if (moved) haptics.drop()
+            // The others close up behind a stack, so where it was taken from is a place of its own: put back there, it is still picked.
+            if (gathering != null && !carrying.paged && (last - set).getDistance() < slot.at.height / 2) {
+                carrying.cancel()
+                gathering.settle(slot.at)
+                return@awaitEachGesture
+            }
             gathering?.settle(here.slots().firstOrNull { it.note == note }?.at)
             carrying.release()?.let { (after, before) ->
                 // Still picked where they were; put somewhere, they are done with.
@@ -529,7 +545,7 @@ internal fun Modifier.carriedAbout(note: NoteId, room: ArrangeRoom, still: Modif
     val corners = MaterialTheme.shapes.largeIncreased
     // Several go as a stack over the page, and this one keeps the place they will take.
     val several by remember(arranging, note) { derivedStateOf { arranging.carried == note && arranging.together.isNotEmpty() } }
-    if (several) return still.graphicsLayer { alpha = .35f }
+    if (several) return still.faint()
     return zIndex(if (carried) 1f else 0f)
         // The carried note follows the finger, not the place kept for it.
         .then(if (carried) Modifier else still)
@@ -623,4 +639,12 @@ internal fun ArrangeDock(visible: Boolean, onDone: () -> Unit, modifier: Modifie
     AnimatedVisibility(visible, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }, modifier = modifier) {
         ArrangeBar(onDone, Modifier.navigationBarsPadding().padding(start = Gutter, end = Gutter, bottom = DockMargin))
     }
+}
+
+/** Drawn faintly and as one, with room for the badge that stands out over a card's corner, which a layer's own alpha cuts off. */
+private fun Modifier.faint(): Modifier = drawWithContent {
+    val room = 24.dp.toPx()
+    drawContext.canvas.saveLayer(Rect(-room, -room, size.width + room, size.height + room), Paint().apply { alpha = .35f })
+    drawContent()
+    drawContext.canvas.restore()
 }

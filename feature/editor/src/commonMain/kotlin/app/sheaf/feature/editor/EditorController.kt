@@ -982,7 +982,7 @@ class EditorController(
      * on it changed, and [ink] what is left and new of the strokes [known], its y counted from the picture's top. The picture as it
      * first came is remembered.
      */
-    fun editPicture(id: BlockId, attachment: String?, ink: List<Stroke>, known: Set<String>) {
+    internal fun editPicture(id: BlockId, attachment: String?, ink: List<Stroke>, known: Set<String>, cut: PictureCut? = null) {
         val block = block(id) ?: return
         val kind = block.kind as? BlockKind.Image ?: return
         if (readOnly) return
@@ -994,14 +994,24 @@ class EditorController(
         val sameOrder = put.map { it.id }.filter { it in were } == were.keys.filter { it in left } && put.dropWhile { it.id in were }.none { it.id in were }
         val changed = if (sameOrder) put.filter { were[it.id] != it } else put
         if (attachment == null && gone.isEmpty() && changed.isEmpty()) return
-        val new = if (attachment == null || attachment == kind.attachment) kind else kind.copy(attachment = attachment, original = kind.original.ifEmpty { kind.attachment })
+        val new = if (attachment == null || attachment == kind.attachment) kind else kind.copy(
+            attachment = attachment,
+            original = kind.original.ifEmpty { kind.attachment },
+            // Back to the picture as it first came, through every time it was cut since.
+            cut = cut?.let { now -> PictureCut.decode(kind.cut)?.let { now.copy(way = now.way.then(it.way)) } ?: now }?.encode() ?: kind.cut,
+        )
         step { changeWithInk(id, new, if (sameOrder) gone else were.keys, changed) }
     }
 
-    /** Brings back the picture [id] as it first came. What is drawn on it stays. */
+    /** Brings back the picture [id] as it first came. What is drawn on it stays on what it was drawn on. */
     fun restorePicture(id: BlockId) {
-        val kind = block(id)?.kind as? BlockKind.Image ?: return
-        if (kind.original.isNotEmpty()) setKind(id, kind.copy(attachment = kind.original, original = ""))
+        val block = block(id) ?: return
+        val kind = block.kind as? BlockKind.Image ?: return
+        if (readOnly || kind.original.isEmpty()) return
+        val cut = PictureCut.decode(kind.cut)
+        val onIt = if (cut == null) emptyList() else block.ink.filter { s -> trimmed(listOf(s.mapped { it - Offset(0f, INK_ABOVE_PICTURE) }), cut.tall).isNotEmpty() }
+        val back = cut?.way?.carry(onIt.map { s -> s.mapped { it - Offset(0f, INK_ABOVE_PICTURE) } }).orEmpty().map { s -> s.mapped { it + Offset(0f, INK_ABOVE_PICTURE) } }
+        step { changeWithInk(id, kind.copy(attachment = kind.original, original = "", cut = ""), emptyList(), back) }
     }
 
     /** Goes on writing next to the picture [id], which moves to [side] when it stood in the middle or somewhere else is given. */

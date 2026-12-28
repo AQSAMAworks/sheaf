@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import coil3.request.allowHardware
+import coil3.request.ImageRequest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipDescription
@@ -22,6 +24,8 @@ import kotlinx.coroutines.withContext
 /** Plain text, so any app that takes text can take the note; global, so the drag may leave Sheaf. */
 internal actual fun noteTransferData(text: String, label: String, onEnd: () -> Unit): DragAndDropTransferData =
     DragAndDropTransferData(ClipData.newPlainText(label, text), flags = View.DRAG_FLAG_GLOBAL)
+
+internal actual fun ImageRequest.Builder.drawnAnywhere(): ImageRequest.Builder = allowHardware(false)
 
 @Composable
 internal actual fun rememberDropReader(): DropReader {

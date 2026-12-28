@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.app
 
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -94,6 +95,49 @@ class ListTodosTest {
             onNodeWithContentDescription(s.backToNotes).assertExists()
             assertTrue(app.todos(note).none { it.checked })
         }
+    }
+
+    /** What is done to a to-do in its note counts for more than what was ticked here before. */
+    @Test
+    fun aToDoOpenedAgainElsewhereIsOpenOnItsCard() {
+        val app = AppHarness()
+        val note = app.note("# Shopping\n\n- [ ] Bread\n\nSome words")
+        app.note("# Other\n\nWords")
+        app.run {
+            tick("Bread")
+            mainClock.advanceTimeBy(3_000)
+            settleUi()
+            onNode(isToggleable()).assertDoesNotExist()
+            onNodeWithText("Some words", substring = true).assertExists()
+            runBlocking { app.notes.tick(note, app.todos(note).single().block, false) }
+            settleUi()
+            onNode(isToggleable() and hasText("Bread")).assertIsOff()
+        }
+    }
+
+    /** Ticking leaves a note where it is; writing in it afterwards doesn't. */
+    @Test
+    fun aNoteWrittenInAfterATickMovesUp() {
+        val app = AppHarness()
+        val note = app.note("# Shopping\n\n- [ ] Bread\n- [ ] Milk")
+        Thread.sleep(3)
+        app.note("# Other\n\nWords")
+        app.run {
+            tick("Bread")
+            assertTrue(placeOf("Shopping").top > placeOf("Other").top)
+            Thread.sleep(3)
+            runBlocking { app.notes.open(note).let { s -> s.edit { setTitle("Groceries") }; s.flush(); s.close() } }
+            settleUi()
+            assertTrue(placeOf("Groceries").top < placeOf("Other").top)
+        }
+    }
+
+    @Test
+    fun aNoteWithOnlyABlankToDoShowsItsWords() {
+        val app = AppHarness()
+        app.note("# Plan\n\nThe first words of it\n\n- [ ]")
+        app.note("# Other\n\nWords")
+        app.run { onNodeWithText("The first words of it", substring = true).assertExists() }
     }
 
     @Test

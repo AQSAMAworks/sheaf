@@ -27,9 +27,9 @@ private const val INK_REACH = 40_000
 /**
  * The page ink lies on, in pixels: its text column runs from [left] to [right] in a view [width] wide, and [dp] is
  * one dp at the note's own text size. [pictures] are where its pictures lie: ink over one keeps to it, however large it is
- * shown and wherever it stands.
+ * shown and wherever it stands. [columns] are from where to where the lines go that stand beside a picture.
  */
-internal data class InkPage(val left: Float, val right: Float, val width: Float, val dp: Float, val pictures: Map<BlockId, PicturePlace> = emptyMap())
+internal data class InkPage(val left: Float, val right: Float, val width: Float, val dp: Float, val pictures: Map<BlockId, PicturePlace> = emptyMap(), val columns: Map<BlockId, Pair<Float, Float>> = emptyMap())
 
 /** Whether ink over this block grows with the page, as the block does: it is a picture or a drawing. */
 internal val BlockKind.growsWithPage: Boolean get() = this is BlockKind.Image || this is BlockKind.Drawing
@@ -46,6 +46,7 @@ internal fun InkPage.place(block: Block, fromRight: Boolean): InkPlace {
         val scale = picture.width / DrawingCanvas.WIDTH
         return InkPlace(picture.x, scale, picture.y - INK_ABOVE_PICTURE * scale)
     }
+    val (left, right) = columns[block.id] ?: (left to right)
     if (block.kind.growsWithPage) return InkPlace(left, (right - left) / DrawingCanvas.WIDTH)
     val margin = PAGE_MARGIN_DP * dp
     val edge = if (fromRight) right + margin else left - margin

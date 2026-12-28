@@ -1465,7 +1465,7 @@ object ArabicStrings :
     override val findNext = "النتيجة التالية"
     override val closeFind = "إغلاق البحث"
     override val noMatches = "لا نتائج"
-    override val duplicate = "إنشاء نسخة"
+    override val duplicate = "تكرار"
     override val noteInfo = "معلومات الملاحظة"
     override val created = "تاريخ الإنشاء"
     override val lastEdited = "آخر تعديل"
@@ -1517,7 +1517,7 @@ object ArabicStrings :
     }
     override val clearSelection = "إلغاء التحديد"
     override val selectAll = "تحديد الكل"
-    override val duplicateNotes = "إنشاء نسخة"
+    override val duplicateNotes = "تكرار"
     override val selected = "محددة"
     override val notSelected = "غير محددة"
     override fun movedToTrash(count: Int) = when (arabicPlural(count.toLong())) {

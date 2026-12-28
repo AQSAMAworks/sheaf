@@ -48,13 +48,13 @@ internal object EnglishEditorToolStrings : EditorToolStrings {
 internal object ArabicEditorToolStrings : EditorToolStrings {
     override val writingBar = "شريط أدوات الكتابة"
     override val customiseBar = "تخصيص شريط الأدوات"
-    override val writingBarHint = "رتّب أدواتك كما تحب. وإن لم تتسع كلها ينزلق الشريط."
+    override val writingBarHint = "اسحب الأدوات لترتيبها. إذا لم تتسع كلها، مرّر الشريط لرؤية الباقي."
     override val addToBar = "أضف إلى الشريط"
     override fun removeFromBar(tool: String) = "إزالة $tool"
     override val moveLineTool = "تحريك السطر"
     override val showTopBar = "إظهار الشريط العلوي"
     override val gripSide = "مقبض السطر"
-    override val gripSideHint = "المقبض الذي يحرّك السطر. عند نهايته يكون يسار العربية ويمين الإنجليزية"
+    override val gripSideHint = "اسحبه لنقل السطر. عند اختيار «نهاية السطر» يظهر يسار النص العربي ويمين النص الإنجليزي."
     override val gripLineEnd = "نهاية السطر"
     override val gripRight = "اليمين"
     override val gripLeft = "اليسار"
@@ -63,6 +63,7 @@ internal object ArabicEditorToolStrings : EditorToolStrings {
         ArabicPlural.One -> "وسطر آخر"
         ArabicPlural.Two -> "وسطران آخران"
         ArabicPlural.Few -> "و$count أسطر أخرى"
+        ArabicPlural.Other -> "و$count سطر آخر"
         else -> "و$count سطرًا آخر"
     }
     override val moveSelection = "تحريك المحدد"

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -89,6 +90,8 @@ internal fun DrawingCanvasScreen(controller: EditorController, id: BlockId, onCl
         )
     }
     remember(strokes) { board.show(strokes) }
+    // Whatever takes the canvas down, as when the phone is turned, words being written are kept.
+    DisposableEffect(board) { onDispose { board.keepWriting() } }
     val close = {
         board.keepWriting()
         onClose()
@@ -140,8 +143,9 @@ internal fun DrawingCanvasScreen(controller: EditorController, id: BlockId, onCl
             ) {
                 ToolButton(Icons.AutoMirrored.Rounded.Undo, strings.undo, enabled = history.canUndo) { controller.undoDrawing() }
                 ToolButton(Icons.AutoMirrored.Rounded.Redo, strings.redo, enabled = history.canRedo) { controller.redoDrawing() }
-                Spacer(Modifier.weight(1f))
+                // Beside what takes it back, and away from Done.
                 ToolButton(Icons.Rounded.DeleteSweep, strings.clearDrawing, enabled = strokes.isNotEmpty()) { confirmingClear = true }
+                Spacer(Modifier.weight(1f))
                 content.blocks.firstOrNull { it.id == id }?.let { SaveBlockButton(it) }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = close, shapes = androidx.compose.material3.ButtonDefaults.shapes()) {

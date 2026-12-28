@@ -50,7 +50,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -78,7 +77,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,7 +95,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -306,8 +303,8 @@ internal fun PictureRow(row: PageRow, aspect: Float?, tools: PictureTools, modif
 
 /** Centred on a picture that stands [left] dp into a [room], as wide as it or a little more. */
 private fun Modifier.underPicture(left: Float, width: Float, room: Float): Modifier {
-    val wide = maxOf(width, minOf(room, 200f))
-    return absoluteOffset(x = (left + width / 2 - wide / 2).coerceIn(0f, room - wide).dp).width(wide.dp)
+    val wide = minOf(maxOf(width, 200f), room)
+    return absoluteOffset(x = (left + width / 2 - wide / 2).coerceIn(0f, maxOf(0f, room - wide)).dp).width(wide.dp)
 }
 
 /** A picture's caption outside of it; a tap changes it. */
@@ -445,7 +442,8 @@ internal fun PictureCell(
             }
         }
         Box(Modifier.matchParentSize()) {
-            Box(Modifier.align(Alignment.TopEnd)) {
+            // One as wide as the page reaches under the line's grip.
+            Box(Modifier.align(Alignment.TopEnd).padding(end = if (among) 0.dp else 10.dp)) {
                 val show = !tools.readOnly && !carried && tools.sizing.id != block.id && (hovered || mark && tools.marked())
                 androidx.compose.animation.AnimatedVisibility(show, enter = fadeIn(), exit = fadeOut()) { MoreMark(strings.pictureOptions) { menu = true } }
                 if (menu) PictureMenu(block, kind, tools, part) { menu = false }

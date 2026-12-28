@@ -988,6 +988,7 @@ private fun Shell(
                     besideAllNotes = route.view == ViewKey.All,
                     besideTodos = route.view == ViewKey.Todos,
                     checkedToBottom = settings.checkedToBottom,
+                    doneDates = settings.doneDates,
                 )
             }
         }
