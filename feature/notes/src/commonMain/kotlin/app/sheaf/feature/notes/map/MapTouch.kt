@@ -4,6 +4,9 @@ package app.sheaf.feature.notes.map
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -346,14 +349,23 @@ internal const val PINCH_ENOUGH = 0.38f
  * Two fingers coming together on a page, which leads out of it to the map. With [first] the page's own contents don't hear of
  * the second finger at all; without it they do until it is clear what the two fingers are doing, and what has a pinch of its own
  * (`keepsPinch`) has it.
+ *
+ * It stays on the page while it is not [enabled]. Taken away under a finger, say by the hold that picks a note, it would take
+ * everything inside the page out of that touch with it.
  */
+@Composable
 fun Modifier.pinchOut(enabled: Boolean, first: Boolean, onBegin: () -> Unit, onMove: (Float) -> Unit, onEnd: (enough: Boolean) -> Unit): Modifier {
-    if (!enabled) return this
+    val may by rememberUpdatedState(enabled)
+    val begin by rememberUpdatedState(onBegin)
+    val move by rememberUpdatedState(onMove)
+    val end by rememberUpdatedState(onEnd)
     return pointerInput(first) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             var from = 0f
             var progress = 0f
+            var two = false
+            var allowed = false
             var begun = false
             try {
                 while (true) {
@@ -365,10 +377,18 @@ fun Modifier.pinchOut(enabled: Boolean, first: Boolean, onBegin: () -> Unit, onM
                         if (down == 0) break
                         // One finger gone: that is letting go.
                         if (begun) break
+                        two = false
                         from = 0f
                         continue
                     }
-                    if (!begun && pinchKept) {
+                    // Whether they may is settled as the second finger comes, and can only be lost after that.
+                    allowed = may && (allowed || !two)
+                    two = true
+                    if (begun && !allowed) {
+                        progress = 0f
+                        break
+                    }
+                    if (!begun && (!allowed || pinchKept)) {
                         from = 0f
                         continue
                     }
@@ -377,11 +397,11 @@ fun Modifier.pinchOut(enabled: Boolean, first: Boolean, onBegin: () -> Unit, onM
                     val closer = if (from > 40 * density) 1f - spread / from else 0f
                     if (!begun && closer > PINCH_FROM) {
                         begun = true
-                        onBegin()
+                        begin()
                     }
                     if (begun) {
                         progress = ((closer - PINCH_FROM) / PINCH_WHOLE).coerceIn(0f, 1f)
-                        onMove(progress)
+                        move(progress)
                     }
                     if (first || begun) event.changes.forEach { it.consume() }
                 }
@@ -389,10 +409,10 @@ fun Modifier.pinchOut(enabled: Boolean, first: Boolean, onBegin: () -> Unit, onM
                 progress = 0f
                 throw gone
             } finally {
-                if (begun) onEnd(progress > PINCH_ENOUGH)
+                if (begun) end(progress > PINCH_ENOUGH)
             }
-            // What is left of the touch belongs to nobody.
-            while (begun && awaitPointerEvent(PointerEventPass.Initial).also { it.takeAll() }.changes.any { it.pressed }) Unit
+            // What is left of the touch belongs to nobody. With no finger left, the next event is another touch's.
+            while (begun && currentEvent.changes.any { it.pressed }) awaitPointerEvent(PointerEventPass.Initial).takeAll()
         }
     }
 }
