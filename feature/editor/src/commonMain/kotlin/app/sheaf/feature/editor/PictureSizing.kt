@@ -88,11 +88,10 @@ internal class PictureSizing(private val controller: EditorController) {
     var drift by mutableStateOf<PictureDrift?>(null)
         private set
 
-    /** Shows the handles on [block], which is [width] hundredths of the page wide now and stands alone from here on. */
-    fun begin(block: Block, width: Int) {
-        val kind = block.kind as? BlockKind.Image ?: return
-        id = block.id
-        live = block.id to if (kind.width > 0) kind else kind.copy(width = width.coerceIn(BlockKind.Image.WIDTHS))
+    /** Shows the handles on [block], which stands as [kind] says, is [width] hundredths of the page wide now and stands alone from here on. */
+    fun begin(block: BlockId, kind: BlockKind.Image, width: Int) {
+        id = block
+        live = block to if (kind.width > 0) kind else kind.copy(width = width.coerceIn(BlockKind.Image.WIDTHS))
     }
 
     fun show(block: BlockId, kind: BlockKind.Image) {
@@ -160,29 +159,30 @@ internal fun nearerSide(wanted: Float): PictureSide = if (wanted > 50f) PictureS
 /** A picture under a finger is [share] of the way across its room, and will go [to] a side once it is let go. */
 internal data class PictureDrift(val share: Float, val to: PictureSide)
 
-/** How a picture can go sideways: how much [room] it has, in pixels, and whether [words] beside it let it stand at the sides only. */
-internal data class SlideRoom(val room: Float, val words: Boolean, val rightToLeft: Boolean)
+/** How a picture can go sideways: how much [room] it has, in pixels, whether it may stand at the [sides] only, and whether [lines] are next to it. */
+internal data class SlideRoom(val room: Float, val sides: Boolean, val lines: Boolean)
 
 /**
  * A picture going sideways with a finger, that was [from] and [width] pixels wide when it was taken. It is always where the finger
  * has it. One that fills the page has nowhere to go, so it is made smaller on its way, and fills it again when it is brought back.
  */
 internal class PictureSlide(private val block: BlockId, private val from: BlockKind.Image, width: Int, private val within: SlideRoom, private val sizing: PictureSizing, private val haptics: HapticFeedback) {
-    private val fills = !within.words && width > within.room * .8f
+    private val fills = !within.sides && width > within.room * .8f
     private val free = maxOf(1f, if (fills) within.room * (1 - ASIDE / 100f) else within.room - width)
-    private val start = if (within.words) (if (from.side.leaves(within.rightToLeft)) 100f else 0f) else from.side.at.toFloat()
-    private var side = if (within.words) nearerSide(start) else from.side
+    private val part = (width / within.room * 100).roundToInt()
+    private val start = from.side.at.toFloat()
+    private var side = from.side
 
     /** The finger is [moved] pixels from where it took the picture. */
     fun by(moved: Float) {
         val wanted = (start + moved / free * 100).coerceIn(0f, 100f)
-        val next = if (within.words) nearerSide(wanted) else pictureSide(wanted)
+        val next = if (within.sides) nearerSide(wanted) else pictureSide(wanted)
         val stops = next.at in listOf(0, 50, 100)
         if (next != side && stops) haptics.step()
         side = next
-        val drift = PictureDrift(if (stops && !within.words) next.share else wanted / 100, next)
-        // The words stay where they are until it is let go.
-        sizing.slide(block, if (within.words) from else if (fills && next != from.side) from.copy(width = ASIDE, side = next) else from.copy(side = next), drift)
+        val drift = PictureDrift(if (stops && !within.sides) next.share else wanted / 100, next)
+        // A caption beside it stays where it is until it is let go.
+        sizing.slide(block, if (within.sides) from else if (fills && next != from.side) from.copy(width = ASIDE, side = next) else from.putOn(next, part, within.lines), drift)
     }
 
     private companion object {
@@ -283,11 +283,11 @@ internal fun Modifier.pinchesSize(block: Block, kind: BlockKind.Image, shownWidt
 }
 
 /**
- * Where a picture stands and how wide it is, each a tap away. Next to [words] it can't stand in the middle, and next to any line it
+ * Where a picture stands and how wide it is, each a tap away. One that keeps to the [sides] can't stand in the middle, and next to any line it
  * is at [most] so many hundredths of the page wide, so what wouldn't change anything isn't there.
  */
 @Composable
-internal fun SizeBar(block: Block, kind: BlockKind.Image, words: Boolean, most: Int, sizing: PictureSizing, modifier: Modifier = Modifier) {
+internal fun SizeBar(block: Block, kind: BlockKind.Image, sides: Boolean, most: Int, sizing: PictureSizing, modifier: Modifier = Modifier) {
     val strings = SheafTheme.strings
     val scheme = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -324,8 +324,8 @@ internal fun SizeBar(block: Block, kind: BlockKind.Image, words: Boolean, most: 
                 Triple(PictureSide.Left, strings.pictureLeft, Icons.Rounded.AlignHorizontalLeft),
                 Triple(PictureSide.Center, strings.pictureCenter, Icons.Rounded.AlignHorizontalCenter),
                 Triple(PictureSide.Right, strings.pictureRight, Icons.Rounded.AlignHorizontalRight),
-            ).filter { !words || it.first != PictureSide.Center }.let { if (rtl) it.reversed() else it }) {
-                val on = if (words) kind.side.leaves(rtl) == (side == PictureSide.Right) else kind.side == side
+            ).filter { !sides || it.first != PictureSide.Center }.let { if (rtl) it.reversed() else it }) {
+                val on = kind.side == side
                 choice(label, on, { choose(kind.copy(side = side)) }) { Icon(icon, contentDescription = null, tint = ink(on), modifier = Modifier.size(20.dp)) }
             }
             VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp))

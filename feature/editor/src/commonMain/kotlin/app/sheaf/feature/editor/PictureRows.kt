@@ -249,30 +249,30 @@ internal fun Modifier.reachesOut(left: Dp, right: Dp) = layout { measurable, con
  * while [PictureSizing] has it. Next to one that leaves room there is a way to write there.
  */
 @Composable
-internal fun PictureRow(row: PageRow, aspect: Float?, tools: PictureTools, modifier: Modifier = Modifier, beside: (@Composable (onLeft: Boolean) -> Unit)? = null) {
+internal fun PictureRow(row: PageRow, aspect: Float?, tools: PictureTools, modifier: Modifier = Modifier, beside: (@Composable (LinesPlace) -> Unit)? = null) {
     val block = row.head
-    val kind = block.kind as BlockKind.Image
-    val sizing = tools.sizing.id == block.id
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val kind = row.standing(block.kind as BlockKind.Image, rtl)
+    val sizing = tools.sizing.id == block.id
     val density = LocalDensity.current
     val said = block.text.isNotBlank()
-    // Where a finger let go of it next to words, and how far it is from there to its side.
+    // Where a finger let go of one that keeps to the sides, and how far it is from there to its side.
     val letGo = remember(block.id) { arrayOfNulls<Float>(1) }
     val settled = remember(block.id) { Animatable(0f) }
     Column(modifier.fillMaxWidth().padding(top = if (row.opens) PictureMargin.dp else MosaicGap.dp, bottom = if (row.closes) PictureMargin.dp else 0.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val room = maxWidth.value
             val lines = row.hasLinesBeside
-            val words = row.hasWordsBeside
+            val sides = row.keepsToSides
             val (width, height) = row.pictureSize(kind, aspect, room)
             val part = (width / room * 100).roundToInt()
             val most = if (lines) (besideMost(room) / room * 100).toInt() else 100
             val slid = tools.sizing.sliding == block.id
             val drift = tools.sizing.drift?.takeIf { slid }
-            // Where it stands, unless a finger has it; let go next to words it goes on from there to its side.
+            // Where it stands, unless a finger has it; one that keeps to the sides goes on to its side from where it is let go.
             val stands = row.pictureLeft(kind, room, width, rtl)
             val held = drift?.let { (room - width) * it.share }
-            if (held != null) letGo[0] = held.takeIf { words }
+            if (held != null) letGo[0] = held.takeIf { sides }
             LaunchedEffect(drift == null) {
                 if (drift != null) return@LaunchedEffect settled.snapTo(0f)
                 if (letGo[0] == null) return@LaunchedEffect
@@ -293,32 +293,30 @@ internal fun PictureRow(row: PageRow, aspect: Float?, tools: PictureTools, modif
                 Box((if (tools.readOnly) place else place.pinchesSize(block, kind, part, most, tools.sizing))) {
                     PictureCell(
                         block, kind, tools, RoundedCornerShape(OuterCorner), among = false, Modifier.size(width.dp, height.dp), part = part, mark = mark, inked = row.carriesInk,
-                        slides = SlideRoom(with(density) { room.dp.toPx() }, words, rtl),
+                        slides = SlideRoom(with(density) { room.dp.toPx() }, sides, lines),
                     )
                     if (sizing) SizeHandles(block, kind, part, room, most, small, tools.sizing)
                 }
             }
             if (lines) {
-                val onLeft = kind.side.leaves(rtl)
-                Box(Modifier.fillMaxWidth()) {
-                    val from = if (onLeft) 0f else stands + width + BesideGap
-                    val wide = (if (onLeft) stands else room - stands - width) - BesideGap
-                    Column(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(x = from.dp).width(wide.coerceAtLeast(1f).dp)) {
+                val place = row.linesPlace(kind, room, width, rtl)
+                BesidePicture(place, stands, left, width) {
+                    Column {
                         if (said && kind.caption.place == CaptionPlace.Beside) Caption(block, kind, tools, Modifier.fillMaxWidth().padding(vertical = 4.dp))
-                        beside?.invoke(onLeft)
+                        beside?.invoke(place)
                     }
-                    // The place it will take beside the words.
-                    if (drift != null && words) {
+                    Column {
+                        if (said && kind.caption.place == CaptionPlace.Above) Caption(block, kind, tools, Modifier.fillMaxWidth().padding(bottom = 4.dp))
+                        Box(if (slid && !sides) Modifier.stops(kind.side, left, room, MaterialTheme.colorScheme.primary) else Modifier) { picture(Modifier) }
+                        if (said && kind.caption.place == CaptionPlace.Below) Caption(block, kind, tools, Modifier.fillMaxWidth().padding(top = 4.dp))
+                    }
+                    // The place it will take beside its caption.
+                    if (drift != null && sides) {
                         val ink = MaterialTheme.colorScheme.primary
                         Box(
-                            Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(x = ((room - width) * drift.to.share).dp).size(width.dp, height.dp)
+                            Modifier.absoluteOffset(x = ((room - width) * drift.to.share).dp).size(width.dp, height.dp)
                                 .background(ink.copy(alpha = .12f), RoundedCornerShape(OuterCorner)).border(2.dp, ink, RoundedCornerShape(OuterCorner)),
                         )
-                    }
-                    Column(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(x = left.dp).width(width.dp)) {
-                        if (said && kind.caption.place == CaptionPlace.Above) Caption(block, kind, tools, Modifier.fillMaxWidth().padding(bottom = 4.dp))
-                        Box(if (slid && !words) Modifier.stops(kind.side, left, room, MaterialTheme.colorScheme.primary) else Modifier) { picture(Modifier) }
-                        if (said && kind.caption.place == CaptionPlace.Below) Caption(block, kind, tools, Modifier.fillMaxWidth().padding(top = 4.dp))
                     }
                 }
             } else {
@@ -338,7 +336,7 @@ internal fun PictureRow(row: PageRow, aspect: Float?, tools: PictureTools, modif
         if (sizing) {
             BoxWithConstraints(Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp, bottom = 4.dp)) {
                 val room = maxWidth.value
-                SizeBar(block, kind, row.hasWordsBeside, if (row.hasLinesBeside) (besideMost(room) / room * 100).toInt() else 100, tools.sizing)
+                SizeBar(block, kind, row.keepsToSides, if (row.hasLinesBeside) (besideMost(room) / room * 100).toInt() else 100, tools.sizing)
             }
         }
     }
@@ -372,6 +370,30 @@ private fun Caption(block: Block, kind: BlockKind.Image, tools: PictureTools, mo
         )
     }
 }
+
+/**
+ * What is next to a picture, the picture, and what else shows behind it while it moves. The first goes to its [place] by where the
+ * picture [stands] in dp, [width] wide, though a finger may have it at [left] now. It is one node whatever the place, so a
+ * line that is being written in keeps the caret as the picture goes by.
+ */
+@Composable
+private fun BesidePicture(place: LinesPlace, stands: Float, left: Float, width: Float, content: @Composable () -> Unit) =
+    Layout(content, Modifier.fillMaxWidth()) { parts, constraints ->
+        val room = constraints.maxWidth
+        val gap = BesideGap.dp.roundToPx()
+        val at = stands.dp.roundToPx()
+        val picture = parts[1].measure(Constraints.fixedWidth(width.dp.roundToPx()))
+        val from = if (place == LinesPlace.Right) at + picture.width + gap else 0
+        val to = if (place == LinesPlace.Left) at - gap else room
+        val lines = parts[0].measure(Constraints.fixedWidth((to - from).coerceAtLeast(1)))
+        val behind = parts.getOrNull(2)?.measure(Constraints())
+        val top = if (place == LinesPlace.Under) picture.height + UnderLine.dp.roundToPx() else 0
+        layout(room, maxOf(picture.height, top + lines.height)) {
+            lines.place(from, top)
+            behind?.place(0, 0)
+            picture.place(left.dp.roundToPx(), 0)
+        }
+    }
 
 /** A line down the page, [room] dp wide and beginning [left] dp before this, where a picture being slid has come to a stop: at a side, or in the middle. */
 private fun Modifier.stops(side: PictureSide, left: Float, room: Float, color: Color) = drawBehind {
