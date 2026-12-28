@@ -87,14 +87,13 @@ pub(crate) fn write(note: &NoteDoc, reading: bool) -> String {
         }
     }
     let blocks = note.blocks();
-    let kinds: HashMap<&str, &BlockKind> =
-        blocks.iter().map(|b| (b.id.as_str(), &b.kind)).collect();
+    let levels = list_levels(&blocks);
     // Numbered siblings count up, from the number one was given; anything else between them starts again at 1.
     let mut last_sibling: HashMap<Option<&str>, (u32, char)> = HashMap::new();
     let mut last_above: HashMap<Option<&str>, u32> = HashMap::new();
     let mut previous_was_item = false;
-    for block in &blocks {
-        let level = list_ancestors(block, &blocks, &kinds);
+    for (at, block) in blocks.iter().enumerate() {
+        let level = levels[at];
         let indent = INDENT.repeat(level);
         let item = is_list_item(&block.kind);
         if !out.is_empty() && !(item && previous_was_item) {
@@ -147,7 +146,7 @@ pub(crate) fn write(note: &NoteDoc, reading: bool) -> String {
                 cut,
             } => {
                 let words = escape(&one_line(&block.spans));
-                let beside = beside_at(block, level, &blocks, &kinds);
+                let beside = beside_at(at, &blocks, &levels);
                 let mut stands = Vec::new();
                 if *layout != PictureLayout::Grid {
                     stands.push(format!("layout={}", layout.name()));
@@ -333,37 +332,27 @@ fn is_list_item(kind: &BlockKind) -> bool {
     )
 }
 
-/// How many list items a block sits under. Markdown can only nest inside list items, so a block under a
-/// paragraph or a quote is written at its parent's level.
-fn list_ancestors(block: &Block, blocks: &[Block], kinds: &HashMap<&str, &BlockKind>) -> usize {
-    let parents: HashMap<&str, Option<&str>> = blocks
+/// How many list items each block sits under, in the blocks' order, where a parent comes before what is in it. Markdown
+/// can only nest inside list items, so a block under a paragraph or a quote is written at its parent's level.
+fn list_levels(blocks: &[Block]) -> Vec<usize> {
+    let mut inside: HashMap<&str, usize> = HashMap::with_capacity(blocks.len());
+    blocks
         .iter()
-        .map(|b| (b.id.as_str(), b.parent.as_deref()))
-        .collect();
-    let mut level = 0;
-    let mut at = block.parent.as_deref();
-    while let Some(id) = at {
-        if kinds.get(id).is_some_and(|k| is_list_item(k)) {
-            level += 1;
-        }
-        at = parents.get(id).copied().flatten();
-    }
-    level
+        .map(|block| {
+            let parent = block.parent.as_deref();
+            let level = parent.and_then(|id| inside.get(id)).copied().unwrap_or(0);
+            inside.insert(&block.id, level + usize::from(is_list_item(&block.kind)));
+            level
+        })
+        .collect()
 }
 
-/// How many of the blocks after the picture `block` are nested in it, at any depth, and written at its own `level`: those
+/// How many of the blocks after the picture at `at` are nested in it, at any depth, and written at its own level: those
 /// are the ones whose indent doesn't say that they stand beside it.
-fn beside_at(
-    block: &Block,
-    level: usize,
-    blocks: &[Block],
-    kinds: &HashMap<&str, &BlockKind>,
-) -> usize {
-    let at = blocks.iter().position(|b| b.id == block.id).unwrap_or(0);
-    blocks[at + 1..]
-        .iter()
-        .take_while(|b| b.depth > block.depth)
-        .filter(|b| list_ancestors(b, blocks, kinds) == level)
+fn beside_at(at: usize, blocks: &[Block], levels: &[usize]) -> usize {
+    (at + 1..blocks.len())
+        .take_while(|&i| blocks[i].depth > blocks[at].depth)
+        .filter(|&i| levels[i] == levels[at])
         .count()
 }
 

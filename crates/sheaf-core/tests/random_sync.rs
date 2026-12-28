@@ -1,6 +1,8 @@
 //! Three devices make random edits and sync in random pairs; at the end every copy must match.
 
-use sheaf_core::{BlockKind, InkColor, InkFill, InkTool, NoteDoc, Stroke, Style};
+use std::collections::HashMap;
+
+use sheaf_core::{Block, BlockKind, InkColor, InkFill, InkTool, NoteDoc, Stroke, Style};
 
 struct Rng(u64);
 impl Rng {
@@ -277,4 +279,144 @@ fn random_edits_on_three_devices_converge() {
         assert_eq!(docs[1].blocks(), docs[2].blocks(), "seed {seed}");
         assert_eq!(docs[0].plain_text(), docs[2].plain_text(), "seed {seed}");
     }
+}
+
+/// The blocks as an app has them that only ever asks what changed.
+#[derive(Default)]
+struct Told {
+    blocks: Vec<Block>,
+}
+
+impl Told {
+    /// Asks, and returns how many blocks were read for it.
+    fn ask(&mut self, doc: &NoteDoc) -> usize {
+        let changes = doc.changes();
+        let read = changes.blocks.len();
+        let mut fresh: HashMap<String, Block> = changes
+            .blocks
+            .into_iter()
+            .map(|b| (b.id.clone(), b))
+            .collect();
+        let range = changes.from as usize..(changes.from + changes.gone) as usize;
+        let stood: HashMap<String, Block> = self.blocks[range.clone()]
+            .iter()
+            .map(|b| (b.id.clone(), b.clone()))
+            .collect();
+        let lines: Vec<Block> = changes
+            .lines
+            .iter()
+            .map(|id| fresh.remove(id).unwrap_or_else(|| stood[id].clone()))
+            .collect();
+        self.blocks.splice(range, lines);
+        for block in &mut self.blocks {
+            if let Some(now) = fresh.remove(&block.id) {
+                *block = now;
+            }
+        }
+        assert!(fresh.is_empty(), "blocks the note doesn't have");
+        read
+    }
+
+    fn check(&mut self, doc: &NoteDoc, what: &str) {
+        self.ask(doc);
+        assert_eq!(self.blocks, doc.blocks(), "{what}");
+    }
+}
+
+/// What [`random_edit`] leaves out: undo at any time, moves anywhere, the title, the pin, ink, ticks and pastes.
+fn another_edit(doc: &NoteDoc, rng: &mut Rng) {
+    let blocks = doc.blocks();
+    let pick = |rng: &mut Rng| blocks[rng.below(blocks.len())].id.clone();
+    match rng.below(10) {
+        0 | 1 => drop(doc.undo().unwrap()),
+        2 => drop(doc.redo().unwrap()),
+        3 => doc.new_undo_step().unwrap(),
+        4 => doc.set_title(format!("Title {}", rng.below(9))).unwrap(),
+        5 => doc.set_pinned(!doc.pinned()).unwrap(),
+        6 => doc
+            .append_markdown("# T\n\n- one\n    - two\n- [ ] three".into())
+            .unwrap(),
+        _ if blocks.is_empty() => {}
+        7 => {
+            let _ = doc.tick(pick(rng), rng.below(2) == 0, rng.below(9_000) as i64);
+        }
+        8 => {
+            let (id, parent) = (pick(rng), (rng.below(2) == 0).then(|| pick(rng)));
+            let _ = doc.move_block(id, parent, rng.below(4) as u32);
+        }
+        _ => {
+            let stroke = Stroke {
+                id: String::new(),
+                tool: InkTool::Pen,
+                color: InkColor::Ink,
+                width: 6,
+                points: vec![1, 2, 3, 4],
+                pressure: Vec::new(),
+                fill: InkFill::None,
+                dashed: false,
+                text: String::new(),
+            };
+            let _ = doc.add_ink(pick(rng), stroke);
+        }
+    }
+}
+
+#[test]
+fn what_changed_says_all_that_changed() {
+    for seed in 1..=60u64 {
+        let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let docs = [
+            NoteDoc::new(seed * 10).unwrap(),
+            NoteDoc::new(seed * 10 + 1).unwrap(),
+        ];
+        let mut told = [Told::default(), Told::default()];
+        for step in 0..150 {
+            let i = rng.below(2);
+            if rng.below(2) == 0 {
+                random_edit(&docs[i], &mut rng);
+            } else {
+                another_edit(&docs[i], &mut rng);
+            }
+            if rng.below(6) == 0 {
+                sync(&docs[0], &docs[1]);
+            }
+            // Sometimes several edits come before it is asked.
+            if rng.below(3) > 0 {
+                told[i].check(&docs[i], &format!("seed {seed}, step {step}"));
+            }
+        }
+        for (told, doc) in told.iter_mut().zip(&docs) {
+            told.check(doc, &format!("seed {seed}, end"));
+        }
+    }
+}
+
+#[test]
+fn a_small_change_reads_only_the_lines_it_touches() {
+    let doc = NoteDoc::new(1).unwrap();
+    let ids: Vec<String> = (0..500)
+        .map(|i| {
+            let kind = BlockKind::Todo {
+                checked: false,
+                done_at: None,
+            };
+            doc.insert_block(None, i, kind, format!("line {i}"))
+                .unwrap()
+        })
+        .collect();
+    doc.new_undo_step().unwrap();
+    let mut told = Told::default();
+    assert_eq!(told.ask(&doc), 500, "at first everything is read");
+    assert_eq!(told.ask(&doc), 0);
+
+    doc.tick(ids[250].clone(), true, 1).unwrap();
+    assert_eq!(told.ask(&doc), 1, "a tick");
+    doc.undo().unwrap();
+    assert_eq!(told.ask(&doc), 1, "its undo");
+    doc.split_block(ids[10].clone(), 3).unwrap();
+    assert_eq!(told.ask(&doc), 2, "Enter");
+    doc.move_block(ids[400].clone(), None, 2).unwrap();
+    let changes = doc.changes();
+    assert!(changes.blocks.is_empty(), "a line moved says what it said");
+    assert_eq!((changes.from, changes.gone), (2, 400));
 }

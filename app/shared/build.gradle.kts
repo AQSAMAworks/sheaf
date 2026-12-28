@@ -57,13 +57,21 @@ kotlin {
 val shotFilter = providers.systemProperty("sheaf.shots").orElse("")
 // `-Dsheaf.speed=<notes>` times the app on a library that size (Speed.kt).
 val speedNotes = providers.systemProperty("sheaf.speed").orElse("")
+// `-Dsheaf.frames=<lines>` times each frame of what moves, over a note that long (Frames.kt); `-Dsheaf.frames.only=<text>` some of it,
+// and `-Dsheaf.frames.names=true` says which composables ran.
+val frameLines = providers.systemProperty("sheaf.frames").orElse("")
+val framesOnly = providers.systemProperty("sheaf.frames.only").orElse("")
+val frameNames = providers.systemProperty("sheaf.frames.names").orElse("")
 val skipScreenshots = providers.gradleProperty("sheaf.skipScreenshots").map { it.toBoolean() }.orElse(false)
 tasks.withType<Test>().configureEach {
     // Spread screenshot shards and UI tests across all available CPU cores.
     maxParallelForks = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
     systemProperty("sheaf.shots", shotFilter.get())
     systemProperty("sheaf.speed", speedNotes.get())
-    if (speedNotes.get().isNotEmpty()) testLogging.showStandardStreams = true
+    systemProperty("sheaf.frames", frameLines.get())
+    systemProperty("sheaf.frames.only", framesOnly.get())
+    systemProperty("sheaf.frames.names", frameNames.get())
+    if (speedNotes.get().isNotEmpty() || frameLines.get().isNotEmpty()) testLogging.showStandardStreams = true
     if (skipScreenshots.get()) {
         exclude("**/*Screenshots*.class")
     }

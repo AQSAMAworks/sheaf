@@ -86,10 +86,11 @@ internal fun NoteInk(
     drawing: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val inked = remember(rows) { rows.any { row -> row.blocks.any { it.ink.isNotEmpty() } || row.beside.any { it.ink.isNotEmpty() } } }
+    if (!drawing && !inked) return
     val blocks = remember(rows) { rows.flatMap { it.blocks + it.beside } }
     // What its row draws with it isn't drawn here again.
     val drawn = remember(rows) { rows.flatMap { if (it.carriesInk) it.beside else it.blocks + it.beside } }
-    if (!drawing && blocks.none { it.ink.isNotEmpty() }) return
     val strings = SheafTheme.strings
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current

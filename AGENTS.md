@@ -54,9 +54,12 @@ they report changes and redraw from the engine. The README has the full picture.
 - A setting is one entry of `Setting` (`SettingsCatalog.kt`); its switch or value (`SettingsValues.kt`) serves its page, the
   search and the page's reset.
 - Speed: a letter typed redraws only its line (`TypingRedrawTest`). `NoteEditor` reads the note's lines without their text,
-  each row reads its own block, and what isn't drawn from the whole note takes its part with `collectPart` or
+  each row (`NoteLine`) reads its own block and is handed what else it shows as a `LineLook`, so a tick or a new line redraws
+  that line; what isn't drawn from the whole note takes its part with `collectPart` or
   `derivedStateOf`. Compose compares the model's classes by contents (`compose-stability.conf`), so keep them immutable.
-  The benchmarks are in the README.
+  After an edit the core says which lines changed (`NoteDoc.changes`), and the rest stay the same `Block` instances; a save
+  reads only those too (`digest.rs`). Don't walk the whole note for each letter or line, nor ask the store for the library's lists
+  for a save that only changed words (`NoteRepository.noteChanged`). The benchmarks are in the README.
   On a phone, `FrameWatch` (`:core:designsystem`, `frames`) counts frames for the Developer page's test and its gauge, from the
   platform's `FrameSource`. To see a movement frame by frame, use `FilmStrips.kt`.
   A frame of a movement places pictures and composes nothing: `PhoneStage` keeps the list composed under a note, waits for

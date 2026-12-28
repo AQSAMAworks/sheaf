@@ -13,6 +13,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -148,7 +149,7 @@ class Speed {
         settleUi()
 
         val left = System.nanoTime()
-        onNode(hasContentDescription(EnglishStrings.backToNotes)).performClick()
+        goBack()
         waitUntil("$title: back until only the list shows", since = left) { shows(hasTestTag("dock:search")) && shows(hasText(title)) && !shows(hasContentDescription(EnglishStrings.backToNotes)) }
     }
 
@@ -163,7 +164,7 @@ class Speed {
                 mainClock.autoAdvance = true
                 settleUi()
                 mainClock.autoAdvance = false
-                movement("close a note" + if (glass) " under glass" else "", count) { onNode(hasContentDescription(EnglishStrings.backToNotes)).performClick() }
+                movement("close a note" + if (glass) " under glass" else "", count) { goBack() }
                 mainClock.autoAdvance = true
                 settleUi()
             }
@@ -213,6 +214,12 @@ class Speed {
     }
 
     private fun ComposeUiTest.shows(matcher: SemanticsMatcher) = onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+
+    /** Presses Back in the note's top bar, which may be hidden after writing, where a click would find nothing. */
+    private fun ComposeUiTest.goBack() {
+        val press = checkNotNull(onNode(hasContentDescription(EnglishStrings.backToNotes) and hasClickAction()).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        runOnUiThread { press() }
+    }
 
     /** Runs frames at a screen's pace until [done], and notes how long it was since [since]. */
     private fun ComposeUiTest.waitUntil(name: String, since: Long, done: () -> Boolean) {

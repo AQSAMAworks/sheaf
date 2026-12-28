@@ -13,6 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** Calls the real Rust core through JNA, so it proves the native library loads and the bindings agree. */
@@ -36,6 +37,34 @@ class NoteEngineTest {
         assertEquals(8, merged?.offset)
         assertNull(doc.mergeIntoPrevious(first))
         assertEquals("Ideas\nHello 🙂 world", doc.plainText())
+    }
+
+    @Test
+    fun blocksThatDidNotChangeAreTheSameOnes() = engine.newNote().use { doc ->
+        doc.appendMarkdown("one\n\n- [ ] two\n- three\n    - inside three\n\nfour\n\nfive")
+        // What was read bit by bit is what another reader finds.
+        fun read() = doc.blocks().also { blocks -> engine.open(doc.exportSnapshot()).use { assertEquals(it.blocks(), blocks) } }
+        val before = read()
+        assertSame(before, doc.blocks())
+
+        doc.tick(before[1].id, checked = true, now = 1)
+        val ticked = read()
+        assertTrue((ticked[1].kind as BlockKind.Todo).checked)
+        for (i in listOf(0, 2, 3, 4, 5)) assertSame(before[i], ticked[i])
+
+        // With what is nested in it, to the end and into another.
+        doc.moveBlock(before[2].id, null, 4)
+        assertEquals(listOf("one", "two", "four", "five", "three", "inside three"), read().map { it.text })
+        assertSame(before[3], doc.blocks()[5])
+        doc.moveBlock(before[2].id, before[0].id, 0)
+        assertEquals(listOf(0, 1, 2, 0, 0, 0), read().map { it.depth })
+        doc.deleteBlock(before[0].id)
+        assertEquals(listOf("two", "four", "five"), read().map { it.text })
+        doc.splitBlock(before[4].id, 2)
+        assertEquals(listOf("two", "fo", "ur", "five"), read().map { it.text })
+        while (doc.undo()) read()
+        while (doc.redo()) read()
+        assertEquals(listOf("two", "fo", "ur", "five"), doc.blocks().map { it.text })
     }
 
     @Test

@@ -54,11 +54,13 @@ cargo install cargo-ndk --locked
 cargo test --workspace                           # the Rust core alone
 ```
 
-Two benchmarks, for comparing one build with another on the same machine; the number is how many notes to fill in:
+Three benchmarks, for comparing one build with another on the same machine; the number is how many notes to fill in, or
+for the last how many lines its long notes have:
 
 ```sh
 cargo run --release --example perf -p sheaf-core -- 2000                                             # the store
 ./gradlew :app:shared:jvmTest --tests '*Speed' -Dsheaf.speed=600 -Psheaf.rustRelease=true   # the app: opening, search, writing
+./gradlew :app:shared:jvmTest --tests '*Frames' -Dsheaf.frames=1500 -Psheaf.rustRelease=true  # every frame of each screen: still, flung, written in
 ```
 
 After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh` to refresh the Kotlin bindings.

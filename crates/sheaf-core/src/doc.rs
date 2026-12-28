@@ -9,13 +9,15 @@ use loro::{
 use parking_lot::{ReentrantMutex, ReentrantMutexGuard};
 
 use crate::block::{STROKES, TEXT};
+use crate::changes::Watch;
+use crate::digest::Digested;
 use crate::drawing::{self, Stroke};
 use crate::style::style_config;
 use crate::{Block, BlockKind, NoteDetails, SheafError, Span, Style};
 use crate::{ink, table, tags};
 
 const TITLE: &str = "title";
-const BLOCKS: &str = "blocks";
+pub(crate) const BLOCKS: &str = "blocks";
 /// A map of note-wide properties: whether it is pinned and which folder holds it.
 const PROPS: &str = "props";
 const PINNED: &str = "pinned";
@@ -52,6 +54,10 @@ pub struct NoteDoc {
     undo: Mutex<Option<UndoManager>>,
     /// Set by [`NoteDoc::new_undo_step`]: the next edit starts a step of its own.
     split_undo: AtomicBool,
+    /// What the app was told of the note; `None` until it asks, see [`NoteDoc::changes`].
+    pub(crate) watch: Mutex<Option<Watch>>,
+    /// What each line gave to the last save, so that the next reads only those that changed. For a note open in an editor.
+    pub(crate) digested: Mutex<Option<Digested>>,
 }
 
 #[uniffi::export]
@@ -716,7 +722,14 @@ impl NoteDoc {
             turn: ReentrantMutex::new(()),
             undo: Mutex::new(None),
             split_undo: AtomicBool::new(false),
+            watch: Mutex::new(None),
+            digested: Mutex::new(None),
         })
+    }
+
+    /// Whether this copy is open in an editor, and not one the store opened for its own work.
+    pub(crate) fn is_edited(&self) -> bool {
+        self.undo_manager().is_ok_and(|undo| undo.is_some())
     }
 
     fn undo_manager(&self) -> Result<MutexGuard<'_, Option<UndoManager>>, SheafError> {
@@ -749,7 +762,7 @@ impl NoteDoc {
         self.doc.get_map(PROPS)
     }
 
-    fn tree(&self) -> LoroTree {
+    pub(crate) fn tree(&self) -> LoroTree {
         self.doc.get_tree(BLOCKS)
     }
 
@@ -862,7 +875,7 @@ fn is_ideograph(c: char) -> bool {
         | '\u{20000}'..='\u{2FA1F}') // CJK Extensions B and later
 }
 
-fn children(tree: &LoroTree, parent: TreeParentId) -> Vec<TreeID> {
+pub(crate) fn children(tree: &LoroTree, parent: TreeParentId) -> Vec<TreeID> {
     tree.children(parent).unwrap_or_default()
 }
 
@@ -987,7 +1000,7 @@ fn write_delta_at(body: &LoroText, mut at: usize, delta: &[TextDelta]) -> Result
     Ok(())
 }
 
-fn read_block(id: TreeID, parent: Option<String>, depth: u32, meta: &LoroMap) -> Block {
+pub(crate) fn read_block(id: TreeID, parent: Option<String>, depth: u32, meta: &LoroMap) -> Block {
     let kind = BlockKind::read(meta);
     let spans = match meta
         .get(TEXT)

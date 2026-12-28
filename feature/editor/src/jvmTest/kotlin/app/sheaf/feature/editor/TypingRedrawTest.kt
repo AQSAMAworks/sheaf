@@ -83,6 +83,36 @@ class TypingRedrawTest {
     }
 
     @Test
+    fun aTickDrawsAgainOnlyItsLine() = withNote { editor ->
+        val todo = editor.content.value.blocks.first { it.kind is BlockKind.Todo }
+        val runs = runs { editor.setChecked(todo.id, true) }
+        assertEquals(true, (editor.content.value.blocks.first { it.id == todo.id }.kind as BlockKind.Todo).checked)
+        assertEquals(1, runs["NoteLine"], "$runs")
+        assertEquals(1, runs["BlockRow"], "$runs")
+    }
+
+    @Test
+    fun theCaretGoingToAnotherLineDrawsAgainThoseTwo() = withNote { _ ->
+        val runs = runs { onNode(hasText("five") and hasSetTextAction()).requestFocus() }
+        assertEquals(2, runs["NoteLine"], "$runs")
+    }
+
+    @Test
+    fun linesNobodyIsAtHaveNoHandlesAndNoMenus() = runDesktopComposeUiTest(width = 360, height = 700) {
+        val editor = runBlocking {
+            val store = noteEngine().openStore(Files.createTempDirectory("sheaf-idle").toString())
+            val notes = NoteRepository(store, scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
+            EditorController(notes.open(notes.importMarkdown("# Plan\n\none\n\n- two\n\n- [ ] three"))).also { it.focusConsumed() }
+        }
+        val runs = runs {
+            setContent { SheafTheme(strings = EnglishStrings) { NoteEditor(editor) } }
+            waitForIdle()
+        }
+        onNode(hasText("three")).assertExists()
+        assertEquals(emptyList(), listOf("Grip", "BlockMenu", "GroupMenu", "PictureMenu", "rememberCaretMenu").filter { it in runs }, "$runs")
+    }
+
+    @Test
     fun picturesAndRecordingsAreLeftAsTheyAreWhileSomeoneWrites() = withNote { editor ->
         val media = listOf("MosaicRow", "SoundRow")
         val drawn = runs {

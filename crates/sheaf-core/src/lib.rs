@@ -9,6 +9,7 @@
 
 mod backup;
 mod block;
+mod changes;
 mod details;
 mod digest;
 mod doc;
@@ -32,6 +33,7 @@ pub use block::{
     Block, BlockKind, CaptionLook, CaptionPlace, CaptionStyle, MAX_LIST_NUMBER, PICTURE_WIDTHS,
     PictureLayout, Span,
 };
+pub use changes::NoteChanges;
 pub use details::{MAX_COVERS, NoteDetails};
 pub use doc::{Caret, NoteDoc, UNDO_MERGE_MS};
 pub use drawing::{
