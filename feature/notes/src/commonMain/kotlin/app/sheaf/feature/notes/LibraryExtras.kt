@@ -254,8 +254,7 @@ private fun PinnedCard(
                     } else if (total > 0) {
                         val next = rememberTodos(notes, note, ticks)?.let { all -> remember(all) { ticks.inPlace(note.id, all) } }?.let { ticks.next(it, PINNED_TODOS) }
                         if (next != null && next.isEmpty()) {
-                            // To-dos with nothing written in them yet are none to show, but they aren't done either.
-                            Text(if (note.openTodos > 0) strings.blankTodos(note.openTodos) else strings.noTodosLeft, style = MaterialTheme.typography.bodyMedium, color = quiet, modifier = Modifier.padding(top = 6.dp))
+                            Text(strings.noTodosLeft, style = MaterialTheme.typography.bodyMedium, color = quiet, modifier = Modifier.padding(top = 6.dp))
                         }
                         Column(Modifier.offset(x = (-2).dp)) {
                             next.orEmpty().forEach { item ->

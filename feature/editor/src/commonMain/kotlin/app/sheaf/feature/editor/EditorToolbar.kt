@@ -296,7 +296,7 @@ private val FloatingToolbarHeight = 64.dp
 /** The docked bar's height: one row of 48 dp buttons with a little air. */
 internal val DockedBarHeight = 56.dp
 
-/** With no caret in the text: Aa (at the end of the note), a checklist item at the end, what can be attached, a drawing, a table. */
+/** With no caret in the text: Aa (at the end of the note), a checklist item at the end, what can be attached, a drawing among it, a table. */
 @Composable
 private fun ContinueActions(editor: EditorController, onPanel: (Boolean) -> Unit) {
     val strings = SheafTheme.strings
@@ -306,7 +306,6 @@ private fun ContinueActions(editor: EditorController, onPanel: (Boolean) -> Unit
     }
     ToolButton(Icons.Rounded.Checklist, strings.checklist) { editor.addChecklistAtEnd() }
     AttachButton { icon, label, onClick -> ToolButton(icon, label, onClick = onClick) }
-    ToolButton(Icons.Rounded.Draw, strings.insertDrawing) { editor.insertDrawing() }
     ToolButton(Icons.Rounded.TableChart, strings.insertTable) { editor.insertTable() }
 }
 
@@ -600,7 +599,7 @@ internal fun FormatPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Each group as wide as its buttons need, so all of them are the same size.
-            val count = if (LocalAttaching.current.offered.isNotEmpty()) 4 else 3
+            val count = if (LocalAttaching.current.offered.isNotEmpty()) 3 else 2
             Row(Modifier.weight(2f), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                 GroupIcon(Icons.Rounded.Lightbulb, strings.callout, kind == BlockKind.Callout, kind != null || caret.manyLines, 0, 2) {
                     editor.toggleKind(BlockKind.Callout)
@@ -613,8 +612,7 @@ internal fun FormatPanel(
             Row(Modifier.weight(count.toFloat()), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                 GroupIcon(Icons.Rounded.HorizontalRule, strings.divider, null, true, 0, count) { editor.insertDivider() }
                 GroupIcon(Icons.Rounded.TableChart, strings.insertTable, null, true, 1, count) { editor.insertTable() }
-                if (count == 4) Box(Modifier.weight(1f)) { AttachButton { icon, label, onClick -> Row { GroupIcon(icon, label, null, true, 2, count, onClick = onClick) } } }
-                GroupIcon(Icons.Rounded.Draw, strings.insertDrawing, null, true, count - 1, count) { editor.insertDrawing() }
+                if (count == 3) Box(Modifier.weight(1f)) { AttachButton { icon, label, onClick -> Row { GroupIcon(icon, label, null, true, 2, count, onClick = onClick) } } }
             }
         }
     }

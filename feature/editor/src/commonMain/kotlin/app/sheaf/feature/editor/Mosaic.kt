@@ -51,14 +51,52 @@ internal data class PageRow(
     /** Whether ink over its pictures is drawn with each of them: where they lie can't be told from the row alone. */
     val carriesInk: Boolean get() = moves || (head.kind as? BlockKind.Image)?.caption?.place == CaptionPlace.Above && head.text.isNotBlank() && !isMosaic
 
-    /** Whether words stand next to its picture: lines of the note, or its caption. */
-    val hasWordsBeside: Boolean get() = beside.isNotEmpty() || !isMosaic && head.captionStandsBeside
+    /** Whether lines of the note stand next to its picture, or its caption does, so that it leaves them room. */
+    val hasLinesBeside: Boolean get() = beside.isNotEmpty() || !isMosaic && head.captionStandsBeside
+
+    /** Whether any of those lines says something. Only paper asks: on the page a picture never moves by what is written next to it. */
+    val hasWordsBeside: Boolean get() = beside.any { !it.isEmptyLine } || !isMosaic && head.captionStandsBeside
+
+    /** How wide its picture is and how tall, in a [room] in dp, when it doesn't share its row with others. */
+    fun pictureSize(kind: BlockKind.Image, aspect: Float?, room: Float): Pair<Float, Float> = if (hasLinesBeside) besideSize(kind, aspect, room) else loneSize(kind, aspect, room)
+
+    /** Whether its picture stands at one side or the other only: a caption that was asked to be beside it has to have room there. */
+    val keepsToSides: Boolean get() = !isMosaic && head.captionStandsBeside
+
+    /**
+     * [kind] with the side it stands on in this row: where it was put, whatever the lines next to it say. One that was put
+     * nowhere leaves them its room, and stands where reading starts.
+     */
+    fun standing(kind: BlockKind.Image, rightToLeft: Boolean): BlockKind.Image =
+        if (keepsToSides || beside.isNotEmpty() && !kind.isPlaced) kind.copy(side = if (kind.side.leaves(rightToLeft)) PictureSide.Right else PictureSide.Left) else kind
+
+    /** How far from the left of its [room] that picture stands, [width] wide. */
+    fun pictureLeft(kind: BlockKind.Image, room: Float, width: Float, rightToLeft: Boolean): Float = (room - width) * standing(kind, rightToLeft).side.share
+
+    /** Where the lines next to that picture go: on the side with more room, or under it when they would be squeezed there. */
+    fun linesPlace(kind: BlockKind.Image, room: Float, width: Float, rightToLeft: Boolean): LinesPlace {
+        val left = pictureLeft(kind, room, width, rightToLeft)
+        val onLeft = standing(kind, rightToLeft).side.leaves(rightToLeft)
+        val free = (if (onLeft) left else room - left - width) - BesideGap
+        return when {
+            // The widest picture at a side leaves just this much.
+            !keepsToSides && free < minOf(BesideWords, room - besideMost(room) - BesideGap) - .5f -> LinesPlace.Under
+            onLeft -> LinesPlace.Left
+            else -> LinesPlace.Right
+        }
+    }
 
     /** The same row with what its pictures are called [now]. */
     inline fun saying(now: (Block) -> Block) = copy(blocks = blocks.map(now))
 
     operator fun contains(id: BlockId): Boolean = blocks.any { it.id == id } || beside.any { it.id == id }
 }
+
+/** Where the lines nested in a picture go, seen from it. */
+internal enum class LinesPlace { Left, Right, Under }
+
+/** A line with nothing on it yet. */
+private val Block.isEmptyLine: Boolean get() = kind.hasText && text.isBlank() && ink.isEmpty()
 
 internal val Block.captionStandsBeside: Boolean get() = (kind as? BlockKind.Image)?.caption?.place == CaptionPlace.Beside && text.isNotBlank()
 
@@ -135,8 +173,8 @@ internal class PageShape(val width: Float, val aspects: Map<String, Float>, priv
             } else {
                 val kind = row.head.kind as BlockKind.Image
                 val aspect = aspects[kind.attachment]
-                val (w, h) = if (row.hasWordsBeside) besideSize(kind, aspect, room) else loneSize(kind, aspect, room)
-                place(row.head, if (row.hasWordsBeside) (if (kind.side.leaves(rightToLeft)) room - w else 0f) else (room - w) * kind.side.share, w, h)
+                val (w, h) = row.pictureSize(kind, aspect, room)
+                place(row.head, row.pictureLeft(kind, room, w, rightToLeft), w, h)
             }
         }
     }
@@ -148,7 +186,11 @@ private val Block.flows: Boolean get() = (kind as? BlockKind.Image)?.isPlaced ==
 /** How much of the room beside a picture is on its left. */
 internal val PictureSide.share: Float get() = at / 100f
 
-/** Whether a picture with words beside it stands on the right: where it was put, or where reading starts. */
+/** This picture put on [side], [part] hundredths of the page wide now. In the middle next to [lines] it has to have a width, or it was put nowhere. */
+internal fun BlockKind.Image.putOn(side: PictureSide, part: Int, lines: Boolean): BlockKind.Image =
+    copy(side = side, width = if (lines && width == 0 && side == PictureSide.Center) part.coerceIn(BlockKind.Image.WIDTHS) else width)
+
+/** Whether a picture has the lines next to it on its left, where it leaves more room; in the middle they go on from it as reading does. */
 internal fun PictureSide.leaves(rightToLeft: Boolean): Boolean = if (this == PictureSide.Center) rightToLeft else at > 50
 
 /** Between a picture and the words beside it, in dp. */
@@ -196,11 +238,13 @@ internal fun loneSize(kind: BlockKind.Image, aspect: Float?, room: Float): Pair<
 
 private fun loneShape(aspect: Float?, room: Float) = (aspect ?: LoneAspect).coerceIn(NarrowestShape, maxOf(NarrowestShape, room / 96f))
 
+/** How wide a picture may be, in dp, that leaves room for the lines beside it. */
+internal fun besideMost(room: Float): Float = maxOf(room - BesideGap - BesideWords, room * .4f)
+
 /** The same for a picture with words beside it: as wide as it was given while the words have room, or a little under half. */
 internal fun besideSize(kind: BlockKind.Image, aspect: Float?, room: Float): Pair<Float, Float> {
     val shown = loneShape(aspect, room)
-    val most = maxOf(room - BesideGap - BesideWords, room * .4f)
-    val width = minOf(if (kind.width > 0) room * kind.width / 100 else minOf(room * .45f, LoneHeight * shown), most)
+    val width = minOf(if (kind.width > 0) room * kind.width / 100 else minOf(room * .45f, LoneHeight * shown), besideMost(room))
     return width to width / shown
 }
 

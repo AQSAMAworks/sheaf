@@ -277,7 +277,9 @@ class EditorScreenshotsStates : EditorHarness() {
         val fresh = seed(EnglishStrings)
         val id = runBlocking { fresh.notes.createNote() }
         shoot("canvas-en-empty", dark = false, strings = EnglishStrings, act = {
-            onNodeWithContentDescription(EnglishStrings.insertDrawing).performClick()
+            onNodeWithContentDescription(EnglishStrings.attach).performClick()
+            settle()
+            onNodeWithText(EnglishStrings.insertDrawing).performClick()
         }) {
             NoteEditorScreen(fresh.notes, id, onBack = {}, onShare = { _, _ -> }, isNew = true, media = TestMedia, onOpenNote = {})
         }

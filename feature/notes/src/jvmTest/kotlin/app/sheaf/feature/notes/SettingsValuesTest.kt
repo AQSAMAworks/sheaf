@@ -112,7 +112,7 @@ class SettingsValuesTest {
 
     @Test
     fun eachSettingIsASwitchOrSaysItsValueOrDoesSomething() {
-        val does = setOf(Setting.SidebarParts, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.TestSmoothness, Setting.OpeningTime, Setting.SpaceUsed, Setting.RebuildSearch, Setting.ClearCache, Setting.CopyDetails, Setting.Version, Setting.Licence,
+        val does = setOf(Setting.SidebarParts, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.TestSmoothness, Setting.OpeningTime, Setting.SpaceUsed, Setting.RebuildSearch, Setting.ClearCache, Setting.LastHold, Setting.CopyDetails, Setting.Version, Setting.Licence,
             Setting.ImportKeep, Setting.WhatWasSent, Setting.BreakIt, Setting.WriteFeedback, Setting.Shake, Setting.UpdateNow, Setting.TryBetas, Setting.SendThanks, Setting.Star, Setting.Donate,
             Setting.WhatsNew, Setting.Learn, Setting.SourceCode, Setting.PrivacyPolicy, Setting.Works)
         val settings = changed.copy(saveFolder = "/home/sara/Papers/")

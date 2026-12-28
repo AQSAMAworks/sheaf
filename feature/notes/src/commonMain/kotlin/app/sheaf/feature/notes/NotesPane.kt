@@ -336,7 +336,10 @@ fun NotesPane(
     val carousel = phone && view == NoteView.All && !state.searching && !arranging && sections.any { it.title == SectionTitle.Pinned }
     val shownSections = if (carousel) sections.filterNot { it.title == SectionTitle.Pinned } else sections
     val pinnedNotes = if (carousel) sections.first { it.title == SectionTitle.Pinned }.notes else emptyList()
-    if (todos) remember(ticks, current) { ticks.take(current) }
+    if (todos) {
+        val library by remember(notes) { notes.notes }.collectAsState(initial = null)
+        remember(ticks, current, library) { ticks.take(current, library) }
+    }
     // A hold on a note lifts it, to be carried to another place in its list. One of several picked notes goes with the
     // others instead, and a list with an order of its own keeps it.
     val movable = !trash && !todos && !calendar && !state.searching && !arranging && current.size > 1
@@ -549,7 +552,8 @@ fun NotesPane(
         if (map != null) MapDoorway(map, cards)
         Scaffold(
             // On a phone the controls float over the list, so their glass looks through to it.
-            modifier = (if (map != null) Modifier.underMap(map, docked && !trash, view, cards) else Modifier).then(if (glass) Modifier.fillMaxSize().glassScene(page).aurora(SheafTheme.extras.ground) else Modifier.fillMaxSize()),
+            // A note that is carried is picked no more, and still is no time for the map.
+            modifier = (if (map != null) Modifier.underMap(map, docked && !trash && inHand == null, view, cards) else Modifier).then(if (glass) Modifier.fillMaxSize().glassScene(page).aurora(SheafTheme.extras.ground) else Modifier.fillMaxSize()),
             containerColor = onWindowGround,
             // A phone's list draws behind the system bars and keeps clear of them itself.
             contentWindowInsets = if (phone) WindowInsets(0) else WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
@@ -633,6 +637,7 @@ fun NotesPane(
             var listTop by remember { mutableFloatStateOf(0f) }
             val hold = HoldToCarry(
                 lifts = liftsNote,
+                holds = { state.holds },
                 onHeld = { id ->
                     state.hold(id)
                     current.firstOrNull { it.id == id }?.let { note -> noteDrag?.let { dragOut.prepare(it(note)) } }

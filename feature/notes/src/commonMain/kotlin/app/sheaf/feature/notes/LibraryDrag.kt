@@ -15,7 +15,6 @@ import app.sheaf.core.designsystem.threshold
 import app.sheaf.core.model.NoteSummary
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -36,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
@@ -200,6 +200,8 @@ internal class NoteDragCallbacks(
     val onCancel: () -> Unit,
     /** Whether a hold carries the note about in its list instead, which hands it over once it is taken out (see [NoteDragOut]). */
     val staysInList: () -> Boolean = { false },
+    /** How many times a note has been picked by a hold on it (see [NotePress]). */
+    val holds: () -> Int = { 0 },
 )
 
 /** Starts the platform's drag of a note that was being carried about in its list, from the box around the list. */
@@ -252,7 +254,10 @@ internal class NoteDragOutNode(var out: NoteDragOut? = null) : DelegatingNode() 
             val box = with(requireDensity()) { Size(StackBox.width.toPx(), StackBox.height.toPx()) }
             val centre = Offset(box.width / 2, box.height / 2)
             val started = startDragAndDropTransfer(callbacks.transfer(text, payload.title), box) { callbacks.draw(this, payload, centre) }
-            if (!started) callbacks.onCancel()
+            if (!started) {
+                LastHold.refused()
+                callbacks.onCancel()
+            }
         },
     )
 
@@ -309,19 +314,26 @@ private class NoteDragNode(var callbacks: NoteDragCallbacks) : DelegatingNode() 
                 prepared = callbacks.payload()?.let { callbacks.prepare(it.ids) }
                 awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }?.position
             } else {
-                val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                // Whoever carries it about in the list follows this press, and says how it went.
                 if (callbacks.staysInList()) return@awaitEachGesture
+                val press = NotePress(down, callbacks.holds)
+                if (!with(press) { isHeld { it.x in 0f..size.width.toFloat() && it.y in 0f..size.height.toFloat() } }) return@awaitEachGesture
                 // Read the note while the finger rests, so the drag can carry its text.
                 prepared = callbacks.payload()?.let { callbacks.prepare(it.ids) }
                 var at: Offset? = null
                 while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == held.id } ?: break
-                    if (!change.pressed) break
+                    // A finger that lifts is used up by the row it held, and a touch the system takes away is so from the start.
+                    val taken = awaitPointerEvent(PointerEventPass.Initial).changes.none { it.id == down.id && (it.pressed || !it.isConsumed) }
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                    if (change == null || !change.pressed) {
+                        press.end(if (change == null || taken) HoldEnd.Stopped else HoldEnd.LetGo, density)
+                        break
+                    }
                     // Held still, the list mustn't scroll from under the finger either.
                     change.consume()
-                    if ((change.position - held.position).getDistance() > viewConfiguration.touchSlop) {
+                    if ((change.position - press.at).getDistance() > viewConfiguration.touchSlop) {
                         at = change.position
+                        press.end(HoldEnd.TakenOut, density)
                         break
                     }
                 }
@@ -410,6 +422,7 @@ internal fun rememberNoteDrag(notes: NoteRepository, state: NotesPaneState, list
                 },
                 onCancel = drag::end,
                 staysInList = { stays(note.id) },
+                holds = { state.holds },
             )
         }
     }

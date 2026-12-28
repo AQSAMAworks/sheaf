@@ -350,9 +350,9 @@ abstract class Screenshots(private val shard: Int) {
         }
     }
 
-    private companion object {
+    internal companion object {
         /** One frame of the test clock, in milliseconds. */
-        const val FRAME = 16L
+        private const val FRAME = 16L
 
         val SAMPLE_PICTURE: ByteArray by lazy {
             val w = 640f

@@ -110,7 +110,8 @@ internal fun Modifier.sweepsNotes(state: NotesPaneState, room: SweepRoom): Modif
             state.sweptFrom = note
             val before = state.selection
             try {
-                if (!staysDown(down)) return@awaitEachGesture
+                val press = NotePress(down) { state.holds }
+                if (!with(press) { isHeld { here.noteAt(it) == note } }) return@awaitEachGesture
                 sweep.begin(before)
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)

@@ -4,16 +4,22 @@ package app.sheaf.feature.editor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import app.sheaf.core.data.NoteRepository
+import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.EnglishStrings
+import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.AppSettings
@@ -46,8 +52,8 @@ class PictureSizeTest {
         notes.importMarkdown("# Trip\n\nHere\n\n$shown\n\nThere\n\nAnd back\n")
     }
 
-    private fun screen(id: NoteId, act: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(width = 390, height = 844) {
-        setContent { SheafTheme(strings = s) { NoteEditorScreen(notes, id, onBack = {}, settings = AppSettings()) } }
+    private fun screen(id: NoteId, strings: SheafStrings = s, act: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(width = 390, height = 844) {
+        setContent { SheafTheme(strings = strings) { NoteEditorScreen(notes, id, onBack = {}, settings = AppSettings()) } }
         settleUi()
         act()
     }
@@ -55,7 +61,7 @@ class PictureSizeTest {
     private fun kinds(id: NoteId) = runBlocking { notes.open(id).let { session -> session.content.value.blocks.map { it.kind }.also { session.close() } } }
     private fun picture(id: NoteId) = kinds(id).filterIsInstance<BlockKind.Image>().first()
 
-    private fun ComposeUiTest.place(n: Int = 0) = onAllNodesWithContentDescription(s.picture).fetchSemanticsNodes()[n].boundsInRoot
+    private fun ComposeUiTest.place(n: Int = 0, strings: SheafStrings = s) = onAllNodesWithContentDescription(strings.picture).fetchSemanticsNodes()[n].boundsInRoot
 
     private fun ComposeUiTest.sizing() {
         onAllNodesWithContentDescription(s.picture).onFirst().performTouchInput {
@@ -64,7 +70,7 @@ class PictureSizeTest {
             up()
         }
         settleUi()
-        onNodeWithText(s.pictureSize).performClick()
+        onNodeWithText(s.pictureSize).performTouchInput { click() }
         settleUi()
     }
 
@@ -181,6 +187,182 @@ class PictureSizeTest {
             onNodeWithText(s.pictureSizeAuto).performClick()
             settleUi()
             assertEquals(place(0).top, place(1).top)
+        }
+    }
+
+    /** A note with a picture [width] hundredths wide on its left, and [lines] nested under it. */
+    private fun placed(width: Int, side: PictureSide, vararg lines: String): NoteId = note().also { id ->
+        runBlocking {
+            val session = notes.open(id)
+            session.edit {
+                val picture = blocks().first { it.kind is BlockKind.Image }
+                setKind(picture.id, (picture.kind as BlockKind.Image).copy(width = width, side = side))
+                lines.forEachIndexed { i, line -> insertText(insertBlock(picture.id, i, BlockKind.Paragraph), 0, line) }
+            }
+            session.flush()
+            session.close()
+        }
+    }
+
+    private fun lines(id: NoteId) = runBlocking { notes.open(id).let { session -> session.content.value.blocks.filter { it.parent != null }.map { it.text }.also { session.close() } } }
+
+    /** Holds the picture and goes sideways by [step] ten times, with what [each] sees, and lets go unless told not to. */
+    private fun ComposeUiTest.slide(step: Float, each: (Int) -> Unit = {}) {
+        val from = place().center
+        onRoot().performTouchInput {
+            down(from)
+            moveBy(Offset(1f, 0f), delayMillis = viewConfiguration.longPressTimeoutMillis + 60)
+        }
+        mainClock.advanceTimeBy(100)
+        settleUi()
+        // Past the least a finger moves before it counts.
+        onRoot().performTouchInput { moveTo(from + Offset(if (step > 0) 20f else -20f, 0f), delayMillis = 16) }
+        settleUi()
+        for (i in 1..10) {
+            onRoot().performTouchInput { moveTo(from + Offset(step * i, 0f), delayMillis = 16) }
+            settleUi()
+            each(i)
+        }
+        onRoot().performTouchInput { up() }
+        settleUi()
+    }
+
+    /** Lines with nothing on them keep a picture nowhere: it goes with the finger, stays where it is let go, and they stay too. */
+    @Test
+    fun nextToEmptyLinesAPictureStandsAnywhere() {
+        val id = placed(33, PictureSide.Left, "", "")
+        screen(id) {
+            val before = place()
+            slide(9f) { i -> assertEquals(before.left + 9f * i, place().left, 16f, "after $i") }
+            val stands = place().left
+            assertTrue(stands in before.left + 75f..before.left + 105f, "$stands")
+            assertEquals(listOf("", ""), lines(id))
+            sizing()
+            onNodeWithContentDescription(s.pictureCenter).performClick()
+            settleUi()
+            assertEquals(PictureSide.Center, picture(id).side)
+            assertEquals(195f, place().center.x, 2f)
+            assertEquals(listOf("", ""), lines(id))
+        }
+    }
+
+    /** What is written next to a picture, or taken away again, moves it nowhere: from the first letter to the last, at any side. */
+    @Test
+    fun writingNextToAPictureNeverMovesIt() {
+        for (strings in listOf(EnglishStrings, ArabicStrings)) for (width in listOf(0, 33, 45)) for (at in listOf(0, 30, 50, 70, 100)) {
+            val id = placed(width, PictureSide(at), "")
+            screen(id, strings) {
+                val which = "$width% wide at $at, ${strings.language}"
+                val before = place(strings = strings)
+                onNodeWithText(strings.writeHere, useUnmergedTree = true).performClick()
+                settleUi()
+                for (typed in listOf("a", "nd then a good deal more of it")) {
+                    onNode(isFocused()).performTextInput(typed)
+                    settleUi()
+                    assertEquals(before, place(strings = strings), "after \"$typed\", $which")
+                }
+                val words = onNodeWithText("and then a good deal more of it").fetchSemanticsNode().boundsInRoot
+                assertTrue(words.left >= before.right || words.right <= before.left || words.top >= before.bottom, "$words next to $before, $which")
+                assertTrue(words.width >= 100f, "$words has room, $which")
+                onNode(isFocused()).performTextClearance()
+                settleUi()
+                assertEquals(before, place(strings = strings), "with its words gone, $which")
+                assertEquals(PictureSide(at), picture(id).side)
+            }
+        }
+    }
+
+    /** Next to words it goes with the finger and stays where it is let go; where they would have no room they go on under it. */
+    @Test
+    fun nextToWordsAPictureStandsWhereItIsLetGo() {
+        val id = placed(33, PictureSide.Left, "What it shows")
+        screen(id) {
+            fun words() = onNodeWithText("What it shows").fetchSemanticsNode().boundsInRoot
+            val before = place()
+            slide(9f) { i ->
+                assertEquals(before.left + 9f * i, place().left, 16f, "after $i")
+                assertEquals(PictureSide.Left, picture(id).side)
+            }
+            assertTrue(place().left in before.left + 75f..before.left + 105f, "${place()}")
+            assertTrue(words().left >= place().right)
+            slide(17f)
+            assertEquals(PictureSide.Right, picture(id).side)
+            assertEquals(390f - before.left, place().right, 1f)
+            assertTrue(words().right <= place().left)
+            onNodeWithContentDescription(s.undo).performClick()
+            settleUi()
+            assertTrue(place().left in before.left + 75f..before.left + 105f, "${place()}")
+            sizing()
+            onNodeWithContentDescription(s.pictureWidth(100)).assertDoesNotExist()
+            onNodeWithContentDescription(s.pictureCenter).performClick()
+            settleUi()
+            assertEquals(PictureSide.Center, picture(id).side)
+            assertEquals(195f, place().center.x, 2f)
+            assertTrue(words().top >= place().bottom, "${words()} under ${place()}")
+        }
+    }
+
+    /** One that was never put anywhere stands where reading starts when lines are next to it, and can still be put in the middle. */
+    @Test
+    fun oneThatWasNeverPutAnywhereCanStillStandInTheMiddle() {
+        for (words in listOf("", "What it shows")) {
+            val id = placed(0, PictureSide.Center, words)
+            screen(id) {
+                val before = place()
+                assertTrue(before.center.x < 150f, "$before")
+                sizing()
+                assertEquals(before.left, place().left, 1f, "asking for its size moves it nowhere")
+                onNodeWithContentDescription(s.pictureCenter).performClick()
+                settleUi()
+                assertEquals(195f, place().center.x, 2f)
+            }
+            val other = placed(0, PictureSide.Center, words)
+            screen(other) {
+                val from = place()
+                slide((195f - from.center.x) / 10)
+                assertEquals(PictureSide.Center, picture(other).side)
+                assertEquals(195f, place().center.x, 3f)
+            }
+        }
+    }
+
+    /** Carried up over another line, it lands where the line showed it would, with empty lines or words beside it. */
+    @Test
+    fun carriedItLandsWhereTheLineShowed() {
+        for (words in listOf("", "Said")) {
+            val id = placed(33, PictureSide.Left, words)
+            screen(id) {
+                val from = place().center
+                val line = onNodeWithText("Here").fetchSemanticsNode().boundsInRoot
+                onRoot().performTouchInput {
+                    down(from)
+                    moveBy(Offset(0f, 1f), delayMillis = viewConfiguration.longPressTimeoutMillis + 60)
+                    for (i in 1..10) moveTo(from + (Offset(203f, line.top + 4f) - from) * (i / 10f), delayMillis = 30)
+                }
+                settleUi()
+                onRoot().performTouchInput { up() }
+                settleUi()
+                assertEquals(PictureSide.Center, picture(id).side, "with \"$words\" beside it")
+                assertTrue(place().top < onNodeWithText("Here").fetchSemanticsNode().boundsInRoot.top)
+                assertEquals(195f, place().center.x, 2f)
+            }
+        }
+    }
+
+    /** The line round a small picture is the picture's own, and what opens its options lies beside it. */
+    @Test
+    fun aSmallPictureIsNotHidden() {
+        val id = placed(15, PictureSide.Left)
+        screen(id) {
+            val picture = place()
+            assertTrue(picture.width < 70f)
+            assertTrue(onNodeWithContentDescription(s.pictureOptions).fetchSemanticsNode().boundsInRoot.left >= picture.right - 1f)
+            onNodeWithContentDescription(s.pictureOptions).performClick()
+            settleUi()
+            onNodeWithText(s.pictureSize).performClick()
+            settleUi()
+            assertEquals(picture.width, place().width, .5f)
+            assertTrue(onNodeWithText(s.percent(15)).fetchSemanticsNode().boundsInRoot.bottom <= place().top)
         }
     }
 }

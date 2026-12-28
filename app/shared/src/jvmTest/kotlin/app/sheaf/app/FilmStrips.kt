@@ -20,12 +20,15 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.DockItem
 import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.PictureSide
 import app.sheaf.core.model.ThemeMode
 import kotlinx.coroutines.runBlocking
 import java.awt.Color
@@ -124,6 +127,55 @@ class FilmStrips {
             film("film-arrive-pinned-back") { onAllNodes(hasContentDescription(s.backToNotes)).onFirst().performClick() }
             settleUi()
             film("film-arrive-row") { click("Bike") }
+        }
+    }
+
+    /** A picture drawn sideways and let go, then carried to another line, next to an empty line and next to words. */
+    @Test
+    fun pictureSideways() {
+        if (!asked("film-picture")) return
+        for ((name, words, arabic) in listOf(Triple("empty", "", false), Triple("words", "The boat leaves at nine", false), Triple("words-ar", "القارب يغادر في التاسعة", true), Triple("small-ar", "", true))) {
+            val app = AppHarness { if (arabic) arabic(dark = true) else copy(theme = ThemeMode.Light) }
+            val image = runBlocking { app.notes.putAttachment(Screenshots.SAMPLE_PICTURE, "image/png") }
+            val id = app.note("# Trip\n\nOne line over it\n\n![](sheaf:$image)\n\nAnd one under it")
+            runBlocking {
+                app.notes.open(id).let { session ->
+                    session.edit {
+                        val picture = blocks().first { it.kind is BlockKind.Image }
+                        setKind(picture.id, (picture.kind as BlockKind.Image).copy(width = if (name.startsWith("small")) 15 else 33, side = if (arabic) PictureSide.Right else PictureSide.Left))
+                        if (!name.startsWith("small")) insertText(insertBlock(picture.id, 0, BlockKind.Paragraph), 0, words)
+                    }
+                    session.flush()
+                    session.close()
+                }
+            }
+            app.run {
+                onAllNodes(hasText("Trip")).onFirst().performClick()
+                settleUi()
+                val pictured = hasContentDescription(if (arabic) ArabicStrings.picture else s.picture)
+                fun at() = onAllNodes(pictured).onFirst().fetchSemanticsNode().boundsInRoot.center
+                val from = at()
+                fun hold() {
+                    root().performTouchInput {
+                        down(at())
+                        moveBy(Offset(1f, 0f), delayMillis = viewConfiguration.longPressTimeoutMillis + 60)
+                    }
+                    mainClock.advanceTimeBy(100)
+                    settleUi()
+                }
+                hold()
+                val way = if (arabic) -20f else 20f
+                film("film-picture-$name-aside", during = { i -> if (i < 9) root().performTouchInput { moveTo(from + Offset(way * (i + 1), 0f), delayMillis = 16) } else if (i == 9) root().performTouchInput { up() } }) {}
+                settleUi()
+                hold()
+                val start = at()
+                film("film-picture-$name-carried", during = { i -> if (i < 9) root().performTouchInput { moveTo(start + (Offset(195f, start.y - 100f) - start) * ((i + 1) / 9f), delayMillis = 16) } else if (i == 9) root().performTouchInput { up() } }) {}
+                settleUi()
+                root().performTouchInput { longClick(at()) }
+                settleUi()
+                onAllNodes(hasText(if (arabic) ArabicStrings.pictureSize else s.pictureSize)).onFirst().performTouchInput { click() }
+                film("film-picture-$name-sized", frames = 1, every = 40) {}
+            }
         }
     }
 

@@ -54,6 +54,9 @@ they report changes and redraw from the engine. The README has the full picture.
   no sheet is a composable but the one a page comes out of. What it knows of links and what it suggests comes from `map.rs`. A
   locked note shows its name there and nothing else. Its `islands` are the folders and one land for the notes in none; the
   neighbourhoods of that land are among its `parts`, which sheets, names and threads go by. What takes two fingers for itself inside a note says so with `keepsPinch`.
+- A press on a note in a list is one `NotePress` (`HoldPress.kt`): whatever picks the note by a hold calls `NotesPaneState.hold`, and that
+  same press then carries it. Don't time a hold anywhere else. `LastHold` keeps how the last one went, for the Developer page.
+- A to-do with no words is none: `digest.rs` leaves it out of a note's counts, and no date is shown for it.
 - What belongs to this device alone and is no `AppSettings` field (the order of notes someone arranged, `NoteOrder`) is a
   setting of the store, never part of a note.
 - A setting is one entry of `Setting` (`SettingsCatalog.kt`); its switch or value (`SettingsValues.kt`) serves its page, the

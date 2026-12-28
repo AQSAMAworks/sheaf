@@ -133,6 +133,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     FrameMeter(SettingsPage.Developer, "fps frames counter overlay performance jank debug عداد إطارات أداء تقطيع"),
     OpeningTime(SettingsPage.Developer, "startup start launch cold open time slow speed بدء تشغيل إقلاع وقت سرعة"),
     RebuildSearch(SettingsPage.Developer, "search index repair fix missing results بحث إصلاح نتائج ناقصة"),
+    LastHold(SettingsPage.Developer, "touch gesture long press drag carry debug لمس ضغط مطول سحب نقل إيماءة"),
     CopyDetails(SettingsPage.Developer, "diagnostics report bug log support device info تشخيص تقرير خطأ دعم جهاز معلومات"),
     BreakIt(SettingsPage.Developer, "crash test exception تجربة عطل انهيار"),
 
@@ -216,6 +217,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         SpaceUsed -> s.spaceUsed
         RebuildSearch -> s.rebuildSearch
         ClearCache -> s.clearCache
+        LastHold -> s.lastHold
         CopyDetails -> s.copyDetails
         TestSmoothness -> s.testSmoothness
         FrameMeter -> s.frameMeter
@@ -277,6 +279,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         LighterEffects -> s.lighterEffectsHint
         RebuildSearch -> s.rebuildSearchHint
         ClearCache -> s.clearCacheHint
+        LastHold -> s.lastHoldNone
         CopyDetails -> s.copyDetailsHint
         TestSmoothness -> s.testSmoothnessHint
         FrameMeter -> s.frameMeterHint

@@ -207,6 +207,30 @@ class PicturePlacesTest {
         }
     }
 
+    @Test
+    fun aLineGoesUnderAPictureInTheMiddleWhereItHasRoom() {
+        val id = note(400 to 500, before = "Read me")
+        change(id) { _, kind -> kind.copy(width = 45) }
+        screen(id) {
+            onNodeWithText("Read me").performClick()
+            settleUi()
+            val grip = onNodeWithContentDescription(s.dragToMove).fetchSemanticsNode().boundsInRoot.center
+            val picture = place()
+            onRoot().performTouchInput {
+                down(grip)
+                for (i in 1..12) moveTo(grip + (Offset(grip.x, picture.center.y) - grip) * (i / 12f), delayMillis = 25)
+            }
+            settleUi()
+            shot("pictures-under-line")
+            onRoot().performTouchInput { up() }
+            settleUi()
+            assertEquals(pictures(id).single().id, blocks(id).single { it.text == "Read me" }.parent)
+            assertEquals(picture.center.x, place().center.x, 1f)
+            assertTrue(onNodeWithText("Read me").fetchSemanticsNode().boundsInRoot.top >= place().bottom)
+            shot("pictures-under")
+        }
+    }
+
     private fun ComposeUiTest.lay(layout: PictureLayout) {
         onNodeWithContentDescription(s.pictureOptions).performClick()
         settleUi()

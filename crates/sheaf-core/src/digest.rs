@@ -85,6 +85,8 @@ impl Digest {
             }
             out.words += doc::count_words(&out.body[start..]);
             match block.kind {
+                // A box with no words beside it is nothing to do, and nothing done.
+                BlockKind::Todo { .. } if out.body[start..].trim().is_empty() => {}
                 BlockKind::Todo { checked: true, .. } => out.done_todos += 1,
                 BlockKind::Todo { checked: false, .. } => out.open_todos += 1,
                 BlockKind::Image {

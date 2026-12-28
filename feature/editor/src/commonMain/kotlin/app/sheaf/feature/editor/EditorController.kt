@@ -1014,14 +1014,14 @@ class EditorController(
         step { changeWithInk(id, kind.copy(attachment = kind.original, original = "", cut = ""), emptyList(), back) }
     }
 
-    /** Goes on writing next to the picture [id], which moves to [side] when it stood in the middle or somewhere else is given. */
+    /** Goes on writing next to the picture [id]. The first line there moves it to [side], which gives the words the room; it stays put for those after. */
     fun writeBeside(id: BlockId, side: PictureSide) {
         val kind = block(id)?.kind as? BlockKind.Image ?: return
         if (readOnly) return
         val beside = content.value.blocks.filter { it.parent == id }
         val last = beside.lastOrNull()?.takeIf { it.kind == BlockKind.Paragraph && it.text.isEmpty() }
         val line = step {
-            if (kind.side != side) setKind(id, kind.copy(side = side))
+            if (beside.isEmpty() && kind.side != side) setKind(id, kind.copy(side = side))
             last?.id ?: insertBlock(id, beside.size, BlockKind.Paragraph)
         }
         _focus.value = Caret(line, 0)

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.EditNote
@@ -225,7 +226,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     SettingsPage.Developer -> listOf(
         null to listOf(Setting.MotionPace),
         s.groupMeasure to listOf(Setting.TestSmoothness, Setting.FrameMeter, Setting.OpeningTime),
-        s.groupReport to listOf(Setting.CopyDetails, Setting.RebuildSearch, Setting.BreakIt),
+        s.groupReport to listOf(Setting.LastHold, Setting.CopyDetails, Setting.RebuildSearch, Setting.BreakIt),
     )
     SettingsPage.Feedback -> listOf(null to listOf(Setting.WriteFeedback), null to listOf(Setting.Shake))
     SettingsPage.About -> listOf(
@@ -564,6 +565,7 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         Setting.SpaceUsed -> SpaceRow(title, actions.figures)
         Setting.RebuildSearch -> WorkRow(Icons.Outlined.ManageSearch, title, hint, s.rebuildingSearch, actions.onRebuildSearch) { notes, took -> s.searchRebuilt(notes, took) }
         Setting.ClearCache -> WorkRow(Icons.Outlined.CleaningServices, title, hint, hint, actions.figures.clearCache) { freed, _ -> s.cacheCleared(freed) }
+        Setting.LastHold -> ActionRow(Icons.Outlined.TouchApp, title, app.sheaf.feature.notes.LastHold.report?.let { holdSaid(it, s) } ?: hint, null)
         Setting.CopyDetails -> CopyDetailsRow(title, hint, settings, actions)
 
         Setting.ImportKeep -> ActionRow(Icons.Outlined.FileDownload, title, hint, actions.onImportKeep)

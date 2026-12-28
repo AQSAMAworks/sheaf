@@ -88,7 +88,7 @@ fun QuickStart(
     val scope = rememberCoroutineScope()
     val toBottom by rememberUpdatedState(checkedToBottom)
     val ticks = remember(notes) { TodoTicks(notes, scope) { toBottom } }
-    remember(ticks, all) { ticks.take(all.filter { it.openTodos > 0 }.sortedByDescending { it.updatedAt }.take(TODO_NOTES)) }
+    remember(ticks, all) { ticks.take(all.filter { it.openTodos > 0 }.sortedByDescending { it.updatedAt }.take(TODO_NOTES), all) }
     val now by rememberNow()
     val zone = remember { TimeZone.currentSystemDefault() }
     Box(
