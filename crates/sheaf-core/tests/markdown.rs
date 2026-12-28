@@ -1,6 +1,6 @@
 use sheaf_core::{
     Block, BlockKind, CaptionLook, CaptionPlace, CaptionStyle, InkColor, InkFill, NoteDetails,
-    NoteDoc, NoteSort, NoteStore, NoteView, PictureLayout, PictureSide, Span, Style,
+    NoteDoc, NoteSort, NoteStore, NoteView, PictureLayout, Span, Style,
 };
 
 /// Blocks without their ids, which a round trip can't keep.
@@ -286,7 +286,7 @@ fn a_drawing_round_trips_through_markdown() {
         BlockKind::Image {
             attachment: hash,
             width: 0,
-            side: PictureSide::Center,
+            side: 50,
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),
@@ -523,10 +523,11 @@ fn a_picture_keeps_its_size_and_its_side() {
         original: String::new(),
     };
     for (i, kind) in [
-        picture(0, PictureSide::Center),
-        picture(50, PictureSide::Left),
-        picture(100, PictureSide::Center),
-        picture(0, PictureSide::Right),
+        picture(0, 50),
+        picture(50, 0),
+        picture(100, 50),
+        picture(0, 100),
+        picture(40, 27),
     ]
     .into_iter()
     .enumerate()
@@ -543,22 +544,16 @@ fn a_picture_keeps_its_size_and_its_side() {
     assert_eq!(back.to_markdown(), markdown);
 
     let id = note.blocks()[1].id.clone();
-    assert!(
-        note.set_kind(id.clone(), picture(3, PictureSide::Left))
-            .is_err()
-    );
-    assert!(
-        note.set_kind(id.clone(), picture(120, PictureSide::Left))
-            .is_err()
-    );
-    note.set_kind(id, picture(0, PictureSide::Center)).unwrap();
-    assert_eq!(note.blocks()[1].kind, picture(0, PictureSide::Center));
+    assert!(note.set_kind(id.clone(), picture(3, 0)).is_err());
+    assert!(note.set_kind(id.clone(), picture(120, 0)).is_err());
+    note.set_kind(id, picture(0, 50)).unwrap();
+    assert_eq!(note.blocks()[1].kind, picture(0, 50));
 
     // What can't be read as a size is no reason to lose the picture.
     let odd = NoteDoc::new(3).unwrap();
     odd.append_markdown("![](sheaf:ab12)<!-- sheaf-picture 900 up -->\n".into())
         .unwrap();
-    assert_eq!(odd.blocks()[0].kind, picture(0, PictureSide::Center));
+    assert_eq!(odd.blocks()[0].kind, picture(0, 50));
 }
 
 #[test]
@@ -610,7 +605,7 @@ fn a_picture_keeps_its_caption_layout_and_what_stands_beside_it() {
         BlockKind::Image {
             attachment: hash.clone(),
             width: 40,
-            side: PictureSide::Left,
+            side: 0,
             layout: PictureLayout::Stack,
             caption: CaptionStyle {
                 place: CaptionPlace::Bottom,

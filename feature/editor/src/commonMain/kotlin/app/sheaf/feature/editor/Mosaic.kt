@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.model.PictureLayout
+import app.sheaf.core.model.CaptionPlace
 import androidx.compose.runtime.Immutable
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
@@ -14,13 +16,17 @@ internal const val MosaicGap = 4f
 /** What a picture is taken to be, width over height, until its file has been looked at. */
 private const val UnknownAspect = 4f / 3
 
-/** A strip of a panorama or a tall screenshot is cut to these, so it leaves its neighbours room. */
-private val MosaicAspects = .5f..2.6f
+/** Side by side on a screen only a strip of a panorama, or of a page of pictures, is cut, so it leaves its neighbours room. */
+private val MosaicAspects = .4f..3f
+
+/** Where nothing may be cut, as on paper, only what isn't a picture any more is held back. */
+private val WholeAspects = .1f..12f
 
 /**
  * One row of the page, which is one row of its list too: a single block, or [blocks] that are pictures side by side,
- * each as wide as its share ([aspects]) of the row's height. Compared by its contents, so a page laid out again draws only
- * the rows that changed.
+ * each as wide as its share ([aspects]) of the row's height. A picture that has words [beside] it has them in its row, and
+ * pictures laid out as a [PictureLayout.Row] or a [PictureLayout.Stack] are all in one. Compared by its contents, so a page
+ * laid out again draws only the rows that changed.
  */
 @Immutable
 internal data class PageRow(
@@ -29,6 +35,9 @@ internal data class PageRow(
     /** Whether the row begins, or ends, its group of pictures. */
     val opens: Boolean = true,
     val closes: Boolean = true,
+    val layout: PictureLayout = PictureLayout.Grid,
+    /** What is nested under the picture: it stands next to it. */
+    val beside: List<Block> = emptyList(),
 ) {
     /** The block the row goes by in the list. */
     val head: Block get() = blocks.first()
@@ -36,36 +45,66 @@ internal data class PageRow(
     /** Whether the row belongs to pictures that stand together, though it may hold only one of them. */
     val isMosaic: Boolean get() = aspects.isNotEmpty()
 
+    /** Whether its pictures move in it, as cards or in a strip that slides. */
+    val moves: Boolean get() = isMosaic && (layout == PictureLayout.Row || layout == PictureLayout.Stack)
+
+    /** Whether ink over its pictures is drawn with each of them: where they lie can't be told from the row alone. */
+    val carriesInk: Boolean get() = moves || (head.kind as? BlockKind.Image)?.caption?.place == CaptionPlace.Above && head.text.isNotBlank() && !isMosaic
+
+    /** Whether words stand next to its picture: lines of the note, or its caption. */
+    val hasWordsBeside: Boolean get() = beside.isNotEmpty() || !isMosaic && head.captionStandsBeside
+
     /** The same row with what its pictures are called [now]. */
     inline fun saying(now: (Block) -> Block) = copy(blocks = blocks.map(now))
 
-    operator fun contains(id: BlockId): Boolean = blocks.any { it.id == id }
+    operator fun contains(id: BlockId): Boolean = blocks.any { it.id == id } || beside.any { it.id == id }
 }
 
-/** How a page [width] dp wide lays out its pictures, whose shapes are [aspects] by attachment. */
-internal class PageShape(val width: Float, val aspects: Map<String, Float>) {
+internal val Block.captionStandsBeside: Boolean get() = (kind as? BlockKind.Image)?.caption?.place == CaptionPlace.Beside && text.isNotBlank()
+
+/**
+ * How a page [width] dp wide lays out its pictures, whose shapes are [aspects] by attachment. On [paper] every picture is
+ * whole, and nothing slides or is turned over.
+ */
+internal class PageShape(val width: Float, val aspects: Map<String, Float>, private val paper: Boolean = false) {
     /**
-     * [shown] as rows. Pictures that follow each other at one depth stand together, except one that was given a size or
-     * a side of its own.
+     * [shown] as rows. Pictures that follow each other at one depth stand together, as the first of them says, except one that
+     * was given a size or a side of its own, or has words beside it.
      */
     fun rows(shown: List<Block>): List<PageRow> = buildList {
         var at = 0
         while (at < shown.size) {
+            val first = shown[at]
             var end = at + 1
-            if (shown[at].joins(shown[at])) while (end < shown.size && shown[at].joins(shown[end])) end++
+            if (first.kind is BlockKind.Image && nests(shown, at)) {
+                while (end < shown.size && shown[end].depth > first.depth) end++
+                add(PageRow(listOf(first), beside = shown.subList(at + 1, end)))
+                at = end
+                continue
+            }
+            if (first.joins(first)) while (end < shown.size && first.joins(shown[end]) && !nests(shown, end)) end++
             if (end - at < 2) {
                 add(PageRow(listOf(shown[at++])))
                 continue
             }
             val run = shown.subList(at, end)
-            val shapes = run.map { (aspects[(it.kind as BlockKind.Image).attachment] ?: UnknownAspect).coerceIn(MosaicAspects) }
-            val rows = mosaicRows(shapes, width - run.first().depth * 36)
-            rows.forEachIndexed { i, row -> add(PageRow(run.slice(row), shapes.slice(row), opens = i == 0, closes = i == rows.lastIndex)) }
             at = end
+            val layout = (first.kind as BlockKind.Image).layout
+            val shapes = run.map { (aspects[(it.kind as BlockKind.Image).attachment] ?: UnknownAspect).coerceIn(if (paper) WholeAspects else MosaicAspects) }
+            when {
+                layout == PictureLayout.Column -> run.forEachIndexed { i, block -> add(PageRow(listOf(block), opens = i == 0, closes = i == run.lastIndex, layout = layout)) }
+                layout != PictureLayout.Grid && !paper -> add(PageRow(run, shapes, layout = layout))
+                else -> {
+                    val rows = mosaicRows(shapes, width - run.first().depth * 36)
+                    rows.forEachIndexed { i, row -> add(PageRow(run.slice(row), shapes.slice(row), opens = i == 0, closes = i == rows.lastIndex)) }
+                }
+            }
         }
     }
 
-    private fun Block.joins(other: Block) = kind.flows && other.kind.flows && parent == other.parent && depth == other.depth
+    private fun nests(shown: List<Block>, at: Int) = shown.getOrNull(at + 1).let { it != null && it.depth > shown[at].depth }
+
+    private fun Block.joins(other: Block) = flows && other.flows && parent == other.parent && depth == other.depth
 
     /**
      * Where each picture lies in its row of [rows], for the ink over it, on a page whose pictures begin [left] pixels into
@@ -73,7 +112,7 @@ internal class PageShape(val width: Float, val aspects: Map<String, Float>) {
      */
     fun places(rows: List<PageRow>, left: Float, dp: Float, rightToLeft: Boolean): Map<BlockId, PicturePlace> = buildMap {
         rows.forEachIndexed { at, row ->
-            if (row.head.kind !is BlockKind.Image) return@forEachIndexed
+            if (row.head.kind !is BlockKind.Image || row.carriesInk) return@forEachIndexed
             val indent = row.head.depth * 36f
             val room = width - indent
             val from = if (rightToLeft) 0f else indent
@@ -95,23 +134,28 @@ internal class PageShape(val width: Float, val aspects: Map<String, Float>) {
                 }
             } else {
                 val kind = row.head.kind as BlockKind.Image
-                val (w, h) = loneSize(kind, aspects[kind.attachment], room)
-                place(row.head, (room - w) * kind.side.share, w, h)
+                val aspect = aspects[kind.attachment]
+                val (w, h) = if (row.hasWordsBeside) besideSize(kind, aspect, room) else loneSize(kind, aspect, room)
+                place(row.head, if (row.hasWordsBeside) (if (kind.side.leaves(rightToLeft)) room - w else 0f) else (room - w) * kind.side.share, w, h)
             }
         }
     }
 }
 
 /** Whether a picture goes in rows with those beside it, rather than stand where someone put it. */
-private val BlockKind.flows: Boolean get() = this is BlockKind.Image && !isPlaced
+private val Block.flows: Boolean get() = (kind as? BlockKind.Image)?.isPlaced == false && !captionStandsBeside
 
 /** How much of the room beside a picture is on its left. */
-internal val PictureSide.share: Float
-    get() = when (this) {
-        PictureSide.Left -> 0f
-        PictureSide.Center -> .5f
-        PictureSide.Right -> 1f
-    }
+internal val PictureSide.share: Float get() = at / 100f
+
+/** Whether a picture with words beside it stands on the right: where it was put, or where reading starts. */
+internal fun PictureSide.leaves(rightToLeft: Boolean): Boolean = if (this == PictureSide.Center) rightToLeft else at > 50
+
+/** Between a picture and the words beside it, in dp. */
+internal const val BesideGap = 12f
+
+/** The least room words beside a picture have, in dp. */
+private const val BesideWords = 120f
 
 /** Where the whole of a picture lies, in pixels: its left edge at [x] in the view, its top [y] under its row's, [width] wide. */
 internal data class PicturePlace(val x: Float, val y: Float, val width: Float)
@@ -129,7 +173,7 @@ private fun pictureTop(row: PageRow, under: PageRow?): Float =
 private const val LoneHeight = 440f
 
 /** Width over height of the narrowest picture shown whole: a long screenshot is cut to it. */
-private const val NarrowestShape = .45f
+private const val NarrowestShape = .4f
 
 /** What a picture on its own is taken to be until its file has been looked at. */
 private const val LoneAspect = 1 / .6f
@@ -139,7 +183,7 @@ private const val LoneAspect = 1 / .6f
  * it taller than [LoneHeight], so an upright photo leaves room for words. Only a strip of a picture is cut.
  */
 internal fun loneSize(kind: BlockKind.Image, aspect: Float?, room: Float): Pair<Float, Float> {
-    val shown = (aspect ?: LoneAspect).coerceIn(NarrowestShape, maxOf(NarrowestShape, room / 96f))
+    val shown = loneShape(aspect, room)
     val width = when {
         kind.width > 0 -> room * kind.width / 100
         // One that would stop just short of the margins goes all the way: a hair's difference looks like a mistake.
@@ -147,6 +191,28 @@ internal fun loneSize(kind: BlockKind.Image, aspect: Float?, room: Float): Pair<
         else -> LoneHeight * shown
     }
     return width to width / shown
+}
+
+private fun loneShape(aspect: Float?, room: Float) = (aspect ?: LoneAspect).coerceIn(NarrowestShape, maxOf(NarrowestShape, room / 96f))
+
+/** The same for a picture with words beside it: as wide as it was given while the words have room, or a little under half. */
+internal fun besideSize(kind: BlockKind.Image, aspect: Float?, room: Float): Pair<Float, Float> {
+    val shown = loneShape(aspect, room)
+    val most = maxOf(room - BesideGap - BesideWords, room * .4f)
+    val width = minOf(if (kind.width > 0) room * kind.width / 100 else minOf(room * .45f, LoneHeight * shown), most)
+    return width to width / shown
+}
+
+/** How tall the pictures of a strip are, in dp: all of them in [room] when they fit it, else so that the widest fits and the next one shows. */
+internal fun stripHeight(aspects: List<Float>, room: Float): Float {
+    val all = (room - MosaicGap * (aspects.size - 1)) / aspects.sum()
+    return if (all >= 200f) minOf(all, 320f) else minOf(260f, room * .86f / aspects.max())
+}
+
+/** The size, in dp, of a card with a picture [aspect] wide in a stack [room] wide: whole, whatever the others are. */
+internal fun cardSize(aspect: Float, room: Float): Pair<Float, Float> {
+    val width = minOf(room * .8f, 420f, 340f * aspect)
+    return width to width / aspect
 }
 
 /**

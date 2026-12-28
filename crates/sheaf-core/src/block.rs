@@ -35,13 +35,13 @@ pub enum BlockKind {
     Divider,
     /// A picture; its caption is the block's text, and `caption` how that is written. `attachment` is the content hash of
     /// the file in the attachment store. `width` is how much of the note's width it takes, in hundredths
-    /// ([`PICTURE_WIDTHS`]), or 0 to leave it to the note, and `side` where it stands when it takes less. `layout` is how
+    /// ([`PICTURE_WIDTHS`]), or 0 to leave it to the note, and `side` where it stands when it takes less, 0 at the left of the page to 100 at its right. `layout` is how
     /// it lies with the pictures right after it; the first of them decides for all. What is nested in a picture stands
     /// beside it. `original` is the picture before it was cropped, turned or otherwise edited, or blank.
     Image {
         attachment: String,
         width: u8,
-        side: PictureSide,
+        side: u8,
         layout: PictureLayout,
         caption: CaptionStyle,
         original: String,
@@ -76,30 +76,25 @@ pub enum BlockKind {
     },
 }
 
-/// Where a picture narrower than the note stands. A side of the page, whichever way the note reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
-pub enum PictureSide {
-    Left,
-    #[default]
-    Center,
-    Right,
+/// The middle of the page, for a picture narrower than the note.
+pub(crate) const MIDDLE: u8 = 50;
+
+/// How a picture's place across the page is written: `left`, `center` and `right` as they always were, and anything between as
+/// its hundredths.
+pub(crate) fn side_name(side: u8) -> String {
+    match side {
+        0 => "left".to_owned(),
+        MIDDLE => "center".to_owned(),
+        100.. => "right".to_owned(),
+        _ => side.to_string(),
+    }
 }
 
-impl PictureSide {
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            PictureSide::Left => "left",
-            PictureSide::Center => "center",
-            PictureSide::Right => "right",
-        }
-    }
-
-    pub(crate) fn of(name: &str) -> PictureSide {
-        match name {
-            "left" => PictureSide::Left,
-            "right" => PictureSide::Right,
-            _ => PictureSide::Center,
-        }
+pub(crate) fn side_of(name: &str) -> u8 {
+    match name {
+        "left" => 0,
+        "right" => 100,
+        _ => name.parse().ok().filter(|s| *s <= 100).unwrap_or(MIDDLE),
     }
 }
 
@@ -398,8 +393,8 @@ impl BlockKind {
                     meta.insert(WIDTH, i64::from(*width))?;
                     picture.push(WIDTH);
                 }
-                if *side != PictureSide::Center {
-                    meta.insert(SIDE, side.name())?;
+                if *side != MIDDLE {
+                    meta.insert(SIDE, side_name(*side))?;
                     picture.push(SIDE);
                 }
                 if *layout != PictureLayout::Grid {
@@ -513,7 +508,7 @@ impl BlockKind {
                     ) as u8,
                     _ => 0,
                 },
-                side: PictureSide::of(&string(SIDE)),
+                side: side_of(&string(SIDE)),
                 layout: PictureLayout::of(&string(LAYOUT)),
                 caption: CaptionStyle::decode(&string(CAPTION)),
                 original: string(ORIGINAL),

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.model.PictureLayout
+import app.sheaf.core.model.CaptionStyle
 import kotlin.time.Clock
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.engine.NoteDocument
@@ -612,8 +614,8 @@ class EditorController(
         val siblings = blocks.filter { it.parent == block.parent }
         val index = siblings.indexOfFirst { it.id == id }
         if (index <= 0) return
-        // Only a line of text takes others under it: a picture or a table has nowhere to show that it does.
-        val newParent = siblings[index - 1].takeIf { it.kind.hasText } ?: return
+        // A line of text takes others under it, and a picture beside it; a table has nowhere to show that it does.
+        val newParent = siblings[index - 1].takeIf { it.kind.hasText || it.kind is BlockKind.Image } ?: return
         val children = blocks.count { it.parent == newParent.id }
         step(moved = id) { moveBlock(id, newParent.id, children) }
         _focus.value = Caret(id, caretFor(id))
@@ -914,9 +916,10 @@ class EditorController(
     /**
      * Moves [id], with everything nested in it, to just before [before] as its sibling, or to the end of the note
      * when [before] is null: what dropping a dragged block does. One change and one undo step. A block can't go
-     * inside itself, so a drop onto its own children does nothing. With a [kind] it becomes that too. Returns whether anything changed.
+     * inside itself, so a drop onto its own children does nothing. With a [kind] it becomes that too. [under] a block it goes last
+     * of what is nested there: beside a picture. Returns whether anything changed.
      */
-    fun moveBlockBefore(id: BlockId, before: BlockId?, kind: BlockKind? = null): Boolean {
+    fun moveBlockBefore(id: BlockId, before: BlockId?, kind: BlockKind? = null, under: BlockId? = null): Boolean {
         if (readOnly) return false
         val blocks = content.value.blocks
         val block = blocks.find { it.id == id } ?: return false
@@ -925,7 +928,10 @@ class EditorController(
             if (changes) step { setKind(id, kind) }
             return changes
         }
-        val (parent, index) = if (before == null) {
+        val (parent, index) = if (under != null) {
+            if (under == id || isInside(blocks, under, id)) return false
+            under to blocks.count { it.parent == under && it.id != id }
+        } else if (before == null) {
             null to blocks.count { it.parent == null && it.id != id }
         } else {
             val anchor = blocks.find { it.id == before } ?: return false
@@ -949,6 +955,32 @@ class EditorController(
         val kind = block(id)?.kind as? BlockKind.Image ?: return
         val placed = kind.copy(width = if (width == 0) 0 else width.coerceIn(BlockKind.Image.WIDTHS), side = side)
         if (placed != kind) setKind(id, placed)
+    }
+
+    /** Lays the pictures [ids], which stand together, out as [layout]. Each of them says so, whichever comes to be the first. */
+    fun layOutPictures(ids: List<BlockId>, layout: PictureLayout) {
+        if (readOnly) return
+        val change = ids.mapNotNull { id -> (block(id)?.kind as? BlockKind.Image)?.takeIf { it.layout != layout }?.let { id to it.copy(layout = layout) } }
+        if (change.isNotEmpty()) step { for ((id, kind) in change) setKind(id, kind) }
+    }
+
+    /** How the caption of the picture [id] looks and where it stands. */
+    fun styleCaption(id: BlockId, style: CaptionStyle) {
+        val kind = block(id)?.kind as? BlockKind.Image ?: return
+        if (kind.caption != style) setKind(id, kind.copy(caption = style))
+    }
+
+    /** Goes on writing next to the picture [id], which moves to [side] when it stood in the middle or somewhere else is given. */
+    fun writeBeside(id: BlockId, side: PictureSide) {
+        val kind = block(id)?.kind as? BlockKind.Image ?: return
+        if (readOnly) return
+        val beside = content.value.blocks.filter { it.parent == id }
+        val last = beside.lastOrNull()?.takeIf { it.kind == BlockKind.Paragraph && it.text.isEmpty() }
+        val line = step {
+            if (kind.side != side) setKind(id, kind.copy(side = side))
+            last?.id ?: insertBlock(id, beside.size, BlockKind.Paragraph)
+        }
+        _focus.value = Caret(line, 0)
     }
 
     /**
@@ -1098,6 +1130,11 @@ class EditorController(
             step { setKind(block.id, BlockKind.Paragraph) }
             _focus.value = Caret(block.id, 0)
             return
+        }
+        // Beside a picture an empty last line is the way out from there, to under it.
+        if (change.inserted == "\n" && block.text.isEmpty() && block(block.parent ?: BlockId(""))?.kind is BlockKind.Image) {
+            val beside = content.value.blocks.filter { it.parent == block.parent }
+            if (beside.size > 1 && beside.last().id == block.id) return outdent(block.id)
         }
         if (change.inserted == "\n" && change.removed == 0) {
             session.newUndoStep()

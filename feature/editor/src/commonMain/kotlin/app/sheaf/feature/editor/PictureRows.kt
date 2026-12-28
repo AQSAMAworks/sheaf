@@ -1,6 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.designsystem.drop
+import app.sheaf.core.model.DrawingCanvas
+import app.sheaf.core.model.BlockId
+import kotlin.math.abs
+import app.sheaf.core.model.Stroke
+import app.sheaf.core.model.PictureLayout
+import app.sheaf.core.model.CaptionPlace
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import app.sheaf.core.designsystem.motion.squish
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -96,23 +126,51 @@ internal class PictureTools(
     val arrived: Int,
     val open: (Block) -> Unit,
     val caption: (Block) -> Unit,
-)
+    /** Opens the picture to crop, turn and draw on it. */
+    val edit: ((Block) -> Unit)? = null,
+    /** Whether the quiet marks that say what can be done with a picture show: they go with the bars while someone reads on. */
+    val marked: () -> Boolean = { true },
+    /** Which card is on top of each stack, by its first picture. */
+    val tops: MutableMap<BlockId, Int> = mutableStateMapOf(),
+) {
+    /**
+     * Where the pictures of a [row] that carries its ink are now, from the row's [top] in the note's box: in a stack only the
+     * card on top is there to be drawn on.
+     */
+    fun places(row: PageRow, top: Float): Map<BlockId, PicturePlace> = buildMap {
+        val box = page()?.takeIf { it.isAttached } ?: return@buildMap
+        val on = if (row.layout == PictureLayout.Stack && row.moves) row.blocks.getOrNull((tops[row.head.id] ?: 0).mod(row.blocks.size)) else null
+        for (block in row.blocks) {
+            if (on != null && block.id != on.id) continue
+            val cell = drag.cells[block.id]?.takeIf { it.isAttached }?.let { box.localBoundingBoxOf(it, clipBounds = false) } ?: continue
+            val (x, y, width) = wholePicture((block.kind as BlockKind.Image).attachment, cell.width, cell.height)
+            put(block.id, PicturePlace(cell.left + x, cell.top - top + y, width))
+        }
+    }
+}
+
+/** Where the whole of a picture lies that fills a cell [width] by [height], its sides or its top and foot cut: from its left edge, its top, and how wide. */
+private fun wholePicture(attachment: String, width: Float, height: Float): Triple<Float, Float, Float> {
+    val shape = KnownAspects[attachment] ?: (width / height)
+    val whole = maxOf(width, height * shape)
+    return Triple((width - whole) / 2, (height - whole / shape) / 2, whole)
+}
 
 /** The outer corners of a group of pictures, and those between two of them. */
-private val OuterCorner = 16.dp
+internal val OuterCorner = 16.dp
 private val InnerCorner = 4.dp
 
-/** The side of the page a picture stands on, whichever way the note reads. */
-internal val PictureSide.alignment: Alignment.Horizontal
-    get() = when (this) {
-        PictureSide.Left -> AbsoluteAlignment.Left
-        PictureSide.Center -> Alignment.CenterHorizontally
-        PictureSide.Right -> AbsoluteAlignment.Right
-    }
+/** Pictures that stand together, as the first of them says: in rows, in a strip that slides, or one over another as cards. */
+@Composable
+internal fun PictureGroup(row: PageRow, tools: PictureTools, bleed: Dp, modifier: Modifier = Modifier) = when (row.layout) {
+    PictureLayout.Row -> PictureStrip(row, tools, bleed, modifier)
+    PictureLayout.Stack -> PictureStack(row, tools, modifier)
+    else -> MosaicRow(row, tools, modifier)
+}
 
 /** One row of a group of pictures, each whole, as wide as its shape asks. The group's own corners are the round ones. */
 @Composable
-internal fun MosaicRow(row: PageRow, tools: PictureTools, modifier: Modifier = Modifier) {
+private fun MosaicRow(row: PageRow, tools: PictureTools, modifier: Modifier = Modifier) {
     val gap = MosaicGap.dp
     Layout(
         content = {
@@ -127,7 +185,7 @@ internal fun MosaicRow(row: PageRow, tools: PictureTools, modifier: Modifier = M
                         bottomEnd = corner(row.closes && last),
                         bottomStart = corner(row.closes && first),
                     )
-                    PictureCell(block, block.kind as BlockKind.Image, tools, shape, among = true)
+                    PictureCell(block, block.kind as BlockKind.Image, tools, shape, among = true, mark = row.opens && last)
                 }
             }
         },
@@ -157,47 +215,168 @@ internal fun MosaicRow(row: PageRow, tools: PictureTools, modifier: Modifier = M
     }
 }
 
+/** Pictures side by side, all as tall as each other: a strip that slides under a finger, out to the edges of the page ([bleed]). */
+@Composable
+private fun PictureStrip(row: PageRow, tools: PictureTools, bleed: Dp, modifier: Modifier) {
+    BoxWithConstraints(modifier.fillMaxWidth().padding(vertical = PictureMargin.dp)) {
+        val tall = stripHeight(row.aspects, maxWidth.value)
+        Row(
+            Modifier.reachesOut(bleed, bleed).horizontalScroll(rememberScrollState()).padding(horizontal = bleed),
+            horizontalArrangement = Arrangement.spacedBy(MosaicGap.dp),
+        ) {
+            row.blocks.forEachIndexed { i, block ->
+                key(block.id) {
+                    PictureCell(block, block.kind as BlockKind.Image, tools, RoundedCornerShape(OuterCorner), among = true, Modifier.size((tall * row.aspects[i]).dp, tall.dp), mark = i == 0, inked = true)
+                }
+            }
+        }
+    }
+}
+
+/** Gives what is in a row the margins beside it too, [left] and [right], though the row keeps its width. */
+internal fun Modifier.reachesOut(left: Dp, right: Dp) = layout { measurable, constraints ->
+    val more = (left + right).roundToPx()
+    val placed = measurable.measure(constraints.copy(minWidth = if (constraints.hasFixedWidth) constraints.maxWidth + more else constraints.minWidth, maxWidth = constraints.maxWidth + more))
+    layout((placed.width - more).coerceAtLeast(constraints.minWidth), placed.height) { placed.place(-left.roundToPx(), 0) }
+}
+
 /**
- * A picture on its own, whole and in its own shape, as large as [loneSize] makes it and on the side it was put, with its
- * caption under it. Two fingers change its size, and so do its handles while [PictureSizing] has it.
+ * A picture that shares its row with no other, whole and in its own shape, as large as [loneSize] makes it and where it was
+ * put, with its caption around it, or with [words] of the note next to it. Two fingers change its size, and so do its handles
+ * while [PictureSizing] has it. Next to one that leaves room there is a way to write there.
  */
 @Composable
-internal fun PictureRow(block: Block, kind: BlockKind.Image, aspect: Float?, tools: PictureTools, modifier: Modifier = Modifier) {
+internal fun PictureRow(row: PageRow, aspect: Float?, tools: PictureTools, modifier: Modifier = Modifier, words: (@Composable (onLeft: Boolean) -> Unit)? = null) {
+    val block = row.head
+    val kind = block.kind as BlockKind.Image
     val sizing = tools.sizing.id == block.id
-    Column(modifier.fillMaxWidth().padding(vertical = PictureMargin.dp), horizontalAlignment = kind.side.alignment) {
-        BoxWithConstraints {
+    val direction = LocalLayoutDirection.current
+    val rtl = direction == LayoutDirection.Rtl
+    val said = block.text.isNotBlank()
+    Column(modifier.fillMaxWidth().padding(top = if (row.opens) PictureMargin.dp else MosaicGap.dp, bottom = if (row.closes) PictureMargin.dp else 0.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
             val room = maxWidth.value
-            val (width, height) = loneSize(kind, aspect, room)
+            val beside = row.hasWordsBeside
+            val (width, height) = if (beside) besideSize(kind, aspect, room) else loneSize(kind, aspect, room)
             val part = (width / room * 100).roundToInt()
-            Box(if (tools.readOnly) Modifier else Modifier.pinchesSize(block, kind, part, tools.sizing)) {
-                PictureCell(block, kind, tools, RoundedCornerShape(OuterCorner), among = false, Modifier.size(width.dp, height.dp), part)
-                if (sizing) SizeHandles(block, kind, room, tools.sizing)
+            val picture = @Composable { place: Modifier ->
+                Box((if (tools.readOnly) place else place.pinchesSize(block, kind, part, tools.sizing))) {
+                    PictureCell(block, kind, tools, RoundedCornerShape(OuterCorner), among = false, Modifier.size(width.dp, height.dp), part = part, mark = row.opens, inked = row.carriesInk)
+                    if (sizing) SizeHandles(block, kind, part, room, tools.sizing)
+                }
+            }
+            if (beside) {
+                val onLeft = kind.side.leaves(rtl)
+                val text = @Composable { place: Modifier ->
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                        Column(place) {
+                            if (said && kind.caption.place == CaptionPlace.Beside) Caption(block, kind, tools, Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                            words?.invoke(onLeft)
+                        }
+                    }
+                }
+                // Left and right are the page's own, whichever way it reads.
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(BesideGap.dp)) {
+                        if (onLeft) text(Modifier.weight(1f))
+                        CompositionLocalProvider(LocalLayoutDirection provides direction) { picture(Modifier) }
+                        if (!onLeft) text(Modifier.weight(1f))
+                    }
+                }
+            } else {
+                val left = (room - width) * kind.side.share
+                val slid = tools.sizing.sliding == block.id
+                Column {
+                    if (said && kind.caption.place == CaptionPlace.Above) Caption(block, kind, tools, Modifier.align(AbsoluteAlignment.Left).underPicture(left, width, room).padding(bottom = 4.dp))
+                    Box(Modifier.fillMaxWidth().then(if (slid) Modifier.stops(kind.side, MaterialTheme.colorScheme.primary) else Modifier)) {
+                        picture(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(x = left.dp))
+                        if (!tools.readOnly && !sizing && !slid) {
+                            WriteHere(tools, block, height, left, PictureSide.Right, Modifier.align(AbsoluteAlignment.TopLeft))
+                            WriteHere(tools, block, height, room - left - width, PictureSide.Left, Modifier.align(AbsoluteAlignment.TopRight))
+                        }
+                    }
+                    if (said && (kind.caption.place == CaptionPlace.Below)) Caption(block, kind, tools, Modifier.align(AbsoluteAlignment.Left).underPicture(left, width, room).padding(top = 4.dp))
+                }
             }
         }
         if (sizing) SizeBar(block, kind, tools.sizing, Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp, bottom = 4.dp))
-        if (block.text.isNotBlank()) {
-            Text(
-                block.text,
-                style = MaterialTheme.typography.bodySmall.copy(textDirection = directionOf(block.text) ?: MaterialTheme.typography.bodySmall.textDirection),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .padding(top = 4.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .then(if (tools.readOnly) Modifier else Modifier.clickable(onClickLabel = SheafTheme.strings.editCaption) { tools.caption(block) })
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .widthIn(max = 480.dp),
-            )
+    }
+}
+
+/** Centred on a picture that stands [left] dp into a [room], as wide as it or a little more. */
+private fun Modifier.underPicture(left: Float, width: Float, room: Float): Modifier {
+    val wide = maxOf(width, minOf(room, 200f))
+    return absoluteOffset(x = (left + width / 2 - wide / 2).coerceIn(0f, room - wide).dp).width(wide.dp)
+}
+
+/** A picture's caption outside of it; a tap changes it. */
+@Composable
+private fun Caption(block: Block, kind: BlockKind.Image, tools: PictureTools, modifier: Modifier) {
+    val centred = kind.caption.place != CaptionPlace.Beside
+    Box(modifier, contentAlignment = if (centred) Alignment.Center else Alignment.TopStart) {
+        CaptionWords(
+            block.text,
+            kind.caption,
+            Modifier
+                .clip(MaterialTheme.shapes.small)
+                .then(if (tools.readOnly) Modifier else Modifier.clickable(onClickLabel = SheafTheme.strings.editCaption) { tools.caption(block) })
+                .padding(horizontal = if (centred) 12.dp else 0.dp, vertical = 4.dp),
+            centred = centred,
+        )
+    }
+}
+
+/** A line down the page where a picture being slid has come to a stop: at a side, or in the middle. */
+private fun Modifier.stops(side: PictureSide, color: Color) = drawBehind {
+    if (side.at !in listOf(0, 50, 100)) return@drawBehind
+    val x = size.width * side.share
+    drawLine(color, Offset(x, -8.dp.toPx()), Offset(x, size.height + 8.dp.toPx()), 1.5.dp.toPx(), cap = StrokeCap.Round)
+}
+
+/** The way to write in the [free] room next to a picture, which goes to [side] to leave more of it. */
+@Composable
+private fun WriteHere(tools: PictureTools, block: Block, height: Float, free: Float, side: PictureSide, modifier: Modifier) {
+    if (free < 60f || height < 48f) return
+    val strings = SheafTheme.strings
+    AnimatedVisibility(tools.marked(), modifier.size(free.dp, height.dp), enter = fadeIn(), exit = fadeOut()) {
+        Box(contentAlignment = Alignment.Center) {
+            Row(
+                Modifier
+                    .squish()
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = strings.writeBeside) { tools.controller.writeBeside(block.id, side) }
+                    .defaultMinSize(48.dp, 48.dp)
+                    .padding(horizontal = 12.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = strings.writeBeside },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            ) {
+                val ink = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .75f)
+                Icon(Icons.Rounded.EditNote, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+                if (free > 132f) Text(strings.writeHere, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1)
+            }
         }
     }
 }
 
 /**
- * One picture. A tap opens it. Held, it lifts: let go there and its menu opens, carried it goes elsewhere in the note, in
- * among other pictures too. A mouse carries it at once and has the menu on its right button.
+ * One picture. A tap opens it. Held, it lifts: let go there and its menu opens; drawn sideways it slides across the page, and
+ * carried up or down it goes elsewhere in the note, in among other pictures too. A mouse carries it at once and has the menu on
+ * its right button. A quiet [mark] on it opens the same menu, for whoever doesn't know of the hold.
  */
 @Composable
-private fun PictureCell(block: Block, kind: BlockKind.Image, tools: PictureTools, shape: Shape, among: Boolean, modifier: Modifier = Modifier, part: Int = 50) {
+internal fun PictureCell(
+    block: Block,
+    kind: BlockKind.Image,
+    tools: PictureTools,
+    shape: Shape,
+    among: Boolean,
+    modifier: Modifier = Modifier,
+    part: Int = 50,
+    mark: Boolean = false,
+    /** Draws the ink over it too, which the page doesn't: the picture moves in its row. */
+    inked: Boolean = false,
+) {
     val strings = SheafTheme.strings
     // Null while looking; an empty path when this device doesn't have the file (it hasn't synced yet).
     val path by produceState<String?>(null, kind.attachment, tools.arrived) { value = tools.attachmentPath(kind.attachment).orEmpty() }
@@ -208,6 +387,7 @@ private fun PictureCell(block: Block, kind: BlockKind.Image, tools: PictureTools
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     val carried = tools.drag.id == block.id
+    val paper = SheafTheme.extras.paper
     Box(
         modifier
             .onPlaced { tools.drag.cells[block.id] = it }
@@ -215,67 +395,88 @@ private fun PictureCell(block: Block, kind: BlockKind.Image, tools: PictureTools
                 scaleX = scale
                 scaleY = scale
                 alpha = if (carried && among) .35f else 1f
-            }
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .hoverable(hover)
-            .clickable(role = Role.Image, onClickLabel = strings.openPicture) { if (tools.sizing.id == block.id) tools.sizing.end() else tools.open(block) }
-            .then(if (tools.readOnly) Modifier else Modifier.carried(block, tools, onHeld = { held = it }, onMenu = { menu = true }))
-            .semantics {
-                contentDescription = block.text.ifBlank { strings.picture }
-                if (!tools.readOnly) onLongClick(strings.blockActions) { menu = true; true }
             },
-        contentAlignment = Alignment.Center,
+        propagateMinConstraints = true,
     ) {
-        val file = path
-        when {
-            !file.isNullOrEmpty() -> AsyncImage(model = file, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            file != null -> Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(Icons.Rounded.BrokenImage, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!among) {
-                    Text(
-                        strings.pictureMissing,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 8.dp),
+        Box(
+            Modifier
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .hoverable(hover)
+                .clickable(role = Role.Image, onClickLabel = strings.openPicture) { if (tools.sizing.id == block.id) tools.sizing.end() else tools.open(block) }
+                .then(if (tools.readOnly) Modifier else Modifier.carried(block, kind, tools, among, onHeld = { held = it }, onMenu = { menu = true }))
+                .semantics {
+                    contentDescription = block.text.ifBlank { strings.picture }
+                    if (tools.readOnly) return@semantics
+                    onLongClick(strings.blockActions) { menu = true; true }
+                    customActions = listOf(
+                        CustomAccessibilityAction(if (among) strings.moveEarlier else strings.moveUp) { tools.controller.moveUp(block.id) },
+                        CustomAccessibilityAction(if (among) strings.moveLater else strings.moveDown) { tools.controller.moveDown(block.id) },
                     )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            val file = path
+            when {
+                !file.isNullOrEmpty() -> AsyncImage(model = file, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                file != null -> Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(Icons.Rounded.BrokenImage, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!among) {
+                        Text(
+                            strings.pictureMissing,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
             }
+            if (block.text.isNotBlank() && (among || kind.caption.place.isOnPicture)) CaptionOver(block.text, kind.caption, Modifier.fillMaxSize())
         }
-        // Among others there is no room under a picture for its words, so they lie along its foot.
-        if (among && block.text.isNotBlank()) {
-            Text(
-                block.text,
-                style = MaterialTheme.typography.labelMedium.copy(textDirection = directionOf(block.text) ?: MaterialTheme.typography.labelMedium.textDirection),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .62f))))
-                    .padding(start = 10.dp, end = 10.dp, top = 20.dp, bottom = 8.dp),
-            )
-        }
-        Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) {
-            if (hovered && !tools.readOnly && !carried) {
-                Box(
-                    Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)).clickable(role = Role.Button, onClickLabel = strings.blockActions) { menu = true },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.MoreHoriz, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+        if (inked && block.ink.isNotEmpty()) {
+            val pieces = remember(block.id) { HashMap<Stroke, List<InkPiece>>() }
+            Canvas(Modifier.matchParentSize()) {
+                val (x, y, width) = wholePicture(kind.attachment, size.width, size.height)
+                val scaled = width / DrawingCanvas.WIDTH
+                translate(x, y - INK_ABOVE_PICTURE * scaled) { drawInk(block.ink, scaled, paper, pieces) }
             }
-            BlockMenu(tools.controller, block, expanded = menu, among = among, onCaption = { tools.caption(block) }, onSize = { tools.sizing.begin(block, part) }) { menu = false }
+        }
+        Box(Modifier.matchParentSize()) {
+            Box(Modifier.align(Alignment.TopEnd)) {
+                val show = !tools.readOnly && !carried && tools.sizing.id != block.id && (hovered || mark && tools.marked())
+                androidx.compose.animation.AnimatedVisibility(show, enter = fadeIn(), exit = fadeOut()) { MoreMark(strings.pictureOptions) { menu = true } }
+                if (menu) PictureMenu(block, kind, tools, part) { menu = false }
+            }
+        }
+    }
+}
+
+/** Three small dots on a shade of their own at the corner of a picture. What can be touched is larger than what is seen. */
+@Composable
+internal fun MoreMark(label: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.Rounded.MoreHoriz, onClick: () -> Unit) {
+    Box(
+        modifier
+            .size(44.dp)
+            .keepsTextFocus()
+            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(width = 30.dp, height = 24.dp).clip(CircleShape).background(Color.Black.copy(alpha = .42f)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
 }
 
 /** Lifts the picture under a held finger, or under a mouse that sets off with it. */
 @Composable
-private fun Modifier.carried(block: Block, tools: PictureTools, onHeld: (Boolean) -> Unit, onMenu: () -> Unit): Modifier {
+private fun Modifier.carried(block: Block, kind: BlockKind.Image, tools: PictureTools, among: Boolean, onHeld: (Boolean) -> Unit, onMenu: () -> Unit): Modifier {
     val haptics = LocalHapticFeedback.current
     val pinnable = LocalPinnableContainer.current
     val now by rememberUpdatedState(tools)
+    val stands by rememberUpdatedState(kind)
+    val beside by rememberUpdatedState(among)
     return pointerInput(block.id) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -284,16 +485,24 @@ private fun Modifier.carried(block: Block, tools: PictureTools, onHeld: (Boolean
                 down.consume()
                 return@awaitEachGesture onMenu()
             }
-            if (!mouse) {
+            val sizing = now.sizing
+            fun onPage(at: Offset): Offset? {
+                val cell = now.drag.cells[block.id]?.takeIf { it.isAttached } ?: return null
+                return now.page()?.takeIf { it.isAttached }?.localPositionOf(cell, at)
+            }
+            // With its handles out it is held already, and goes sideways at once.
+            val taken = sizing.id == block.id && !mouse
+            if (taken) {
+                awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+            } else if (!mouse) {
                 awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
                 haptics.hold()
                 onHeld(true)
             }
+            val from = onPage(down.position)
             val drag = now.drag
             fun follow(at: Offset) {
-                val cell = drag.cells[block.id]?.takeIf { it.isAttached } ?: return
-                val page = now.page()?.takeIf { it.isAttached } ?: return
-                val point = page.localPositionOf(cell, at)
+                val point = onPage(at) ?: return
                 // Several things selected together go between lines, not beside a picture.
                 drag.pointerX = if (drag.group.isEmpty()) point.x else -1f
                 drag.pointerY = point.y
@@ -301,9 +510,36 @@ private fun Modifier.carried(block: Block, tools: PictureTools, onHeld: (Boolean
             // A lifted finger that has not moved wants the menu; one that has is carrying the picture.
             val slop = if (mouse) 4.dp.toPx() else viewConfiguration.touchSlop
             var pin: PinnableContainer.PinnedHandle? = null
+            var slide: PictureSlide? = null
+            fun slides() = PictureSlide(block.id, stands, drag.cells[block.id]?.takeIf { it.isAttached }?.size?.width ?: 0, (now.page()?.size?.width ?: 0).toFloat(), sizing, haptics)
+            if (taken) slide = slides()
             try {
                 while (true) {
                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    val sliding = slide
+                    if (sliding != null) {
+                        change.consume()
+                        if (!change.pressed) {
+                            haptics.drop()
+                            sizing.keep()
+                            break
+                        }
+                        val at = onPage(change.position)
+                        val cell = drag.cells[block.id]?.takeIf { it.isAttached }
+                        if (at != null && from != null) {
+                            val away = 32.dp.toPx()
+                            if (!taken && cell != null && change.position.y !in -away..cell.size.height + away) {
+                                // Up or down out of its row it is carried from there.
+                                sizing.drop()
+                                slide = null
+                            } else {
+                                sliding.by(at.x - from.x)
+                                continue
+                            }
+                        } else {
+                            continue
+                        }
+                    }
                     if (drag.id == null) {
                         if (!change.pressed) {
                             if (!mouse) {
@@ -313,9 +549,15 @@ private fun Modifier.carried(block: Block, tools: PictureTools, onHeld: (Boolean
                             break
                         }
                         if (!mouse) change.consume()
-                        if ((change.position - down.position).getDistance() < slop) continue
-                        pin = pinnable?.pin()
+                        val moved = change.position - down.position
+                        if (moved.getDistance() < slop) continue
+                        pin = pin ?: pinnable?.pin()
                         drag.group = now.controller.range.lines()?.blocks?.map { it.id }?.takeIf { it.size > 1 && block.id in it }.orEmpty()
+                        if (!beside && sliding == null && drag.group.isEmpty() && abs(moved.x) > abs(moved.y)) {
+                            slide = slides()
+                            haptics.threshold()
+                            continue
+                        }
                         follow(change.position)
                         drag.scrolled = 0f
                         drag.id = block.id
@@ -330,6 +572,7 @@ private fun Modifier.carried(block: Block, tools: PictureTools, onHeld: (Boolean
                 }
             } finally {
                 if (drag.id == block.id) drag.reset()
+                if (slide != null) sizing.rest()
                 pin?.release()
                 onHeld(false)
             }
@@ -364,7 +607,7 @@ internal fun rememberShapes(wanted: Collection<String>, attachmentPath: suspend 
     return remember(wanted) { derivedStateOf { wanted.mapNotNull { hash -> KnownAspects[hash]?.let { hash to it } }.toMap() } }.value
 }
 
-private val KnownAspects = mutableStateMapOf<String, Float>()
+internal val KnownAspects = mutableStateMapOf<String, Float>()
 
 /** A picture in little, whole, as high as [modifier] makes it. */
 @Composable

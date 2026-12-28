@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use sheaf_core::{
     BlockKind, CaptionStyle, FolderState, NoteStore, NoteView, OutgoingNote, PictureLayout,
-    PictureSide, RestorePlan, Restored,
+    RestorePlan, Restored,
 };
 
 struct Device {
@@ -330,7 +330,7 @@ fn a_restored_note_goes_to_the_other_devices() {
         BlockKind::Image {
             attachment: picture.clone(),
             width: 0,
-            side: PictureSide::Center,
+            side: 50,
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),

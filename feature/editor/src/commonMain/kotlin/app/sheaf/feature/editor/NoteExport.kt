@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.designsystem.doneLine
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -143,6 +144,8 @@ internal suspend fun exportNote(
     family: FontFamily? = null,
     alone: Boolean = false,
     covers: List<String> = emptyList(),
+    /** Whether a ticked to-do says when it was done. */
+    doneDates: Boolean = false,
 ): ExportedFile = withContext(Dispatchers.Default) {
     // Only each picture's size is read now; it is decoded when its page is drawn, at the size it prints.
     val pictures = HashMap<String, PrintPicture>()
@@ -157,7 +160,7 @@ internal suspend fun exportNote(
         val size = pictureSize(path) ?: continue
         pictures[hash] = PrintPicture(size.width, size.height) { w, h -> loadPicture(path, w, h) }
     }
-    val note = PrintNote(if (alone) "" else title, blocks, meta.takeUnless { alone }, strings.rightToLeft, pictures, family, covers = covers) { if (it is BlockKind.Place) strings.place else strings.recording }
+    val note = PrintNote(if (alone) "" else title, blocks, meta.takeUnless { alone }, strings.rightToLeft, pictures, family, covers = covers, doneLine = { if (doneDates) strings.doneLine(it) else null }) { if (it is BlockKind.Place) strings.place else strings.recording }
     val measurer = TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr, cacheSize = 0)
     val bytes = when (format) {
         ExportFormat.Pdf -> {

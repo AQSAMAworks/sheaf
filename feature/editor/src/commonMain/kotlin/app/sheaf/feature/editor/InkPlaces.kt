@@ -19,7 +19,7 @@ private const val PAGE_MARGIN_DP = 48f
  * How far above a picture its ink counts from, in units of ink: the room a picture had above it on a phone when all ink over
  * one was drawn at the page's width, so what was written then stays on its place.
  */
-private const val INK_ABOVE_PICTURE = 23f
+internal const val INK_ABOVE_PICTURE = 23f
 
 /** The furthest from its block's corner ink may lie; the core moves points beyond it to the edge. */
 private const val INK_REACH = 40_000

@@ -25,7 +25,6 @@ import app.sheaf.core.engine.ffi.NoteStore as FfiStore
 import app.sheaf.core.engine.ffi.NoteSummary as FfiSummary
 import app.sheaf.core.engine.ffi.NoteView as FfiView
 import app.sheaf.core.engine.ffi.PictureLayout as FfiLayout
-import app.sheaf.core.engine.ffi.PictureSide as FfiSide
 import app.sheaf.core.engine.ffi.PlacedLink as FfiPlacedLink
 import app.sheaf.core.engine.ffi.RelatedBy as FfiRelatedBy
 import app.sheaf.core.engine.ffi.RestorePlan as FfiRestorePlan
@@ -505,7 +504,7 @@ private fun FfiKind.toModel(): BlockKind = when (this) {
     is FfiKind.Image -> BlockKind.Image(
         attachment,
         width.toInt(),
-        PictureSide.entries[side.ordinal],
+        PictureSide(side.toInt()),
         PictureLayout.entries[layout.ordinal],
         CaptionStyle(CaptionPlace.entries[caption.place.ordinal], CaptionLook.entries[caption.look.ordinal], InkColor.entries[caption.color.ordinal], caption.size.toInt()),
         original,
@@ -530,7 +529,7 @@ private fun BlockKind.toFfi(): FfiKind = when (this) {
     is BlockKind.Image -> FfiKind.Image(
         attachment,
         width.coerceIn(0, 100).toUByte(),
-        FfiSide.entries[side.ordinal],
+        side.at.toUByte(),
         FfiLayout.entries[layout.ordinal],
         FfiCaption(FfiCaptionPlace.entries[caption.place.ordinal], FfiCaptionLook.entries[caption.look.ordinal], FfiInkColor.entries[caption.color.ordinal], caption.size.coerceIn(0, 2).toUByte()),
         original,

@@ -30,7 +30,7 @@ mod todo;
 pub use backup::{RestorePlan, Restored};
 pub use block::{
     Block, BlockKind, CaptionLook, CaptionPlace, CaptionStyle, MAX_LIST_NUMBER, PICTURE_WIDTHS,
-    PictureLayout, PictureSide, Span,
+    PictureLayout, Span,
 };
 pub use details::{MAX_COVERS, NoteDetails};
 pub use doc::{Caret, NoteDoc, UNDO_MERGE_MS};

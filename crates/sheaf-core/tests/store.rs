@@ -1,6 +1,6 @@
 use sheaf_core::{
     BlockKind, COMPACT_AFTER, CaptionStyle, NoteDoc, NoteSort, NoteStore, NoteView, PictureLayout,
-    PictureSide, Style,
+    Style,
 };
 use std::sync::Arc;
 
@@ -232,7 +232,7 @@ fn attachments_are_stored_once_and_cleaned_up_when_unused() {
         BlockKind::Image {
             attachment: hash.clone(),
             width: 0,
-            side: PictureSide::Center,
+            side: 50,
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),

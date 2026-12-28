@@ -382,6 +382,7 @@ private fun EditorScreen(
     val exportDelivery = LocalExportDelivery.current
     var picking by remember(id) { mutableStateOf(false) }
     var customising by remember(id) { mutableStateOf(false) }
+    var captioning by remember(id) { mutableStateOf<BlockId?>(null) }
     val haptics = LocalHapticFeedback.current
 
     val arrivedFiles by notes.arrivedAttachments.collectAsState()
@@ -538,6 +539,7 @@ private fun EditorScreen(
             attachmentPath = notes::attachmentPath,
             family = printFamily,
             alone = alone != null,
+            doneDates = settings.doneDates,
         )
     }
 
@@ -924,6 +926,7 @@ private fun EditorScreen(
                                                         open = { holder.viewing = Viewing(coverId(it), cover = true) },
                                                         change = if (readOnly) null else editor::changeDetails,
                                                         add = addCover,
+                                                        marked = { !under || bars.gone < .5f },
                                                     ),
                                                     most = minOf(tall * .5f, 420.dp),
                                                 )
@@ -947,7 +950,9 @@ private fun EditorScreen(
                                             attachmentPath = notes::attachmentPath,
                                             arrivedFiles = arrivedFiles,
                                             onOpenImage = { holder.viewing = Viewing(it.id) },
-                                            onCaption = { holder.viewing = Viewing(it.id, captioning = true) },
+                                            onCaption = { captioning = it.id },
+                                            // They go with the bars as someone reads on.
+                                            marked = { !under || bars.gone < .5f },
                                             readOnly = readOnly,
                                             inking = inking,
                                             goTo = goTo,
@@ -1113,6 +1118,7 @@ private fun EditorScreen(
     }
     }
 
+    captioning?.let { asked -> if (editor != null && !readOnly) CaptionSheet(editor, asked, notes::attachmentPath, onDismiss = { captioning = null }) }
     if (customising && onEditorBar != null) EditorBarSheet(settings.editorBar, onChange = onEditorBar, onDismiss = { customising = false })
     val open = controller
     if (picking && folderPicker != null && open != null && !readOnly) {
@@ -1336,7 +1342,6 @@ private fun EditorScreen(
                     save = blockExport?.let { export -> { export.save(it, ExportFormat.Image) } },
                     share = blockExport?.takeIf { it.canShare }?.let { export -> { export.share(it, ExportFormat.Image) } },
                 ),
-                captioning = asked.captioning,
                 messages = snackbar,
                 onDismiss = { holder.viewing = null },
             )

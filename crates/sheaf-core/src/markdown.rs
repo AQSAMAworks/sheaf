@@ -35,13 +35,11 @@
 
 use std::collections::HashMap;
 
-use crate::block::{PICTURE_WIDTHS, read_at};
+use crate::block::{MIDDLE, PICTURE_WIDTHS, read_at, side_name, side_of};
 use crate::drawing::{self, Stroke};
 use crate::ink;
 use crate::table::{self, TableRow};
-use crate::{
-    Block, BlockKind, CaptionStyle, NoteDoc, PictureLayout, PictureSide, SheafError, Span, Style,
-};
+use crate::{Block, BlockKind, CaptionStyle, NoteDoc, PictureLayout, SheafError, Span, Style};
 
 /// Scheme of an image block's link, followed by the attachment hash.
 const ATTACHMENT_SCHEME: &str = "sheaf:";
@@ -161,8 +159,8 @@ pub(crate) fn write(note: &NoteDoc) -> String {
                 if !original.is_empty() {
                     stands.push(format!("original={original}"));
                 }
-                if *width != 0 || *side != PictureSide::Center || !stands.is_empty() {
-                    stands.insert(0, format!("{width} {}", side.name()));
+                if *width != 0 || *side != MIDDLE || !stands.is_empty() {
+                    stands.insert(0, format!("{width} {}", side_name(*side)));
                 }
                 let stands = if stands.is_empty() {
                     String::new()
@@ -1169,7 +1167,7 @@ fn picture_line(line: &str) -> Option<(BlockKind, &str, usize)> {
         let kind = BlockKind::Image {
             attachment: attachment.to_owned(),
             width: 0,
-            side: PictureSide::Center,
+            side: MIDDLE,
             layout: PictureLayout::Grid,
             caption: CaptionStyle::default(),
             original: String::new(),
@@ -1179,7 +1177,7 @@ fn picture_line(line: &str) -> Option<(BlockKind, &str, usize)> {
     let (attachment, words) = image(shown)?;
     let mut parts = kept.split_whitespace();
     let width = parts.next().and_then(|w| w.parse().ok());
-    let side = PictureSide::of(parts.next().unwrap_or_default());
+    let side = side_of(parts.next().unwrap_or_default());
     let more: HashMap<&str, &str> = parts.filter_map(|p| p.split_once('=')).collect();
     let said = |key| more.get(key).copied().unwrap_or_default();
     let kind = BlockKind::Image {

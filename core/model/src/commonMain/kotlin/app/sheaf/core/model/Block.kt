@@ -112,8 +112,18 @@ sealed interface BlockKind {
     val isNamed: Boolean get() = this is Image || this is Place || this is Audio
 }
 
-/** Where a picture narrower than the note stands: a side of the page, whichever way the note reads. */
-enum class PictureSide { Left, Center, Right }
+/**
+ * Where a picture narrower than the note stands, in hundredths of the room it leaves: from the left of the page to its right,
+ * whichever way the note reads.
+ */
+@JvmInline
+value class PictureSide(val at: Int) {
+    companion object {
+        val Left = PictureSide(0)
+        val Center = PictureSide(50)
+        val Right = PictureSide(100)
+    }
+}
 
 /** How pictures that follow each other lie together. */
 enum class PictureLayout {

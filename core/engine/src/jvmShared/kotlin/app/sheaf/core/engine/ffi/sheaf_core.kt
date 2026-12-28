@@ -6793,14 +6793,14 @@ sealed class BlockKind {
     /**
      * A picture; its caption is the block's text, and `caption` how that is written. `attachment` is the content hash of
      * the file in the attachment store. `width` is how much of the note's width it takes, in hundredths
-     * ([`PICTURE_WIDTHS`]), or 0 to leave it to the note, and `side` where it stands when it takes less. `layout` is how
+     * ([`PICTURE_WIDTHS`]), or 0 to leave it to the note, and `side` where it stands when it takes less, 0 at the left of the page to 100 at its right. `layout` is how
      * it lies with the pictures right after it; the first of them decides for all. What is nested in a picture stands
      * beside it. `original` is the picture before it was cropped, turned or otherwise edited, or blank.
      */
     data class Image(
         val `attachment`: kotlin.String, 
         val `width`: kotlin.UByte, 
-        val `side`: app.sheaf.core.engine.ffi.PictureSide, 
+        val `side`: kotlin.UByte, 
         val `layout`: app.sheaf.core.engine.ffi.PictureLayout, 
         val `caption`: app.sheaf.core.engine.ffi.CaptionStyle, 
         val `original`: kotlin.String) : BlockKind()
@@ -6910,7 +6910,7 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
             11 -> BlockKind.Image(
                 FfiConverterString.read(buf),
                 FfiConverterUByte.read(buf),
-                FfiConverterTypePictureSide.read(buf),
+                FfiConverterUByte.read(buf),
                 FfiConverterTypePictureLayout.read(buf),
                 FfiConverterTypeCaptionStyle.read(buf),
                 FfiConverterString.read(buf),
@@ -7011,7 +7011,7 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 4UL
                 + FfiConverterString.allocationSize(value.`attachment`)
                 + FfiConverterUByte.allocationSize(value.`width`)
-                + FfiConverterTypePictureSide.allocationSize(value.`side`)
+                + FfiConverterUByte.allocationSize(value.`side`)
                 + FfiConverterTypePictureLayout.allocationSize(value.`layout`)
                 + FfiConverterTypeCaptionStyle.allocationSize(value.`caption`)
                 + FfiConverterString.allocationSize(value.`original`)
@@ -7106,7 +7106,7 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
                 buf.putInt(11)
                 FfiConverterString.write(value.`attachment`, buf)
                 FfiConverterUByte.write(value.`width`, buf)
-                FfiConverterTypePictureSide.write(value.`side`, buf)
+                FfiConverterUByte.write(value.`side`, buf)
                 FfiConverterTypePictureLayout.write(value.`layout`, buf)
                 FfiConverterTypeCaptionStyle.write(value.`caption`, buf)
                 FfiConverterString.write(value.`original`, buf)
@@ -7663,44 +7663,6 @@ public object FfiConverterTypePictureLayout: FfiConverterRustBuffer<PictureLayou
     override fun allocationSize(value: PictureLayout) = 4UL
 
     override fun write(value: PictureLayout, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * Where a picture narrower than the note stands. A side of the page, whichever way the note reads.
- */
-
-enum class PictureSide {
-    
-    LEFT,
-    CENTER,
-    RIGHT;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypePictureSide: FfiConverterRustBuffer<PictureSide> {
-    override fun read(buf: ByteBuffer) = try {
-        PictureSide.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: PictureSide) = 4UL
-
-    override fun write(value: PictureSide, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }

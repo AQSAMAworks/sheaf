@@ -151,10 +151,24 @@ internal class RangeTouch(private val controller: EditorController, private val 
         }
     }
 
+    /** Where the words of [id] are in the note's box; null when they aren't on screen. */
+    fun placeOf(id: BlockId): Rect? {
+        val place = fields[id]?.at?.takeIf { it.isAttached } ?: return null
+        return root?.takeIf { it.isAttached }?.localBoundingBoxOf(place, clipBounds = false)
+    }
+
+    /** The line of [this] row that is at [at] when it is one of those beside a picture; the row itself otherwise. */
+    private fun Row.lineAt(at: Offset): Row {
+        val lines = page.beside.mapNotNull { b -> placeOf(b.id)?.let { Row(page, b.now(), it.top, it.bottom) to it } }
+        val words = lines.firstOrNull()?.second ?: return this
+        if (at.x < words.left - WORDS_REACH || at.x > words.right + WORDS_REACH) return this
+        return (lines.lastOrNull { it.second.top <= at.y } ?: lines.first()).first
+    }
+
     /** The place in the note nearest [at]. */
     fun caretAt(at: Offset): Caret? {
         val rows = rows()
-        val row = rows.firstOrNull { at.y < it.bottom } ?: rows.lastOrNull() ?: return null
+        val row = (rows.firstOrNull { at.y < it.bottom } ?: rows.lastOrNull() ?: return null).lineAt(at)
         val block = row.block
         if (!block.kind.hasText) return if (at.y < (row.top + row.bottom) / 2) Caret(block.id, 0) else Caret(row.page.blocks.last().id, 1)
         if (at.y < row.top) return Caret(block.id, 0)
@@ -393,7 +407,7 @@ internal class RangeTouch(private val controller: EditorController, private val 
             return
         }
         val before = controller.selection.value
-        val row = rows().firstOrNull { down.position.y in it.top..it.bottom && it.block.kind.hasText }
+        val row = rows().firstOrNull { down.position.y in it.top..it.bottom }?.lineAt(down.position)?.takeIf { it.block.kind.hasText }
         val slop = if (mouse) 0f else viewConfiguration.touchSlop
         var moved = false
         var first: Selection? = null
@@ -504,6 +518,9 @@ private val Styles = mapOf(Key.B to TextStyle.Bold, Key.I to TextStyle.Italic, K
 
 /** The size of a selection handle's round part, as Android's own. */
 internal val HandleRadius: Dp = 11.dp
+
+/** How far to the side of the words beside a picture a finger is still in them, in pixels. */
+private const val WORDS_REACH = 24f
 
 /** How far from a handle's middle a finger still takes it. */
 private val HandleReach: Dp = 26.dp
