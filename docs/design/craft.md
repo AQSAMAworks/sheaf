@@ -290,7 +290,23 @@ Next, best first:
 From looking at June, Apple Notes, Samsung Notes, Obsidian and Notion; each needs the owner's yes:
 - **A home screen widget** and a quick tile: capture without opening the app.
 - **The words of a recording** written out on the device, so they are found by search.
-- **Scanning a page** into a note, and finding notes by the words in their pictures.
 - **Going back to an earlier version** of a note. The update log already holds it.
 - **Encryption before sync**, with a passphrase; and clearing out remote files no note uses.
 - **Pen writes at once** over a note, without entering the mode, on devices with a stylus.
+
+## Wanted later: what others have and Sheaf doesn't
+
+The owner wants these built one day (28 December 2026), from comparing Sheaf with Notion, Samsung Notes, Apple Notes and Obsidian. No order is settled yet. Take one off when it ships.
+
+- From Notion:
+  - **Due dates** for to-dos.
+  - **Working on a note together** with others.
+- From Samsung Notes and Apple Notes:
+  - **Selecting handwriting** with the pen (a lasso). Choosing one shape or mark at a time is there already.
+  - **A ruler** for drawing.
+  - **Handwriting into text.**
+  - **Scanning a page** into a note.
+  - **Finding notes by the words in their pictures.**
+  - **Export to Word** (Samsung Notes only).
+- From Obsidian:
+  - **One note as a `.md` file.** Today Markdown leaves in a backup, as copied text or by dragging.
