@@ -147,6 +147,17 @@ class MapLayoutTest {
         }
     }
 
+    /** Names don't get smaller with the map, so a large one has more room between the grounds that lie under each other. */
+    @Test
+    fun aLargeLibraryLeavesRoomForTheNamesOfItsNeighbourhoods() {
+        fun room(n: Int): Float = layOutMap(List(n) { note(it, tags = listOf("tag${it % 6}")) } + note(n, folder = 0), listOf(folder(0)), emptyList()).let { map ->
+            map.assertIslandsApart()
+            val land = map.islands.last()
+            map.parts.filter { it.within != null }.minOf { it.top } - land.top
+        }
+        assertTrue(room(1200) > room(60) * 2, "${room(60)}, ${room(1200)}")
+    }
+
     @Test
     fun notesInNoFolderFallIntoPlacesOfTheirOwn() {
         val recipes = List(5) { note(it, tags = listOf(if (it == 0) "Recipes" else "recipes") + if (it == 1) listOf("home") else emptyList()) }

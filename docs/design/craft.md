@@ -85,7 +85,8 @@ The owner's idea, 27 December 2026: some file their notes, some a few, some neve
 | It stays the absence of a folder in the data, and has no menu | It can't be renamed, deleted, moved, or made twice by two devices | A folder row in the store |
 | On the map it is one land, and a sheet put down anywhere on it leaves its folder. Hashtags, linked groups and quarters are neighbourhoods in it: a tint of the land, with smaller names. A tap on one goes to it | As islands of their own they looked like folders, and a sheet put down on "#book" only lost its folder | A plain heap, which is one large grey island for someone with few folders |
 | The neighbourhoods are the same with folders and without | The first folder someone makes moves nothing but the notes put into it | Other limits beside folders than without any |
-| Without any folder the land has no name and is only a hint of ground, and its neighbourhoods have the colours and names islands have | It is all notes, and they are the map | |
+| Without any folder the land has no name and isn't seen, and its neighbourhoods look as islands do | It is all notes, and they are the map | |
+| Every neighbourhood has a name in sight: over it, else on its own papers, else a little smaller. The room for names grows with the library. Whole quarters are called so in Arabic («الربع الرابع 2026») | Three blind comparisons with the map before: nameless grounds were what it lost by, and Arabic months with a year are wider than what they name | A name that is left out where another is in its way |
 
 ### After the owner's days with PR #22
 

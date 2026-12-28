@@ -162,15 +162,15 @@ fun ManageFoldersScreen(
                     }
                 }
             }
-            if (tree.isNotEmpty()) NoFolderRow(counts.unfiled) { onOpen(NoteView.Unfiled) }
+            if (tree.isNotEmpty()) NoFolderRow(counts.unfiled, grips = tree.size > 1) { onOpen(NoteView.Unfiled) }
         }
     }
     FolderDialogs(notes, writes, dialog, onDone = { dialog = null })
 }
 
-/** The notes in no folder, under the folders: only to be opened, as there is no folder to move or to change. */
+/** The notes in no folder, under the folders: only to be opened, as there is no folder to move or to change. In line with them, whether they have [grips] or not. */
 @Composable
-private fun NoFolderRow(count: Int, onOpen: () -> Unit) {
+private fun NoFolderRow(count: Int, grips: Boolean, onOpen: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier
@@ -183,7 +183,7 @@ private fun NoFolderRow(count: Int, onOpen: () -> Unit) {
             .selectable(selected = false, role = Role.Button, onClick = onOpen)
             .testTag("manage-no-folder")
             .heightIn(min = 64.dp)
-            .padding(start = 16.dp, end = 20.dp),
+            .padding(start = if (grips) 52.dp else 16.dp, end = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(40.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {

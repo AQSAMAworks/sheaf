@@ -27,7 +27,7 @@ internal const val SHORE = 34f
 /** The same for a neighbourhood, whose ground ends well inside its land's. */
 internal const val HOOD_SHORE = 20f
 
-/** The room over a neighbourhood's ground for its name, which is on the land too. */
+/** The least room over a neighbourhood's ground for its name, which is on the land too. */
 internal const val HOOD_NAME = 40f
 
 /** What an island stands for, or a neighbourhood in the land of the notes in no folder. [key] names it among the kept places. */

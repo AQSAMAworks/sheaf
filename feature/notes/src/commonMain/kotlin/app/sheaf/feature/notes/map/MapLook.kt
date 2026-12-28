@@ -96,16 +96,17 @@ internal fun rememberMapLook(map: NoteMap): MapLook {
         val paper = if (dark) lerp(extras.listContainer, scheme.onSurface, 0.2f) else extras.listContainer
         fun lookOf(map: NoteMap): MapLook {
             val hoods = map.parts.filter { it.within != null }
+            // Without folders the land isn't seen: it is all there is, and its neighbourhoods are the map.
+            val alone = map.islands.size == 1 && hoods.isNotEmpty()
             val colors = islandColors((map.islands + hoods).map { it.kind })
             val islands = colors.take(map.islands.size).map { color ->
                 scheme.look(color, plain).let { if (dark && color != null) it.copy(ground = lerp(it.ground, extras.ground, 0.38f)) else it }
             }
             val hoodLooks = colors.drop(map.islands.size).map { color ->
-                // A tint of the land and not a land of its own, so that nobody takes it for a folder.
-                scheme.look(color, plain).let { if (color == null) it else it.copy(ground = lerp(plain.ground, it.ground, if (map.islands.size == 1) 0.85f else if (dark) 0.5f else 0.62f)) }
+                // A tint of the land and not a land of its own, so that nobody takes it for a folder; without any, what an island is.
+                val own = scheme.look(color, plain)
+                if (color == null) own else own.copy(ground = if (alone) (if (dark) lerp(own.ground, extras.ground, 0.38f) else own.ground) else lerp(plain.ground, own.ground, if (dark) 0.5f else 0.62f))
             }
-            // Without folders the land is only what its neighbourhoods, which are the map then, lie on.
-            val alone = map.islands.size == 1 && hoods.isNotEmpty()
             val islandNames = map.islands.map { it.kind.title(map, strings) }
             return MapLook(
                 map = map,
@@ -118,7 +119,7 @@ internal fun rememberMapLook(map: NoteMap): MapLook {
                 onAccent = scheme.onPrimary,
                 ago = { at -> strings.stamp(stamp(at, nowMs(), TimeZone.currentSystemDefault())) },
                 plain = plain,
-                islands = if (alone) islands.map { it.copy(ground = lerp(extras.ground, it.ground, 0.5f)) } else islands,
+                islands = if (alone) islands.map { it.copy(ground = extras.ground) } else islands,
                 parts = map.parts.indices.filter { map.parts[it].within == null }.map { islands[map.islandOf(it)] } + hoodLooks,
                 papers = map.sheets.map { sheet -> washColor(sheet.note)?.let(washed::get) },
                 islandNames = islandNames,

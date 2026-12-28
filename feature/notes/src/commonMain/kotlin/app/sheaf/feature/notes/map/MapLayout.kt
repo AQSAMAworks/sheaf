@@ -23,8 +23,21 @@ private const val APART_Y = 126f
 /** How long a link likes to be. */
 private const val NEAR = 165f
 
+/** About what a note takes of a map with the gaps between its islands, and how high the room for the whole of it is on a phone, in dp. */
+private const val NOTE_ROOM = 50_000f
+private const val SEEN_HIGH = 650f
+
+/** How high the name of a neighbourhood is at its smallest, in dp. */
+private const val NAME_HIGH = 17f
+
 /** With more new notes than this share of an island, it is laid out anew rather than filled up. */
 private const val MOSTLY_NEW = 0.45f
+
+/**
+ * The room over a neighbourhood for its name on a map of [notes] notes. Names don't get smaller with the map, so the more there
+ * is on it, the more of it they take. It changes only when the library has doubled, so that nothing creeps.
+ */
+private fun nameRoom(notes: Int, shape: Float): Float = max(HOOD_NAME, sqrt(notes.takeHighestOneBit() * 1.4f * NOTE_ROOM / shape.coerceIn(0.3f, 4f)) * NAME_HIGH / SEEN_HIGH)
 
 /**
  * Works out where everything lies. The same library always gives the same map, and a map that has been there stays: what
@@ -107,9 +120,10 @@ internal fun layOutMap(
 
     // The neighbourhoods find their places in their land first, and then it is one island among the others.
     var spots = emptyList<MapPlaces.Spot>()
+    val naming = nameRoom(notes.size, shape)
     if (land != null) {
         val reach = FloatArray(islands.hoods.size) { h -> held[whole.size + h].maxOf { hypot(x[it], y[it]) }.coerceAtLeast(46f) }
-        val room = IslandRoom(reach, HOOD_SHORE, besides = HOOD_SHORE + 8f, over = HOOD_SHORE + HOOD_NAME - 8f)
+        val room = IslandRoom(reach, HOOD_SHORE, besides = HOOD_SHORE + 8f, over = HOOD_SHORE + max(HOOD_NAME - 8f, naming / 2))
         // On its own it is the whole map and fills the screen; among others it is only half as far from round.
         spots = placeIslands(islands.hoods, islands.hoods.map { it.keyInLand }, room, kinship(islands.hoods, threads.values, islands.hoodOf), before, if (whole.isEmpty()) shape else sqrt(shape), enough = 0.95f)
         for (i in notes.indices) islands.hoodOf[i].takeIf { it >= 0 }?.let { h ->
@@ -121,7 +135,7 @@ internal fun layOutMap(
     val lands = List(islands.kinds.size) { ArrayList<Int>() }
     islands.of.forEachIndexed { note, island -> lands[island] += note }
     val room = IslandRoom(FloatArray(lands.size) { n -> lands[n].maxOf { hypot(x[it], y[it]) }.coerceAtLeast(46f) }, SHORE, besides = SHORE + 22f, over = SHORE + 58f)
-    if (land != null) room.fit(land, lands[land], x, y)
+    if (land != null) room.fit(land, lands[land], x, y, HOOD_SHORE + naming)
     val middles = placeIslands(islands.kinds, islands.kinds.map { it.key }, room, kinship(islands.kinds, threads.values, islands.of), before, shape, enough = 0.86f)
     for (i in notes.indices) {
         x[i] += middles[islands.of[i]].x
@@ -135,7 +149,7 @@ internal fun layOutMap(
     }
     val shores = islands.kinds.mapIndexed { n, kind ->
         // The land goes on over its neighbourhoods as far as their names stand.
-        val names = if (n == land) hoods.flatMap { listOf(it.middleX - SHEET_WIDTH / 2 to it.top - HOOD_NAME, it.middleX + SHEET_WIDTH / 2 to it.top - HOOD_NAME) } else emptyList()
+        val names = if (n == land) hoods.flatMap { listOf(it.middleX - SHEET_WIDTH / 2 to it.top - naming, it.middleX + SHEET_WIDTH / 2 to it.top - naming) } else emptyList()
         MapIsland(kind, middles[n].x, middles[n].y, lands[n], shore(corners(lands[n], x, y) + names))
     }
     val places = MapPlaces(
@@ -282,10 +296,9 @@ private class IslandRoom(reach: FloatArray, private val shore: Float, private va
     val across = FloatArray(reach.size) { reach[it] + SHEET_WIDTH / 2 + besides }
     val down = FloatArray(reach.size) { reach[it] + SHEET_HEIGHT / 2 + over }
 
-    /** Makes the room of [n], a land that may be much longer than wide, as narrow as [its] sheets let it be. */
-    fun fit(n: Int, its: List<Int>, x: FloatArray, y: FloatArray) {
+    /** Makes the room of [n], a land that may be much longer than wide, as narrow as [its] sheets, with [name] over them, let it be. */
+    fun fit(n: Int, its: List<Int>, x: FloatArray, y: FloatArray, name: Float) {
         full = n
-        val name = HOOD_SHORE + HOOD_NAME
         val wide = its.maxOf { abs(x[it]) } + SHEET_WIDTH / 2
         val tall = its.maxOf { abs(y[it]) } + SHEET_HEIGHT / 2 + name
         val reach = its.maxOf { hypot((abs(x[it]) + SHEET_WIDTH / 2) / wide, (abs(y[it]) + SHEET_HEIGHT / 2 + name) / tall) }

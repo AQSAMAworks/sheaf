@@ -630,8 +630,8 @@ fun LibraryRail(
                 // In a folder, the item takes that folder's icon and colour, so the rail says where the list is.
                 val shown = currentFolder?.takeIf { current == NoteView.InFolder(it.id) }
                 RailItem(
-                    if (current == NoteView.Unfiled) viewIcon(current, null, selected = false) else folderIcon(shown, selected = false),
-                    if (current == NoteView.Unfiled) viewIcon(current, null, selected = true) else folderIcon(shown, selected = true),
+                    folderIcon(shown, selected = false),
+                    folderIcon(shown, selected = true),
                     strings.railFoldersAndTags,
                     list && folders,
                     tint = folderTones(shown)?.accent,
