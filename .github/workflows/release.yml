@@ -96,8 +96,8 @@ jobs:
           BUNDLE: ${{ inputs.bundle }}
         run: |
           rm -rf .ci/tools && mkdir -p .ci/tools/.github
-          cp -r scripts ship.toml .ci/tools/
-          cp -r .github/actions .ci/tools/.github/
+          cp -R scripts ship.toml .ci/tools/
+          cp -R .github/actions .ci/tools/.github/
           publish=(); [ "$PUBLISH" = true ] && publish=(--publish)
           [[ "$ABIS" =~ ^[a-z0-9_,-]*$ ]] || { echo "::error::abis must look like arm64-v8a,x86_64"; exit 1; }
           python3 -B .ci/tools/scripts/ship.py resolve --source "$SOURCE" --version "$VERSION" "${publish[@]}"

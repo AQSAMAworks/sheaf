@@ -28,25 +28,28 @@ Open **Google Auth Platform** (<https://console.cloud.google.com/auth/overview>)
 
 ## 3. The Android client
 
-**Clients > Create client > Android**:
+Make two, with **Clients > Create client > Android**:
 
-- **Package name**: `io.github.aqsama.sheaf`
-- **SHA-1 certificate fingerprint**: that of the key the APK is signed with. For previews and local builds, which use
-  `app/android/preview.keystore`:
+| | Sheaf | Sheaf Preview |
+|---|---|---|
+| Package name | `io.github.aqsamaworks.sheaf` | `io.github.aqsama.sheaf` |
+| SHA-1 fingerprint | the release key's ([RELEASING.md](RELEASING.md)) | the preview key's, below |
+| Line in `services.properties` | `google.client` | `google.client.preview` |
 
-  ```sh
-  keytool -list -v -keystore app/android/preview.keystore -alias preview -storepass sheaf-preview | grep SHA1
-  ```
+```sh
+keytool -list -v -keystore app/android/preview.keystore -alias preview -storepass sheaf-preview | grep SHA1
+```
 
-  A release signed with another key needs an Android client of its own, with that key's fingerprint. The preview key is
-  public, so don't leave a client made for it in a release.
+The preview key is public, so its client must never be used for the official app. F-Droid's APK carries the release
+key's signature, so it uses the first. For each:
+
 - Create it, open it again, and under **Advanced settings** turn on **Enable custom URI scheme**. Google leaves this off
   and advises against it, because another app could claim the same address. Sheaf needs it: the alternative is
   Google's own closed library. An app that caught the answer couldn't use it, since only Sheaf holds the other half
   (PKCE). If Google ever removes the setting, Drive sync on Android has to change.
 
-Copy the client id. There is no secret. The browser comes back to `io.github.aqsama.sheaf:/oauth2redirect`, which needs
-no entry anywhere.
+Copy the client id. There is no secret. The browser comes back to `<package name>:/oauth2redirect`, which needs no entry
+anywhere.
 
 ## 4. The desktop client
 
@@ -55,10 +58,9 @@ a program anyone can download can't keep one, and Google's documentation says so
 
 ## 5. Give them to the build
 
-As Gradle properties, in `~/.gradle/gradle.properties` (never in this repository's `gradle.properties`):
+The Android ids go in `services.properties`, which is committed: they are public. The desktop's, as Gradle properties in `~/.gradle/gradle.properties` (never in this repository's `gradle.properties`):
 
 ```properties
-sheaf.google.androidClientId=1234-abc.apps.googleusercontent.com
 sheaf.google.desktopClientId=1234-def.apps.googleusercontent.com
 sheaf.google.desktopClientSecret=...
 ```
@@ -66,7 +68,6 @@ sheaf.google.desktopClientSecret=...
 or in the environment, for CI:
 
 ```sh
-SHEAF_GOOGLE_ANDROID_CLIENT_ID
 SHEAF_GOOGLE_DESKTOP_CLIENT_ID
 SHEAF_GOOGLE_DESKTOP_CLIENT_SECRET
 ```

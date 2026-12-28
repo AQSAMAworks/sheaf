@@ -7,8 +7,7 @@
     android:background="@drawable/widget_ground"
     android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="8dp"
-    android:theme="@android:style/Theme.DeviceDefault.DayNight">
+    android:padding="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
