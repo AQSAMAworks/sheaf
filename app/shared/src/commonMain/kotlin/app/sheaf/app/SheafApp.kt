@@ -679,7 +679,7 @@ private fun Shell(
         }
 
         val overMap = route.map && map.busy && (layout.twoPane || route.detail == null)
-        val backStep = backStep(drawer.isOpen, pane.selecting, pane.searching, route, menuOpen = pane.menuOpen, overMap = overMap)
+        val backStep = backStep(drawer.isOpen, pane.selecting, pane.searching, route, menuOpen = pane.menuOpen, overMap = overMap, chosenOnMap = map.holdsCard)
         BackHandler(enabled = backStep != BackStep.None) {
             when (backStep) {
                 BackStep.CloseDrawer -> scope.launch { drawer.close() }
@@ -687,6 +687,7 @@ private fun Shell(
                 BackStep.ClearSelection -> pane.clearSelection()
                 BackStep.CloseSearch -> pane.closeSearch()
                 BackStep.CloseOverMap -> map.closeTop()
+                BackStep.ForgetOnMap -> map.choose(null)
                 BackStep.Navigate -> route.back()?.let { route = it }
                 BackStep.None -> Unit
             }

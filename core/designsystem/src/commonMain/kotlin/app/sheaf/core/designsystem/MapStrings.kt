@@ -43,6 +43,18 @@ interface MapStrings {
     val linkThem: String
     val notRelated: String
 
+    /** Over a card, before what the two notes have to do with each other: there is a link, or only a guess at one. */
+    val linkedNote: String
+    val suggestedLink: String
+
+    /** What "Link them" is going to do, said before it is done. */
+    fun linkWill(from: String, to: String, atEnd: Boolean): String
+
+    /** The buttons of a card, where there is room for a word. */
+    val moveNote: String
+    val linkNote: String
+    val closeCard: String
+
     /** On a note without links: what else lies on its island. */
     val othersNearby: String
 
@@ -69,9 +81,17 @@ interface MapStrings {
     val colourFolder: String
     val colourRecent: String
     val colourTodos: String
-    val colourFolderHint: String
-    val colourRecentHint: String
-    val colourTodosHint: String
+    val colourAlone: String
+
+    /** What each of them would show now, said on its tile. */
+    fun colourFolderHint(folders: Int): String
+    fun colourRecentHint(notes: Int): String
+    fun colourTodosHint(todos: Int): String
+    fun colourAloneHint(notes: Int): String
+
+    /** What the lines between the sheets are. */
+    val lineLink: String
+    val lineSuggested: String
     val backInTime: String
     val timeNow: String
     val backToNow: String
@@ -125,6 +145,12 @@ internal object EnglishMapStrings : MapStrings {
     ).joinToString(" ")
     override val linkThem = "Link them"
     override val notRelated = "Not related"
+    override val linkedNote = "Linked note"
+    override val suggestedLink = "Suggested link"
+    override fun linkWill(from: String, to: String, atEnd: Boolean) = if (atEnd) "Adds a link at the end of “$from”" else "Its name in “$from” becomes a link"
+    override val moveNote = "Move"
+    override val linkNote = "Link"
+    override val closeCard = "Close the card"
     override val othersNearby = "Others nearby"
     override val linkTo = "Link to…"
     override fun tapToLink(title: String) = "Tap the note to link “$title” to"
@@ -137,18 +163,22 @@ internal object EnglishMapStrings : MapStrings {
     override val dropSomewhere = "Drop it on an island"
     override val chooseOnMap = "Show its neighbours"
 
-    override val mapColour = "Colour shows"
-    override val colourFolder = "Folder"
-    override val colourRecent = "Recent"
+    override val mapColour = "Show on the map"
+    override val colourFolder = "Everything"
+    override val colourRecent = "Lately edited"
     override val colourTodos = "To-dos"
-    override val colourFolderHint = "Each island has its folder’s colour"
-    override val colourRecentHint = "The stronger the colour, the newer the last edit"
-    override val colourTodosHint = "Notes with something left to do stay lit"
+    override val colourAlone = "Without links"
+    override fun colourFolderHint(folders: Int) = if (folders == 0) "All your notes" else if (folders == 1) "1 folder" else "$folders folders"
+    override fun colourRecentHint(notes: Int) = if (notes == 0) "Nothing this week" else if (notes == 1) "1 note this week" else "$notes notes this week"
+    override fun colourTodosHint(todos: Int) = if (todos == 0) "Nothing left to do" else "$todos left to do"
+    override fun colourAloneHint(notes: Int) = if (notes == 0) "All are linked" else if (notes == 1) "1 note stands alone" else "$notes notes stand alone"
+    override val lineLink = "Link"
+    override val lineSuggested = "Suggestion"
     override val backInTime = "Back in time"
     override val timeNow = "Now"
     override val backToNow = "Back to now"
     override val offerLinks = "Suggest links"
-    override val offerLinksHint = "Found on this device, never sent anywhere"
+    override val offerLinksHint = "Notes that say similar things are joined by dots. Worked out on this device"
 
     override val searchNoteMap = "A word or #tag"
     override val nothingLit = "No match"
@@ -210,6 +240,12 @@ internal object ArabicMapStrings : MapStrings {
     ).joinToString(" ")
     override val linkThem = "اربطهما"
     override val notRelated = "لا علاقة"
+    override val linkedNote = "ملاحظة مرتبطة"
+    override val suggestedLink = "رابط مقترح"
+    override fun linkWill(from: String, to: String, atEnd: Boolean) = if (atEnd) "يُضاف رابط في آخر «$from»" else "يصبح اسمها في «$from» رابطًا"
+    override val moveNote = "نقل"
+    override val linkNote = "ربط"
+    override val closeCard = "إغلاق البطاقة"
     override val othersNearby = "ملاحظات مجاورة"
     override val linkTo = "ربط بملاحظة…"
     override fun tapToLink(title: String) = "المس الملاحظة التي تريد ربط «$title» بها"
@@ -228,18 +264,42 @@ internal object ArabicMapStrings : MapStrings {
     override val dropSomewhere = "أفلتها على جزيرة"
     override val chooseOnMap = "عرض ما يرتبط بها"
 
-    override val mapColour = "التلوين حسب"
-    override val colourFolder = "المجلد"
-    override val colourRecent = "التعديل"
+    override val mapColour = "أظهر على الخريطة"
+    override val colourFolder = "كل شيء"
+    override val colourRecent = "المعدّلة حديثًا"
     override val colourTodos = "المهام"
-    override val colourFolderHint = "لكل جزيرة لون مجلدها"
-    override val colourRecentHint = "اللون الأقوى للأحدث تعديلًا"
-    override val colourTodosHint = "تبقى مضاءة كل ملاحظة فيها مهام لم تُنجز"
+    override val colourAlone = "بلا روابط"
+    override fun colourFolderHint(folders: Int) = when (arabicPlural(folders.toLong())) {
+        ArabicPlural.Zero -> "كل ملاحظاتك"
+        ArabicPlural.One -> "مجلد واحد"
+        ArabicPlural.Two -> "مجلدان"
+        ArabicPlural.Few -> "$folders مجلدات"
+        ArabicPlural.Many -> "$folders مجلدًا"
+        ArabicPlural.Other -> "$folders مجلد"
+    }
+    private fun notes(count: Int, none: String) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.Zero -> none
+        ArabicPlural.One -> "ملاحظة واحدة"
+        ArabicPlural.Two -> "ملاحظتان"
+        ArabicPlural.Few -> "$count ملاحظات"
+        ArabicPlural.Many, ArabicPlural.Other -> "$count ملاحظة"
+    }
+    override fun colourRecentHint(notes: Int) = if (notes == 0) "لا شيء هذا الأسبوع" else notes(notes, "") + " هذا الأسبوع"
+    override fun colourTodosHint(todos: Int) = when (arabicPlural(todos.toLong())) {
+        ArabicPlural.Zero -> "لا مهام متبقية"
+        ArabicPlural.One -> "مهمة متبقية"
+        ArabicPlural.Two -> "مهمتان متبقيتان"
+        ArabicPlural.Few -> "$todos مهام متبقية"
+        ArabicPlural.Many, ArabicPlural.Other -> "$todos مهمة متبقية"
+    }
+    override fun colourAloneHint(notes: Int) = notes(notes, "كلها مترابطة")
+    override val lineLink = "رابط"
+    override val lineSuggested = "اقتراح"
     override val backInTime = "الخريطة في تاريخ سابق"
     override val timeNow = "الآن"
     override val backToNow = "العودة إلى الآن"
     override val offerLinks = "اقترح روابط محتملة"
-    override val offerLinksHint = "تُستخرج على جهازك، ولا تغادره ملاحظاتك"
+    override val offerLinksHint = "تصل النقاط بين ملاحظات تتشابه كلماتها. يُستخرج ذلك على جهازك"
 
     override val searchNoteMap = "كلمة أو #وسم"
     override val nothingLit = "لا نتيجة"

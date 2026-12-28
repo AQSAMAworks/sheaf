@@ -55,8 +55,8 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** What the colours of the map say. */
-internal enum class MapLens { Folder, Recent, Todos }
+/** What stands out on the map: all of it, what was written in lately, what has something left to do, or what no link leads to. */
+internal enum class MapLens { Folder, Recent, Todos, Alone }
 
 /** The sheet of a [note] that shows its name, where it was drawn last, in pixels, and whether that is at the edge of the window because its place is out of sight. */
 internal class NamedPaper(val note: NoteId, val at: Rect, val aside: Boolean)
@@ -313,6 +313,20 @@ class NoteMapState internal constructor(
         return ground.localBoundingBoxOf(at, clipBounds = false).takeIf { it.width > 0f && it.height > 0f }
     }
 
+    /** The moment a note must have been written in since to count as lately; with a map of the past, counted from there. */
+    private val lately: Long get() = (until ?: nowMs()) - LATELY_MS
+
+    /** Whether [sheet] is one of those [lens] is about. */
+    internal fun shownBy(lens: MapLens, sheet: Int): Boolean = there(sheet) && when (lens) {
+        MapLens.Folder -> true
+        MapLens.Recent -> map.sheets[sheet].note.updatedAt >= lately
+        MapLens.Todos -> map.sheets[sheet].note.openTodos > 0
+        MapLens.Alone -> map.threads(sheet).none { there(if (it.a == sheet) it.b else it.a) }
+    }
+
+    /** How many notes the map lights up now, for what stands over it. */
+    internal val standOut: Int by derivedStateOf { map.sheets.indices.count { shownBy(lens, it) } }
+
     /** How brightly each sheet is lit, 0 to 1. */
     internal val light: FloatArray by derivedStateOf {
         val found = hits
@@ -324,8 +338,7 @@ class NoteMapState internal constructor(
                 found != null -> if (map.sheets[i].note.id in found) 1f else DIM
                 joining != null -> 1f
                 centre != null -> if (i == centre || i == front || around.any { it.sheet == i }) 1f else DIM
-                lens == MapLens.Todos -> if (map.sheets[i].note.openTodos > 0) 1f else DIM
-                else -> 1f
+                else -> if (shownBy(lens, i)) 1f else DIM
             }
         }
     }
@@ -335,6 +348,15 @@ class NoteMapState internal constructor(
 
     /** Something lies open over the map that Back closes first. */
     val busy: Boolean get() = choosing || searching || joining != null
+
+    /** A note is chosen, with its card over the map, which Back puts away before it closes the map. */
+    val holdsCard: Boolean get() = chosenSheet != null && joining == null
+
+    /** Puts away what lies nearest: search, options, or the card of a chosen note. False when only the map itself is left. */
+    fun stepBack(): Boolean {
+        if (busy) closeTop() else if (holdsCard) forget() else return false
+        return true
+    }
 
     fun closeTop() {
         if (choosing) choosing = false else if (searching) leaveSearch() else choose(joining)
@@ -640,6 +662,9 @@ class NoteMapState internal constructor(
         /** So many cards of its island a note without links has behind it. */
         private const val MATES_MOST = 24
 
+        /** What was written in within a week is lately. */
+        private const val LATELY_MS = 7 * 86_400_000L
+
         /** How bright a sheet is while others are lit. */
         private const val DIM = 0.38f
         private const val GLIDE_MS = 700
@@ -658,7 +683,7 @@ class NoteMapState internal constructor(
                 NoteMapState(
                     startAt = scale?.let { MapCamera(kept[0] as Float, kept[1] as Float, it) },
                     startChosen = (kept[3] as String?)?.let(::NoteId),
-                    startLens = MapLens.valueOf(kept[4] as String),
+                    startLens = MapLens.entries.firstOrNull { it.name == kept[4] } ?: MapLens.Folder,
                     startOffers = kept[5] as Boolean,
                 )
             },

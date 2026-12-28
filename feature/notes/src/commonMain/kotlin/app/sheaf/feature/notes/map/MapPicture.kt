@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -69,10 +70,8 @@ internal class MapLook(
     val line: Color,
     val accent: Color,
     val onAccent: Color,
-    /** The strongest colour of the [MapLens.Recent] lens. */
-    val fresh: Color,
-    /** And what is at its other end. */
-    val stale: Color,
+    /** Says how long ago a note was written in, in a word or two. */
+    val ago: (Long) -> String,
     val plain: IslandLook,
     val islands: List<IslandLook>,
     val papers: List<Color?>,
@@ -83,7 +82,6 @@ internal class MapLook(
     val label: TextStyle,
     val dark: Boolean,
     val rtl: Boolean,
-    val now: Long,
     val lock: Painter,
     val pin: Painter,
     private val of: (NoteMap) -> MapLook,
@@ -246,7 +244,6 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         val here = if (door < 1f) step(0.15f, 0.9f, door) else 1f
         val quiet = state.quiet
         val until = state.until
-        val lens = state.lens
         val far = 1f - step(0.3f, 0.46f, s)
         val pointed = state.pointed
         val chosen = state.chosenSheet
@@ -268,7 +265,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         // The islands, and over them the threads
         val shore = Stroke(SHORE * 2, join = StrokeJoin.Round, cap = StrokeCap.Round)
         val grounds = map.islands.indices.map { i ->
-            val full = (if (lens == MapLens.Recent) look.plain.ground else look.islands[i].ground).let { if (state.landing == i) lerp(it, look.islands[i].dot, 0.3f) else it }
+            val full = look.islands[i].ground.let { if (state.landing == i) lerp(it, look.islands[i].dot, 0.3f) else it }
             val peopled = peopled.towards(map.islands[i].kind.key, if (drawn.peopled[i]) 1f else 0f)
             lerp(look.ground, full, here * peopled)
         }
@@ -348,7 +345,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         // Over the finger and not under it.
         val place = Rect(Offset(at.x - tag.width / 2, at.y - tag.height * if (hand.landing) 0.5f else 0.9f), tag)
         for (n in 1..3) drawRoundRect(Color.Black, place.topLeft + Offset(0f, n * 3 * unit), place.size, CornerRadius(12 * unit), alpha = if (look.dark) 0.2f else 0.07f)
-        drawPaper(place, paperColor(look, map.sheets[i], i, state), 12 * unit, 1f, marked = hand.over != null, 1f)
+        drawPaper(place, paperColor(look, i), 12 * unit, 1f, marked = hand.over != null, 1f)
         drawName(Paper(name, place, place.center, 1f, 0f, hint = false), place, 1f)
     }
 
@@ -431,7 +428,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
                     if (sheet.note.id !in hits) continue
                 } else {
                     if (i != landed && sheet.note.id != state.hovered && map.ranks[i] >= (if (s < 0.3f) 3 else if (s < 0.45f) 6 else Int.MAX_VALUE)) continue
-                    if (state.lens == MapLens.Todos && sheet.note.openTodos == 0) continue
+                    if (!state.shownBy(state.lens, i)) continue
                 }
                 val own = place(sheet, window, aim)
                 if (own.right < 0 || own.left > size.width || own.bottom < clear.top || own.top > clear.bottom) continue
@@ -586,7 +583,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
             val to = min(size.width - edge, x(island.right)) - wide / 2
             if (from <= to) middle.coerceIn(from, to) else if (x(island.left) >= 0f && x(island.right) <= size.width) middle.coerceIn(edge + wide / 2, max(edge + wide / 2, size.width - edge - wide / 2)) else middle
         }
-        val foot = if (under) window.down(camera, island.bottom).dp.toPx() - 3.dp.toPx() else window.down(camera, island.top).dp.toPx() - 3.dp.toPx()
+        val foot = window.down(camera, if (under) island.bottom else island.top).dp.toPx() - 3.dp.toPx()
         return IslandName(name, Rect(cx - wide / 2, foot - tall, cx + wide / 2, foot), large)
     }
 
@@ -609,9 +606,10 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
                 translate(name.at.left, name.at.top)
                 scale(name.large, name.large, Offset.Zero)
             }) {
-                // A rim in the colour it stands on, so that a thread doesn't strike it out.
+                // A rim in the colour it stands on, so that a thread doesn't strike it out. The letters say that they are filled:
+                // on Android a laid out text goes on being drawn the way it was last, and they would be a second rim.
                 drawText(name.text, if (grounds[i] == look.ground) look.ground else lerp(look.ground, grounds[i], 0.35f), alpha = alpha, drawStyle = Stroke(5.dp.toPx(), join = StrokeJoin.Round))
-                drawText(name.text, if (state.lens == MapLens.Recent) look.plain.ink else look.islands[i].ink, alpha = alpha)
+                drawText(name.text, look.islands[i].ink, alpha = alpha, drawStyle = Fill)
             }
         }
     }
@@ -645,7 +643,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
      * the note's own words. As a [paper] it says its name. [row] is how much of a row of the list it still is.
      */
     private fun DrawScope.drawSheet(sheet: MapSheet, i: Int, place: Rect, s: Float, near: Float, lit: Float, alpha: Float, row: Float, card: NoteCard?, pointed: Boolean, paper: Paper?) {
-        val fill = paperColor(look, sheet, i, state).let { if (look.dark && paper != null) lerp(it, look.ink, 0.1f * paper.grown) else it }.let { if (card != null) lerp(it, card.color, row) else it }
+        val fill = paperColor(look, i).let { if (look.dark && paper != null) lerp(it, look.ink, 0.1f * paper.grown) else it }.let { if (card != null) lerp(it, card.color, row) else it }
         val shows = lit * alpha
         if (place.width < 17.dp.toPx() && row == 0f && i != state.chosenSheet) {
             val k = if (s < state.camera.scale) s / state.camera.scale else 1f
@@ -732,7 +730,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
             val words = if (fit <= 0) null else look.words[i].ifEmpty { null }?.let {
                 write(it, WORDS, SHEET_WIDTH.toInt() - 22, look.label.copy(fontSize = 10.sp * large, lineHeight = 13.5.sp * large, fontWeight = FontWeight.Normal, textAlign = TextAlign.Start), lines = fit.coerceAtMost(4), dp = true)
             }
-            val ink = if (state.lens == MapLens.Recent && !look.dark) Color(0xFF10201A) else look.ink
+            val ink = look.ink
             withTransform({
                 translate(place.left, place.top)
                 scale(s, s, Offset.Zero)
@@ -752,8 +750,15 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
             val left = if (look.rtl) place.left + side * 0.35f else place.right - side * 1.35f
             translate(left, place.top + side * 0.35f) { with(look.pin) { draw(Size(side, side), alpha * worded, androidx.compose.ui.graphics.ColorFilter.tint(look.islands[sheet.island].dot)) } }
         }
-        if (state.lens == MapLens.Todos && note.openTodos > 0 && w > 30.dp.toPx()) {
-            val count = write(if (note.openTodos > 99) "99+" else note.openTodos.toString(), COUNT, 40, look.label.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold)) ?: return
+        // What a sheet stands out for, said on its corner: how much is left to do, or how long ago it was written in.
+        val says = when {
+            !state.shownBy(state.lens, i) || w <= 30.dp.toPx() -> null
+            state.lens == MapLens.Todos -> if (note.openTodos > 99) "99+" else note.openTodos.toString()
+            state.lens == MapLens.Recent && (named > 0.5f || w > 60.dp.toPx()) -> look.ago(note.updatedAt)
+            else -> null
+        }
+        if (says != null) {
+            val count = write(says, COUNT, 96, look.label.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold)) ?: return
             val tall = count.size.height + 2.dp.toPx()
             val wide = max(tall, count.size.width + 9.dp.toPx())
             val left = if (look.rtl) place.right - wide * 0.7f else place.left - wide * 0.3f
@@ -773,7 +778,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         val s = state.camera.scale
         val chosen = i == state.chosenSheet
         val corner = sheetCorner(s).toPx()
-        drawPaper(place, paperColor(look, sheet, i, state), corner, 1f, i == state.pointed?.sheet, s)
+        drawPaper(place, paperColor(look, i), corner, 1f, i == state.pointed?.sheet, s)
         if (chosen) drawRoundRect(look.accent, place.topLeft, place.size, CornerRadius(corner), style = Stroke(2.5.dp.toPx()))
         val name = if (chosen) chosenName(i) else nameOf(i, s)
         // Smaller than its sheet would be there, it is only its name, held at the edge.
@@ -854,16 +859,8 @@ internal fun sheetCorner(scale: Float) = max(9f, 11f * min(scale, 1.6f)).dp
 /** How askew a sheet lies, in degrees: less from near, where its words are read. */
 internal fun sheetTilt(sheet: MapSheet, scale: Float): Float = sheet.tilt * (1f - reading(scale) * 0.6f)
 
-/** What a sheet is filled with: the note's own colour, or how lately it was written in. */
-internal fun paperColor(look: MapLook, sheet: MapSheet, i: Int, state: NoteMapState): Color {
-    if (state.lens != MapLens.Recent) return look.papers.getOrNull(i) ?: look.paper
-    val now = state.until ?: look.now
-    val days = (now - min(sheet.note.updatedAt, now)) / DAY_MS
-    // What nobody has touched for long sinks into the ground instead of being the brightest there.
-    return lerp(look.stale, look.fresh, exp(-days / 70f))
-}
-
-private const val DAY_MS = 86_400_000f
+/** What a sheet is filled with: the note's own colour, or plain paper. */
+internal fun paperColor(look: MapLook, i: Int): Color = look.papers.getOrNull(i) ?: look.paper
 
 /** The lines of a map, made once for it and for the moment it is shown at. */
 private class MapLines(val map: NoteMap, val until: Long?) {

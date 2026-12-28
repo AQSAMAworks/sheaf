@@ -132,16 +132,20 @@ class ShellStateTest {
         assertEquals(BackStep.CloseDrawer, backStep(drawerOpen = true, selecting = false, searching = false, route = open, menuOpen = true))
     }
 
-    /** One Back closes the map and shows the list as it was; what is open over the map goes first. */
+    /** Back puts away what is open over the map, then the card of the chosen note, then the map, and shows the list as it was. */
     @Test
-    fun theMapClosesInOneStepToWhereItWasOpened() {
+    fun theMapClosesStepByStepToWhereItWasOpened() {
         val map = ShellRoute(ViewKey.Pinned).copy(map = true)
-        fun back(route: ShellRoute, overMap: Boolean = false) = backStep(drawerOpen = false, selecting = false, searching = false, route = route, overMap = overMap)
+        fun back(route: ShellRoute, overMap: Boolean = false, chosen: Boolean = false) =
+            backStep(drawerOpen = false, selecting = false, searching = false, route = route, overMap = overMap, chosenOnMap = chosen)
         fun escape(route: ShellRoute, layout: ShellLayout = ShellLayout.Compact, overMap: Boolean = false, chosen: Boolean = false) =
             escapeStep(drawerOpen = false, editingField = false, searching = false, selecting = false, route = route, layout = layout, overMap = overMap, chosenOnMap = chosen)
         assertEquals(ShellRoute(ViewKey.Pinned), map.back())
         assertEquals(BackStep.CloseOverMap, back(map, overMap = true))
+        assertEquals(BackStep.CloseOverMap, back(map, overMap = true, chosen = true))
+        assertEquals(BackStep.ForgetOnMap, back(map, chosen = true))
         assertEquals(BackStep.Navigate, back(map))
+        assertEquals(BackStep.Navigate, back(map.open(NoteId("a")), chosen = true))
         // A note opened from the map goes back to the map.
         assertEquals(map, map.open(NoteId("a")).back())
         // Esc lets go of the chosen note first, and beside a wide map it closes the note.

@@ -344,7 +344,7 @@ private fun BoxScope.Controls(
         enter = fadeIn() + scaleIn(initialScale = 0.94f) + slideInVertically { it / 6 },
         exit = fadeOut() + scaleOut(targetScale = 0.96f) + slideOutVertically { it / 6 },
         modifier = lead,
-    ) { MapOptions(state, tallest = 420.dp, Modifier.padding(horizontal = Gutter).widthIn(max = 420.dp).fillMaxWidth()) }
+    ) { MapOptions(state, tallest = 480.dp, Modifier.padding(horizontal = Gutter).widthIn(max = 420.dp).fillMaxWidth()) }
     AnimatedVisibility(
         state.joining != null && !state.searching,
         enter = fadeIn() + slideInVertically { it / 2 },
@@ -462,7 +462,7 @@ private fun BoxScope.SheetNode(state: NoteMapState, look: MapLook, measurer: Tex
                     }
                 }
             }
-            .noteContainer(sheet.note.id, paperColor(look, sheet, i, state), 11.dp, onMap = true)
+            .noteContainer(sheet.note.id, paperColor(look, i), 11.dp, onMap = true)
             .mapSheet(state, look, measurer, i),
     )
 }
@@ -557,7 +557,8 @@ private fun MapTopBar(state: NoteMapState, look: MapLook, searches: Boolean, onC
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, strings.closeMap, onClose, Modifier.testTag("map-close"))
+        // One step at a time, as the Back gesture does: first what lies over the map, then the map.
+        RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, if (state.holdsCard) strings.closeCard else if (state.busy) strings.close else strings.closeMap, { if (!state.stepBack()) onClose() }, Modifier.testTag("map-close"))
         val island = state.island
         val hand = state.carried
         val called = if (island == null) strings.allNotes else look.islandNames.getOrElse(island) { "" }
@@ -566,7 +567,10 @@ private fun MapTopBar(state: NoteMapState, look: MapLook, searches: Boolean, onC
         val until = state.until
         if (until != null && !state.choosing) Box(Modifier.weight(1f)) {
             // A map of the past says so for as long as it is one, and one tap brings it back to now.
-            PastPill(monthTitle(monthOf(until), strings), count) { state.until = null }
+            LensPill(Icons.Rounded.History, monthTitle(monthOf(until), strings), count, strings.backToNow, Modifier.testTag("map-past")) { state.until = null }
+        } else if (state.lens != MapLens.Folder && !state.choosing && !state.quiet && hand == null) Box(Modifier.weight(1f)) {
+            // And so does one that lights up only some of the notes.
+            LensPill(state.lens.icon, state.lens.title(strings), state.standOut, strings.wholeMap, Modifier.testTag("map-lens")) { state.lens = MapLens.Folder }
         } else BoxWithConstraints(Modifier.weight(1f)) {
             // In a narrow window the name is worth more than the number.
             val narrow = maxWidth / LocalDensity.current.fontScale < 160.dp
@@ -590,34 +594,30 @@ private fun MapTopBar(state: NoteMapState, look: MapLook, searches: Boolean, onC
         if (searches) RoundButton(Icons.Rounded.Search, strings.searchNoteMap, state::search, Modifier.testTag("map-find"))
         Box {
             RoundButton(if (state.choosing) Icons.Rounded.Close else Icons.Rounded.Tune, if (state.choosing) strings.close else strings.mapOptions, state::options, Modifier.testTag("map-options"))
-            // Its colours say something else than usual.
-            if (state.lens != MapLens.Folder && !state.choosing) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
         }
     }
 }
 
 @Composable
-private fun PastPill(month: String, count: Int, onNow: () -> Unit) {
-    val strings = SheafTheme.strings
+private fun LensPill(icon: ImageVector, says: String, count: Int, back: String, modifier: Modifier, onNow: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
     Row(
-        Modifier
+        modifier
             .squish()
             .height(48.dp)
             .clip(CircleShape)
             .background(scheme.tertiaryContainer)
-            .clickable(onClickLabel = strings.backToNow, role = Role.Button) {
+            .clickable(onClickLabel = back, role = Role.Button) {
                 haptics.tick()
                 onNow()
             }
-            .testTag("map-past")
             .padding(start = 14.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Rounded.History, contentDescription = null, tint = scheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
-        Text(month, style = MaterialTheme.typography.titleSmall, color = scheme.onTertiaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Icon(icon, contentDescription = null, tint = scheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
+        Text(says, style = MaterialTheme.typography.titleSmall, color = scheme.onTertiaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Text(count.toString(), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal), color = scheme.onTertiaryContainer, maxLines = 1)
         Icon(Icons.Rounded.Close, contentDescription = null, tint = scheme.onTertiaryContainer, modifier = Modifier.size(18.dp))
     }

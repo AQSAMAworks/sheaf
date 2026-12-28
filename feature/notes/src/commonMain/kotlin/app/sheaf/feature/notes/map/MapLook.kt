@@ -27,7 +27,9 @@ import app.sheaf.core.designsystem.noteWash
 import app.sheaf.core.model.NoteSummary
 import app.sheaf.feature.notes.noteName
 import app.sheaf.feature.notes.rowPreview
+import app.sheaf.feature.notes.stamp
 import app.sheaf.feature.notes.washColor
+import kotlinx.datetime.TimeZone
 
 /** What an island is called. */
 internal fun IslandKind.title(map: NoteMap, strings: SheafStrings): String = when (this) {
@@ -100,8 +102,7 @@ internal fun rememberMapLook(map: NoteMap): MapLook {
             line = scheme.onSurface.copy(alpha = if (dark) 0.22f else 0.14f).compositeOver(paper),
             accent = scheme.primary,
             onAccent = scheme.onPrimary,
-            fresh = if (dark) scheme.primary else scheme.primary.copy(alpha = 0.72f).compositeOver(Color.White),
-            stale = lerp(plain.ground, paper, if (dark) 0.3f else 0.45f),
+            ago = { at -> strings.stamp(stamp(at, nowMs(), TimeZone.currentSystemDefault())) },
             plain = plain,
             islands = islandColors(map.islands.map { it.kind }).map { color ->
                 scheme.look(color, plain).let { if (dark && color != null) it.copy(ground = lerp(it.ground, extras.ground, 0.38f)) else it }
@@ -113,7 +114,6 @@ internal fun rememberMapLook(map: NoteMap): MapLook {
             label = label.copy(fontSize = 12.5.sp, lineHeight = 16.sp, textAlign = TextAlign.Center, textDirection = TextDirection.Content),
             dark = dark,
             rtl = rtl,
-            now = nowMs(),
             lock = lock,
             pin = pin,
             of = ::lookOf,
