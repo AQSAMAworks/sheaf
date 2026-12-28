@@ -226,7 +226,7 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val showNoteDate = "Details under the title"
     override val showNoteDateHint = "A note’s day, folder and tags"
     override val hideBars = "Hide the bars while scrolling"
-    override val hideBarsHint = "Scroll back or tap the note to bring them back"
+    override val hideBarsHint = "As you read on, and the top one as you write. Scroll back or tap where it was, and it returns"
 
     override val weekStart = "Week starts on"
     override fun systemIs(day: String) = "System ($day)"
@@ -374,8 +374,8 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val checkedToBottomHint = "يبقى ما لم يُنجز في الأعلى"
     override val showNoteDate = "التفاصيل تحت العنوان"
     override val showNoteDateHint = "يوم الملاحظة ومجلدها ووسومها"
-    override val hideBars = "إخفاء الشريطين أثناء التمرير"
-    override val hideBarsHint = "مرّر عائدًا أو المس الملاحظة ليعودا"
+    override val hideBars = "إخفاء الشريطين لتتسع الصفحة"
+    override val hideBarsHint = "أثناء القراءة، والعلوي أثناء الكتابة. مرّر عائدًا أو المس مكانه ليعود"
 
     override val weekStart = "يبدأ الأسبوع يوم"
     override fun systemIs(day: String) = "حسب النظام ($day)"

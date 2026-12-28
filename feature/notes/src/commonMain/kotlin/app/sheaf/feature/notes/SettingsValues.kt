@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.model.GripSide
+import app.sheaf.core.designsystem.title
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.Stamp
 import app.sheaf.core.model.AppLanguage
@@ -79,6 +81,8 @@ internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekSta
     Setting.GlassKind -> glassOptions(s).nameOf(settings.glass)
     Setting.MotionPace -> paceOptions(s).nameOf(settings.motionPace)
     Setting.DockParts -> s.listed(settings.dock.shown.map { it.title(s) })
+    Setting.WritingBar -> s.listed(settings.editorBar.shown.map { it.title(s) })
+    Setting.GripSide -> gripOptions(s).nameOf(settings.gripSide)
     Setting.AppLock -> if (settings.appLock) s.lockOn else s.lockOff
     else -> null
 }
@@ -110,6 +114,8 @@ internal fun backupKeepName(count: Int, s: SheafStrings) = if (count == 0) s.bac
 
 /** A time of day as the clock's setting writes it. */
 internal fun timeOfDay(minutes: Int, s: SheafStrings) = s.stamp(Stamp.Time(minutes / 60, minutes % 60))
+
+internal fun gripOptions(s: SheafStrings) = listOf(GripSide.LineEnd to s.gripLineEnd, GripSide.Right to s.gripRight, GripSide.Left to s.gripLeft)
 
 internal fun glassOptions(s: SheafStrings) = listOf(GlassLook.Clear to s.glassClear, GlassLook.Frosted to s.glassFrosted)
 
@@ -146,6 +152,8 @@ internal fun Setting.taken(from: AppSettings, into: AppSettings): AppSettings {
         Setting.GlassKind -> into.copy(glass = from.glass)
         Setting.MotionPace -> into.copy(motionPace = from.motionPace)
         Setting.DockParts -> into.copy(dock = from.dock)
+        Setting.WritingBar -> into.copy(editorBar = from.editorBar)
+        Setting.GripSide -> into.copy(gripSide = from.gripSide)
         else -> into
     }
 }

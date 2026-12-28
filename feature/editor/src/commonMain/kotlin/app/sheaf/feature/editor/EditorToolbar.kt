@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.runtime.key
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.ScrollableState
+import app.sheaf.core.model.EditorTool
+import app.sheaf.core.model.EditorBarLayout
+import app.sheaf.core.designsystem.title
+import app.sheaf.core.designsystem.icon
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
@@ -227,15 +235,21 @@ internal fun DockedEditorToolbar(
     modifier: Modifier = Modifier,
     compactPanel: Boolean = false,
     panelMaxHeight: Dp = Dp.Infinity,
+    bar: EditorBarLayout = EditorBarLayout.Default,
+    /** Opens the choice of what the bar holds. */
+    onCustomise: (() -> Unit)? = null,
 ) {
     val strings = SheafTheme.strings
     val inTable = editor.tables.cell.collectAsState().value != null
     val slide = remember { HoldSlide() }
+    val along = rememberScrollState()
+    // A bar with more in it than fits is moved by a finger along it, so there only a hold begins a slide.
+    val scrolls = typing && !inTable && along.maxValue in 1..<Int.MAX_VALUE
     CompositionLocalProvider(LocalHoldSlide provides slide) { GlassSurface(
         MaterialTheme.shapes.extraLarge,
         SheafTheme.extras.paperFloat,
         // Held or slid along, the bar answers to one finger that is never lifted. The panel scrolls, so it has to be held.
-        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp).keepsTextFocus().holdSlides(slide, bySliding = !panelOpen),
+        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp).keepsTextFocus().holdSlides(slide, bySliding = !panelOpen && !scrolls),
         // The panel is full of words and choices, so its glass is calmer than the bar's.
         depth = if (panelOpen && !inTable) GlassDepth.Card else GlassDepth.Bar,
     ) {
@@ -245,7 +259,7 @@ internal fun DockedEditorToolbar(
             label = "format panel",
         ) { open ->
             if (open) {
-                FormatPanel(editor, onClose = { onPanel(false) }, compact = compactPanel, maxHeight = panelMaxHeight)
+                FormatPanel(editor, onClose = { onPanel(false) }, compact = compactPanel, maxHeight = panelMaxHeight, onCustomise = onCustomise)
                 SlideLabel(slide)
             } else {
                 Row(
@@ -257,8 +271,9 @@ internal fun DockedEditorToolbar(
                         Spacer(Modifier.weight(1f))
                         ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
                     } else if (typing) {
-                        QuickActions(editor, onFormat = { onPanel(true) })
-                        Spacer(Modifier.weight(1f))
+                        Row(Modifier.weight(1f).fadingEdges(along, BarFade).horizontalScroll(along).keepsTextFocus(), verticalAlignment = Alignment.CenterVertically) {
+                            QuickActions(editor, bar, onFormat = { onPanel(true) })
+                        }
                         ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
                     } else {
                         ContinueActions(editor, onPanel)
@@ -298,26 +313,60 @@ private fun ContinueActions(editor: EditorController, onPanel: (Boolean) -> Unit
 
 /** Aa, then the lists and a picture, or the inline styles while text is selected. */
 @Composable
-private fun RowScope.QuickActions(editor: EditorController, onFormat: () -> Unit) {
+private fun RowScope.QuickActions(editor: EditorController, bar: EditorBarLayout, onFormat: () -> Unit) {
     val strings = SheafTheme.strings
     val caret = caretState(editor)
-    ToolButton(Icons.Rounded.TextFields, strings.format, onClick = onFormat)
-    if (caret.hasRange) InlineStyleButtons(editor, caret, few = caret.manyLines)
-    // Several lines are as often turned into a list as made bold.
-    if (!caret.hasRange || caret.manyLines) {
-        ToolToggle(Icons.Rounded.Checklist, strings.checklist, checked = caret.kind is BlockKind.Todo) {
-            editor.toggleKind(BlockKind.Todo(false))
+    if (caret.hasRange) {
+        ToolButton(Icons.Rounded.TextFields, strings.format, onClick = onFormat)
+        InlineStyleButtons(editor, caret, few = caret.manyLines)
+        // Several lines are as often turned into a list as made bold, and are moved together.
+        if (caret.manyLines) {
+            BarTool(EditorTool.Checklist, editor, caret, onFormat)
+            BarTool(EditorTool.Bullets, editor, caret, onFormat)
+            MoveLineGrip(editor)
         }
-        ToolToggle(Icons.AutoMirrored.Rounded.FormatListBulleted, strings.bulletedList, checked = caret.kind == BlockKind.Bullet) {
-            editor.toggleKind(BlockKind.Bullet)
-        }
+    } else {
+        for (tool in bar.shown) key(tool) { BarTool(tool, editor, caret, onFormat) }
     }
-    if (!caret.hasRange) {
-        ToolToggle(numberedListIcon(), strings.numberedList, checked = caret.kind is BlockKind.Numbered) {
-            editor.toggleKind(BlockKind.Numbered())
-        }
-        AttachButton { icon, label, onClick -> ToolButton(icon, label, onClick = onClick) }
-        MoveLineGrip(editor)
+}
+
+/** One of the tools someone put in the bar. */
+@Composable
+private fun BarTool(tool: EditorTool, editor: EditorController, caret: CaretState, onFormat: () -> Unit) {
+    val strings = SheafTheme.strings
+    val icon = tool.icon()
+    val name = tool.title(strings)
+    val kind = caret.kind
+
+    @Composable
+    fun kindTool(on: Boolean, to: BlockKind) = ToolToggle(icon, name, checked = on, enabled = kind?.hasText == true) { editor.toggleKind(to) }
+
+    @Composable
+    fun styleTool(style: InlineStyle) = ToolToggle(icon, name, checked = style in caret.styles, enabled = caret.canStyle) { editor.toggleStyle(style) }
+    when (tool) {
+        EditorTool.Format -> ToolButton(icon, name, onClick = onFormat)
+        EditorTool.Checklist -> kindTool(kind is BlockKind.Todo, BlockKind.Todo(false))
+        EditorTool.Bullets -> kindTool(kind == BlockKind.Bullet, BlockKind.Bullet)
+        EditorTool.Numbers -> kindTool(kind is BlockKind.Numbered, BlockKind.Numbered())
+        EditorTool.Heading -> kindTool(kind is BlockKind.Heading, (kind as? BlockKind.Heading) ?: BlockKind.Heading(2))
+        EditorTool.Quote -> kindTool(kind == BlockKind.Quote, BlockKind.Quote)
+        EditorTool.Callout -> kindTool(kind == BlockKind.Callout, BlockKind.Callout)
+        EditorTool.Code -> kindTool(kind is BlockKind.Code, (kind as? BlockKind.Code) ?: BlockKind.Code())
+        EditorTool.Bold -> styleTool(InlineStyle.Bold)
+        EditorTool.Italic -> styleTool(InlineStyle.Italic)
+        EditorTool.Underline -> styleTool(InlineStyle.Underline)
+        EditorTool.Strikethrough -> styleTool(InlineStyle.Strikethrough)
+        EditorTool.Highlight -> styleTool(InlineStyle.Highlight)
+        EditorTool.Attach -> AttachButton { sign, label, onClick -> ToolButton(sign, label, onClick = onClick) }
+        EditorTool.MoveLine -> MoveLineGrip(editor)
+        EditorTool.Undo -> ToolButton(icon, name, enabled = editor.content.collectPart(editor) { editor.canUndo(it) }) { editor.undo() }
+        EditorTool.Redo -> ToolButton(icon, name, enabled = editor.content.collectPart(editor) { it.canRedo }) { editor.redo() }
+        EditorTool.NoteLink -> if (LocalNoteLinks.current != null) ToolButton(icon, name, enabled = caret.canStyle && kind !is BlockKind.Code) { editor.startNoteLinkAtCaret() }
+        EditorTool.Outdent -> ToolButton(icon, name, enabled = kind != null) { editor.selection.value?.block?.let(editor::outdent) }
+        EditorTool.Indent -> ToolButton(icon, name, enabled = kind != null) { editor.selection.value?.block?.let(editor::indent) }
+        EditorTool.Drawing -> ToolButton(icon, name) { editor.insertDrawing() }
+        EditorTool.Table -> ToolButton(icon, name) { editor.insertTable() }
+        EditorTool.Divider -> ToolButton(icon, name) { editor.insertDivider() }
     }
 }
 
@@ -350,8 +399,7 @@ private fun MoveLineGrip(editor: EditorController) {
                         drag(down.id) { change ->
                             val steps = travel.by(change.positionChange().y)
                             change.consume()
-                            val line = editor.selection.value?.block ?: return@drag
-                            repeat(abs(steps)) { if (if (steps < 0) editor.moveUp(line) else editor.moveDown(line)) haptics.tick() }
+                            repeat(abs(steps)) { if (editor.moveChosen(up = steps < 0)) haptics.tick() }
                         }
                     } finally {
                         held = false
@@ -362,8 +410,8 @@ private fun MoveLineGrip(editor: EditorController) {
                 contentDescription = strings.slideToMove
                 role = Role.Button
                 customActions = listOf(
-                    CustomAccessibilityAction(strings.moveUp) { editor.selection.value?.block?.let(editor::moveUp) == true },
-                    CustomAccessibilityAction(strings.moveDown) { editor.selection.value?.block?.let(editor::moveDown) == true },
+                    CustomAccessibilityAction(strings.moveUp) { editor.moveChosen(up = true) },
+                    CustomAccessibilityAction(strings.moveDown) { editor.moveChosen(up = false) },
                 )
             },
         contentAlignment = Alignment.Center,
@@ -448,6 +496,7 @@ internal fun FormatPanel(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     maxHeight: Dp = Dp.Infinity,
+    onCustomise: (() -> Unit)? = null,
 ) {
     val strings = SheafTheme.strings
     val type = rememberEditorType(1f)
@@ -482,6 +531,7 @@ internal fun FormatPanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ParagraphStyleStrip(editor, kind, headings + texts, Modifier.weight(1f))
                 VerticalDivider(Modifier.height(24.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                if (onCustomise != null) ToolButton(Icons.Rounded.Tune, strings.customiseBar, onClick = onCustomise)
                 ToolButton(Icons.Rounded.Close, strings.close, onClick = onClose)
             }
         } else {
@@ -490,7 +540,10 @@ internal fun FormatPanel(
                 ParagraphStyles(editor, kind, headings, Modifier.weight(1f))
                 ToolButton(Icons.Rounded.Close, strings.close, onClick = onClose)
             }
-            ParagraphStyles(editor, kind, texts, Modifier.fillMaxWidth().padding(start = PanelStart, end = 8.dp))
+            Row(Modifier.padding(start = PanelStart, end = if (onCustomise == null) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+                ParagraphStyles(editor, kind, texts, Modifier.weight(1f))
+                if (onCustomise != null) ToolButton(Icons.Rounded.Tune, strings.customiseBar, onClick = onCustomise)
+            }
         }
         Row(
             Modifier.fillMaxWidth().padding(start = PanelStart, end = 8.dp).semantics { contentDescription = strings.textStyles },
@@ -655,6 +708,9 @@ private fun ParagraphStyleStrip(editor: EditorController, kind: BlockKind?, choi
 /** The width over which the style strip fades out at an end that has more past it. */
 private val StripFade = 40.dp
 
+/** The same for the bar's tools, which stand closer. */
+private val BarFade = 28.dp
+
 /** Where the panel's rows start, from the panel's leading edge. */
 private val PanelStart = 12.dp
 
@@ -662,7 +718,7 @@ private val PanelStart = 12.dp
  * Fades the content out over [width] at each end [state] can still scroll toward (the leading end is the right in
  * Arabic), so a row cut by the edge shows that it goes on rather than looking clipped.
  */
-private fun Modifier.fadingEdges(state: LazyListState, width: Dp): Modifier =
+private fun Modifier.fadingEdges(state: ScrollableState, width: Dp): Modifier =
     graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
@@ -843,6 +899,8 @@ internal fun FloatingEditorToolbar(
     panelMaxHeight: Dp = Dp.Infinity,
     scrollBehavior: FloatingToolbarScrollBehavior? = null,
     bottomMargin: Dp = 0.dp,
+    bar: EditorBarLayout = EditorBarLayout.Default,
+    onCustomise: (() -> Unit)? = null,
 ) {
     val strings = SheafTheme.strings
     // Back in view whenever the caret moves to another line or the panel opens or closes, however far it slid away.
@@ -870,6 +928,7 @@ internal fun FloatingEditorToolbar(
                     modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                     compact = compactPanel,
                     maxHeight = panelMaxHeight,
+                    onCustomise = onCustomise,
                 )
             }
         }
@@ -877,7 +936,7 @@ internal fun FloatingEditorToolbar(
             if (inTable) {
                 TableActions(editor)
             } else if (typing) {
-                QuickActions(editor, onFormat = { onPanel(!panelOpen) })
+                QuickActions(editor, bar, onFormat = { onPanel(!panelOpen) })
             } else {
                 ContinueActions(editor, onPanel)
             }

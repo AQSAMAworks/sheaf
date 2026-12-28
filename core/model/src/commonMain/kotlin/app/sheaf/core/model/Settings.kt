@@ -49,6 +49,10 @@ data class AppSettings(
     val sidebar: SidebarLayout = SidebarLayout.Default,
     /** What the bar at the bottom of a phone holds, and in which order. */
     val dock: DockLayout = DockLayout.Default,
+    /** What the bar over the keyboard holds while a note is written, and in which order. */
+    val editorBar: EditorBarLayout = EditorBarLayout.Default,
+    /** Where a line's grip is on a phone. */
+    val gripSide: GripSide = GripSide.LineEnd,
     /** Small vibrations as the finger moves over choices, holds and swipes. */
     val haptics: Boolean = true,
     /** Ask the display for as many frames a second as it can show. */

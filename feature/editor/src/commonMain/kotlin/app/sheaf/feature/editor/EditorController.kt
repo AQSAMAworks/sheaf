@@ -951,6 +951,60 @@ class EditorController(
         if (placed != kind) setKind(id, placed)
     }
 
+    /**
+     * Moves [ids] with what is nested in them to just before [before] (to the end of the note when null), keeping their
+     * order: several lines and pictures selected together. One undo step. Returns whether anything changed.
+     */
+    fun moveBlocks(ids: Collection<BlockId>, before: BlockId?): Boolean {
+        val blocks = content.value.blocks
+        val anchor = blocks.find { it.id == before }
+        if (before != null && anchor == null) return false
+        return place(ids, anchor?.parent, before)
+    }
+
+    /** Moves what is selected, or the line with the caret, past its neighbour: a line at a time however many they are. */
+    fun moveChosen(up: Boolean): Boolean {
+        val chosen = range.lines()?.blocks.orEmpty()
+        if (chosen.size < 2) return (chosen.singleOrNull()?.id ?: _selection.value?.block)?.let { if (up) moveUp(it) else moveDown(it) } == true
+        val blocks = content.value.blocks
+        val roots = roots(blocks, chosen.map { it.id })
+        val end = blocks.first { it.id == if (up) roots.first() else roots.last() }
+        val around = blocks.filter { it.parent == end.parent && (it.id !in roots || it.id == end.id) }.map { it.id }
+        val at = around.indexOf(end.id)
+        val parent = blocks.find { it.id == end.parent }
+        return when {
+            up && at > 0 -> place(roots, end.parent, around[at - 1])
+            up -> parent != null && place(roots, parent.parent, parent.id)
+            at < around.lastIndex -> place(roots, end.parent, around.getOrNull(at + 2))
+            else -> parent != null && place(roots, parent.parent, blocks.filter { it.parent == parent.parent }.map { it.id }.let { it.getOrNull(it.indexOf(parent.id) + 1) })
+        }
+    }
+
+    /** The ones of [ids] that aren't inside another of them, in the note's order. */
+    private fun roots(blocks: List<Block>, ids: Collection<BlockId>): List<BlockId> {
+        val all = ids.toSet()
+        return blocks.filter { b -> b.id in all && all.none { it != b.id && isInside(blocks, b.id, it) } }.map { it.id }
+    }
+
+    /** Puts [ids] under [parent], before the child [before] of it or last. */
+    private fun place(ids: Collection<BlockId>, parent: BlockId?, before: BlockId?): Boolean {
+        if (readOnly) return false
+        val blocks = content.value.blocks
+        val roots = roots(blocks, ids)
+        if (roots.isEmpty() || roots.any { root -> listOfNotNull(parent, before).any { isInside(blocks, it, root) } }) return false
+        val there = blocks.filter { it.parent == parent }.mapTo(ArrayList()) { it.id }
+        val was = there.toList()
+        val moves = roots.map { root ->
+            there.remove(root)
+            val at = there.indexOf(before).let { if (it < 0) there.size else it }
+            there.add(at, root)
+            root to at
+        }
+        if (there == was) return false
+        step { for ((root, at) in moves) moveBlock(root, parent, at) }
+        return true
+    }
+
     /** Moves [id] above the block before it at its level, or out of its parent to just above it. */
     fun moveUp(id: BlockId): Boolean {
         if (readOnly) return false

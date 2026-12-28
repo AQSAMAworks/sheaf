@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.rounded.DragIndicator
+import app.sheaf.core.designsystem.EditorBarSheet
+import app.sheaf.core.designsystem.title
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.animation.AnimatedVisibility
@@ -167,7 +171,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     SettingsPage.Icon -> listOf(null to listOf(Setting.AppIcon, Setting.LaunchAnimation))
     SettingsPage.Sidebar -> listOf(null to listOf(Setting.SidebarParts))
     SettingsPage.Notes -> listOf(
-        s.groupWriting to listOf(Setting.NewNote, Setting.NoteDate, Setting.HideBars, Setting.CheckedToBottom, Setting.DoneDates, Setting.Sums, Setting.RemindersOff),
+        s.groupWriting to listOf(Setting.NewNote, Setting.NoteDate, Setting.WritingBar, Setting.GripSide, Setting.HideBars, Setting.CheckedToBottom, Setting.DoneDates, Setting.Sums, Setting.RemindersOff),
         s.groupLists to listOf(Setting.DefaultView, Setting.Sort, Setting.GroupByDate, Setting.Previews, Setting.TodosInLists),
         s.deletedNotes to listOf(Setting.TrashDays, Setting.ConfirmDelete),
     )
@@ -405,6 +409,12 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         Setting.GroupByDate -> OnOffRow(Icons.Outlined.CalendarMonth, if (settings.sort == NoteSort.Title || settings.sort == NoteSort.Manual) s.groupByDateUnused else hint)
         Setting.Previews -> OnOffRow(Icons.Outlined.ShortText)
         Setting.NewNote -> ChoiceRow(Icons.Outlined.Title, title, newNoteOptions(s), settings.newNoteStartsWith) { v -> change { it.copy(newNoteStartsWith = v) } }
+        Setting.WritingBar -> {
+            var open by rememberSaveable { mutableStateOf(false) }
+            ActionRow(Icons.Outlined.EditNote, title, s.listed(settings.editorBar.shown.map { it.title(s) })) { open = true }
+            if (open) EditorBarSheet(settings.editorBar, onChange = { layout -> change { it.copy(editorBar = layout) } }, onDismiss = { open = false })
+        }
+        Setting.GripSide -> ChoiceRow(Icons.Rounded.DragIndicator, title, gripOptions(s), settings.gripSide, hint = hint) { v -> change { it.copy(gripSide = v) } }
         Setting.HideBars -> OnOffRow(Icons.Outlined.Fullscreen)
         Setting.NoteDate -> OnOffRow(Icons.Outlined.Today)
         Setting.CheckedToBottom -> OnOffRow(Icons.Outlined.Checklist)

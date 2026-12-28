@@ -857,6 +857,7 @@ private fun Shell(
                             onDuplicated = ::open,
                             media = media,
                             onMapKnown = { change { it.copy(knowsMap = true) } },
+                            onEditorBar = { bar -> change { it.copy(editorBar = bar) } },
                             wide = layout != ShellLayout.Compact,
                             onShowOnMap = if (mapped) ({ showOnMap(NoteId(entry.id)) }) else null,
                             surroundings = if (mapped && remember(map, entry.id) { derivedStateOf { map.hasAround(NoteId(entry.id)) } }.value) ({ NoteSurroundings(map, NoteId(entry.id), onClick = { showOnMap(NoteId(entry.id)) }) }) else null,

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.moved
+import app.sheaf.core.designsystem.RowsReorder
 import app.sheaf.core.model.SidebarItem
 import kotlin.test.Test
 import kotlin.test.assertEquals

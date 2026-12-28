@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.data
 
+import app.sheaf.core.model.GripSide
+import app.sheaf.core.model.EditorBarLayout
 import app.sheaf.core.engine.NoteStore
 import app.sheaf.core.model.AccentSeed
 import app.sheaf.core.model.AppIcon
@@ -124,6 +126,8 @@ internal object SettingsCodec {
             "foldedFolders" to foldedFolders.joinToString(" ") { it.value },
             "sidebar" to sidebar.toString(),
             "dock" to dock.toString(),
+            "editorBar" to editorBar.toString(),
+            "gripSide" to gripSide.name,
             "haptics" to haptics.toString(),
             "fullRate" to fullRate.toString(),
             "motionPace" to motionPace.name,
@@ -211,6 +215,8 @@ internal object SettingsCodec {
             latinFont = stored.enum("latinFont", LatinFont.entries),
             fontEverywhere = flag("fontEverywhere", defaults.fontEverywhere),
             showNoteDate = flag("showNoteDate", defaults.showNoteDate),
+            editorBar = stored["editorBar"]?.let(EditorBarLayout::parse) ?: defaults.editorBar,
+            gripSide = stored.enum("gripSide", GripSide.entries) ?: defaults.gripSide,
             hideBars = flag("hideBars", defaults.hideBars),
             saveTo = stored.enum("saveTo", SaveTo.entries) ?: defaults.saveTo,
             saveFolder = stored["saveFolder"]?.ifEmpty { null },

@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import app.sheaf.core.designsystem.EditorBarSheet
+import app.sheaf.core.model.EditorBarLayout
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.ui.graphics.graphicsLayer
@@ -226,6 +232,7 @@ import app.sheaf.core.designsystem.family
  * @param onTrashed the note went to the trash from here (after [onBack]): the app can offer Undo.
  * @param onOpenNote opens another note: one this note links to, or one that links to it. Null leaves such links out.
  * @param fromNote a link in another note led here, so [onBack] goes back to that note.
+ * @param onEditorBar the person put other tools in the bar over the keyboard; [settings] say so from then on.
  * @param onMapKnown the person has read whose map it is and goes on to it; [settings] say so from then on.
  * @param media what the platform brings into a note besides text: pictures, recordings, places.
  * @param onShowOnMap shows where the note lies on the map of the notes; null while there is none.
@@ -252,6 +259,7 @@ fun NoteEditorScreen(
     fromNote: Boolean = false,
     media: NoteMedia = NoteMedia.None,
     onMapKnown: () -> Unit = {},
+    onEditorBar: ((EditorBarLayout) -> Unit)? = null,
     wide: Boolean = false,
     onShowOnMap: (() -> Unit)? = null,
     surroundings: (@Composable () -> Unit)? = null,
@@ -296,7 +304,7 @@ fun NoteEditorScreen(
             }
             EditorScreen(
                 notes, id, holder, onBack, modifier, details.over(settings), settings, startDrawing, onDrawingStarted, folderPicker, onShare, onNew, onDuplicated,
-                onTrashed, onOpenNote, fromNote, media, onMapKnown, wide, onShowOnMap, surroundings,
+                onTrashed, onOpenNote, fromNote, media, onMapKnown, onEditorBar, wide, onShowOnMap, surroundings,
             )
         }
     }
@@ -335,6 +343,7 @@ private fun EditorScreen(
     fromNote: Boolean,
     media: NoteMedia,
     onMapKnown: () -> Unit,
+    onEditorBar: ((EditorBarLayout) -> Unit)?,
     wide: Boolean,
     onShowOnMap: (() -> Unit)?,
     surroundings: (@Composable () -> Unit)?,
@@ -372,6 +381,7 @@ private fun EditorScreen(
     var exporting by remember(id) { mutableStateOf(false) }
     val exportDelivery = LocalExportDelivery.current
     var picking by remember(id) { mutableStateOf(false) }
+    var customising by remember(id) { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
 
     val arrivedFiles by notes.arrivedAttachments.collectAsState()
@@ -677,8 +687,8 @@ private fun EditorScreen(
     val bars = rememberBarHiding(cover)
     val listState = rememberLazyListState()
     if (editor != null) {
-        val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        bars.Follow(editor, listState, needed = keyboardUp || panelOpen || findOpen || inking || holder.recorder != null, enabled = under && settings.hideBars)
+        val keyboardUp = LocalKeyboardUp.current ?: (WindowInsets.ime.getBottom(LocalDensity.current) > 0)
+        bars.Follow(editor, listState, needed = panelOpen || findOpen || inking || holder.recorder != null, enabled = under && settings.hideBars, writing = keyboardUp)
     }
     Box(
         modifier
@@ -831,6 +841,21 @@ private fun EditorScreen(
                         .graphicsLayer { alpha = bars.gone }
                         .background(SheafTheme.extras.paper.copy(alpha = .92f)),
                 )
+                // While someone writes, what is left of the bar: a tap there brings it back.
+                if (bars.writing) {
+                    val away by remember { derivedStateOf { bars.gone > .5f } }
+                    Box(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                            .size(width = 96.dp, height = 28.dp)
+                            .graphicsLayer { alpha = ((bars.gone - .5f) * 2f).coerceIn(0f, 1f) }
+                            .then(if (away) Modifier.keepsTextFocus().clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = strings.showTopBar, role = Role.Button) { scope.launch { bars.settle(0f) } } else Modifier),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Box(Modifier.padding(top = 5.dp).size(width = 36.dp, height = 5.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f), CircleShape))
+                    }
+                }
             }
             }
             }
@@ -878,8 +903,8 @@ private fun EditorScreen(
                                         .then(if (under) Modifier.nestedScroll(bars) else Modifier),
                                 ) {
                                     val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
-                                    // A phone's end margin has room for a line's handle.
-                                    val sideEnd = if (wide || readOnly) side else maxOf(side, 34.dp)
+                                    // A phone's margins have room for a line's grip, at either end of it.
+                                    val margin = if (wide || readOnly) side else maxOf(side, GripMargin)
                                     CompositionLocalProvider(LocalPageFloor provides { if (pageFloor == Int.MAX_VALUE) pageFloor else pageFloor - cover.bottom }) {
                                         NoteEditor(
                                             controller = editor,
@@ -887,7 +912,7 @@ private fun EditorScreen(
                                             settings = settings,
                                             listState = listState,
                                             // The floating toolbar covers the page's foot: keep the last line clear of it.
-                                            contentPadding = PaddingValues(start = side, end = sideEnd, bottom = if (floating) FloatingToolbarRoom else 24.dp),
+                                            contentPadding = PaddingValues(start = margin, end = margin, bottom = if (floating) FloatingToolbarRoom else 24.dp),
                                             opening = if (now.details.covers.isEmpty()) null else ({
                                                 val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
                                                 CoverPictures(
@@ -962,6 +987,8 @@ private fun EditorScreen(
                                             onNew = onNew,
                                             compactPanel = compactPanel,
                                             panelMaxHeight = panelMaxHeight,
+                                            bar = settings.editorBar,
+                                            onCustomise = onEditorBar?.let { { customising = true } },
                                         )
                                     }
                                 }
@@ -974,7 +1001,7 @@ private fun EditorScreen(
                                             .align(Alignment.BottomCenter)
                                             .fillMaxWidth()
                                             .onSizeChanged { cover.bottom = it.height }
-                                            .graphicsLayer { translationY = bars.away(size.height) }
+                                            .graphicsLayer { translationY = bars.footAway(size.height) }
                                             .then(if (glass || readOnly) Modifier else Modifier.background(Brush.verticalGradient(0f to paper.copy(alpha = 0f), .22f to paper, 1f to paper))),
                                     ) {
                                         if (!readOnly) GlassEdge(SheafTheme.extras.paper, bottom = true)
@@ -1006,6 +1033,8 @@ private fun EditorScreen(
                                     panelMaxHeight = panelMaxHeight - FloatingToolbarRoom,
                                     scrollBehavior = toolbarScroll,
                                     bottomMargin = FloatingToolbarMargin,
+                                    bar = settings.editorBar,
+                                    onCustomise = onEditorBar?.let { { customising = true } },
                                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarMargin),
                                 )
                             }
@@ -1054,7 +1083,7 @@ private fun EditorScreen(
         Modifier
             .align(Alignment.BottomCenter)
             // Under glass the page goes on beneath the tools. Read as it is placed, so a panel growing recomposes nothing.
-            .offset { IntOffset(0, if (drawingId == null) -(cover.bottom * (1f - bars.gone)).roundToInt() else 0) }
+            .offset { IntOffset(0, if (drawingId == null) -(cover.bottom * (1f - bars.footGone)).roundToInt() else 0) }
             .padding(bottom = maxOf(overTools + if (wide && !readOnly) FloatingToolbarRoom else 0.dp, if (drawingId != null) CanvasToolsRoom else 0.dp)),
     )
     // While something from outside is held over the note: a frame around it and a word on what a drop does.
@@ -1084,6 +1113,7 @@ private fun EditorScreen(
     }
     }
 
+    if (customising && onEditorBar != null) EditorBarSheet(settings.editorBar, onChange = onEditorBar, onDismiss = { customising = false })
     val open = controller
     if (picking && folderPicker != null && open != null && !readOnly) {
         folderPicker(

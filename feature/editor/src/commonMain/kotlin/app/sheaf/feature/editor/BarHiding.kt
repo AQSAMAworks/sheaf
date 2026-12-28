@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateTo
 import androidx.compose.foundation.lazy.LazyListState
@@ -36,7 +40,16 @@ internal class BarHiding(private val cover: PageCover, private val shadow: Float
     /** How far a bar [height] pixels tall is moved out of the page now, its shadow with it. */
     fun away(height: Float): Float = gone * (height + shadow)
 
-    /** Whether they may go: not while someone writes, draws or chooses with them. */
+    /** The same for the bar at the foot, which stays while it is [writing]'s own. */
+    fun footAway(height: Float): Float = if (writing) 0f else away(height)
+
+    /** How far out of the way the bar at the foot is. */
+    val footGone: Float get() = if (writing) 0f else gone
+
+    /** The keyboard is up: only the bar at the top goes, as someone writes on. */
+    var writing by mutableStateOf(false)
+
+    /** Whether they may go: not while someone draws or chooses with them. */
     var allowed = true
     private var going = false
 
@@ -61,23 +74,37 @@ internal class BarHiding(private val cover: PageCover, private val shadow: Float
 
 /**
  * The bars' [BarHiding] for a note whose lines are in [list]. They come back when the note is at its start or its end, when the
- * caret goes somewhere, and as long as they are [needed].
+ * caret goes somewhere, and as long as they are [needed]. While the keyboard is up ([writing]) there is little room left, so
+ * the one at the top goes as soon as something is written under it; reading back, or a tap on what is left of it, brings it back.
  */
 @Composable
-internal fun BarHiding.Follow(controller: EditorController, list: LazyListState, needed: Boolean, enabled: Boolean) {
+internal fun BarHiding.Follow(controller: EditorController, list: LazyListState, needed: Boolean, enabled: Boolean, writing: Boolean) {
     val stay by rememberUpdatedState(needed || !enabled)
     allowed = !stay
     LaunchedEffect(this, stay) { if (stay) settle(0f) }
-    LaunchedEffect(this, list) {
-        snapshotFlow { !list.canScrollBackward || !list.canScrollForward }.collect { atEnd ->
+    SideEffect { this.writing = writing }
+    LaunchedEffect(this, writing) { if (!writing) settle(0f) }
+    LaunchedEffect(this, controller, writing, enabled) {
+        if (!writing || !enabled) return@LaunchedEffect
+        // Words only: a line that is moved or ticked leaves it be.
+        var before = controller.content.value.blocks
+        controller.content.collect { now ->
+            val line = controller.selection.value?.block
+            val wrote = line != null && now.blocks !== before && before.firstOrNull { it.id == line }?.text.let { it != null && it != now.blocks.firstOrNull { b -> b.id == line }?.text }
+            before = now.blocks
+            if (wrote && gone < 1f && allowed && list.canScrollBackward && !list.isScrollInProgress) launch { settle(1f) }
+        }
+    }
+    LaunchedEffect(this, list, writing) {
+        snapshotFlow { !list.canScrollBackward || (!list.canScrollForward && !writing) }.collect { atEnd ->
             if (atEnd && !list.isScrollInProgress) settle(0f)
         }
     }
-    LaunchedEffect(this, list) {
+    LaunchedEffect(this, list, writing) {
         // At either end once the page has come to rest.
-        snapshotFlow { list.isScrollInProgress }.collect { moving -> if (!moving && (!list.canScrollBackward || !list.canScrollForward)) settle(0f) }
+        snapshotFlow { list.isScrollInProgress }.collect { moving -> if (!moving && (!list.canScrollBackward || (!list.canScrollForward && !writing))) settle(0f) }
     }
-    LaunchedEffect(this, controller) { controller.selection.drop(1).collect { if (it != null) settle(0f) } }
+    LaunchedEffect(this, controller) { controller.selection.drop(1).collect { if (it != null && !this@Follow.writing) settle(0f) } }
 }
 
 @Composable
@@ -85,3 +112,6 @@ internal fun rememberBarHiding(cover: PageCover): BarHiding {
     val shadow = with(LocalDensity.current) { 24.dp.toPx() }
     return remember(cover, shadow) { BarHiding(cover, shadow) }
 }
+
+/** Whether the keyboard is up, where a test says so; null asks the window. */
+internal val LocalKeyboardUp = staticCompositionLocalOf<Boolean?> { null }

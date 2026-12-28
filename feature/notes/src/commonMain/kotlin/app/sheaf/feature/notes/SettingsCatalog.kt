@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.title
+import app.sheaf.core.model.EditorTool
 import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.SheafStrings
@@ -78,6 +80,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     Previews(SettingsPage.Notes, "snippet summary first lines compact مقتطف ملخص سطور"),
     NewNote(SettingsPage.Notes, "create begin first line heading إنشاء بداية سطر أول"),
     NoteDate(SettingsPage.Notes, "date day folder tags info metadata تاريخ يوم مجلد وسوم معلومات"),
+    WritingBar(SettingsPage.Notes, "toolbar tools buttons customise personalize editor keyboard reorder undo bold شريط أدوات أزرار تخصيص محرر لوحة المفاتيح ترتيب تراجع"),
+    GripSide(SettingsPage.Notes, "handle grip drag move line side left right مقبض سحب تحريك جهة يمين يسار"),
     HideBars(SettingsPage.Notes, "bars toolbar scroll hide full screen reading شريط أدوات تمرير إخفاء قراءة شاشة كاملة"),
     CheckedToBottom(SettingsPage.Notes, "checklist todo to-do done completed checkbox مهام قائمة منجز مكتمل مربع"),
     TodosInLists(SettingsPage.Notes, "checklist todo to-do tick check card list مهام قائمة إنجاز بطاقة علامة صح"),
@@ -148,6 +152,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         Previews -> s.showPreviews
         NewNote -> s.newNotesStartWith
         NoteDate -> s.showNoteDate
+        WritingBar -> s.writingBar
+        GripSide -> s.gripSide
         HideBars -> s.hideBars
         CheckedToBottom -> s.checkedToBottom
         TodosInLists -> s.todosInLists
@@ -203,6 +209,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         GroupByDate -> s.groupByDateHint
         Previews -> s.showPreviewsHint
         NoteDate -> s.showNoteDateHint
+        WritingBar -> s.writingBarHint
+        GripSide -> s.gripSideHint
         HideBars -> s.hideBarsHint
         CheckedToBottom -> s.checkedToBottomHint
         TodosInLists -> s.todosInListsHint
@@ -242,6 +250,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         AppIcon -> s.appIconNames
         SidebarParts -> SidebarItem.entries.map { it.title(s) }
         DockParts -> DockItem.entries.map { it.title(s) }
+        WritingBar -> EditorTool.entries.map { it.title(s) }
+        GripSide -> gripOptions(s).map { it.second }
         MotionPace -> s.motionPaceNames
         DefaultView -> listOf(s.layoutList, s.layoutGallery)
         Sort -> listOf(s.sortEdited, s.sortCreated, s.sortTitle)

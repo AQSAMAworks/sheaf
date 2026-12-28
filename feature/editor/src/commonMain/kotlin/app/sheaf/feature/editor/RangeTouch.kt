@@ -103,6 +103,9 @@ internal class RangeTouch(private val controller: EditorController, private val 
     /** The line the keyboard moved the selection's end to, to bring into view. */
     var reveal by mutableStateOf<BlockId?>(null)
 
+    /** The grips that move lines, where they show; a touch there is their own. */
+    val grips = HashMap<BlockId, LayoutCoordinates>()
+
     /** Where the bar with Cut and Copy is; a tap there is its own. */
     var bar = Rect.Zero
 
@@ -374,6 +377,8 @@ internal class RangeTouch(private val controller: EditorController, private val 
     suspend fun AwaitPointerEventScope.gesture(haptics: HapticFeedback) {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         if (bar.contains(down.position)) return
+        val page = root?.takeIf { it.isAttached }
+        if (page != null && grips.values.any { it.isAttached && page.localBoundingBoxOf(it, clipBounds = false).contains(down.position) }) return
         val mouse = down.type == PointerType.Mouse
         if (!mouse) {
             val end = handleAt(down.position, HandleRadius.toPx(), HandleReach.toPx())
@@ -544,6 +549,21 @@ private fun DrawScope.drawHandle(layout: TextLayoutResult, offset: Int, atEnd: B
     translate(if (left) at.left - 2 * r else at.left, at.bottom) {
         drawCircle(color, r, Offset(r, r))
         drawRect(color, Offset(if (left) r else 0f, 0f), Size(r, r))
+    }
+}
+
+/** The handles of a selection that begins or ends at a picture, a table or anything else without words. */
+internal fun Modifier.wholeHandles(start: Boolean, end: Boolean, color: Color): Modifier = drawWithContent {
+    drawContent()
+    val r = HandleRadius.toPx()
+    val middle = size.width / 2
+    if (start) translate(middle - 2 * r, 0f) {
+        drawCircle(color, r, Offset(r, r))
+        drawRect(color, Offset(r, 0f), Size(r, r))
+    }
+    if (end) translate(middle, size.height) {
+        drawCircle(color, r, Offset(r, r))
+        drawRect(color, Offset.Zero, Size(r, r))
     }
 }
 

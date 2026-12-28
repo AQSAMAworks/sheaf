@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.designsystem.SheafStrings
+import androidx.compose.material.icons.rounded.SelectAll
+import app.sheaf.core.model.GripSide
+import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.outlined.Wallpaper
 import app.sheaf.core.model.NoteDetails
@@ -378,13 +383,14 @@ fun NoteEditor(
     val density = LocalDensity.current
     // The side margins are laid out by each row rather than by the list, so a block's drag handle can sit in them.
     val sides = PaddingValues(start = contentPadding.calculateStartPadding(direction), end = contentPadding.calculateEndPadding(direction))
-    // A phone keeps more room after a line than before it, for the grip. What fills its whole width would look pushed aside by
-    // that, so it stands in the middle and the grip, when there is one, over its edge.
-    val evenSides = PaddingValues(start = sides.calculateStartPadding(direction), end = minOf(sides.calculateStartPadding(direction), sides.calculateEndPadding(direction)))
+    // A phone keeps room at both ends of a line for the grip, whichever way the line reads. What fills its whole width needs
+    // none of that, and has the grip, when there is one, over its edge.
+    val even = minOf(sides.calculateStartPadding(direction), sides.calculateEndPadding(direction)).let { if (it <= GripMargin) minOf(it, PictureSideMargin) else it }
+    val evenSides = PaddingValues(horizontal = even)
     val textUnit = with(density) { 1.dp.toPx() } * density.fontScale * settings.textSize.scale
     BoxWithConstraints(modifier.onGloballyPositioned { touch.root = it }.then(if (inking) Modifier else Modifier.selectsAcrossLines(touch, haptics))) {
     val textWidth = maxWidth - contentPadding.calculateLeftPadding(direction) - contentPadding.calculateRightPadding(direction)
-    val rowWidth = (textWidth + sides.calculateEndPadding(direction) - evenSides.calculateEndPadding(direction)).value
+    val rowWidth = (textWidth + sides.calculateStartPadding(direction) + sides.calculateEndPadding(direction) - even * 2).value
     if (pageWidth.floatValue != rowWidth) pageWidth.floatValue = rowWidth
     val sizing = remember(controller) { PictureSizing(controller) }
     val sized = sizing.shown
@@ -511,6 +517,10 @@ fun NoteEditor(
                 gripped = !row.isMosaic,
                 onCaption = { onCaption(line) },
                 among = (across?.blocks?.size ?: 0) > 1,
+                group = across?.blocks?.takeIf { it.size > 1 && row.blocks.any { b -> across.parts.containsKey(b.id) } },
+                ends = ends,
+                gripSide = settings.gripSide,
+                touch = touch,
                 onSelectAll = { touch.selectAll(RangeInput.Touch) },
                 // New blocks fade in and moved ones glide to their place, on the theme's expressive springs.
                 modifier = Modifier
@@ -572,18 +582,13 @@ fun NoteEditor(
     // What is being dragged, lifted beside the pointer: the block's first words, or what it is.
     val dragged = drag.id?.let { id -> content.value.blocks.firstOrNull { it.id == id } }
     val carried = (dragged?.kind as? BlockKind.Image)?.takeIf { drag.pointerX >= 0f }
-    if (carried != null) {
+    val together = drag.group.takeIf { it.size > 1 }?.let { ids -> content.value.blocks.filter { it.id in ids } }
+    if (dragged != null && together != null) {
+        CarriedLines(together, drag, pictures, Modifier.padding(start = contentPadding.calculateStartPadding(LocalLayoutDirection.current)))
+    } else if (carried != null) {
         CarriedPicture(carried, pictures)
     } else if (dragged != null) {
-        val label = when (dragged.kind) {
-            is BlockKind.Image -> strings.picture
-            is BlockKind.Drawing -> strings.drawing
-            is BlockKind.Table -> strings.table
-            is BlockKind.Place -> dragged.text.ifBlank { strings.place }
-            is BlockKind.Audio -> dragged.text.ifBlank { strings.recording }
-            BlockKind.Divider -> strings.divider
-            else -> dragged.text.lineSequence().firstOrNull().orEmpty().take(60).ifBlank { strings.dragToMove }
-        }
+        val label = carriedWords(dragged, strings)
         Surface(
             shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -608,6 +613,45 @@ fun NoteEditor(
     }
     }
 }
+
+/** What stands for [block] while it is carried. */
+private fun carriedWords(block: Block, strings: SheafStrings): String = when (block.kind) {
+    is BlockKind.Image -> block.text.ifBlank { strings.picture }
+    is BlockKind.Drawing -> strings.drawing
+    is BlockKind.Table -> strings.table
+    is BlockKind.Place -> block.text.ifBlank { strings.place }
+    is BlockKind.Audio -> block.text.ifBlank { strings.recording }
+    BlockKind.Divider -> strings.divider
+    else -> block.text.lineSequence().firstOrNull().orEmpty().take(60).ifBlank { strings.dragToMove }
+}
+
+/** Several lines and pictures being moved together, gathered in a small sheet beside the pointer. */
+@Composable
+private fun CarriedLines(blocks: List<Block>, drag: BlockDrag, pictures: PictureTools, modifier: Modifier) {
+    val strings = SheafTheme.strings
+    val colors = MaterialTheme.colorScheme
+    val written = blocks.filter { !it.kind.hasText || it.text.isNotBlank() }.ifEmpty { blocks }
+    Box(modifier.widthIn(max = 280.dp).graphicsLayer { translationY = drag.pointerY - size.height - 24.dp.toPx() }) {
+        // The sheets under the one on top.
+        Surface(shape = MaterialTheme.shapes.medium, color = colors.secondaryContainer, shadowElevation = 3.dp, modifier = Modifier.matchParentSize().graphicsLayer { rotationZ = 2.5f }) { }
+        Surface(shape = MaterialTheme.shapes.medium, color = colors.secondaryContainer, shadowElevation = 6.dp) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (block in written.take(CARRIED_LINES)) {
+                    val picture = block.kind as? BlockKind.Image
+                    if (picture != null) {
+                        SmallPicture(picture, pictures, Modifier.height(44.dp).clip(MaterialTheme.shapes.small))
+                    } else {
+                        Text(carriedWords(block, strings), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (written.size > CARRIED_LINES) Text(strings.andMoreLines(written.size - CARRIED_LINES), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** How many of the lines carried together say what they are. */
+private const val CARRIED_LINES = 3
 
 /**
  * The [blocks] of a note, equal to those before as long as the page has the same lines in the same places: what a line
@@ -675,6 +719,9 @@ internal class BlockDrag {
     var target by mutableStateOf<DropTarget?>(null)
     var scrolled = 0f
 
+    /** All that goes together, when what is dragged is one of several that are selected. */
+    var group by mutableStateOf(emptyList<BlockId>())
+
     /** How wide the picture is that it carries. */
     val width: Float get() = cells[id]?.takeIf { it.isAttached }?.size?.width?.toFloat() ?: 0f
 
@@ -689,14 +736,21 @@ internal class BlockDrag {
         id = null
         target = null
         pointerX = -1f
+        group = emptyList()
     }
 
     /** Lets go: what was carried goes where the line shows. */
     fun drop(controller: EditorController, haptics: HapticFeedback) {
         val at = target
         val carried = id
+        val all = group
         reset()
         if (carried == null || at == null) return
+        if (all.size > 1) {
+            // Let go within itself it stays as it is.
+            if (at.before !in all && controller.moveBlocks(all, at.before)) haptics.drop()
+            return
+        }
         val picture = controller.block(carried)?.kind as? BlockKind.Image
         // Put beside others it is one of their row again, with nothing of its own; elsewhere it takes the side it is let go on.
         val kind = when {
@@ -809,6 +863,12 @@ private fun DraggableBlock(
     onCaption: () -> Unit,
     /** Whether several lines are selected together. */
     among: Boolean,
+    /** Those lines, when this is one of them: they are moved together. */
+    group: List<Block>?,
+    /** Whether the selection begins and whether it ends here. */
+    ends: Pair<Boolean, Boolean>?,
+    gripSide: GripSide,
+    touch: RangeTouch,
     onSelectAll: () -> Unit,
     modifier: Modifier,
     content: @Composable () -> Unit,
@@ -822,9 +882,9 @@ private fun DraggableBlock(
     val hovered by hover.collectIsHoveredAsState()
     val dragging = drag.id == block.id
     // A block inside the one being dragged goes with it.
-    val carried = drag.id != null && !dragging && isNestedIn(controller.content.value.blocks, block.id, drag.id!!)
-    // With several lines selected the handle would move only one of them.
-    val visible = !readOnly && !among && (hovered || caretHere || dragging)
+    val carried = drag.id != null && !dragging && (block.id in drag.group || isNestedIn(controller.content.value.blocks, block.id, drag.id!!))
+    // With several lines selected, the grips at the ends of the selection move them all.
+    val visible = !readOnly && (dragging || if (among) ends != null && (ends.first || ends.second) else hovered || caretHere)
     val handleAlpha by animateFloatAsState(if (visible) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
     val pinnable = LocalPinnableContainer.current
     Box(
@@ -848,25 +908,40 @@ private fun DraggableBlock(
                 }
             },
     ) {
-        Box(Modifier.padding(sides).selectedWhole(selected, LocalTextSelectionColors.current.backgroundColor)) { content() }
+        val selection = LocalTextSelectionColors.current
+        Box(Modifier.padding(sides).selectedWhole(selected, selection.backgroundColor)) { content() }
+        // What has no words has its handles in the middle of its edges, where they are looked for.
+        if (!block.kind.hasText && ends != null && touch.input == RangeInput.Touch) Box(Modifier.matchParentSize().wholeHandles(ends.first, ends.second, selection.handleColor))
         if (!readOnly && gripped) {
             // A wide margin (a large screen) takes the grip before the block, at its depth, where a pointer looks for
             // it. A phone's narrow margin holds it after the block instead, clear of checkboxes and bullets.
             val leading = start >= HandleWidth + 16.dp
-            // The touch target reaches a little over the end of the text; what is drawn stays in the margin. A line
-            // that reads the other way has its checkbox there instead, which keeps its own taps.
-            val reach = if (lineDirection(block.text, reads) == direction) 12.dp else 0.dp
+            // It stands where the line ends, whichever way it reads, unless a side was chosen. The touch target reaches a
+            // little over the end of the text; what is drawn stays in the margin. Where a line begins there is its checkbox
+            // instead, which keeps its own taps.
+            val toRight = if (block.kind.hasText) lineDirection(block.text, reads) == LayoutDirection.Ltr else direction == LayoutDirection.Ltr
+            val onRight = when (gripSide) {
+                GripSide.LineEnd -> toRight
+                GripSide.Right -> true
+                GripSide.Left -> false
+            }
+            val reach = if (onRight == toRight) 12.dp else 0.dp
             val width = if (leading) HandleWidth else maxOf(end, HandleWidth) + reach
             var menu by remember { mutableStateOf(false) }
+            DisposableEffect(touch, block.id, visible) {
+                if (!visible) touch.grips.remove(block.id)
+                onDispose { touch.grips.remove(block.id) }
+            }
             LaunchedEffect(visible) { if (!visible) menu = false }
             Box(
                 Modifier
-                    .align(if (leading) Alignment.TopStart else Alignment.TopEnd)
+                    .align(if (leading) Alignment.TopStart else if (onRight) AbsoluteAlignment.TopRight else AbsoluteAlignment.TopLeft)
                     .offset(x = if (leading) start + (block.depth * 36).dp - HandleWidth - 4.dp else 0.dp)
                     .size(width = width, height = 48.dp)
+                    .then(if (visible) Modifier.onGloballyPositioned { touch.grips[block.id] = it } else Modifier)
                     .graphicsLayer { alpha = handleAlpha }
                     .then(if (visible) Modifier.keepsTextFocus().clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = strings.blockActions, role = Role.Button) { menu = true } else Modifier)
-                    .pointerInput(block.id, visible) {
+                    .pointerInput(block.id, visible, group?.size) {
                         var handle: PinnableContainer.PinnedHandle? = null
                         val start = { at: Offset ->
                             handle = pinnable?.pin()
@@ -875,6 +950,7 @@ private fun DraggableBlock(
                             drag.scrolled = 0f
                             drag.startScrolled = 0f
                             drag.pointerY = drag.startOffset + at.y
+                            drag.group = group?.map { it.id }.orEmpty()
                             drag.id = block.id
                             haptics.threshold()
                         }
@@ -900,24 +976,46 @@ private fun DraggableBlock(
                             detectDragGesturesAfterLongPress(onDragStart = start, onDragEnd = end, onDragCancel = cancel) { change, _ -> move(change) }
                         }
                     }
-                    .semantics { if (visible) contentDescription = strings.dragToMove },
-                contentAlignment = if (leading) Alignment.Center else Alignment.CenterEnd,
+                    .semantics { if (visible) contentDescription = if (group != null) strings.moveSelection else strings.dragToMove },
+                contentAlignment = if (leading) Alignment.Center else if (onRight) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft,
             ) {
                 val scheme = MaterialTheme.colorScheme
                 if (leading) {
                     Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 } else {
                     Box(
-                        Modifier.padding(end = 3.dp).size(width = 28.dp, height = 42.dp).clip(MaterialTheme.shapes.medium)
+                        Modifier.absolutePadding(left = if (onRight) 0.dp else 2.dp, right = if (onRight) 2.dp else 0.dp).size(width = 24.dp, height = 42.dp).clip(MaterialTheme.shapes.medium)
                             .background(if (dragging || menu) scheme.primaryContainer else scheme.secondaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = if (dragging || menu) scheme.onPrimaryContainer else scheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = if (dragging || menu) scheme.onPrimaryContainer else scheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
                     }
                 }
-                BlockMenu(controller, block, expanded = menu, onCaption = onCaption) { menu = false }
+                if (group != null) GroupMenu(controller, expanded = menu) { menu = false } else BlockMenu(controller, block, expanded = menu, onCaption = onCaption) { menu = false }
             }
         }
+    }
+}
+
+/** What can be done with all that is selected, from its grip. */
+@Composable
+private fun GroupMenu(controller: EditorController, expanded: Boolean, onDismiss: () -> Unit) {
+    EditorBackHandler(enabled = expanded, onBack = onDismiss)
+    val strings = SheafTheme.strings
+    SheafMenu(expanded = expanded, onDismissRequest = onDismiss, offset = DpOffset((-8).dp, 4.dp), properties = PopupProperties(focusable = false)) {
+        // The menu stays, as one step up is seldom enough.
+        SheafMenuItem(text = { Text(strings.moveUp) }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) }, onClick = { controller.moveChosen(up = true) })
+        SheafMenuItem(text = { Text(strings.moveDown) }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) }, onClick = { controller.moveChosen(up = false) })
+        HorizontalDivider()
+        val ink = MaterialTheme.colorScheme.error
+        SheafMenuItem(
+            text = { Text(strings.delete, color = ink) },
+            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = ink) },
+            onClick = {
+                onDismiss()
+                controller.range.delete()
+            },
+        )
     }
 }
 
@@ -981,6 +1079,8 @@ internal fun BlockMenu(controller: EditorController, block: Block, expanded: Boo
             SaveEntries(block, export, onDismiss)
             HorizontalDivider()
         }
+        // The beginning of a selection that can grow over the lines around it, to move or copy them together.
+        if (!block.kind.hasText) item(strings.selectBlock, Icons.Rounded.SelectAll, false) { controller.range.select(Caret(block.id, 0), Caret(block.id, 1)) }
         if (controller.canDuplicate(block.id)) item(strings.duplicateLine, Icons.Outlined.ContentCopy, false) { controller.duplicate(block.id) }
         item(if (block.kind is BlockKind.Image) strings.deletePicture else strings.deleteLine, Icons.Outlined.Delete, true) { controller.delete(block.id) }
     }
@@ -991,6 +1091,12 @@ internal val LocalPageFloor = staticCompositionLocalOf<() -> Int> { { Int.MAX_VA
 
 /** What is left free under the line being written when the page gets shorter. */
 private val CaretClearance = 16.dp
+
+/** The margin a phone's page keeps at both ends of a line: the grip's width and a hair. */
+internal val GripMargin = 27.dp
+
+/** The margin around a picture on a phone, which needs no room for a grip. */
+private val PictureSideMargin = 20.dp
 
 /** The grip's width, in the margin before a block. */
 private val HandleWidth = 24.dp

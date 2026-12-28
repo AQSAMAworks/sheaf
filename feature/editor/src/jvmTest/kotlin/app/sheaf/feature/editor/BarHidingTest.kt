@@ -7,6 +7,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
@@ -39,12 +42,12 @@ import kotlinx.coroutines.runBlocking
 class BarHidingTest {
     private val s = EnglishStrings
 
-    private fun open(settings: AppSettings = AppSettings(), glass: GlassLook? = null, lines: Int = 60, act: ComposeUiTest.() -> Unit) {
+    private fun open(settings: AppSettings = AppSettings(), glass: GlassLook? = null, lines: Int = 60, keyboard: Boolean? = null, act: ComposeUiTest.() -> Unit) {
         val notes = NoteRepository(noteEngine().openStore(Files.createTempDirectory("sheaf-bars").toString()), scope = CoroutineScope(SupervisorJob() + Dispatchers.IO), io = Dispatchers.IO)
         val note = runBlocking { notes.importMarkdown("# Long\n\n" + (1..lines).joinToString("\n\n") { "Line $it." }) }
         runDesktopComposeUiTest(width = 390, height = 844) {
             setContent {
-                SheafTheme(strings = s, glass = glass) { GlassWindow { NoteEditorScreen(notes, note, onBack = {}, onNew = {}, settings = settings) } }
+                SheafTheme(strings = s, glass = glass) { GlassWindow { CompositionLocalProvider(LocalKeyboardUp provides keyboard) { NoteEditorScreen(notes, note, onBack = {}, onNew = {}, settings = settings) } } }
             }
             settleUi()
             act()
@@ -143,5 +146,29 @@ class BarHidingTest {
             drag(-400f)
             shown()
         }
+    }
+
+    /** With the keyboard up there is little room: writing sends the bar at the top away, and only that one. */
+    @Test
+    fun writingSendsTheTopBarAway() = open(keyboard = true) {
+        shown()
+        drag(-300f)
+        assertTrue(top() <= 0f, "reading on sends it away too: ${top()}")
+        assertTrue(foot() < 844f, "the tools are what one writes with")
+        drag(90f)
+        shown()
+        onNode(hasText("Line 8.") and hasSetTextAction()).performTextInput("More")
+        settleUi()
+        assertTrue(top() <= 0f, "the top bar is at ${top()}")
+        assertTrue(foot() < 844f)
+        picture("bars-writing")
+        // A tap on what is left of it, in the middle at the top.
+        onRoot().performTouchInput { click(Offset(195f, 8f)) }
+        settleUi()
+        shown()
+        // Moving the caret isn't writing.
+        onRoot().performTouchInput { click(Offset(60f, 400f)) }
+        settleUi()
+        shown()
     }
 }

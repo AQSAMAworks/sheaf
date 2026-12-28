@@ -196,7 +196,9 @@ class NoteRepositoryTest {
         assertEquals(BlockKind.Todo(false), editor.content.value.blocks.first { it.id == eggs.block }.kind)
         assertEquals("eggs!", notes.todos(id).first().text, "an open note answers with its edits")
         editor.undo()
-        assertEquals("eggs!" to BlockKind.Todo(true), editor.content.value.blocks.first { it.id == eggs.block }.let { it.text to it.kind }, "only the tick is undone")
+        val back = editor.content.value.blocks.first { it.id == eggs.block }
+        assertEquals("eggs!" to true, back.text to (back.kind as BlockKind.Todo).checked, "only the tick is undone")
+        assertNotNull((back.kind as BlockKind.Todo).doneAt, "with the date it had")
 
         // Gone or changed meanwhile: nothing happens.
         editor.edit { setKind(eggs.block, BlockKind.Paragraph) }

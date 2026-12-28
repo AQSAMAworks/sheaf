@@ -294,7 +294,8 @@ private fun Modifier.carried(block: Block, tools: PictureTools, onHeld: (Boolean
                 val cell = drag.cells[block.id]?.takeIf { it.isAttached } ?: return
                 val page = now.page()?.takeIf { it.isAttached } ?: return
                 val point = page.localPositionOf(cell, at)
-                drag.pointerX = point.x
+                // Several things selected together go between lines, not beside a picture.
+                drag.pointerX = if (drag.group.isEmpty()) point.x else -1f
                 drag.pointerY = point.y
             }
             // A lifted finger that has not moved wants the menu; one that has is carrying the picture.
@@ -314,6 +315,7 @@ private fun Modifier.carried(block: Block, tools: PictureTools, onHeld: (Boolean
                         if (!mouse) change.consume()
                         if ((change.position - down.position).getDistance() < slop) continue
                         pin = pinnable?.pin()
+                        drag.group = now.controller.range.lines()?.blocks?.map { it.id }?.takeIf { it.size > 1 && block.id in it }.orEmpty()
                         follow(change.position)
                         drag.scrolled = 0f
                         drag.id = block.id
@@ -363,6 +365,13 @@ internal fun rememberShapes(wanted: Collection<String>, attachmentPath: suspend 
 }
 
 private val KnownAspects = mutableStateMapOf<String, Float>()
+
+/** A picture in little, whole, as high as [modifier] makes it. */
+@Composable
+internal fun SmallPicture(kind: BlockKind.Image, tools: PictureTools, modifier: Modifier) {
+    val path by produceState<String?>(null, kind.attachment) { value = tools.attachmentPath(kind.attachment) }
+    AsyncImage(model = path, contentDescription = null, contentScale = ContentScale.FillHeight, modifier = modifier)
+}
 
 /** The picture being carried, small under the finger, while its place in the note waits faded. */
 @Composable

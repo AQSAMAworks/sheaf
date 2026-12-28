@@ -18,6 +18,7 @@ interface SheafStrings :
     FrameStrings,
     LookStrings,
     TodoStrings,
+    EditorToolStrings,
     MapStrings {
     /** The BCP 47 language this catalog speaks. */
     val language: String
@@ -659,6 +660,7 @@ object EnglishStrings :
     FrameStrings by EnglishFrameStrings,
     LookStrings by EnglishLookStrings,
     TodoStrings by EnglishTodoStrings,
+    EditorToolStrings by EnglishEditorToolStrings,
     MapStrings by EnglishMapStrings {
     override val language = "en"
     override val rightToLeft = false
@@ -1273,6 +1275,7 @@ object ArabicStrings :
     FrameStrings by ArabicFrameStrings,
     LookStrings by ArabicLookStrings,
     TodoStrings by ArabicTodoStrings,
+    EditorToolStrings by ArabicEditorToolStrings,
     MapStrings by ArabicMapStrings {
     override val language = "ar"
     override val rightToLeft = true
