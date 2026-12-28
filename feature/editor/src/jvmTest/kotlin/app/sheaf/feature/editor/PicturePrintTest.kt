@@ -69,7 +69,7 @@ class PicturePrintTest {
         val long = "Words that stand next to the picture and go on for more than one line of it. "
         fun note(rtl: Boolean) = listOf(
             line(if (rtl) "قبلها" else "Before"),
-            picture("phone") { it.copy(width = 35, side = if (rtl) PictureSide.Center else PictureSide.Left) },
+            picture("phone") { it.copy(width = 35, side = if (rtl) PictureSide.Right else PictureSide.Left) },
             line(if (rtl) "كلام بجانب الصورة يكمل على أكثر من سطر واحد لأن العمود ضيق" else long, 1),
             line(if (rtl) "بند" else "A point", 1, BlockKind.Bullet),
             line(if (rtl) "تم" else "Done", 1, BlockKind.Todo(true, 1_766_300_000_000)),
@@ -85,6 +85,15 @@ class PicturePrintTest {
             val beside = layout.pages.flatten().first { it.piece.pictures.isNotEmpty() }
             val at = beside.piece.pictures.values.single()
             assertEquals(if (rtl) layout.spec.contentWidth * 2 - at.width else 0f, at.x, 1f)
+        }
+        // One that was put in the middle stays there, with its words under it, and one put nowhere is where reading starts.
+        for (rtl in listOf(false, true)) {
+            fun piece(to: (BlockKind.Image) -> BlockKind.Image) = lay(listOf(picture("square", kind = to), line(long, 1)), rtl).let { it.spec.contentWidth * 2 to it.pages.flatten().first { p -> p.piece.pictures.isNotEmpty() }.piece }
+            val (width, middle) = piece { it.copy(width = 70) }
+            val at = middle.pictures.values.single()
+            assertEquals(width / 2, at.x + at.width / 2, 1f)
+            assertTrue(middle.height > at.width + 5f, "${middle.height}")
+            assertEquals(if (rtl) width else 0f, piece { it }.second.pictures.values.single().let { if (rtl) it.x + it.width else it.x }, 1f)
         }
         // What is said under or over a picture is there with words beside it too, and leaves the picture whole.
         for (place in listOf(CaptionPlace.Below, CaptionPlace.Above)) {

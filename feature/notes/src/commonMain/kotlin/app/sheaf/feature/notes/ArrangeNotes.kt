@@ -382,6 +382,8 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    // Nobody has had this event before, unless the system took the touch away: that is told as one that is used up.
+                    if (!change.pressed && change.isConsumed) break
                     var by = change.positionChange()
                     press.moved(change.position)
                     if (!moved) {

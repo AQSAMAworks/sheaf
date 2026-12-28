@@ -70,19 +70,17 @@ internal class NotePress(private val down: PointerInputChange, private val holds
             var end: HoldEnd? = null
             while (end == null) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (holds() != before) {
-                    // The row has it, so the page mustn't scroll by this step.
-                    event.changes.forEach { it.consume() }
-                    break
-                }
+                val picked = holds() != before
                 val change = event.changes.firstOrNull { it.id == down.id }
                 end = when {
                     change == null -> HoldEnd.Stopped
                     !change.pressed -> if (change.isConsumed) HoldEnd.Stopped else HoldEnd.LetGo
-                    event.changes.size > 1 -> HoldEnd.SecondFinger
+                    event.changes.size > 1 && !picked -> HoldEnd.SecondFinger
                     else -> null
                 }
-                if (end != null || change == null) break
+                // The row has it, so the page mustn't scroll by this step.
+                if (picked) event.changes.forEach { it.consume() }
+                if (end != null || change == null || picked) break
                 // Last of all, once the row, the page and a swipe have had it: the row lets go of a press for the same reasons.
                 awaitPointerEvent(PointerEventPass.Final)
                 at = change.position
