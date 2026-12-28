@@ -31,6 +31,8 @@ enum class ExportFormat(val extension: String, val mimeType: String) {
 /** An exported note, or a file it holds: [bytes], named after [title] by whoever delivers it. */
 class ExportedFile(val title: String, val extension: String, val mimeType: String, val bytes: ByteArray) {
     constructor(title: String, format: ExportFormat, bytes: ByteArray) : this(title, format.extension, format.mimeType, bytes)
+
+    fun named(title: String) = ExportedFile(title, extension, mimeType, bytes)
 }
 
 /**
@@ -81,6 +83,12 @@ internal expect fun pdfSink(width: Float, height: Float): PdfSink
 
 internal expect fun ImageBitmap.encodePng(): ByteArray
 
+/** As a photo is kept: a little is lost, nothing that is seen. */
+internal expect fun ImageBitmap.encodeJpeg(): ByteArray
+
+/** Whether the picture of the file [path] is a photo, with nothing clear in it and no sharp edges to keep. */
+internal expect fun isPhoto(path: String): Boolean
+
 /** The width and height in pixels of the picture in the file at [path], read without decoding it; null when it can't be read. */
 internal expect fun pictureSize(path: String): IntSize?
 
@@ -91,7 +99,7 @@ internal expect fun decodePicture(bytes: ByteArray): ImageBitmap?
  * The picture in the file at [path], scaled to fit within [maxWidth] by [maxHeight] pixels (never enlarged), in
  * 16-bit colour where the platform allows it and the picture has no transparency; null when it can't be read.
  */
-internal expect fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): ImageBitmap?
+internal expect fun loadPicture(path: String, maxWidth: Int, maxHeight: Int, exact: Boolean = false): ImageBitmap?
 
 /**
  * [read]'s picture, or null when the file can't be read as one, which prints as a frame. Running out of memory is

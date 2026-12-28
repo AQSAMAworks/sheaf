@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.NoticeKind
+import app.sheaf.core.designsystem.say
 import app.sheaf.core.designsystem.motion.squish
 import app.sheaf.core.designsystem.motion.elastic
 import app.sheaf.core.designsystem.motion.arriving
@@ -86,9 +88,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -1088,14 +1088,14 @@ private class NoteActions(
 ) {
     fun trash(ids: Set<NoteId>) = scope.launch {
         ids.forEach { notes.trash(it) }
-        val result = snackbar.showSnackbar(strings.movedToTrash(ids.size), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
-        if (result == SnackbarResult.ActionPerformed) ids.forEach { notes.restore(it) }
+        val result = snackbar.say(strings.movedToTrash(ids.size), action = strings.undoAction, kind = NoticeKind.Trashed)
+        if (result) ids.forEach { notes.restore(it) }
     }
 
     fun restore(ids: Set<NoteId>) = scope.launch {
         ids.forEach { notes.restore(it) }
-        val result = snackbar.showSnackbar(strings.restoredCount(ids.size), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
-        if (result == SnackbarResult.ActionPerformed) ids.forEach { notes.trash(it) }
+        val result = snackbar.say(strings.restoredCount(ids.size), action = strings.undoAction, kind = NoticeKind.Restored)
+        if (result) ids.forEach { notes.trash(it) }
     }
 
     fun deleteForever(ids: Set<NoteId>) = scope.launch { ids.forEach { notes.deleteForever(it) } }
@@ -1103,15 +1103,15 @@ private class NoteActions(
     /** Pins or unpins one note from its swipe, with Undo. */
     fun pin(id: NoteId, pin: Boolean) = scope.launch {
         notes.setPinned(id, pin)
-        val result = snackbar.showSnackbar(if (pin) strings.pinnedCount(1) else strings.unpin, actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
-        if (result == SnackbarResult.ActionPerformed) notes.setPinned(id, !pin)
+        val result = snackbar.say(if (pin) strings.pinnedCount(1) else strings.unpin, action = strings.undoAction, kind = NoticeKind.Pinned)
+        if (result) notes.setPinned(id, !pin)
     }
 
     /** Ticks a to-do without opening its note, with Undo. */
     fun tick(id: NoteId, item: TodoItem, toBottom: Boolean) = scope.launch {
         notes.tick(id, item.block, done = true, toBottom = toBottom)
-        val result = snackbar.showSnackbar(strings.ticked(item.text), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
-        if (result == SnackbarResult.ActionPerformed) notes.tick(id, item.block, done = false, toBottom = toBottom)
+        val result = snackbar.say(strings.ticked(item.text), action = strings.undoAction)
+        if (result) notes.tick(id, item.block, done = false, toBottom = toBottom)
     }
 
     /** Sets the boxes a slide went over, with one Undo for them all; a single one is undone as it was done, by a tap. */
@@ -1120,8 +1120,8 @@ private class NoteActions(
         if (items.size < 2) return
         scope.launch {
             val said = if (done) strings.tickedCount(items.size) else strings.untickedCount(items.size)
-            val result = snackbar.showSnackbar(said, actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
-            if (result == SnackbarResult.ActionPerformed) ticks.set(id, items, !done)
+            val result = snackbar.say(said, action = strings.undoAction)
+            if (result) ticks.set(id, items, !done)
         }
     }
 
@@ -1132,8 +1132,8 @@ private class NoteActions(
         notes.moveNotes(from.keys, folder)
         // Read now, as the folder may have been made for this.
         val name = if (folder == null) strings.noFolder else notes.folders.first().firstOrNull { it.id == folder }?.name ?: strings.folder
-        val result = snackbar.showSnackbar(strings.movedToFolder(name), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
-        if (result == SnackbarResult.ActionPerformed) from.forEach { (id, was) -> notes.moveNote(id, was) }
+        val result = snackbar.say(strings.movedToFolder(name), action = strings.undoAction, kind = NoticeKind.Moved)
+        if (result) from.forEach { (id, was) -> notes.moveNote(id, was) }
     }
 
     /**
@@ -1145,8 +1145,8 @@ private class NoteActions(
         val was = notes.arrangeAs(listed)
         if (sort != NoteSort.Manual) onSettingsChange { it.copy(sort = NoteSort.Manual) }
         val said = if (sort == NoteSort.Manual) strings.noteMoved else strings.nowInYourOrder
-        val result = snackbar.showSnackbar(said, actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
-        if (result != SnackbarResult.ActionPerformed) return@launch
+        val result = snackbar.say(said, NoticeKind.Ordered, action = strings.undoAction)
+        if (!result) return@launch
         if (sort != NoteSort.Manual) onSettingsChange { if (it.sort == NoteSort.Manual) it.copy(sort = sort) else it }
         notes.putOrderBack(was)
     }

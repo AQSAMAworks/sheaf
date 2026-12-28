@@ -29,6 +29,31 @@ The wide rail and the permanent drawer keep their places and have the same tiles
 
 ## Decisions
 
+### The owner's nine pages, 28 December 2026
+
+A document with thirteen screenshots, from daily use of the phone build: English interface, Arabic notes, dark. Built, tested and rendered; not yet tried on a phone.
+
+| Asked | Decision | Why | Instead of |
+| --- | --- | --- | --- |
+| "Back on the map should let go of the chosen note first" | It does: Back takes away what lies on top, then the choice, then the map. This turns round the rule of one Back | The owner lived with the one Back and it threw them out | One Back, whatever is chosen |
+| Names of the islands can't be read, and the cards and options are crowded | Names have the ground's colour behind them and grow with the zoom; a card says its note, its place and what it goes with, and its actions carry words | A map without names is only a picture | More on the card |
+| Several notes carried should look like several | The sheets fly together into a stack under the finger, with their number on it | What is carried must be seen, or nobody trusts the drop | One card with a number |
+| A pinned card needs two holds to be moved | The first hold picks it up | One rule for every card | |
+| A to-do ticked on its card in the list | The card's boxes are real, and only they tick: its words open the note like the rest of it. The note keeps its place in the list until the list is seen anew | The next box must not jump from under the thumb | Sorting at once |
+| When was it done? | The core keeps the day of the tick in the block, so it syncs; the line and paper say it, shorter the nearer it is. A setting turns it off | It belongs to the to-do, not the device | A second list of done things |
+| The writing bar's tools should be mine | Its tools and their order are chosen from its own format panel or in the settings | They are missed while writing, not in Settings | A page of switches |
+| The top bar takes room while writing | It leaves with the first letter; a small pill brings it back | On a phone with a keyboard three lines were left | A smaller bar |
+| The grip is on the wrong side of an Arabic line | It stands where the line ends, whichever language the app is in; a setting fixes it to one side | A line is read by its own direction | The app's direction |
+| Moving several lines | A selection is carried by any of its grips | It looks like one thing | A menu |
+| Nobody would know a picture has options | A small mark on each picture and cover opens what the hold opens | A hold can't be seen | A hint shown once |
+| Words beside a picture; pictures put anywhere | Lines nested under a picture stand next to it. A picture stands anywhere across the page and slides there by hand | It stays a list of blocks, so it syncs, exports and fits another width | Free placing over the text |
+| Captions "ugly" | A caption has a place, a look, a colour and a size, seen before it is chosen | A caption on a holiday picture isn't one under a chart | One better default only |
+| Pictures cut in the PDF | On paper a picture is never cut; it goes to the next page, or shrinks to one | | Splitting it over pages |
+| "A small, suitable Excalidraw" | Shapes, lines, arrows that hold on, words, choosing and moving, and a held pen that tidies its mark, in the drawing block and, but for words in shapes, over a note | The strokes stay each its own change in the note, so drawings still merge | Embedding a web whiteboard: another file format, and no merging |
+| Crop, turn and draw on a picture | One editor with three tabs. The result is a new file, and the block remembers the first one, so "Back to the original" is always there. What is drawn stays ink and can still be moved | Nothing done to a photo may be final | Baking everything into the pixels |
+| Messages "out of tune and ugly" | A small piece of the same surface as the dock, no wider than its words, with a picture for what it is about. The ring round it empties with the time left to undo, a finger stops the clock, a flick sends it off, and a new one takes the place of the last | The inverse bar of Material was the one thing on the page of another colour | A bar over the full width, or a queue |
+| A saved file needs a name of its own, with the day | Title, day and a number by default; three other ways in the settings; the name can be changed before it is saved, and asked for each time. A number is used up only when the file is there | Two files never share a name, and they sort by day in any file app | Leaving it to the system's "(1)" |
+
 ### Fourteen notes from the owner's phone, 27 December 2026
 
 A list with screenshots, from daily use in Arabic. Built, tested and rendered; not yet tried on a phone. Their words are shortened in the first column.
@@ -236,7 +261,7 @@ On trial, off until turned on in the settings' Experimental page. Decide each by
 - **Paint the checkboxes** (`PaintTicks`): rest on a box, slide along the others, and they all take the state the first one got; one tick of haptic each, one undo for all. Nothing changes until the finger lifts. A finger that moves at once is scrolling: it has to rest 90 ms on the box first. Works in a note and in To-dos. *Question: does ticking by sliding ever happen when you meant to scroll?*
 - **Colour from the picture** (`ColorFromPicture`): the first picture put into a note without a colour lends it one. *Question: does it feel like the note dressing itself, or like something changed without asking?*
 - **Map** (`NoteMap`): every note as a sheet of paper on the island of its folder. *Question: after a week, do you open it to find a note or to see what goes with it, or only to look? And does a pinch on the list ever open it when you didn't mean to?*
-  - The idea is one movement: zoom out of a note or the list and there is the map, zoom into a sheet and there is the note. The dock's place opens it and closes it. One Back closes it, whatever note is chosen on it; only what lies over it, the options and the search, goes first. A note opened from it comes back to the same place, zoom and card.
+  - The idea is one movement: zoom out of a note or the list and there is the map, zoom into a sheet and there is the note. The dock's place opens it and closes it. Back takes away what lies over it, then lets go of the chosen note, then closes it. A note opened from it comes back to the same place, zoom and card.
   - A map is only one while its places hold. Where each sheet lies is kept on the device (`map_places`), a new note finds room beside its own, and nothing is ever shaken into place in sight.
   - Paper on islands, and never points on lines: names stand on the sheets themselves at every zoom, a few for each island from afar. Blind reviewers couldn't read the first version, whose names came only when near.
   - A chosen note gathers what it goes with into sight, and its cards say why, with the sentence that holds the link. A swipe goes round them, and all of them stay in sight meanwhile, the others thinner: a card that says "1 of 5" beside three names was not believed. A note alone has the others of its island behind it.
@@ -245,7 +270,8 @@ On trial, off until turned on in the settings' Experimental page. Decide each by
   - A sheet held and carried to another island changes its note's folder, with Undo. A chosen note's card has a button for the same on every width and with the largest letters, and the sheet an action for a screen reader.
   - Without folders, islands form around hashtags and well-linked notes, and the rest by the quarter it was written in, counted from the oldest so that they never shift.
   - In the code a note is its id and never its number: the map is numbered by when notes were last changed, so a save or a sync changes every number under a finger that is already down.
-  - Rejected: Back letting go of the chosen note first (the owner chose one Back), a live physics layout, and a dark sky of dots.
+  - One Back that closed it whatever was chosen was tried, and the owner turned it round on 28 December 2026.
+  - Rejected: a live physics layout, and a dark sky of dots.
 
 Next, best first:
 1. **Hold Back in a note** to see the notes you came through, and slide to one. Sheaf has links between notes, so the trail is real.

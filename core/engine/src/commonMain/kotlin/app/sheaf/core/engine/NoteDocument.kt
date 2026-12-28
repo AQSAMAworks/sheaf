@@ -108,6 +108,9 @@ interface NoteDocument : AutoCloseable {
     /** [changeStrokes] for the ink over block [id]. */
     fun changeInk(id: BlockId, gone: Collection<String>, put: List<Stroke>): List<String>
 
+    /** [setKind] and [changeInk] in one undo step. */
+    fun changeWithInk(id: BlockId, kind: BlockKind, gone: Collection<String>, put: List<Stroke>): List<String>
+
     /** Erases every stroke of drawing [id], in one undoable change. */
     fun clearDrawing(id: BlockId)
 

@@ -587,7 +587,8 @@ internal class NoteMapWaysTest : MapWalk() {
             runBlocking { library.app.settings.update { it.trying(Experiment.NoteMap, false) } }
             rest()
             assertFalse(there("map-close") || there("dock:map"))
-            onAllNodes(hasText(library.title(9))).onFirst().performClick()
+            // The first of those that are not pinned: what stands further down lies under the dock.
+            onAllNodes(hasText("Marcus the builder")).onFirst().performClick()
             rest()
             keepShot("walk-off")
             assertTrue(inNote() && !there("note-surroundings"))

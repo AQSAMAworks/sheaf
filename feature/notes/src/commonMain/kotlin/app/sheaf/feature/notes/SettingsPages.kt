@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import app.sheaf.core.model.FileNaming
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.rounded.DragIndicator
 import app.sheaf.core.designsystem.EditorBarSheet
@@ -182,7 +184,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     SettingsPage.Saving -> listOf(
         s.groupBackup to listOf(Setting.BackUp, Setting.Restore),
         s.groupAutoBackup to listOf(Setting.BackupEvery, Setting.BackupAt, Setting.BackupAfter, Setting.BackupFolder, Setting.BackupKeep),
-        s.groupSaveFiles to listOf(Setting.SaveTo, Setting.SaveFolder),
+        s.groupSaveFiles to listOf(Setting.SaveTo, Setting.SaveFolder, Setting.FileNaming, Setting.AskFileName),
         s.groupAllNotes to listOf(Setting.Import, Setting.Export),
     )
     SettingsPage.Privacy -> listOf(null to listOf(Setting.AppLock))
@@ -450,6 +452,8 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
             }
         }
         Setting.SaveFolder -> ActionRow(Icons.Outlined.FolderOpen, title, settings.saveFolder?.let(actions.folderName) ?: s.chooseFolder, ::chooseFolder)
+        Setting.FileNaming -> RadioRow(Icons.Outlined.DriveFileRenameOutline, title, s.fileNamings.mapIndexed { i, (name, example) -> RadioOption(FileNaming.entries[i], name, example) }, settings.fileNaming) { v -> change { it.copy(fileNaming = v) } }
+        Setting.AskFileName -> OnOffRow(Icons.Outlined.EditNote)
         Setting.BackUp -> ActionRow(Icons.Outlined.Inventory2, title, s.lastBackup(settings.lastBackupIn(s)), actions.onBackUp)
         Setting.Restore -> ActionRow(Icons.Outlined.SettingsBackupRestore, title, hint, actions.onRestore)
         Setting.BackupEvery -> MenuRow(Icons.Outlined.EventRepeat, title, rhythmOptions(s), settings.backups.every) { v -> plan { it.copy(every = v) } }

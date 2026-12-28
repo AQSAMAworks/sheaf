@@ -810,6 +810,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_change_ink(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_change_with_ink(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_clear_ink(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_erase_ink(
@@ -1076,6 +1078,8 @@ internal object UniffiLib {
     external fun uniffi_sheaf_core_fn_method_notedoc_add_ink(`ptr`: Long,`id`: RustBuffer.ByValue,`stroke`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_change_ink(`ptr`: Long,`id`: RustBuffer.ByValue,`gone`: RustBuffer.ByValue,`put`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_method_notedoc_change_with_ink(`ptr`: Long,`id`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`gone`: RustBuffer.ByValue,`put`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_clear_ink(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
@@ -2065,6 +2069,12 @@ public interface NoteDocInterface {
     fun `changeInk`(`id`: kotlin.String, `gone`: List<kotlin.String>, `put`: List<Stroke>): List<kotlin.String>
     
     /**
+     * Changes what a block is and the ink over it together, in one undo step: a picture that was cut has other
+     * attachments, and its ink lies elsewhere. `gone` and `put` are as in [`NoteDoc::change_ink`].
+     */
+    fun `changeWithInk`(`id`: kotlin.String, `kind`: BlockKind, `gone`: List<kotlin.String>, `put`: List<Stroke>): List<kotlin.String>
+    
+    /**
      * Erases all the ink over the note's blocks in one undoable change.
      */
     fun `clearInk`()
@@ -2934,6 +2944,28 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
         it,
         
         FfiConverterString.lower(`id`),
+        FfiConverterSequenceString.lower(`gone`),
+        FfiConverterSequenceTypeStroke.lower(`put`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Changes what a block is and the ink over it together, in one undo step: a picture that was cut has other
+     * attachments, and its ink lies elsewhere. `gone` and `put` are as in [`NoteDoc::change_ink`].
+     */
+    @Throws(SheafException::class)override fun `changeWithInk`(`id`: kotlin.String, `kind`: BlockKind, `gone`: List<kotlin.String>, `put`: List<Stroke>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SheafException) { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_change_with_ink(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterTypeBlockKind.lower(`kind`),
         FfiConverterSequenceString.lower(`gone`),
         FfiConverterSequenceTypeStroke.lower(`put`),_status)
 }

@@ -89,6 +89,7 @@ class Stroke(
         color: InkColor = this.color,
         width: Int = this.width,
         points: IntArray = this.points,
+        pressure: ByteArray? = this.pressure,
         fill: InkFill = this.fill,
         dashed: Boolean = this.dashed,
         text: String = this.text,

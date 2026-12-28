@@ -97,6 +97,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
 
     SaveTo(SettingsPage.Saving, "location download path storage where pdf image folder مسار تنزيل تخزين أين مجلد"),
     SaveFolder(SettingsPage.Saving, "directory location path مسار دليل"),
+    FileNaming(SettingsPage.Saving, "name title date number rename pdf image picture export اسم تسمية عنوان رقم تاريخ ملف صورة تسلسل"),
+    AskFileName(SettingsPage.Saving, "rename name title ask prompt اسم تسمية سؤال"),
     BackUp(SettingsPage.Saving, "backup zip archive export copy save everything all folder نسخة احتياطية نسخ تصدير ملف مضغوط أرشيف حفظ مجلد"),
     Restore(SettingsPage.Saving, "backup zip archive import bring back recover استرجاع استرداد استيراد نسخة احتياطية ملف مضغوط"),
     BackupEvery(SettingsPage.Saving, "auto automatic backup schedule daily weekly monthly timer تلقائي نسخ احتياطي جدولة يومي أسبوعي شهري موعد توقيت"),
@@ -167,6 +169,8 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         TimeFormat -> s.timeFormat
         SaveTo -> s.saveTo
         SaveFolder -> s.saveFolder
+        FileNaming -> s.fileNaming
+        AskFileName -> s.askFileName
         BackUp -> s.backUpEllipsis
         Restore -> s.restoreBackupEllipsis
         BackupEvery -> s.backupEvery
@@ -215,6 +219,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         CheckedToBottom -> s.checkedToBottomHint
         TodosInLists -> s.todosInListsHint
         DoneDates -> s.doneDatesHint
+        AskFileName -> s.askFileNameHint
         Sums -> s.workOutSumsHint
         ConfirmDelete -> s.confirmDeleteHint
         RemindersOff -> s.remindersOffHint
@@ -256,6 +261,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         DefaultView -> listOf(s.layoutList, s.layoutGallery)
         Sort -> listOf(s.sortEdited, s.sortCreated, s.sortTitle)
         SaveTo -> listOf(s.saveToDownloads, s.saveToFolder, s.saveToAsk)
+        FileNaming -> s.fileNamings.map { it.first }
         BackupEvery -> listOf(s.backupDaily, s.backupWeekly, s.backupMonthly)
         TimeFormat -> listOf(s.time12, s.time24)
         GlassKind -> listOf(s.glassClear, s.glassFrosted)

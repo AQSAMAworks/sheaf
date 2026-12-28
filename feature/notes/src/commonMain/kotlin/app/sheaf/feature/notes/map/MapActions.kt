@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes.map
 
-import androidx.compose.material3.SnackbarDuration
+import app.sheaf.core.designsystem.NoticeKind
+import app.sheaf.core.designsystem.say
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import app.sheaf.core.data.NoteRepository
@@ -55,7 +55,7 @@ class MapActions(private val notes: NoteRepository, private val snackbar: Snackb
         val was = notes.summary(note).first() ?: return@launch
         notes.moveNote(note, folder)
         val name = if (folder == null) strings.noFolder else notes.folders.first().firstOrNull { it.id == folder }?.name ?: strings.folder
-        if (undone(strings.movedToFolder(name))) notes.moveNote(note, was.folder)
+        if (undone(strings.movedToFolder(name), NoticeKind.Moved)) notes.moveNote(note, was.folder)
     }
 
     /** Asks for the folder to move [note] to from [was]. */
@@ -70,13 +70,11 @@ class MapActions(private val notes: NoteRepository, private val snackbar: Snackb
         onDismiss = onDone,
     )
 
-    private suspend fun undone(done: String): Boolean {
-        // What was said of the last one makes room, or a quick hand would read of it long after.
-        snackbar.currentSnackbarData?.dismiss()
-        return snackbar.showSnackbar(done, actionLabel = strings.undoAction, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
+    private suspend fun undone(done: String, kind: NoticeKind = NoticeKind.Done): Boolean {
+        return snackbar.say(done, kind, action = strings.undoAction)
     }
 
     private suspend fun say(what: String) {
-        snackbar.showSnackbar(what, duration = SnackbarDuration.Short)
+        snackbar.say(what, NoticeKind.Problem)
     }
 }

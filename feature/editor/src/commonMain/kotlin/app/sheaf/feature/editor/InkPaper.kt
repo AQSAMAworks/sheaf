@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.Stroke as LineStyle
 import kotlin.math.abs
 import androidx.compose.ui.draw.drawBehind
@@ -415,8 +416,11 @@ internal fun InkPaper(board: InkBoard, letters: TextMeasurer, modifier: Modifier
                 } else {
                     ground(all)
                 }
-                drawInk(board.shown, scale, paper, letters, cache, faded = erasing)
-                live.chosen(board.strokes)?.let { drawInk(listOf(it), scale, paper, letters) }
+                // Nothing is drawn past the edge of the paper.
+                clipRect(0f, 0f, all.width, all.height) {
+                    drawInk(board.shown, scale, paper, letters, cache, faded = erasing)
+                    live.chosen(board.strokes)?.let { drawInk(listOf(it), scale, paper, letters) }
+                }
                 board.around?.let { box ->
                     drawRect(accent.copy(alpha = .1f), box.topLeft * scale, box.size * scale)
                     drawRect(accent, box.topLeft * scale, box.size * scale, style = LineStyle(1.dp.toPx()))

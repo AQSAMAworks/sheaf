@@ -49,6 +49,23 @@ internal actual fun ImageBitmap.encodePng(): ByteArray {
     return out.toByteArray()
 }
 
+internal actual fun ImageBitmap.encodeJpeg(): ByteArray {
+    val out = ByteArrayOutputStream()
+    asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, 92, out)
+    return out.toByteArray()
+}
+
+internal actual fun isPhoto(path: String): Boolean = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    when (bounds.outMimeType) {
+        "image/jpeg", "image/heic", "image/heif" -> true
+        "image/png", "image/gif" -> false
+        // Others may have clear parts or not: a small copy tells.
+        else -> loadPicture(path, 64, 64, exact = false)?.asAndroidBitmap()?.hasAlpha() == false
+    }
+}.getOrDefault(false)
+
 internal actual fun pictureSize(path: String): IntSize? = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, bounds)
@@ -77,7 +94,7 @@ private fun pictureTurn(path: String): Turn = runCatching {
 
 internal actual fun decodePicture(bytes: ByteArray): ImageBitmap? = readPicture { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
 
-internal actual fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): ImageBitmap? = readPicture {
+internal actual fun loadPicture(path: String, maxWidth: Int, maxHeight: Int, exact: Boolean): ImageBitmap? = readPicture {
     val turn = pictureTurn(path)
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, bounds)
@@ -93,8 +110,8 @@ internal actual fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): Im
     while (bounds.outWidth / (sample * 2) >= targetWidth && bounds.outHeight / (sample * 2) >= targetHeight) sample *= 2
     val options = BitmapFactory.Options().apply {
         inSampleSize = sample
-        // A JPEG has no transparency: half the memory, and nothing lost on paper.
-        if (bounds.outMimeType == "image/jpeg") inPreferredConfig = Bitmap.Config.RGB_565
+        // A JPEG has no transparency: half the memory, and nothing lost on paper. One that is kept keeps all its colours.
+        if (!exact && bounds.outMimeType == "image/jpeg") inPreferredConfig = Bitmap.Config.RGB_565
     }
     val decoded = BitmapFactory.decodeFile(path, options) ?: return@readPicture null
     val bitmap = if (decoded.width > targetWidth || decoded.height > targetHeight) {

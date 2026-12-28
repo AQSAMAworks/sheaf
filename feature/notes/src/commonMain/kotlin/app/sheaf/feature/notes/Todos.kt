@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.text
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.ui.graphics.graphicsLayer
 import app.sheaf.core.designsystem.motion.animateFloatAsState
@@ -223,20 +226,32 @@ internal fun CardTodos(note: NoteSummary, notes: NoteRepository, ticks: TodoTick
 /** How tall a to-do is on a card, where several share little room. */
 private val CompactTodo = 40.dp
 
-/** One to-do to tick in place. The whole line is the target; [box] goes on its checkbox. */
+/**
+ * One to-do to tick in place. The whole line is the target; [box] goes on its checkbox. A [compact] one stands on a card that
+ * opens its note when tapped, so there only the box ticks, with the room around it, and its words are the card's.
+ */
 @Composable
 internal fun TodoLine(item: TodoItem, done: Boolean, onSet: (Boolean) -> Unit, modifier: Modifier = Modifier, maxLines: Int = 3, enabled: Boolean = true, gap: Dp = 12.dp, box: Modifier = Modifier, compact: Boolean = false, doneAt: Long? = null) {
-    val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
+    val ticks = Modifier.clip(MaterialTheme.shapes.small).toggleable(done, enabled = enabled, role = Role.Checkbox) {
+        haptics.toggle(it)
+        onSet(it)
+    }
+    if (compact) {
+        Box(modifier.fillMaxWidth()) {
+            TodoWords(item, done, maxLines, gap, box, Modifier.heightIn(min = CompactTodo), compact = true, doneAt)
+            if (enabled) Box(Modifier.size(CompactTodo + 8.dp, CompactTodo).then(ticks).semantics { text = AnnotatedString(item.text) })
+        }
+    } else {
+        TodoWords(item, done, maxLines, gap, box, modifier.fillMaxWidth().then(ticks).heightIn(min = 48.dp), compact = false, doneAt)
+    }
+}
+
+@Composable
+private fun TodoWords(item: TodoItem, done: Boolean, maxLines: Int, gap: Dp, box: Modifier, modifier: Modifier, compact: Boolean, doneAt: Long?) {
+    val colors = MaterialTheme.colorScheme
     Row(
-        modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .toggleable(done, enabled = enabled, role = Role.Checkbox) {
-                haptics.toggle(it)
-                onSet(it)
-            }
-            .heightIn(min = if (compact) CompactTodo else 48.dp),
+        modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {

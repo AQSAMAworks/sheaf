@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.ui.geometry.Offset
 import app.sheaf.core.model.PictureLayout
 import app.sheaf.core.model.CaptionStyle
 import kotlin.time.Clock
@@ -974,6 +975,33 @@ class EditorController(
     fun styleCaption(id: BlockId, style: CaptionStyle) {
         val kind = block(id)?.kind as? BlockKind.Image ?: return
         if (kind.caption != style) setKind(id, kind.copy(caption = style))
+    }
+
+    /**
+     * Gives the picture [id] what was made of it, in one step: [attachment] is the new picture, or null when only what is drawn
+     * on it changed, and [ink] what is left and new of the strokes [known], its y counted from the picture's top. The picture as it
+     * first came is remembered.
+     */
+    fun editPicture(id: BlockId, attachment: String?, ink: List<Stroke>, known: Set<String>) {
+        val block = block(id) ?: return
+        val kind = block.kind as? BlockKind.Image ?: return
+        if (readOnly) return
+        val put = ink.map { s -> s.mapped { it + Offset(0f, INK_ABOVE_PICTURE) }.let { if (it.id.startsWith(PictureEditing.NEW)) it.copy(id = "") else it } }
+        val were = block.ink.filter { it.id in known }.associateBy { it.id }
+        val left = put.mapTo(HashSet()) { it.id }
+        val gone = were.keys.filter { it !in left }
+        // Those that stay in their old order only change; put behind or before each other, all are laid down again.
+        val sameOrder = put.map { it.id }.filter { it in were } == were.keys.filter { it in left } && put.dropWhile { it.id in were }.none { it.id in were }
+        val changed = if (sameOrder) put.filter { were[it.id] != it } else put
+        if (attachment == null && gone.isEmpty() && changed.isEmpty()) return
+        val new = if (attachment == null || attachment == kind.attachment) kind else kind.copy(attachment = attachment, original = kind.original.ifEmpty { kind.attachment })
+        step { changeWithInk(id, new, if (sameOrder) gone else were.keys, changed) }
+    }
+
+    /** Brings back the picture [id] as it first came. What is drawn on it stays. */
+    fun restorePicture(id: BlockId) {
+        val kind = block(id)?.kind as? BlockKind.Image ?: return
+        if (kind.original.isNotEmpty()) setKind(id, kind.copy(attachment = kind.original, original = ""))
     }
 
     /** Goes on writing next to the picture [id], which moves to [side] when it stood in the middle or somewhere else is given. */

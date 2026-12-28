@@ -79,6 +79,7 @@ internal class EditorHolder(private val notes: NoteRepository, id: NoteId, newNo
     // picture whole.
     var viewing by mutableStateOf<Viewing?>(null)
     var placing by mutableStateOf<Placing?>(null)
+    var editing by mutableStateOf<PictureEditing?>(null)
 
     private var left: TimeMark? = null
 

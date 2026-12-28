@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.data
 
+import app.sheaf.core.model.FileNaming
 import app.sheaf.core.engine.EngineException
 import app.sheaf.core.engine.NoteDocument
 import app.sheaf.core.engine.NoteStore
@@ -170,6 +171,16 @@ class NoteRepository(
         view(NoteView.All, sort).first()
         folders.first()
     }
+
+    /** The name a file of [title] gets now. It is only counted once the file is there: [countFile]. */
+    suspend fun nameFile(naming: FileNaming, title: String): FileName = withContext(io) { fileNameOf(naming, title, now(), FileNumbers.decode(store.setting(FILE_NUMBERS))) }
+
+    suspend fun countFile(name: FileName) {
+        val counts = name.counts ?: return
+        withContext(io) { counting.withLock { store.setSetting(FILE_NUMBERS, FileNumbers.decode(store.setting(FILE_NUMBERS)).counted(counts).encode()) } }
+    }
+
+    private val counting = Mutex()
 
     /** Someone's own order of their notes, read when it is first asked for. */
     @Volatile
@@ -1085,6 +1096,7 @@ class NoteRepository(
     private companion object {
         /** Where this device's own order of its notes is kept, among its settings. */
         const val NOTE_ORDER = "note_order"
+        const val FILE_NUMBERS = "fileNumbers"
 
         /** Where this device's map of the notes is kept, among its settings. */
         const val MAP_PLACES = "map_places"

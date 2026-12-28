@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.app
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -18,12 +21,12 @@ import app.sheaf.core.designsystem.doneLine
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteId
 import app.sheaf.core.model.ThemeMode
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 
 /** To-dos ticked on their note's row or card, with no note opened, and the date they are given. */
 @OptIn(ExperimentalTestApi::class)
@@ -74,6 +77,21 @@ class ListTodosTest {
             onNode(isToggleable() and hasText("Bread")).performTouchInput { longClick() }
             settleUi()
             onNodeWithText(s.selectedCount(1)).assertExists()
+            assertTrue(app.todos(note).none { it.checked })
+        }
+    }
+
+    /** The words of a to-do are part of the card: a tap in its middle opens the note, as everywhere else on it. */
+    @Test
+    fun aTapOnTheWordsOpensTheNoteAndTicksNothing() {
+        val app = AppHarness()
+        val note = app.note("# Shopping\n\n- [ ] Bread\n- [ ] Milk")
+        app.note("# Other\n\nWords")
+        app.run {
+            val line = onNode(isToggleable() and hasText("Bread")).fetchSemanticsNode().boundsInRoot
+            onRoot().performTouchInput { click(Offset(line.right + 60f, line.center.y)) }
+            settleUi()
+            onNodeWithContentDescription(s.backToNotes).assertExists()
             assertTrue(app.todos(note).none { it.checked })
         }
     }

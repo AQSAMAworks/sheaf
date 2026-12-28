@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.designsystem.SheafSnackbarHost
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -47,7 +49,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -126,6 +127,7 @@ internal class Viewing(val block: BlockId, val cover: Boolean = false)
 /** What the viewer can do with the picture it shows. What is null isn't offered: a note in the trash is only read. */
 internal class ViewerActions(
     val caption: ((Block, String) -> Unit)?,
+    val edit: ((Block) -> Unit)?,
     val delete: ((Block) -> Unit)?,
     val save: ((Block) -> Unit)?,
     val share: ((Block) -> Unit)?,
@@ -207,7 +209,7 @@ internal fun PictureViewer(
             }
             // A mouse has no swipe.
             // The note's own messages are behind this window.
-            SnackbarHost(messages, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 72.dp))
+            SheafSnackbarHost(messages, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 72.dp))
             if (shown && hovering.value) {
                 if (pager.currentPage > 0) SideStep(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, strings.previousPicture, Modifier.align(Alignment.CenterStart)) { turn(-1) }
                 if (pager.currentPage < pictures.lastIndex) SideStep(Icons.AutoMirrored.Rounded.KeyboardArrowRight, strings.nextPicture, Modifier.align(Alignment.CenterEnd)) { turn(1) }
@@ -239,6 +241,7 @@ private fun TopActions(block: Block, at: Int, count: Int, actions: ViewerActions
         IconButton(onClick = onDismiss, colors = onImage) { Icon(Icons.Rounded.Close, contentDescription = strings.close) }
         if (count > 1) Text(strings.pictureNumber(at + 1, count), color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 4.dp))
         Spacer(Modifier.weight(1f))
+        actions.edit?.let { edit -> IconButton(onClick = { edit(block) }, colors = onImage) { Icon(Icons.Rounded.Crop, contentDescription = strings.editPicture) } }
         actions.share?.let { share -> IconButton(onClick = { share(block) }, colors = onImage) { Icon(Icons.Rounded.Share, contentDescription = strings.sharePicture) } }
         actions.save?.let { save -> IconButton(onClick = { save(block) }, colors = onImage) { Icon(Icons.Rounded.SaveAlt, contentDescription = strings.savePicture) } }
         actions.delete?.let { delete -> IconButton(onClick = { delete(block) }, colors = onImage) { Icon(Icons.Rounded.Delete, contentDescription = strings.deletePicture) } }

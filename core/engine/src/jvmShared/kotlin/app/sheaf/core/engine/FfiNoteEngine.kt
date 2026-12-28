@@ -319,6 +319,9 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
     override fun changeInk(id: BlockId, gone: Collection<String>, put: List<Stroke>): List<String> =
         ffi { doc.changeInk(id.value, gone.toList(), put.map { it.toFfi() }) }
 
+    override fun changeWithInk(id: BlockId, kind: BlockKind, gone: Collection<String>, put: List<Stroke>): List<String> =
+        ffi { doc.changeWithInk(id.value, kind.toFfi(), gone.toList(), put.map { it.toFfi() }) }
+
     override fun addStroke(id: BlockId, stroke: Stroke): String = ffi { doc.addStroke(id.value, stroke.toFfi()) }
 
     override fun eraseStrokes(id: BlockId, strokes: Collection<String>): Int =

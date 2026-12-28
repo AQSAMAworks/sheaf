@@ -61,7 +61,7 @@ internal data class InkWriting(
  * of the screen; all its places are in canvas units, and [bounds] is where strokes may be.
  */
 @Stable
-internal class InkBoard(private val target: InkTarget, private val letters: TextMeasurer, private val bounds: Rect = Whole) {
+internal class InkBoard(private val target: InkTarget, private val letters: TextMeasurer, var bounds: Rect = Whole) {
     /** The strokes as the note has them. */
     var strokes by mutableStateOf(emptyList<Stroke>())
         private set

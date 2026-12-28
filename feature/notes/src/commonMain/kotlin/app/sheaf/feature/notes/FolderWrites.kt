@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
-import androidx.compose.material3.SnackbarDuration
+import app.sheaf.core.designsystem.NoticeKind
+import app.sheaf.core.designsystem.say
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import app.sheaf.core.data.NoteRepository
@@ -35,20 +35,20 @@ internal class FolderWrites(
         if (!folderMoves(folders, id, at)) return@launch
         val from = folderPlaceOf(folders, id) ?: return@launch
         if (!attempt { notes.placeFolder(id, at.parent, at.index) }) {
-            snackbar.showSnackbar(strings.folderMoveFailed, duration = SnackbarDuration.Short)
+            snackbar.say(strings.folderMoveFailed, kind = NoticeKind.Problem)
             return@launch
         }
         if (!undo) return@launch
         val name = folders.first { it.id == id }.name
-        val result = snackbar.showSnackbar(strings.folderMoved(name), actionLabel = strings.undoAction, duration = SnackbarDuration.Short)
-        if (result == SnackbarResult.ActionPerformed && !attempt { notes.placeFolder(id, from.parent, from.index) }) {
-            snackbar.showSnackbar(strings.folderMoveFailed, duration = SnackbarDuration.Short)
+        val result = snackbar.say(strings.folderMoved(name), action = strings.undoAction, kind = NoticeKind.Moved)
+        if (result && !attempt { notes.placeFolder(id, from.parent, from.index) }) {
+            snackbar.say(strings.folderMoveFailed, kind = NoticeKind.Problem)
         }
     }
 
     /** Gives folder [id] a colour and an icon (null for none). */
     fun look(id: FolderId, color: String?, icon: String?) = scope.launch {
-        if (!attempt { notes.setFolderLook(id, color, icon) }) snackbar.showSnackbar(strings.folderLookFailed, duration = SnackbarDuration.Short)
+        if (!attempt { notes.setFolderLook(id, color, icon) }) snackbar.say(strings.folderLookFailed, kind = NoticeKind.Problem)
     }
 
     /** Runs [write]; false if the store refused it. A cancelled scope still cancels. */

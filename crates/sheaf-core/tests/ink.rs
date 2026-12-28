@@ -137,3 +137,26 @@ fn ink_survives_markdown() {
     assert_eq!(shape(&a), shape(&b));
     assert_eq!(b.to_markdown(), written);
 }
+
+#[test]
+fn a_block_and_its_ink_change_in_one_step() {
+    let (note, ids) = note(&["one"]);
+    note.add_ink(ids[0].clone(), stroke("a", &[10, 30]))
+        .unwrap();
+    note.change_with_ink(
+        ids[0].clone(),
+        BlockKind::Heading { level: 1 },
+        vec![],
+        vec![stroke("a", &[50, 60]), stroke("", &[1, 2])],
+    )
+    .unwrap();
+    let now = &note.blocks()[0];
+    assert_eq!(now.kind, BlockKind::Heading { level: 1 });
+    assert_eq!(now.ink[0].points, [50, 60]);
+    assert_eq!(now.ink.len(), 2);
+    note.undo().unwrap();
+    let before = &note.blocks()[0];
+    assert_eq!(before.kind, BlockKind::Paragraph);
+    assert_eq!(before.ink.len(), 1);
+    assert_eq!(before.ink[0].points, [10, 30]);
+}

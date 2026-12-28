@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.material.icons.rounded.Crop
 import app.sheaf.core.designsystem.motion.fadeOut
 import app.sheaf.core.designsystem.motion.fadeIn
 import androidx.compose.animation.AnimatedVisibility
@@ -75,6 +76,7 @@ internal class CoverTools(
     val open: (String) -> Unit,
     val change: (((NoteDetails) -> NoteDetails) -> Unit)?,
     val add: (() -> Unit)?,
+    val edit: ((String) -> Unit)? = null,
     /** Whether the small marks that open its options show now. */
     val marked: () -> Boolean = { true },
 )
@@ -243,6 +245,7 @@ private fun CoverPicture(covers: List<String>, at: Int, tools: CoverTools, look:
                         },
                     )
                 }
+                tools.edit?.let { edit -> item(strings.editPicture, Icons.Rounded.Crop) { edit(hash) } }
                 if (at > 0) item(strings.coverFirst, Icons.Rounded.LooksOne) { change { d -> d.copy(covers = listOf(hash) + (d.covers - hash)) } }
                 if (covers.size > 1) {
                     if (look == CoverLook.Collage) {

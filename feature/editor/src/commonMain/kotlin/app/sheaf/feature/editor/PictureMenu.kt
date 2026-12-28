@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.material.icons.rounded.Restore
 import app.sheaf.core.model.Caret
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -105,6 +106,7 @@ internal fun PictureMenu(block: Block, kind: BlockKind.Image, tools: PictureTool
             HorizontalDivider()
         }
         tools.edit?.let { edit -> item(strings.editPicture, Icons.Rounded.Crop, false) { edit(block) } }
+        if (kind.original.isNotEmpty() && tools.edit != null) item(strings.originalPictureBack, Icons.Rounded.Restore, false) { controller.restorePicture(block.id) }
         item(if (block.text.isBlank()) strings.addCaption else strings.editCaption, Icons.Rounded.Subtitles, false) { tools.caption(block) }
         item(strings.writeBeside, Icons.Rounded.EditNote, false) {
             controller.writeBeside(block.id, if (kind.side == PictureSide.Center) (if (rtl) PictureSide.Right else PictureSide.Left) else kind.side)

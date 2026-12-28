@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.app
 
+import app.sheaf.core.designsystem.NoticeKind
+import app.sheaf.core.designsystem.say
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,6 +59,7 @@ internal class Backups(private val notes: NoteRepository, private val settings: 
     private var opened by mutableStateOf<Backup?>(null)
     private var progress by mutableStateOf<Float?>(null)
     private var said by mutableStateOf<((SheafStrings) -> String)?>(null)
+    private var failed = false
     private var work: Job? = null
 
     /** Asks what to back up, starting at [folder], or at everything. */
@@ -71,10 +74,12 @@ internal class Backups(private val notes: NoteRepository, private val settings: 
             val now = Clock.System.now().toEpochMilliseconds()
             val written = files.save(notes, backupName(folder?.name, now), BackupRequest(folder?.id, lock.available, strings.untitled)) { progress = it } ?: return@run
             if (folder == null) settings.update { it.copy(lastBackup = now) }
+            failed = false
             said = { it.backedUp(written.notes) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            failed = true
             said = { it.backupFailed }
         }
         choosing = null
@@ -87,6 +92,7 @@ internal class Backups(private val notes: NoteRepository, private val settings: 
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            failed = true
             said = { if ((e as? BackupException)?.problem == BackupProblem.Newer) it.newerBackup else it.notABackup }
         }
     }
@@ -95,10 +101,12 @@ internal class Backups(private val notes: NoteRepository, private val settings: 
         progress = 0f
         try {
             val outcome = backup.restore { progress = it }
+            failed = false
             said = { it.restored(outcome.back, outcome.merged, outcome.failed) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            failed = true
             said = { it.notABackup }
         }
         letGo()
@@ -161,8 +169,7 @@ internal class Backups(private val notes: NoteRepository, private val settings: 
             val words = said ?: return@LaunchedEffect
             said = null
             shown.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                snackbar.showSnackbar(words(strings))
+                snackbar.say(words(strings), if (failed) NoticeKind.Problem else NoticeKind.Done)
             }
         }
     }

@@ -21,6 +21,30 @@ interface InkStrings {
     fun inkFill(fill: InkFill): String
     val toFront: String
     val toBack: String
+
+    /** The parts of a picture's editor: cutting it, its light, drawing on it. */
+    fun pictureTab(tab: Int): String
+    val straighten: String
+    val turnPicture: String
+    val flipPicture: String
+    val cropFree: String
+    val cropAsItWas: String
+    val cropFrame: String
+    fun keptPart(width: Int, height: Int): String
+
+    /** Brightness, contrast, colour and warmth, from 0. */
+    fun pictureLight(which: Int): String
+    fun resetTo(what: String): String
+
+    /** The picture as it first came, on a button. */
+    val originalPicture: String
+    val originalPictureBack: String
+    val leavePictureQuestion: String
+    val discardChanges: String
+    val keepEditing: String
+    val pictureNotEditable: String
+    val pictureEditFailed: String
+    val coverEdited: String
 }
 
 object EnglishInkStrings : InkStrings {
@@ -42,6 +66,24 @@ object EnglishInkStrings : InkStrings {
     }
     override val toFront = "Bring to front"
     override val toBack = "Send to back"
+    override fun pictureTab(tab: Int) = listOf("Crop", "Adjust", "Draw")[tab]
+    override val straighten = "Straighten"
+    override val turnPicture = "Turn right"
+    override val flipPicture = "Mirror"
+    override val cropFree = "Free"
+    override val cropAsItWas = "Original"
+    override val cropFrame = "Crop frame"
+    override fun keptPart(width: Int, height: Int) = "$width% of the width, $height% of the height"
+    override fun pictureLight(which: Int) = listOf("Brightness", "Contrast", "Colour", "Warmth")[which]
+    override fun resetTo(what: String) = "Reset: $what"
+    override val originalPicture = "Original"
+    override val originalPictureBack = "Back to the original"
+    override val leavePictureQuestion = "Discard your changes to this picture?"
+    override val discardChanges = "Discard"
+    override val keepEditing = "Keep editing"
+    override val pictureNotEditable = "This picture can't be opened"
+    override val pictureEditFailed = "The changes couldn't be saved"
+    override val coverEdited = "Cover changed"
 }
 
 object ArabicInkStrings : InkStrings {
@@ -63,4 +105,22 @@ object ArabicInkStrings : InkStrings {
     }
     override val toFront = "إلى الأمام"
     override val toBack = "إلى الخلف"
+    override fun pictureTab(tab: Int) = listOf("قص", "ضبط", "رسم")[tab]
+    override val straighten = "تعديل الميل"
+    override val turnPicture = "تدوير لليمين"
+    override val flipPicture = "عكس"
+    override val cropFree = "حر"
+    override val cropAsItWas = "الأصلي"
+    override val cropFrame = "إطار القص"
+    override fun keptPart(width: Int, height: Int) = "$width% من العرض و$height% من الارتفاع"
+    override fun pictureLight(which: Int) = listOf("الإضاءة", "التباين", "الألوان", "الدفء")[which]
+    override fun resetTo(what: String) = "إعادة ضبط: $what"
+    override val originalPicture = "الأصل"
+    override val originalPictureBack = "الرجوع إلى الصورة الأصلية"
+    override val leavePictureQuestion = "تجاهل تعديلاتك على هذه الصورة؟"
+    override val discardChanges = "تجاهل"
+    override val keepEditing = "متابعة التعديل"
+    override val pictureNotEditable = "تعذر فتح هذه الصورة"
+    override val pictureEditFailed = "تعذر حفظ التعديلات"
+    override val coverEdited = "تم تعديل الغلاف"
 }

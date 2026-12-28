@@ -107,6 +107,13 @@ interface SettingsStrings {
     val saveToFolderHint: String
     val saveToAsk: String
     val saveToAskHint: String
+    val fileName: String
+    val fileNaming: String
+
+    /** Each way to name a file and an example, in the order of [app.sheaf.core.model.FileNaming]. */
+    val fileNamings: List<Pair<String, String>>
+    val askFileName: String
+    val askFileNameHint: String
     val saveFolder: String
     val chooseFolder: String
     val importHint: String
@@ -244,6 +251,16 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val saveToFolderHint = "Without asking"
     override val saveToAsk = "Ask every time"
     override val saveToAskHint = "Pick the place and the name for each file"
+    override val fileName = "File name"
+    override val fileNaming = "Name files by"
+    override val fileNamings = listOf(
+        "Title, date and number" to "Trip plan 2026-05-01 02",
+        "Title, date and time" to "Trip plan 2026-05-01 14.32",
+        "Number only" to "Sheaf 0017",
+        "Title only" to "Trip plan",
+    )
+    override val askFileName = "Ask for a name"
+    override val askFileNameHint = "Before each picture or table is saved"
     override val saveFolder = "Folder"
     override val chooseFolder = "Choose a folder"
     override val importHint = "Each file becomes a note"
@@ -393,6 +410,16 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val saveToFolderHint = "دون سؤال"
     override val saveToAsk = "السؤال كل مرة"
     override val saveToAskHint = "تختار المكان والاسم لكل ملف"
+    override val fileName = "اسم الملف"
+    override val fileNaming = "تسمية الملفات"
+    override val fileNamings = listOf(
+        "العنوان والتاريخ ورقم" to "خطة الرحلة \u20662026-05-01 02\u2069",
+        "العنوان والتاريخ والوقت" to "خطة الرحلة \u20662026-05-01 14.32\u2069",
+        "رقم فقط" to "Sheaf 0017",
+        "العنوان فقط" to "خطة الرحلة",
+    )
+    override val askFileName = "السؤال عن الاسم"
+    override val askFileNameHint = "قبل حفظ كل صورة أو جدول"
     override val saveFolder = "المجلد"
     override val chooseFolder = "اختيار مجلد"
     override val importHint = "يصبح كل ملف ملاحظة"

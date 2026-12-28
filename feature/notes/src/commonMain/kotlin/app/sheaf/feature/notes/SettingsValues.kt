@@ -45,6 +45,7 @@ internal val Setting.onOff: OnOff?
         Setting.CheckedToBottom -> OnOff({ it.checkedToBottom }) { copy(checkedToBottom = it) }
         Setting.TodosInLists -> OnOff({ it.todosInLists }) { copy(todosInLists = it) }
         Setting.DoneDates -> OnOff({ it.doneDates }) { copy(doneDates = it) }
+        Setting.AskFileName -> OnOff({ it.askFileName }) { copy(askFileName = it) }
         Setting.Sums -> OnOff({ it.workOutSums }) { copy(workOutSums = it) }
         Setting.ConfirmDelete -> OnOff({ it.confirmDelete }) { copy(confirmDelete = it) }
         else -> experiment?.let { trial -> OnOff({ trial in it.experiments }) { on -> trying(trial, on) } }
@@ -73,6 +74,7 @@ internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekSta
         SaveTo.Ask -> s.saveToAsk
     }
     Setting.SaveFolder -> settings.saveFolder?.let(folderName)
+    Setting.FileNaming -> s.fileNamings[settings.fileNaming.ordinal].first
     Setting.BackupEvery -> rhythmOptions(s).nameOf(settings.backups.every)
     Setting.BackupAt -> timeOfDay(settings.backups.at, s)
     Setting.BackupAfter -> backupAfterName(settings.backups.afterChanges, s)
@@ -149,6 +151,7 @@ internal fun Setting.taken(from: AppSettings, into: AppSettings): AppSettings {
         Setting.WeekStart -> into.copy(weekStart = from.weekStart)
         Setting.TimeFormat -> into.copy(timeFormat = from.timeFormat)
         Setting.SaveTo -> into.copy(saveTo = from.saveTo)
+        Setting.FileNaming -> into.copy(fileNaming = from.fileNaming)
         Setting.GlassKind -> into.copy(glass = from.glass)
         Setting.MotionPace -> into.copy(motionPace = from.motionPace)
         Setting.DockParts -> into.copy(dock = from.dock)
