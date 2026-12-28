@@ -26,7 +26,9 @@ import app.sheaf.core.designsystem.EnglishStrings
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockKind
+import app.sheaf.core.model.GripSide
 import app.sheaf.core.model.NoteId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -130,5 +132,28 @@ class HandleTest {
         onAllNodes(isToggleable() and hasContentDescription("Milk", substring = true)).onFirst().performTouchInput { click(Offset(centerX - 9f, centerY)) }
         settle()
         assertEquals(true, (todos(id).first { it.text == "Milk" }.kind as BlockKind.Todo).checked)
+    }
+
+    /** The grip stands where the line ends, so it is on the left of Arabic whatever language the app is in, or where someone chose. */
+    @Test
+    fun theGripStandsWhereTheLineEnds() {
+        val id = runBlocking { notes.importMarkdown("أكتب بالعربية\n\nand in English") }
+        for ((strings, side) in listOf(EnglishStrings to GripSide.LineEnd, ArabicStrings to GripSide.LineEnd, EnglishStrings to GripSide.Right, ArabicStrings to GripSide.Left)) {
+            runDesktopComposeUiTest(width = 390, height = 800) {
+                setContent { SheafTheme(strings = strings) { NoteEditorScreen(notes, id, onBack = {}, settings = AppSettings(gripSide = side)) } }
+                settle()
+                for ((line, arabic) in listOf("أكتب بالعربية" to true, "and in English" to false)) {
+                    onNode(hasText(line) and hasSetTextAction()).requestFocus()
+                    settle()
+                    val grip = onNodeWithContentDescription(strings.dragToMove).fetchSemanticsNode().boundsInRoot
+                    val right = when (side) {
+                        GripSide.LineEnd -> !arabic
+                        GripSide.Right -> true
+                        GripSide.Left -> false
+                    }
+                    assertEquals(right, grip.center.x > 195f, "$line with $side in ${strings.language}")
+                }
+            }
+        }
     }
 }

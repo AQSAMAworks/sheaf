@@ -363,6 +363,27 @@ impl NoteDoc {
         Ok(erased)
     }
 
+    /// Changes drawing `id` in one undo step: `gone` go, and each of `put` takes the place of the stroke with its id, or
+    /// lies on top of all when there is none or it is among `gone`. Returns the ids of `put`.
+    pub fn change_strokes(
+        &self,
+        id: String,
+        gone: Vec<String>,
+        put: Vec<Stroke>,
+    ) -> Result<Vec<String>, SheafError> {
+        let _turn = self.turn();
+        let list = self.strokes(&id)?;
+        let put = put
+            .into_iter()
+            .map(Stroke::validated)
+            .collect::<Result<Vec<_>, _>>()?;
+        self.new_undo_step()?;
+        let ids = drawing::change(&list, &gone, put)?;
+        self.commit();
+        self.new_undo_step()?;
+        Ok(ids)
+    }
+
     /// Erases every stroke of drawing `id` in one undoable change.
     pub fn clear_drawing(&self, id: String) -> Result<(), SheafError> {
         let _turn = self.turn();
@@ -519,6 +540,15 @@ impl NoteDoc {
             _ => false,
         };
         if goes {
+            // What stands beside a picture stays, in its place.
+            let parent = tree.parent(prev).unwrap_or(TreeParentId::Root);
+            let index = sibling_index(&tree, parent, prev);
+            for (n, child) in children(&tree, TreeParentId::Node(prev))
+                .into_iter()
+                .enumerate()
+            {
+                tree.mov_to(child, parent, index + n)?;
+            }
             tree.delete(prev)?;
             self.commit();
         }
@@ -554,7 +584,13 @@ impl NoteDoc {
     /// The note as Markdown: the title as `# Title`, then its blocks. See `markdown` for the dialect.
     pub fn to_markdown(&self) -> String {
         let _turn = self.turn();
-        crate::markdown::write(self)
+        crate::markdown::write(self, false)
+    }
+
+    /// [`Self::to_markdown`] for reading in another app, without when each to-do was done.
+    pub fn to_shared_markdown(&self) -> String {
+        let _turn = self.turn();
+        crate::markdown::write(self, true)
     }
 
     /// Appends the blocks written in `markdown`. A leading `# Title` becomes the title if the note has none.
@@ -920,7 +956,10 @@ fn continuation(kind: &BlockKind) -> BlockKind {
             start: None,
             goes_on: false,
         },
-        BlockKind::Todo { .. } => BlockKind::Todo { checked: false },
+        BlockKind::Todo { .. } => BlockKind::Todo {
+            checked: false,
+            done_at: None,
+        },
         BlockKind::Quote => BlockKind::Quote,
         _ => BlockKind::Paragraph,
     }

@@ -1,6 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.designsystem.keepSaying
+import app.sheaf.core.data.FileName
+import app.sheaf.core.designsystem.NoticeKind
+import app.sheaf.core.designsystem.say
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import app.sheaf.core.designsystem.EditorBarSheet
+import app.sheaf.core.model.EditorBarLayout
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.ui.graphics.graphicsLayer
@@ -91,7 +104,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -226,6 +238,7 @@ import app.sheaf.core.designsystem.family
  * @param onTrashed the note went to the trash from here (after [onBack]): the app can offer Undo.
  * @param onOpenNote opens another note: one this note links to, or one that links to it. Null leaves such links out.
  * @param fromNote a link in another note led here, so [onBack] goes back to that note.
+ * @param onEditorBar the person put other tools in the bar over the keyboard; [settings] say so from then on.
  * @param onMapKnown the person has read whose map it is and goes on to it; [settings] say so from then on.
  * @param media what the platform brings into a note besides text: pictures, recordings, places.
  * @param onShowOnMap shows where the note lies on the map of the notes; null while there is none.
@@ -252,6 +265,7 @@ fun NoteEditorScreen(
     fromNote: Boolean = false,
     media: NoteMedia = NoteMedia.None,
     onMapKnown: () -> Unit = {},
+    onEditorBar: ((EditorBarLayout) -> Unit)? = null,
     wide: Boolean = false,
     onShowOnMap: (() -> Unit)? = null,
     surroundings: (@Composable () -> Unit)? = null,
@@ -296,7 +310,7 @@ fun NoteEditorScreen(
             }
             EditorScreen(
                 notes, id, holder, onBack, modifier, details.over(settings), settings, startDrawing, onDrawingStarted, folderPicker, onShare, onNew, onDuplicated,
-                onTrashed, onOpenNote, fromNote, media, onMapKnown, wide, onShowOnMap, surroundings,
+                onTrashed, onOpenNote, fromNote, media, onMapKnown, onEditorBar, wide, onShowOnMap, surroundings,
             )
         }
     }
@@ -335,6 +349,7 @@ private fun EditorScreen(
     fromNote: Boolean,
     media: NoteMedia,
     onMapKnown: () -> Unit,
+    onEditorBar: ((EditorBarLayout) -> Unit)?,
     wide: Boolean,
     onShowOnMap: (() -> Unit)?,
     surroundings: (@Composable () -> Unit)?,
@@ -428,7 +443,7 @@ private fun EditorScreen(
                     lost = true
                 }
             }
-            if (lost) launch { snackbar.showSnackbar(strings.notStored) }
+            if (lost) launch { snackbar.say(strings.notStored, kind = NoticeKind.Problem) }
             if (arrived.isEmpty()) return@launch
             use(arrived)
             lendColor()
@@ -438,7 +453,7 @@ private fun EditorScreen(
     holder.player = media.player
     val unstored = holder.unstored
     LaunchedEffect(unstored) {
-        if (unstored != null && snackbar.showSnackbar(said.notStored, said.tryAgain, withDismissAction = true, duration = SnackbarDuration.Indefinite) == SnackbarResult.ActionPerformed) holder.storeAgain()
+        if (unstored != null && snackbar.keepSaying(said.notStored, NoticeKind.Problem, said.tryAgain)) holder.storeAgain()
     }
     val placeTools = remember(media, holder, settings.knowsMap) {
         val maps = media.maps ?: return@remember PlaceTools()
@@ -458,7 +473,7 @@ private fun EditorScreen(
             buildMap {
                 media.choosePictures?.let { put(Attachable.Pictures) { bring(it) } }
                 media.photograph?.let { put(Attachable.Photo) { bring(it) } }
-                media.recorder?.let { put(Attachable.Recording) { holder.record(it) { refused -> snackbar.showSnackbar(if (refused == RecordingStart.Denied) said.microphoneDenied else said.recordingFailed) } } }
+                media.recorder?.let { put(Attachable.Recording) { holder.record(it) { refused -> snackbar.say(if (refused == RecordingStart.Denied) said.microphoneDenied else said.recordingFailed, kind = NoticeKind.Problem) } } }
                 if (media.maps != null) put(Attachable.Place) { holder.placing = Placing(null) }
             },
         )
@@ -489,7 +504,7 @@ private fun EditorScreen(
                 }
             },
             open = { target ->
-                scope.launch { if (notes.summary(target).first() == null) snackbar.showSnackbar(goneMessage) else openNote?.invoke(target) }
+                scope.launch { if (notes.summary(target).first() == null) snackbar.say(goneMessage, kind = NoticeKind.Problem) else openNote?.invoke(target) }
             },
         )
     }
@@ -511,6 +526,7 @@ private fun EditorScreen(
         query = ""
     }
     val fonts = LocalFontFamilyResolver.current
+    val printLetters = remember(fonts) { TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr, cacheSize = 0) }
     val region = androidx.compose.ui.text.intl.Locale.current.region
     val printFolder = folderOf(notes, now?.folder)?.name
     val printFamily = settings.font.family
@@ -528,25 +544,27 @@ private fun EditorScreen(
             attachmentPath = notes::attachmentPath,
             family = printFamily,
             alone = alone != null,
+            doneDates = settings.doneDates,
         )
     }
 
     /** Keeps [file] where the settings say and says where that is, with sharing it a tap away. Whether it was kept. */
-    suspend fun keep(file: ExportedFile): Boolean {
+    suspend fun keep(file: ExportedFile, name: FileName? = null): Boolean {
         val delivery = exportDelivery ?: return false
         val place = when (val kept = delivery.keep(file)) {
             Kept.Cancelled -> return false
             Kept.FolderGone -> {
-                scope.launch { snackbar.showSnackbar(strings.saveFolderGone) }
+                scope.launch { snackbar.say(strings.saveFolderGone, kind = NoticeKind.Problem) }
                 if (!delivery.save(file)) return false
                 null
             }
             is Kept.Saved -> kept.place
         }
+        name?.let { notes.countFile(it) }
         scope.launch {
             val share = strings.share.takeIf { delivery.canShare }
-            val pressed = snackbar.showSnackbar(place?.let(strings::savedTo) ?: strings.exportSaved, actionLabel = share, duration = SnackbarDuration.Short)
-            if (pressed == SnackbarResult.ActionPerformed) delivery.share(file)
+            val pressed = snackbar.say(fileNameRead(file.title + "." + file.extension), NoticeKind.Saved, action = share, detail = place?.let(strings::savedTo) ?: strings.exportSaved)
+            if (pressed) delivery.share(file)
         }
         return true
     }
@@ -559,6 +577,70 @@ private fun EditorScreen(
         return ExportedFile(name, endingOf(type).removePrefix(".").ifEmpty { "bin" }, type, bytes)
     }
 
+    /** The picture of [block] with what is drawn on it, as one picture; null when nothing is. */
+    suspend fun drawnOn(block: Block, attachment: String): ExportedFile? {
+        val path = notes.attachmentPath(attachment) ?: return null
+        val made = withContext(Dispatchers.Default) {
+            val size = pictureSize(path) ?: return@withContext null
+            val ink = inkOnPicture(block, size)
+            if (ink.isEmpty()) null else editedPicture(path, PictureEdit(ink = ink), printLetters)
+        } ?: return null
+        val name = block.text.ifBlank { partTitle(strings, block.kind, holder.controller.value?.content?.value?.title.orEmpty()) }
+        return ExportedFile(name, endingOf(made.second).removePrefix("."), made.second, made.first)
+    }
+
+    /** Opens the picture of [block], in the note or in its [cover], to cut it, turn it and draw on it. */
+    fun editPicture(block: Block, cover: Boolean) {
+        val hash = (block.kind as? BlockKind.Image)?.attachment ?: return
+        hideKeyboard()
+        holder.launch {
+            val size = notes.attachmentPath(hash)?.let { path -> withContext(Dispatchers.Default) { pictureSize(path) } }
+            holder.viewing = null
+            if (size == null) {
+                snackbar.say(strings.pictureNotEditable, kind = NoticeKind.Problem)
+            } else {
+                snackbar.currentSnackbarData?.dismiss()
+                holder.editing = PictureEditing(block.id, hash, cover, size, if (cover) emptyList() else inkOnPicture(block, size))
+            }
+        }
+    }
+
+    /** Puts what was made of a picture in its place. */
+    fun keepPicture(editing: PictureEditing, into: EditorController, paper: Color) {
+        if (editing.saving) return
+        editing.saving = true
+        holder.launch {
+            try {
+                // As it is now: whatever is done meanwhile isn't in the file.
+                val edit = editing.now
+                val ink = editing.inkLeft()
+                val cut = editing.cut()
+                val made = if (editing.cover || edit.shape != editing.begun.shape || edit.look != editing.begun.look) {
+                    val path = notes.attachmentPath(editing.attachment) ?: throw IllegalStateException("the picture isn't here")
+                    // A cover has no ink of its own: what is drawn on it becomes part of it.
+                    val file = withContext(Dispatchers.Default) { editedPicture(path, edit, printLetters.takeIf { editing.cover }, paper) } ?: throw IllegalStateException("the picture can't be read")
+                    notes.putAttachment(file.first, file.second)
+                } else {
+                    null
+                }
+                holder.editing = null
+                if (!editing.cover) {
+                    into.editPicture(editing.block, made, ink, editing.begun.ink.mapTo(HashSet()) { it.id }, cut)
+                } else if (made != null && made != editing.attachment) {
+                    fun swap(from: String, to: String) = into.changeDetails { d -> d.copy(covers = d.covers.map { if (it == from) to else it }.distinct()) }
+                    swap(editing.attachment, made)
+                    if (snackbar.say(strings.coverEdited, action = strings.undoAction)) swap(made, editing.attachment)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Out of memory included: a picture too large to make again says so and stays as it was.
+                editing.saving = false
+                snackbar.say(strings.pictureEditFailed, kind = NoticeKind.Problem)
+            }
+        }
+    }
+
     fun deliver(alone: Block?, format: ExportFormat, share: Boolean) {
         val delivery = exportDelivery ?: return
         scope.launch {
@@ -568,13 +650,21 @@ private fun EditorScreen(
                     is BlockKind.Audio -> kind.attachment
                     else -> null
                 }
-                val file = (if (kept != null) original(alone!!, kept) else made(alone, format)) ?: throw IllegalStateException("the file isn't here")
-                if (share) delivery.share(file) else keep(file)
+                val file = (if (kept != null) alone!!.takeIf { it.ink.isNotEmpty() && it.kind is BlockKind.Image }?.let { drawnOn(it, kept) } ?: original(alone, kept) else made(alone, format)) ?: throw IllegalStateException("the file isn't here")
+                val name = notes.nameFile(settings.fileNaming, file.title)
+                if (share) {
+                    delivery.share(file.named(name.name))
+                    notes.countFile(name)
+                } else if (settings.askFileName && settings.saveTo != SaveTo.Ask) {
+                    holder.naming = NamingFile(file, name)
+                } else {
+                    keep(file.named(name.name), name)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
                 // Out of memory included: what is too big to draw says so rather than closing the app.
-                snackbar.showSnackbar(strings.savePartFailed)
+                snackbar.say(strings.savePartFailed, kind = NoticeKind.Problem)
             }
         }
     }
@@ -677,8 +767,8 @@ private fun EditorScreen(
     val bars = rememberBarHiding(cover)
     val listState = rememberLazyListState()
     if (editor != null) {
-        val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        bars.Follow(editor, listState, needed = keyboardUp || panelOpen || findOpen || inking || holder.recorder != null, enabled = under && settings.hideBars)
+        val keyboardUp = LocalKeyboardUp.current ?: (WindowInsets.ime.getBottom(LocalDensity.current) > 0)
+        bars.Follow(editor, listState, needed = panelOpen || findOpen || inking || holder.recorder != null, enabled = under && settings.hideBars, writing = keyboardUp)
     }
     Box(
         modifier
@@ -692,7 +782,7 @@ private fun EditorScreen(
         // The Scaffold sizes the box, as it sized the screen before; the canvas matches it.
         modifier = Modifier
             // Under the open canvas the note is out of sight, so out of a screen reader's way too.
-            .then(if (drawingId != null) Modifier.clearAndSetSemantics {} else Modifier)
+            .then(if (drawingId != null || holder.editing != null) Modifier.clearAndSetSemantics {} else Modifier)
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .onPreviewKeyEvent(::shortcut),
         topBar = {
@@ -831,6 +921,21 @@ private fun EditorScreen(
                         .graphicsLayer { alpha = bars.gone }
                         .background(SheafTheme.extras.paper.copy(alpha = .92f)),
                 )
+                // While someone writes, what is left of the bar: a tap there brings it back.
+                if (bars.writing) {
+                    val away by remember { derivedStateOf { bars.gone > .5f } }
+                    Box(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                            .size(width = 96.dp, height = 28.dp)
+                            .graphicsLayer { alpha = ((bars.gone - .5f) * 2f).coerceIn(0f, 1f) }
+                            .then(if (away) Modifier.keepsTextFocus().clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = strings.showTopBar, role = Role.Button) { scope.launch { bars.settle(0f) } } else Modifier),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Box(Modifier.padding(top = 5.dp).size(width = 36.dp, height = 5.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f), CircleShape))
+                    }
+                }
             }
             }
             }
@@ -878,8 +983,8 @@ private fun EditorScreen(
                                         .then(if (under) Modifier.nestedScroll(bars) else Modifier),
                                 ) {
                                     val side = maxOf(20.dp, (maxWidth - 720.dp) / 2)
-                                    // A phone's end margin has room for a line's handle.
-                                    val sideEnd = if (wide || readOnly) side else maxOf(side, 34.dp)
+                                    // A phone's margins have room for a line's grip, at either end of it.
+                                    val margin = if (wide || readOnly) side else maxOf(side, GripMargin)
                                     CompositionLocalProvider(LocalPageFloor provides { if (pageFloor == Int.MAX_VALUE) pageFloor else pageFloor - cover.bottom }) {
                                         NoteEditor(
                                             controller = editor,
@@ -887,7 +992,7 @@ private fun EditorScreen(
                                             settings = settings,
                                             listState = listState,
                                             // The floating toolbar covers the page's foot: keep the last line clear of it.
-                                            contentPadding = PaddingValues(start = side, end = sideEnd, bottom = if (floating) FloatingToolbarRoom else 24.dp),
+                                            contentPadding = PaddingValues(start = margin, end = margin, bottom = if (floating) FloatingToolbarRoom else 24.dp),
                                             opening = if (now.details.covers.isEmpty()) null else ({
                                                 val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
                                                 CoverPictures(
@@ -899,6 +1004,8 @@ private fun EditorScreen(
                                                         open = { holder.viewing = Viewing(coverId(it), cover = true) },
                                                         change = if (readOnly) null else editor::changeDetails,
                                                         add = addCover,
+                                                        edit = if (readOnly) null else ({ editPicture(coverBlocks(listOf(it)).single(), cover = true) }),
+                                                        marked = { !under || bars.gone < .5f },
                                                     ),
                                                     most = minOf(tall * .5f, 420.dp),
                                                 )
@@ -922,7 +1029,10 @@ private fun EditorScreen(
                                             attachmentPath = notes::attachmentPath,
                                             arrivedFiles = arrivedFiles,
                                             onOpenImage = { holder.viewing = Viewing(it.id) },
-                                            onCaption = { holder.viewing = Viewing(it.id, captioning = true) },
+                                            onCaption = { holder.captioning = it.id },
+                                            onEditImage = { editPicture(it, cover = false) },
+                                            // They go with the bars as someone reads on.
+                                            marked = { !under || bars.gone < .5f },
                                             readOnly = readOnly,
                                             inking = inking,
                                             goTo = goTo,
@@ -962,6 +1072,8 @@ private fun EditorScreen(
                                             onNew = onNew,
                                             compactPanel = compactPanel,
                                             panelMaxHeight = panelMaxHeight,
+                                            bar = settings.editorBar,
+                                            onCustomise = onEditorBar?.let { { holder.customising = true } },
                                         )
                                     }
                                 }
@@ -974,7 +1086,7 @@ private fun EditorScreen(
                                             .align(Alignment.BottomCenter)
                                             .fillMaxWidth()
                                             .onSizeChanged { cover.bottom = it.height }
-                                            .graphicsLayer { translationY = bars.away(size.height) }
+                                            .graphicsLayer { translationY = bars.footAway(size.height) }
                                             .then(if (glass || readOnly) Modifier else Modifier.background(Brush.verticalGradient(0f to paper.copy(alpha = 0f), .22f to paper, 1f to paper))),
                                     ) {
                                         if (!readOnly) GlassEdge(SheafTheme.extras.paper, bottom = true)
@@ -1006,6 +1118,8 @@ private fun EditorScreen(
                                     panelMaxHeight = panelMaxHeight - FloatingToolbarRoom,
                                     scrollBehavior = toolbarScroll,
                                     bottomMargin = FloatingToolbarMargin,
+                                    bar = settings.editorBar,
+                                    onCustomise = onEditorBar?.let { { holder.customising = true } },
                                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarMargin),
                                 )
                             }
@@ -1044,9 +1158,31 @@ private fun EditorScreen(
             CompositionLocalProvider(LocalBlockExport provides blockExport) { DrawingCanvasScreen(editor, shown, onClose = { editor.closeDrawing() }) }
         }
     }
-    if (drawingId != null && editor != null) {
-        EditorBackHandler(enabled = true) { editor.closeDrawing() }
+    val editingPicture = holder.editing?.takeIf { !readOnly }
+    var lastEditing by remember(id) { mutableStateOf(editingPicture) }
+    if (editingPicture != null) lastEditing = editingPicture
+    AnimatedVisibility(
+        visible = editingPicture != null,
+        enter = fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = .92f),
+        exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec(), targetScale = .96f),
+        modifier = Modifier.matchParentSize(),
+    ) {
+        val shown = lastEditing
+        if (editor != null && shown != null) {
+            val paper = SheafTheme.extras.paper
+            val first = (editor.block(shown.block)?.kind as? BlockKind.Image)?.original.orEmpty()
+            PictureEditorScreen(
+                shown, notes::attachmentPath,
+                onDone = { keepPicture(shown, editor, paper) },
+                onClose = { holder.editing = null },
+                onOriginal = if (shown.cover || first.isEmpty()) null else ({
+                    editor.restorePicture(shown.block)
+                    holder.editing = null
+                }),
+            )
+        }
     }
+    val overAll = drawingId != null || editingPicture != null
     // Over the canvas too, as a drawing is saved from there; and above the toolbar and the keyboard, which would hide it.
     val overTools = with(LocalDensity.current) { (screenFloor - pageFloor).coerceAtLeast(0).toDp() }
     SheafSnackbarHost(
@@ -1054,8 +1190,8 @@ private fun EditorScreen(
         Modifier
             .align(Alignment.BottomCenter)
             // Under glass the page goes on beneath the tools. Read as it is placed, so a panel growing recomposes nothing.
-            .offset { IntOffset(0, if (drawingId == null) -(cover.bottom * (1f - bars.gone)).roundToInt() else 0) }
-            .padding(bottom = maxOf(overTools + if (wide && !readOnly) FloatingToolbarRoom else 0.dp, if (drawingId != null) CanvasToolsRoom else 0.dp)),
+            .offset { IntOffset(0, if (!overAll) -(cover.bottom * (1f - bars.footGone)).roundToInt() else 0) }
+            .padding(bottom = maxOf(overTools + if (wide && !readOnly) FloatingToolbarRoom else 0.dp, if (overAll) CanvasToolsRoom else 0.dp)),
     )
     // While something from outside is held over the note: a frame around it and a word on what a drop does.
     AnimatedVisibility(
@@ -1084,6 +1220,8 @@ private fun EditorScreen(
     }
     }
 
+    holder.captioning?.let { asked -> if (editor != null && !readOnly) CaptionSheet(editor, asked, notes::attachmentPath, onDismiss = { holder.captioning = null }) }
+    if (holder.customising && onEditorBar != null) EditorBarSheet(settings.editorBar, onChange = onEditorBar, onDismiss = { holder.customising = false })
     val open = controller
     if (picking && folderPicker != null && open != null && !readOnly) {
         folderPicker(
@@ -1095,13 +1233,33 @@ private fun EditorScreen(
             { picking = false },
         )
     }
+    holder.naming?.let { asked ->
+        FileNameDialog(
+            asked,
+            onSave = { chosen ->
+                holder.naming = null
+                scope.launch {
+                    try {
+                        keep(asked.file.named(chosen), asked.name.takeIf { it.name == chosen })
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        snackbar.say(strings.savePartFailed, kind = NoticeKind.Problem)
+                    }
+                }
+            },
+            onDismiss = { holder.naming = null },
+        )
+    }
     if (exporting && open != null && known && exportDelivery != null) {
         ExportSheet(
             delivery = exportDelivery,
-            keep = { keep(it) },
+            keep = { file, name -> keep(file, name) },
+            suggest = { notes.nameFile(settings.fileNaming, open.content.value.title.ifBlank { strings.untitled }) },
+            onNamed = { notes.countFile(it) },
             asks = settings.saveTo == SaveTo.Ask,
             export = { format -> made(null, format) },
-            onResult = { message -> scope.launch { snackbar.showSnackbar(message) } },
+            onResult = { message, failed -> scope.launch { snackbar.say(message, if (failed) NoticeKind.Problem else NoticeKind.Saved) } },
             onDismiss = { exporting = false },
             onShareText = onShare?.let { share -> { share(open.content.value.title, open.markdown()) } },
         )
@@ -1123,12 +1281,12 @@ private fun EditorScreen(
                     } else {
                         scope.launch {
                             when {
-                                !lock.available -> snackbar.showSnackbar(strings.lockNeedsScreenLock)
+                                !lock.available -> snackbar.say(strings.lockNeedsScreenLock, kind = NoticeKind.Problem)
                                 // Passed once now, so a note is never locked by an unlock that doesn't work.
                                 lock.unlock(strings.lockNote) -> {
                                     holder.unlocked = true
                                     open.changeDetails { it.copy(locked = true) }
-                                    snackbar.showSnackbar(strings.lockedNow, duration = SnackbarDuration.Long)
+                                    snackbar.say(strings.lockedNow, duration = SnackbarDuration.Long, kind = NoticeKind.Locked)
                                 }
                             }
                         }
@@ -1156,7 +1314,7 @@ private fun EditorScreen(
                 }.takeIf { !readOnly },
                 copyMarkdown = {
                     copy(open.markdown())
-                    scope.launch { snackbar.showSnackbar(strings.copied) }
+                    scope.launch { snackbar.say(strings.copied, kind = NoticeKind.Copied) }
                 },
                 clearInk = { clearingInk = true }.takeIf { !readOnly && now.blocks.any { it.ink.isNotEmpty() } },
                 trash = {
@@ -1203,11 +1361,11 @@ private fun EditorScreen(
             onPick = { at ->
                 reminding = false
                 if (at != null && at <= Clock.System.now().toEpochMilliseconds()) {
-                    scope.launch { snackbar.showSnackbar(strings.remindPast) }
+                    scope.launch { snackbar.say(strings.remindPast, kind = NoticeKind.Problem) }
                 } else {
                     open.changeDetails { it.copy(remindAt = at) }
                     scope.launch {
-                        if (at != null) snackbar.showSnackbar(if (reminders?.allow() == true) strings.reminderAt(strings.noteDayLabel(at)) else strings.remindersOff)
+                        if (at != null) snackbar.say(if (reminders?.allow() == true) strings.reminderAt(strings.noteDayLabel(at)) else strings.remindersOff, kind = NoticeKind.Reminder)
                     }
                 }
             },
@@ -1295,18 +1453,17 @@ private fun EditorScreen(
                         snackbar.currentSnackbarData?.dismiss()
                         open.rename(block.id, words)
                     }),
+                    edit = if (readOnly) null else ({ editPicture(it, asked.cover) }),
                     delete = if (readOnly) null else ({
                         val hash = (it.kind as BlockKind.Image).attachment
                         if (asked.cover) open.changeDetails { d -> d.copy(covers = d.covers - hash) } else open.delete(it.id)
                         scope.launch {
-                            snackbar.currentSnackbarData?.dismiss()
-                            if (snackbar.showSnackbar(strings.pictureDeleted, strings.undoAction, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) open.undo()
+                            if (snackbar.say(strings.pictureDeleted, action = strings.undoAction, kind = NoticeKind.Trashed)) open.undo()
                         }
                     }),
                     save = blockExport?.let { export -> { export.save(it, ExportFormat.Image) } },
                     share = blockExport?.takeIf { it.canShare }?.let { export -> { export.share(it, ExportFormat.Image) } },
                 ),
-                captioning = asked.captioning,
                 messages = snackbar,
                 onDismiss = { holder.viewing = null },
             )

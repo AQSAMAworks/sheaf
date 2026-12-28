@@ -69,7 +69,7 @@ class FolderOrganisationTest {
         assertEquals(2, notes.counts.first().pinned)
         notes.moveNotes(listOf(a, b), null)
         assertEquals(2, notes.counts.first().unfiled)
-        assertEquals("# One\n\n# Two", notes.exportMarkdown(listOf(a, b)).trim().replace(Regex("\n{3,}"), "\n\n"))
+        assertEquals("# One\n\n# Two", notes.shareMarkdown(listOf(a, b)).trim().replace(Regex("\n{3,}"), "\n\n"))
     }
 
     @Test

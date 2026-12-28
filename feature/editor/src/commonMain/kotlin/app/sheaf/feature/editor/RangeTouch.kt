@@ -103,6 +103,9 @@ internal class RangeTouch(private val controller: EditorController, private val 
     /** The line the keyboard moved the selection's end to, to bring into view. */
     var reveal by mutableStateOf<BlockId?>(null)
 
+    /** The grips that move lines, where they show; a touch there is their own. */
+    val grips = HashMap<BlockId, LayoutCoordinates>()
+
     /** Where the bar with Cut and Copy is; a tap there is its own. */
     var bar = Rect.Zero
 
@@ -148,10 +151,34 @@ internal class RangeTouch(private val controller: EditorController, private val 
         }
     }
 
+    /** Where the words of [id] are in the note's box; null when they aren't on screen. */
+    /** The lines beside pictures as they lie in the page, each with the margins it reaches into on its left and right. */
+    val besides = HashMap<BlockId, Triple<LayoutCoordinates, Float, Float>>()
+
+    /** From where to where a line beside a picture goes, and its top, in the note's box. */
+    fun besideAt(id: BlockId): Rect? {
+        val (at, left, right) = besides[id]?.takeIf { it.first.isAttached } ?: return null
+        val box = root?.takeIf { it.isAttached }?.localBoundingBoxOf(at, clipBounds = false) ?: return null
+        return Rect(box.left + left, box.top, box.right - right, box.bottom)
+    }
+
+    fun placeOf(id: BlockId): Rect? {
+        val place = fields[id]?.at?.takeIf { it.isAttached } ?: return null
+        return root?.takeIf { it.isAttached }?.localBoundingBoxOf(place, clipBounds = false)
+    }
+
+    /** The line of [this] row that is at [at] when it is one of those beside a picture; the row itself otherwise. */
+    private fun Row.lineAt(at: Offset): Row {
+        val lines = page.beside.mapNotNull { b -> placeOf(b.id)?.let { Row(page, b.now(), it.top, it.bottom) to it } }
+        val words = lines.firstOrNull()?.second ?: return this
+        if (at.x < words.left - WORDS_REACH || at.x > words.right + WORDS_REACH) return this
+        return (lines.lastOrNull { it.second.top <= at.y } ?: lines.first()).first
+    }
+
     /** The place in the note nearest [at]. */
     fun caretAt(at: Offset): Caret? {
         val rows = rows()
-        val row = rows.firstOrNull { at.y < it.bottom } ?: rows.lastOrNull() ?: return null
+        val row = (rows.firstOrNull { at.y < it.bottom } ?: rows.lastOrNull() ?: return null).lineAt(at)
         val block = row.block
         if (!block.kind.hasText) return if (at.y < (row.top + row.bottom) / 2) Caret(block.id, 0) else Caret(row.page.blocks.last().id, 1)
         if (at.y < row.top) return Caret(block.id, 0)
@@ -374,6 +401,8 @@ internal class RangeTouch(private val controller: EditorController, private val 
     suspend fun AwaitPointerEventScope.gesture(haptics: HapticFeedback) {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         if (bar.contains(down.position)) return
+        val page = root?.takeIf { it.isAttached }
+        if (page != null && grips.values.any { it.isAttached && page.localBoundingBoxOf(it, clipBounds = false).contains(down.position) }) return
         val mouse = down.type == PointerType.Mouse
         if (!mouse) {
             val end = handleAt(down.position, HandleRadius.toPx(), HandleReach.toPx())
@@ -388,7 +417,7 @@ internal class RangeTouch(private val controller: EditorController, private val 
             return
         }
         val before = controller.selection.value
-        val row = rows().firstOrNull { down.position.y in it.top..it.bottom && it.block.kind.hasText }
+        val row = rows().firstOrNull { down.position.y in it.top..it.bottom }?.lineAt(down.position)?.takeIf { it.block.kind.hasText }
         val slop = if (mouse) 0f else viewConfiguration.touchSlop
         var moved = false
         var first: Selection? = null
@@ -500,6 +529,9 @@ private val Styles = mapOf(Key.B to TextStyle.Bold, Key.I to TextStyle.Italic, K
 /** The size of a selection handle's round part, as Android's own. */
 internal val HandleRadius: Dp = 11.dp
 
+/** How far to the side of the words beside a picture a finger is still in them, in pixels. */
+private const val WORDS_REACH = 24f
+
 /** How far from a handle's middle a finger still takes it. */
 private val HandleReach: Dp = 26.dp
 
@@ -544,6 +576,21 @@ private fun DrawScope.drawHandle(layout: TextLayoutResult, offset: Int, atEnd: B
     translate(if (left) at.left - 2 * r else at.left, at.bottom) {
         drawCircle(color, r, Offset(r, r))
         drawRect(color, Offset(if (left) r else 0f, 0f), Size(r, r))
+    }
+}
+
+/** The handles of a selection that begins or ends at a picture, a table or anything else without words. */
+internal fun Modifier.wholeHandles(start: Boolean, end: Boolean, color: Color): Modifier = drawWithContent {
+    drawContent()
+    val r = HandleRadius.toPx()
+    val middle = size.width / 2
+    if (start) translate(middle - 2 * r, 0f) {
+        drawCircle(color, r, Offset(r, r))
+        drawRect(color, Offset(r, 0f), Size(r, r))
+    }
+    if (end) translate(middle, size.height) {
+        drawCircle(color, r, Offset(r, r))
+        drawRect(color, Offset.Zero, Size(r, r))
     }
 }
 

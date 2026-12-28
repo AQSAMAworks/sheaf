@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.ui.test.performTextReplacement
+import app.sheaf.core.model.FileNaming
+import app.sheaf.core.model.AppSettings
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -54,13 +57,13 @@ class TableSaveTest {
         }
     }
 
-    private fun run(markdown: String, glass: GlassLook? = null, block: ComposeUiTest.(Folder) -> Unit) {
+    private fun run(markdown: String, glass: GlassLook? = null, settings: AppSettings = AppSettings(), block: ComposeUiTest.(Folder) -> Unit) {
         val id = runBlocking { notes.importMarkdown(markdown) }
         val folder = Folder()
         runDesktopComposeUiTest(width = 390, height = 800) {
             setContent {
                 CompositionLocalProvider(LocalExportDelivery provides folder) {
-                    SheafTheme(strings = s, glass = glass) { GlassWindow { NoteEditorScreen(notes, id, onBack = {}, media = TestMedia) } }
+                    SheafTheme(strings = s, glass = glass) { GlassWindow { NoteEditorScreen(notes, id, onBack = {}, media = TestMedia, settings = settings) } }
                 }
             }
             settleUi()
@@ -89,10 +92,32 @@ class TableSaveTest {
         waitUntil(timeoutMillis = 20_000) { folder.kept.isNotEmpty() }
         settleUi()
         assertEquals(1, folder.kept.size)
+        assertTrue(Regex("Trip, table \\d{4}-\\d\\d-\\d\\d 01").matches(folder.kept.single().title), folder.kept.single().title)
         onNode(isFocused() and hasSetTextAction()).assertIsFocused()
         val message = onNodeWithText(s.savedTo("Pictures")).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val tools = onNode(hasText(s.tableRow) and hasClickAction()).fetchSemanticsNode().boundsInRoot
         assertTrue(message.bottom <= tools.top, "$message is over the toolbar at $tools")
+    }
+
+    @Test
+    fun aNameIsAskedForWhenTheSettingsSaySo() = run("# Trip\n\n| Item | Cost |\n| --- | --- |\n| Fuel | 45 |\n", settings = AppSettings(askFileName = true, fileNaming = FileNaming.Counted)) { folder ->
+        fun save() {
+            onAllNodes(hasContentDescription(s.savePart) and hasClickAction())[0].performClick()
+            settleUi()
+            onNodeWithText(s.saveAsPicture).performClick()
+            waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText(s.fileName)).fetchSemanticsNodes().isNotEmpty() }
+            settleUi()
+        }
+        save()
+        onNode(hasText("Sheaf 0001") and hasSetTextAction()).performTextReplacement("Costs")
+        onNodeWithText(s.saveNote).performClick()
+        waitUntil(timeoutMillis = 5_000) { folder.kept.size == 1 }
+        // The number wasn't used, so the next file still has it.
+        save()
+        onNode(hasText("Sheaf 0001") and hasSetTextAction()).assertExists()
+        onNodeWithText(s.saveNote).performClick()
+        waitUntil(timeoutMillis = 5_000) { folder.kept.size == 2 }
+        assertEquals(listOf("Costs", "Sheaf 0001"), folder.kept.map { it.title })
     }
 
     @Test

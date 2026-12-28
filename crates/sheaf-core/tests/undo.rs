@@ -85,7 +85,15 @@ fn undo_leaves_changes_from_other_copies_alone() {
     // They retitle the note and add a line; I add a word. Then their changes reach me.
     theirs.set_title("Their title".into()).unwrap();
     theirs
-        .insert_block(None, 1, BlockKind::Todo { checked: false }, "theirs".into())
+        .insert_block(
+            None,
+            1,
+            BlockKind::Todo {
+                checked: false,
+                done_at: None,
+            },
+            "theirs".into(),
+        )
         .unwrap();
     mine.insert_text(block.clone(), 6, " mine".into()).unwrap();
     mine.import(theirs.export_updates(mine.version()).unwrap())

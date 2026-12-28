@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.designsystem.doneLine
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -30,6 +31,8 @@ enum class ExportFormat(val extension: String, val mimeType: String) {
 /** An exported note, or a file it holds: [bytes], named after [title] by whoever delivers it. */
 class ExportedFile(val title: String, val extension: String, val mimeType: String, val bytes: ByteArray) {
     constructor(title: String, format: ExportFormat, bytes: ByteArray) : this(title, format.extension, format.mimeType, bytes)
+
+    fun named(title: String) = ExportedFile(title, extension, mimeType, bytes)
 }
 
 /**
@@ -80,6 +83,12 @@ internal expect fun pdfSink(width: Float, height: Float): PdfSink
 
 internal expect fun ImageBitmap.encodePng(): ByteArray
 
+/** As a photo is kept: a little is lost, nothing that is seen. */
+internal expect fun ImageBitmap.encodeJpeg(): ByteArray
+
+/** Whether the picture of the file [path] is a photo, with nothing clear in it and no sharp edges to keep. */
+internal expect fun isPhoto(path: String): Boolean
+
 /** The width and height in pixels of the picture in the file at [path], read without decoding it; null when it can't be read. */
 internal expect fun pictureSize(path: String): IntSize?
 
@@ -90,7 +99,7 @@ internal expect fun decodePicture(bytes: ByteArray): ImageBitmap?
  * The picture in the file at [path], scaled to fit within [maxWidth] by [maxHeight] pixels (never enlarged), in
  * 16-bit colour where the platform allows it and the picture has no transparency; null when it can't be read.
  */
-internal expect fun loadPicture(path: String, maxWidth: Int, maxHeight: Int): ImageBitmap?
+internal expect fun loadPicture(path: String, maxWidth: Int, maxHeight: Int, exact: Boolean = false): ImageBitmap?
 
 /**
  * [read]'s picture, or null when the file can't be read as one, which prints as a frame. Running out of memory is
@@ -143,6 +152,8 @@ internal suspend fun exportNote(
     family: FontFamily? = null,
     alone: Boolean = false,
     covers: List<String> = emptyList(),
+    /** Whether a ticked to-do says when it was done. */
+    doneDates: Boolean = false,
 ): ExportedFile = withContext(Dispatchers.Default) {
     // Only each picture's size is read now; it is decoded when its page is drawn, at the size it prints.
     val pictures = HashMap<String, PrintPicture>()
@@ -157,7 +168,7 @@ internal suspend fun exportNote(
         val size = pictureSize(path) ?: continue
         pictures[hash] = PrintPicture(size.width, size.height) { w, h -> loadPicture(path, w, h) }
     }
-    val note = PrintNote(if (alone) "" else title, blocks, meta.takeUnless { alone }, strings.rightToLeft, pictures, family, covers = covers) { if (it is BlockKind.Place) strings.place else strings.recording }
+    val note = PrintNote(if (alone) "" else title, blocks, meta.takeUnless { alone }, strings.rightToLeft, pictures, family, covers = covers, doneLine = { if (doneDates) strings.doneLine(it) else null }) { if (it is BlockKind.Place) strings.place else strings.recording }
     val measurer = TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr, cacheSize = 0)
     val bytes = when (format) {
         ExportFormat.Pdf -> {

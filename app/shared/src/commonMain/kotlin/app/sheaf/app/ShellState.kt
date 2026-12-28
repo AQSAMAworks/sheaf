@@ -227,15 +227,27 @@ fun listPaneWidth(window: ShellLayout, width: Dp): Dp? = when (window) {
 fun modalDrawerWidth(width: Dp): Dp = minOf(360.dp, width - 56.dp)
 
 /** What Back does first. Each step happens alone; the next press goes on to the next one. */
-enum class BackStep { CloseMenu, ClearSelection, CloseSearch, CloseDrawer, CloseOverMap, Navigate, None }
+enum class BackStep { CloseMenu, ClearSelection, CloseSearch, CloseDrawer, CloseOverMap, ForgetOnMap, Navigate, None }
 
-/** [menuOpen] is the new-note button's menu; [overMap] says the map's own search or options are open, and in sight. */
-fun backStep(drawerOpen: Boolean, selecting: Boolean, searching: Boolean, route: ShellRoute, menuOpen: Boolean = false, overMap: Boolean = false): BackStep = when {
+/**
+ * [menuOpen] is the new-note button's menu; [overMap] says the map's own search or options are open, and in sight;
+ * [chosenOnMap] that the card of a note is, which goes before the map does.
+ */
+fun backStep(
+    drawerOpen: Boolean,
+    selecting: Boolean,
+    searching: Boolean,
+    route: ShellRoute,
+    menuOpen: Boolean = false,
+    overMap: Boolean = false,
+    chosenOnMap: Boolean = false,
+): BackStep = when {
     drawerOpen -> BackStep.CloseDrawer
     menuOpen -> BackStep.CloseMenu
     overMap -> BackStep.CloseOverMap
     selecting -> BackStep.ClearSelection
     searching && route.detail == null -> BackStep.CloseSearch
+    chosenOnMap && route.map && route.detail == null -> BackStep.ForgetOnMap
     route.back() != null -> BackStep.Navigate
     searching -> BackStep.CloseSearch
     else -> BackStep.None

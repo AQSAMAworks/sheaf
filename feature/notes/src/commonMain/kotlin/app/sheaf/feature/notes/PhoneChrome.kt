@@ -145,7 +145,7 @@ internal fun DockItem.title(strings: SheafStrings): String = when (this) {
     DockItem.Calendar -> strings.calendar
     DockItem.Pinned -> strings.pinnedSection
     DockItem.Pictures -> strings.picturesView
-    DockItem.Unfiled -> strings.notInFolder
+    DockItem.Unfiled -> strings.noFolder
     DockItem.Search -> strings.search
     DockItem.Map -> strings.noteMap
 }

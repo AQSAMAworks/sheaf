@@ -45,12 +45,15 @@ they report changes and redraw from the engine. The README has the full picture.
   `MapSource`; `OpenStreetMap` (`:core:sync`) keeps to the rules of the volunteers who run them (says which app asks, keeps
   what it was given, searches only when asked, one name a second), so keep those when changing it. Tests and captures use
   `SampleMedia.kt`, never the real map.
+- A changed picture (`PictureEdit.kt`) is a new attachment beside its original; what is drawn on it stays ink, and the block's `cut` takes that ink back to the original. A saved file is named by
+  `NoteRepository.nameFile`, whose number is used up by `countFile` only once the file is there.
 - The phone's dock is `AppSettings.dock` (`DockLayout`): its places, their order and at most five; Notes always stays. A new
   place is an entry of `DockItem` with its words, icon and card in `PhoneChrome.kt`.
 - The map of the notes (`Experiment.NoteMap`, `:feature:notes` `map/`): `NoteMap` is what lies on it, `MapLayout` where (tested with
   numbers; a note that has a place keeps it), `NoteMapState` how it is looked at, and `MapPicture` draws all of it in one node, so
   no sheet is a composable but the one a page comes out of. What it knows of links and what it suggests comes from `map.rs`. A
-  locked note shows its name there and nothing else. What takes two fingers for itself inside a note says so with `keepsPinch`.
+  locked note shows its name there and nothing else. Its `islands` are the folders and one land for the notes in none; the
+  neighbourhoods of that land are among its `parts`, which sheets, names and threads go by. What takes two fingers for itself inside a note says so with `keepsPinch`.
 - What belongs to this device alone and is no `AppSettings` field (the order of notes someone arranged, `NoteOrder`) is a
   setting of the store, never part of a note.
 - A setting is one entry of `Setting` (`SettingsCatalog.kt`); its switch or value (`SettingsValues.kt`) serves its page, the
@@ -85,6 +88,7 @@ they report changes and redraw from the engine. The README has the full picture.
   What scrolls gets `Modifier.elastic()` and what is pressed `Modifier.squish()`, before its clickable.
   Everything moves at one pace (`PACE`, or the share of it chosen on the Developer page): take `tween`, `spring`, `fadeIn`, `animateFloatAsState` and the like from
   `app.sheaf.core.designsystem.motion`, not from Compose, and write Material's own times.
+  Say what just happened with `snackbar.say(words, NoticeKind…)` (`SheafSnackbar.kt`), never with Material's snackbar; what must stay until it is answered with `keepSaying`.
   Vibrate through the helpers in `Haptics.kt`, by meaning; put what is drawn on a selected fill inside `SelectedInk`.
   Liquid glass is an experiment (`Experiment.LiquidGlass`), off by default, and its settings stay on the Experimental page
   until the owner approves otherwise in words: they don't like it yet. Make what floats over a page with `GlassSurface` or

@@ -39,6 +39,7 @@ kotlin {
             // Lucide stays only until the editor has moved to Material icons; nothing in this module uses it.
             api(libs.compose.material.icons.extended)
             implementation(libs.compose.components.resources)
+            implementation(libs.kotlinx.datetime)
             implementation(libs.materialkolor)
             implementation(libs.backdrop)
             implementation(libs.compose.ui.tooling.preview)

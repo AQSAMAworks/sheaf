@@ -70,7 +70,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.LocalUsage
 import app.sheaf.core.designsystem.SheafStrings
+import app.sheaf.core.designsystem.NoticeKind
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.designsystem.say
 import app.sheaf.core.designsystem.motion.elastic
 import app.sheaf.core.designsystem.onWindowGround
 import app.sheaf.core.designsystem.windowGround
@@ -152,10 +154,7 @@ fun FeedbackScreen(
     val open = threads.firstOrNull { it.id == thread }
     var deleting by remember { mutableStateOf(false) }
 
-    fun say(words: String) = actionScope.launch {
-        snackbar.currentSnackbarData?.dismiss()
-        snackbar.showSnackbar(words)
-    }
+    fun say(words: String, kind: NoticeKind = NoticeKind.Done) = actionScope.launch { snackbar.say(words, kind) }
 
     Scaffold(
         modifier = modifier.fillMaxSize().windowGround(),
@@ -197,7 +196,7 @@ fun FeedbackScreen(
             confirmButton = {
                 TextButton(onClick = {
                     deleting = false
-                    actionScope.launch { if (feedback.delete(open.id)) onBack() else say(s.couldNotDelete) }
+                    actionScope.launch { if (feedback.delete(open.id)) onBack() else say(s.couldNotDelete, NoticeKind.Problem) }
                 }) { Text(s.delete) }
             },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text(s.cancel) } },
@@ -207,7 +206,7 @@ fun FeedbackScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Writing(draft: FeedbackDraft, feedback: Feedback, pictures: FeedbackPictures, actionScope: CoroutineScope, say: (String) -> Unit, onSent: () -> Unit) {
+private fun Writing(draft: FeedbackDraft, feedback: Feedback, pictures: FeedbackPictures, actionScope: CoroutineScope, say: (String, NoticeKind) -> Unit, onSent: () -> Unit) {
     val s = SheafTheme.strings
     val usage = LocalUsage.current
     val scope = rememberCoroutineScope()
@@ -282,7 +281,7 @@ private fun Writing(draft: FeedbackDraft, feedback: Feedback, pictures: Feedback
                     feedback.write { it.copy(text = latest) }
                     usage.did(if (draft.kind == FeedbackKind.Thanks) Feature.Thanks else Feature.Feedback)
                     onSent()
-                    say(if (feedback.send()) s.messageSent else s.messageWaits)
+                    say(if (feedback.send()) s.messageSent else s.messageWaits, NoticeKind.Done)
                 }
             },
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).heightIn(min = 52.dp),
@@ -324,7 +323,7 @@ private fun Alongside(feedback: Feedback) {
 }
 
 @Composable
-private fun Conversation(thread: FeedbackThread, feedback: Feedback, actionScope: CoroutineScope, say: (String) -> Unit) {
+private fun Conversation(thread: FeedbackThread, feedback: Feedback, actionScope: CoroutineScope, say: (String, NoticeKind) -> Unit) {
     val s = SheafTheme.strings
     LaunchedEffect(thread.id, thread.unread) { if (thread.unread) feedback.seen(thread.id) }
     LaunchedEffect(thread.id) { feedback.look() }
@@ -346,7 +345,7 @@ private fun Conversation(thread: FeedbackThread, feedback: Feedback, actionScope
                 onClick = {
                     sending = true
                     actionScope.launch {
-                        if (feedback.answer(thread.id, more)) more = "" else say(s.couldNotSend)
+                        if (feedback.answer(thread.id, more)) more = "" else say(s.couldNotSend, NoticeKind.Problem)
                         sending = false
                     }
                 },

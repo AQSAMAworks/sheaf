@@ -102,7 +102,7 @@ class MosaicTest {
         near(20f + 300f, 16f, 300f, "c")
         // Cut to its middle, so its top is above what shows.
         val shownHeight = 440f
-        near(20f + (300f - 440f * .45f), 16f + (shownHeight - 440f * .45f / .2f), 440f * .45f * 2, "tall")
+        near(20f + (300f - 440f * .4f), 16f + (shownHeight - 440f * .4f / .2f), 440f * .4f * 2, "tall")
         // In a note that reads from the right the first of them stands there.
         assertTrue(shape.places(rows, 20f, 2f, rightToLeft = true).let { it.getValue(BlockId("a")).x > it.getValue(BlockId("b")).x })
     }

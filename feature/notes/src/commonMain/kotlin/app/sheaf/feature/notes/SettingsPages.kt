@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import app.sheaf.core.model.FileNaming
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.rounded.DragIndicator
+import app.sheaf.core.designsystem.EditorBarSheet
+import app.sheaf.core.designsystem.title
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.animation.AnimatedVisibility
 import app.sheaf.core.designsystem.motion.expandVertically
 import app.sheaf.core.designsystem.motion.fadeIn
@@ -191,8 +199,8 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     SettingsPage.Icon -> listOf(null to listOf(Setting.AppIcon, Setting.LaunchAnimation))
     SettingsPage.Sidebar -> listOf(null to listOf(Setting.SidebarParts))
     SettingsPage.Notes -> listOf(
-        s.groupWriting to listOf(Setting.NewNote, Setting.NoteDate, Setting.HideBars, Setting.CheckedToBottom, Setting.Sums, Setting.RemindersOff),
-        s.groupLists to listOf(Setting.DefaultView, Setting.Sort, Setting.GroupByDate, Setting.Previews),
+        s.groupWriting to listOf(Setting.NewNote, Setting.NoteDate, Setting.WritingBar, Setting.GripSide, Setting.HideBars, Setting.CheckedToBottom, Setting.DoneDates, Setting.Sums, Setting.RemindersOff),
+        s.groupLists to listOf(Setting.DefaultView, Setting.Sort, Setting.GroupByDate, Setting.Previews, Setting.TodosInLists),
         s.deletedNotes to listOf(Setting.TrashDays, Setting.ConfirmDelete),
     )
     SettingsPage.Time -> listOf(
@@ -202,7 +210,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
     SettingsPage.Saving -> listOf(
         s.groupBackup to listOf(Setting.BackUp, Setting.Restore),
         s.groupAutoBackup to listOf(Setting.BackupEvery, Setting.BackupAt, Setting.BackupAfter, Setting.BackupFolder, Setting.BackupKeep),
-        s.groupSaveFiles to listOf(Setting.SaveTo, Setting.SaveFolder),
+        s.groupSaveFiles to listOf(Setting.SaveTo, Setting.SaveFolder, Setting.FileNaming, Setting.AskFileName),
         s.groupAllNotes to listOf(Setting.Import, Setting.ImportKeep, Setting.Export),
         s.groupStorage to listOf(Setting.SpaceUsed, Setting.ClearCache),
     )
@@ -446,9 +454,17 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         Setting.GroupByDate -> OnOffRow(Icons.Outlined.CalendarMonth, if (settings.sort == NoteSort.Title || settings.sort == NoteSort.Manual) s.groupByDateUnused else hint)
         Setting.Previews -> OnOffRow(Icons.Outlined.ShortText)
         Setting.NewNote -> ChoiceRow(Icons.Outlined.Title, title, newNoteOptions(s), settings.newNoteStartsWith) { v -> change { it.copy(newNoteStartsWith = v) } }
+        Setting.WritingBar -> {
+            var open by rememberSaveable { mutableStateOf(false) }
+            ActionRow(Icons.Outlined.EditNote, title, s.listed(settings.editorBar.shown.map { it.title(s) })) { open = true }
+            if (open) EditorBarSheet(settings.editorBar, onChange = { layout -> change { it.copy(editorBar = layout) } }, onDismiss = { open = false })
+        }
+        Setting.GripSide -> ChoiceRow(Icons.Rounded.DragIndicator, title, gripOptions(s), settings.gripSide, hint = hint) { v -> change { it.copy(gripSide = v) } }
         Setting.HideBars -> OnOffRow(Icons.Outlined.Fullscreen)
         Setting.NoteDate -> OnOffRow(Icons.Outlined.Today)
         Setting.CheckedToBottom -> OnOffRow(Icons.Outlined.Checklist)
+        Setting.TodosInLists -> OnOffRow(Icons.Outlined.TaskAlt)
+        Setting.DoneDates -> OnOffRow(Icons.Outlined.EventAvailable)
         Setting.Sums -> OnOffRow(Icons.Outlined.Calculate)
         Setting.TrashDays -> {
             // A number set elsewhere stays among the choices, so opening the menu never loses it.
@@ -479,6 +495,8 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
             }
         }
         Setting.SaveFolder -> ActionRow(Icons.Outlined.FolderOpen, title, settings.saveFolder?.let(actions.folderName) ?: s.chooseFolder, ::chooseFolder)
+        Setting.FileNaming -> RadioRow(Icons.Outlined.DriveFileRenameOutline, title, s.fileNamings.mapIndexed { i, (name, example) -> RadioOption(FileNaming.entries[i], name, example) }, settings.fileNaming) { v -> change { it.copy(fileNaming = v) } }
+        Setting.AskFileName -> OnOffRow(Icons.Outlined.EditNote)
         Setting.BackUp -> ActionRow(Icons.Outlined.Inventory2, title, s.lastBackup(settings.lastBackupIn(s)), actions.onBackUp)
         Setting.Restore -> ActionRow(Icons.Outlined.SettingsBackupRestore, title, hint, actions.onRestore)
         Setting.BackupEvery -> MenuRow(Icons.Outlined.EventRepeat, title, rhythmOptions(s), settings.backups.every) { v -> plan { it.copy(every = v) } }

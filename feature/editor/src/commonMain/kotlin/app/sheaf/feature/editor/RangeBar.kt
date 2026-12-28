@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -138,6 +140,13 @@ internal fun RangeBar(controller: EditorController, touch: RangeTouch, list: Laz
                                 )
                             }
                             if (!readOnly) {
+                                for (up in listOf(true, false)) {
+                                    SheafMenuItem(
+                                        text = { Text(if (up) strings.moveUp else strings.moveDown) },
+                                        leadingIcon = { Icon(if (up) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, contentDescription = null) },
+                                        onClick = { controller.moveChosen(up) },
+                                    )
+                                }
                                 SheafMenuItem(
                                     text = { Text(strings.delete) },
                                     leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },

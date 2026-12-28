@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import app.sheaf.core.designsystem.elapsedSince
 import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.Elapsed
 import app.sheaf.core.designsystem.EnglishStrings

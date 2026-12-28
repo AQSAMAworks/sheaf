@@ -8,11 +8,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,9 +17,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import app.sheaf.core.data.NoteRepository
-import app.sheaf.core.designsystem.ArabicStrings
 import app.sheaf.core.designsystem.EnglishStrings
-import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.engine.noteEngine
 import app.sheaf.core.model.BlockKind
@@ -109,12 +104,12 @@ class HoldSlideTest {
 
     @Test
     fun aHeldFingerSlidesAlongTheToolbarAndChoosesByLettingGo() = screen("Milk\n", "Milk") { id ->
-        slide(strings.checklist, strings.bulletedList, strings.numberedList)
+        slide(strings.format, strings.checklist, strings.bulletedList)
         assertEquals(listOf(HapticFeedbackType.LongPress, HapticFeedbackType.SegmentFrequentTick, HapticFeedbackType.SegmentFrequentTick), felt)
         onNodeWithTag("slide:label").assertIsDisplayed()
         assertEquals(BlockKind.Paragraph, blocks(id).first().kind)
-        lift(strings.checklist)
-        assertEquals(BlockKind.Numbered(), blocks(id).first().kind)
+        lift(strings.format)
+        assertEquals(BlockKind.Bullet, blocks(id).first().kind)
         assertEquals(HapticFeedbackType.Confirm, felt.last())
         onNodeWithTag("slide:label").assertDoesNotExist()
     }
@@ -128,7 +123,7 @@ class HoldSlideTest {
 
     @Test
     fun lettingGoOffTheToolbarChoosesNothing() = screen("Milk\n", "Milk") { id ->
-        slide(strings.checklist, strings.numberedList)
+        slide(strings.checklist, strings.bulletedList)
         onNodeWithContentDescription(strings.checklist).performTouchInput { moveBy(Offset(0f, -200f)) }
         lift(strings.checklist)
         assertEquals(BlockKind.Paragraph, blocks(id).first().kind)

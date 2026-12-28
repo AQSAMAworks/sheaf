@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.ReorderRows
 import androidx.compose.animation.AnimatedVisibility
 import app.sheaf.core.designsystem.motion.animateColorAsState
 import androidx.compose.foundation.background
@@ -55,7 +56,6 @@ internal val SidebarItem.view: NoteView?
         SidebarItem.Calendar -> NoteView.Calendar
         SidebarItem.Pinned -> NoteView.Pinned
         SidebarItem.Pictures -> NoteView.Pictures
-        SidebarItem.Unfiled -> NoteView.Unfiled
         SidebarItem.Week, SidebarItem.Folders, SidebarItem.Tags -> null
     }
 
@@ -66,7 +66,6 @@ internal fun SidebarItem.title(strings: SheafStrings): String = when (this) {
     SidebarItem.Calendar -> strings.calendar
     SidebarItem.Pinned -> strings.pinnedSection
     SidebarItem.Pictures -> strings.picturesView
-    SidebarItem.Unfiled -> strings.notInFolder
     SidebarItem.Folders -> strings.folders
     SidebarItem.Tags -> strings.tags
 }

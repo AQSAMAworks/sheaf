@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.draw.drawWithContent
+import app.sheaf.core.designsystem.moved
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import app.sheaf.core.designsystem.motion.animateFloatAsState
@@ -59,7 +62,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.sheaf.core.designsystem.GlassSurface
@@ -101,21 +103,30 @@ internal class NotesArranging {
         private set
     private var before: List<NoteId> = emptyList()
 
+    /** The other picked notes going with [carried]: out of the list while it is in the air, and put down right after it. */
+    var together by mutableStateOf<List<NoteId>>(emptyList())
+        private set
+
     /** Whether the finger has gone anywhere with it yet. */
     var travelled = false
         private set
 
+    /** Whether the page has moved under it, so that the same place on screen is another in the list. */
+    var paged = false
+
     /** The card it last traded places with, while its middle is still over that one. */
     private var passed: NoteId? = null
 
-    fun lift(note: NoteId, section: List<NoteId>, slot: Rect) {
+    fun lift(note: NoteId, section: List<NoteId>, slot: Rect, with: List<NoteId> = emptyList()) {
         before = section
-        order = section
+        together = with
+        order = section - with.toSet()
         carried = note
         held = true
         at = slot
         passed = null
         travelled = false
+        paged = false
     }
 
     fun carry(by: Offset) {
@@ -149,11 +160,16 @@ internal class NotesArranging {
     /** Lets go. Returns the note's new place, between the notes before and after it, or null when it is back where it was. */
     fun release(): Pair<NoteId?, NoteId?>? {
         held = false
+        if (together.isNotEmpty()) {
+            order = order?.flatMap { if (it == carried) listOf(it) + together else listOf(it) }
+            together = emptyList()
+        }
         return if (order == before) null else carried?.let(::beside)
     }
 
     fun cancel() {
         order = before
+        together = emptyList()
         held = false
         carried = null
     }
@@ -185,6 +201,7 @@ internal class NotesArranging {
 
     fun end() {
         order = null
+        together = emptyList()
         carried = null
         held = false
     }
@@ -196,6 +213,12 @@ internal class NotesArranging {
     fun arranged(sections: List<NoteSection>): List<NoteSection> {
         val now = order ?: return sections
         val place = now.withIndex().associate { (i, id) -> id to i }
+        val gone = together.toSet()
+        if (gone.isNotEmpty()) return arrangedAs(place, sections.map { section -> section.copy(notes = section.notes.filterNot { it.id in gone }) }.filter { it.notes.isNotEmpty() })
+        return arrangedAs(place, sections)
+    }
+
+    private fun arrangedAs(place: Map<NoteId, Int>, sections: List<NoteSection>): List<NoteSection> {
         val (mine, others) = sections.partition { section -> section.notes.any { it.id in place } }
         if (mine.isEmpty()) return sections
         val notes = mine.flatMap { it.notes }.sortedBy { place[it.id] ?: -1 }
@@ -274,6 +297,12 @@ internal class ArrangeRoom(
 internal class HoldToCarry(
     /** Whether a hold lifts this note, rather than only picking it. */
     val lifts: (NoteId) -> Boolean,
+    /** The hold is on this note, whatever of it is under the finger. */
+    val onHeld: (NoteId) -> Unit = {},
+    /** The other picked notes that go with this one. */
+    val with: (NoteId) -> List<NoteId> = { emptyList() },
+    /** Where they come together. */
+    val gathering: Gathering? = null,
     /** A note is off the page, or back on it. */
     val onLifted: (Boolean) -> Unit,
     /** The finger has begun to carry the note: the hold wasn't for picking it. */
@@ -309,6 +338,7 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
                 if (speed == 0f) break
                 withFrameNanos { }
                 if (here.scrollBy(speed) == 0f) break
+                carrying.paged = true
                 if (here.settle()) haptics.tick()
             }
         }
@@ -327,11 +357,17 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
             landing?.cancel()
             // A hold is felt already, by what it picks.
             if (byHold == null) haptics.threshold()
+            val slots = here.slots()
+            val with = byHold?.with?.invoke(note).orEmpty()
             carrying.lift(note, here.section(note), slot.at)
+            byHold?.onHeld?.invoke(note)
             byHold?.onLifted?.invoke(true)
+            val gathering = byHold?.gathering?.takeIf { with.isNotEmpty() }
             var kept = false
             var moved = byHold == null
             var gone = Offset.Zero
+            var set = down.position
+            var last = down.position
             val wayOut = WayOut(down.position, slot.at, size.width, here.rtl, density)
             try {
                 while (true) {
@@ -340,6 +376,8 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
                     var by = change.positionChange()
                     if (!moved) {
                         gone += by
+                        // What it has crept is this hold's: the page mustn't count it towards a scroll.
+                        event.changes.forEach { it.consume() }
                         if (change.pressed && gone.getDistance() <= viewConfiguration.touchSlop) continue
                         if (!change.pressed) {
                             kept = true
@@ -347,30 +385,60 @@ internal fun Modifier.arrangesNotes(room: ArrangeRoom, arranging: Boolean, hold:
                         }
                         moved = true
                         by = gone
-                        byHold?.onCarried?.invoke()
+                        if (gathering != null) {
+                            set = change.position
+                            // The list closes up behind them, so what counts is where the finger is, not where the note lay.
+                            carrying.lift(note, here.section(note), slot.at.translate(change.position - slot.at.center), with)
+                            by = Offset.Zero
+                            here.keepPage()
+                            gathering.begin(listOf(note) + with, (listOf(note) + with).map { id -> slots.firstOrNull { it.note == id }?.at }, change.position, handed = false)
+                        } else {
+                            byHold?.onCarried?.invoke()
+                        }
                     }
                     event.changes.forEach { it.consume() }
+                    last = change.position
                     if (!change.pressed) {
                         kept = true
                         break
                     }
                     carrying.carry(by)
+                    gathering?.carry(change.position)
                     val out = if (byHold == null) 0f else wayOut.to(change.position)
                     byHold?.onNearing?.invoke(change.position, out)
                     if (byHold != null && out >= 1f) {
                         carrying.cancel()
+                        gathering?.end()
                         byHold.onTakenOut(note, change.position)
                         return@awaitEachGesture
                     }
                     if (here.settle()) haptics.tick()
                 }
             } finally {
-                if (!kept) carrying.cancel()
+                if (!kept) {
+                    carrying.cancel()
+                    gathering?.end()
+                }
                 byHold?.onLifted?.invoke(false)
             }
             if (!kept) return@awaitEachGesture
             if (moved) haptics.drop()
-            carrying.release()?.let { (after, before) -> if (byHold != null) byHold.onPlaced() else here.onPlace(note, after, before) }
+            // The others close up behind a stack, so where it was taken from is a place of its own: put back there, it is still picked.
+            if (gathering != null && !carrying.paged && (last - set).getDistance() < slot.at.height / 2) {
+                carrying.cancel()
+                gathering.settle(slot.at)
+                return@awaitEachGesture
+            }
+            gathering?.settle(here.slots().firstOrNull { it.note == note }?.at)
+            carrying.release()?.let { (after, before) ->
+                // Still picked where they were; put somewhere, they are done with.
+                if (gathering != null) byHold.onCarried()
+                if (byHold != null) byHold.onPlaced() else here.onPlace(note, after, before)
+            }
+            if (gathering != null) {
+                carrying.landed()
+                return@awaitEachGesture
+            }
             val from = carrying.at
             landing = scope.launch {
                 Animatable(1f).animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) {
@@ -475,6 +543,9 @@ internal fun Modifier.carriedAbout(note: NoteId, room: ArrangeRoom, still: Modif
     val carried by remember(arranging, note) { derivedStateOf { arranging.carried == note } }
     val rise by animateFloatAsState(if (carried && arranging.held) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "lift")
     val corners = MaterialTheme.shapes.largeIncreased
+    // Several go as a stack over the page, and this one keeps the place they will take.
+    val several by remember(arranging, note) { derivedStateOf { arranging.carried == note && arranging.together.isNotEmpty() } }
+    if (several) return still.faint()
     return zIndex(if (carried) 1f else 0f)
         // The carried note follows the finger, not the place kept for it.
         .then(if (carried) Modifier else still)
@@ -568,4 +639,12 @@ internal fun ArrangeDock(visible: Boolean, onDone: () -> Unit, modifier: Modifie
     AnimatedVisibility(visible, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }, modifier = modifier) {
         ArrangeBar(onDone, Modifier.navigationBarsPadding().padding(start = Gutter, end = Gutter, bottom = DockMargin))
     }
+}
+
+/** Drawn faintly and as one, with room for the badge that stands out over a card's corner, which a layer's own alpha cuts off. */
+private fun Modifier.faint(): Modifier = drawWithContent {
+    val room = 24.dp.toPx()
+    drawContext.canvas.saveLayer(Rect(-room, -room, size.width + room, size.height + room), Paint().apply { alpha = .35f })
+    drawContent()
+    drawContext.canvas.restore()
 }

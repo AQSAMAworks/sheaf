@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.TextFieldValue
+import app.sheaf.core.data.FileName
 import app.sheaf.core.designsystem.LocalUsage
-import app.sheaf.core.model.Feature
 import app.sheaf.core.designsystem.motion.animateColorAsState
 import app.sheaf.core.designsystem.motion.animateDpAsState
 import app.sheaf.core.designsystem.motion.animateFloatAsState
@@ -56,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.model.Feature
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.sheaf.core.designsystem.motion.squish
@@ -66,16 +72,19 @@ private var lastFormat = ExportFormat.Pdf
 /**
  * Export: choose PDF or a picture, then share it or save it. The note is drawn only when one of those is pressed;
  * meanwhile that button shows it is working. [export] makes the file; [keep] puts it where the settings say, and when
- * those don't ask every time ([asks]) a quieter button picks another place. [onResult] reports a save or a failure.
+ * those don't ask every time ([asks]) a quieter button picks another place. The file has the name [suggest] gives until someone
+ * writes another; [onNamed] is told when that name was used and [keep] wasn't. [onResult] reports a save or a failure.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExportSheet(
     delivery: ExportDelivery,
-    keep: suspend (ExportedFile) -> Boolean,
+    keep: suspend (ExportedFile, FileName?) -> Boolean,
+    suggest: suspend () -> FileName,
+    onNamed: suspend (FileName) -> Unit,
     asks: Boolean,
     export: suspend (ExportFormat) -> ExportedFile,
-    onResult: (message: String) -> Unit,
+    onResult: (message: String, failed: Boolean) -> Unit,
     onDismiss: () -> Unit,
     onShareText: (() -> Unit)? = null,
 ) {
@@ -86,30 +95,43 @@ internal fun ExportSheet(
     var format by remember { mutableStateOf(lastFormat) }
     // Which action is running: share or save; null when idle.
     var working by remember { mutableStateOf<Boolean?>(null) }
+    var suggested by remember { mutableStateOf<FileName?>(null) }
+    var name by remember { mutableStateOf(TextFieldValue()) }
+    LaunchedEffect(Unit) {
+        suggested = suggest().also { name = TextFieldValue(it.name) }
+    }
+    val focus = LocalFocusManager.current
 
     fun run(share: Boolean, elsewhere: Boolean = false) {
         if (working != null) return
         working = share
         lastFormat = format
+        focus.clearFocus()
         scope.launch {
             try {
-                val file = export(format)
+                val made = export(format)
+                val file = name.text.trim().let { if (it.isEmpty()) suggested?.name ?: made.title else it }.let(made::named)
+                val used = suggested?.takeIf { it.name == file.title }
                 usage.did(if (format == ExportFormat.Pdf) Feature.ExportPdf else Feature.ExportPicture)
                 if (share) {
                     delivery.share(file)
+                    used?.let { onNamed(it) }
                     sheetState.hide()
                     onDismiss()
-                } else if (if (elsewhere) delivery.save(file) else keep(file)) {
+                } else if (if (elsewhere) delivery.save(file) else keep(file, used)) {
                     sheetState.hide()
                     // Keeping it says where it went.
-                    if (elsewhere) onResult(strings.exportSaved)
+                    if (elsewhere) {
+                        used?.let { onNamed(it) }
+                        onResult(strings.exportSaved, false)
+                    }
                     onDismiss()
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
                 // Out of memory included: a note too big to draw says so rather than closing the app.
-                onResult(strings.exportNoteFailed)
+                onResult(strings.exportNoteFailed, true)
             } finally {
                 working = null
             }
@@ -118,7 +140,8 @@ internal fun ExportSheet(
 
     SheafSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+            // The keyboard for the name leaves little of a small phone.
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Text(if (onShareText != null) strings.share else strings.exportNote, style = MaterialTheme.typography.headlineSmall)
@@ -151,6 +174,7 @@ internal fun ExportSheet(
                 FormatCard(ExportFormat.Pdf, Icons.Rounded.PictureAsPdf, strings.exportPdf, strings.exportPdfDetail, format, Modifier.weight(1f)) { format = it }
                 FormatCard(ExportFormat.Image, Icons.Rounded.Image, strings.exportImage, strings.exportImageDetail, format, Modifier.weight(1f)) { format = it }
             }
+            FileNameField(name, format.extension, Modifier.fillMaxWidth(), onDone = { focus.clearFocus() }, label = strings.fileName) { name = it }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val saveBusy = working == false
                 val shareBusy = working == true

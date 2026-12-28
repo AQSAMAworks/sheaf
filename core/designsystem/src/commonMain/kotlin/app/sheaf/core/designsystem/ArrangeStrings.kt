@@ -51,7 +51,6 @@ internal object EnglishArrangeStrings : ArrangeStrings {
     override fun sidebarItemHint(item: SidebarItem) = when (item) {
         SidebarItem.Folders -> "Hold one to move it"
         SidebarItem.Pictures -> "With the first picture"
-        SidebarItem.Unfiled -> "With the first folder"
         else -> null
     }
     override fun hiddenParts(count: Int) = "$count hidden"
@@ -78,7 +77,6 @@ internal object ArabicArrangeStrings : ArrangeStrings {
     override fun sidebarItemHint(item: SidebarItem) = when (item) {
         SidebarItem.Folders -> "يُرتّب بالضغط المطوّل"
         SidebarItem.Pictures -> "تظهر مع أول صورة"
-        SidebarItem.Unfiled -> "تظهر مع أول مجلد"
         else -> null
     }
     override fun hiddenParts(count: Int) = when (arabicPlural(count.toLong())) {

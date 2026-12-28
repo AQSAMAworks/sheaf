@@ -14,15 +14,15 @@ internal class MapLibrary(val app: AppHarness, val ids: List<NoteId>, private va
     companion object {
         /**
          * [fill] more notes than the 37 that are written out, spread over the six folders and outside them. With [months] they
-         * were written over that long and not just now.
+         * were written over that long and not just now. Of the six only the first [made] are there, and the others' notes are in none.
          */
-        fun of(arabic: Boolean = false, fill: Int = 60, folders: Boolean = true, links: Boolean = true, months: Int = 0, known: Boolean = true, change: AppSettings.() -> AppSettings = { this }): MapLibrary {
+        fun of(arabic: Boolean = false, fill: Int = 60, folders: Boolean = true, made: Int = if (folders) FOLDERS.size else 0, links: Boolean = true, months: Int = 0, known: Boolean = true, change: AppSettings.() -> AppSettings = { this }): MapLibrary {
             val app = AppHarness { copy(defaultView = LibraryLayout.List).trying(Experiment.NoteMap, true).change() }
             val notes = app.notes
             if (known) runBlocking { notes.knowNoteMap() }
             val ids = arrayOfNulls<NoteId>(SEEDS.size)
             runBlocking {
-                val places = if (folders) FOLDERS.map { (en, ar, color) -> notes.createFolder(if (arabic) ar else en).also { notes.setFolderLook(it, color, null) } } else emptyList()
+                val places = FOLDERS.take(made).map { (en, ar, color) -> notes.createFolder(if (arabic) ar else en).also { notes.setFolderLook(it, color, null) } }
                 // A note is written after the ones it links to, so that its links have somewhere to lead.
                 suspend fun write(i: Int): NoteId = ids[i] ?: run {
                     val seed = SEEDS[i]

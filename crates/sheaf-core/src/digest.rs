@@ -85,11 +85,19 @@ impl Digest {
             }
             out.words += doc::count_words(&out.body[start..]);
             match block.kind {
-                BlockKind::Todo { checked: true } => out.done_todos += 1,
-                BlockKind::Todo { checked: false } => out.open_todos += 1,
-                BlockKind::Image { attachment, .. } if !attachment.is_empty() => {
+                BlockKind::Todo { checked: true, .. } => out.done_todos += 1,
+                BlockKind::Todo { checked: false, .. } => out.open_todos += 1,
+                BlockKind::Image {
+                    attachment,
+                    original,
+                    ..
+                } if !attachment.is_empty() => {
                     out.picture.get_or_insert_with(|| attachment.clone());
                     out.attachments.push(attachment);
+                    // An edited picture can go back to what it was, on every device.
+                    if !original.is_empty() {
+                        out.attachments.push(original);
+                    }
                 }
                 BlockKind::Place { attachment, .. } if !attachment.is_empty() => {
                     out.map.get_or_insert_with(|| attachment.clone());

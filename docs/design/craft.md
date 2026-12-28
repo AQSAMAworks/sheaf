@@ -16,7 +16,7 @@ Updated 27 December 2026 for the frame rate, the opening and the bar someone can
 
 - The list runs edge to edge under two round buttons: the menu, and the view's options. The view's name is a large title that moves up between them once it scrolls away; tapping it goes back to the top.
 - **The dock**, under the thumb, holds what is done daily: Notes, To-dos, Search, and create apart from them. Which places it has can be changed in Experimental (`DockLayout`). It changes the kind of thing. Its first item is also where you are: in a folder it takes that folder's icon and name, and tapping it goes back to all notes.
-- **The drawer** changes the scope, and answers questions before it is a menu: the week as bars (slide along the days for what was written on each), live tiles (to-dos left, what is pinned, what has no folder, the last picture), folders in their colours, tags. Settings, Trash and New note stay at its foot. It pushes the page aside as a card and follows the finger.
+- **The drawer** changes the scope, and answers questions before it is a menu: the week as bars (slide along the days for what was written on each), live tiles (to-dos left, what is pinned, the last picture), folders in their colours with "No folder" as the last of them, tags. Settings, Trash and New note stay at its foot. It pushes the page aside as a card and follows the finger.
 - Picking notes and searching take the dock's place, so their buttons are under the thumb too. Search has its field over the keyboard and its filters over the field.
 - "Jump back in" is no longer a row of chips over the list; it is behind a hold on Notes.
 - A note without a title goes by its first line everywhere (`NoteSummary.headline`); "Untitled" is only for an empty one.
@@ -43,6 +43,32 @@ Settled with the owner in conversation before the first public release. Not yet 
 | Asking for support | One card after about a month, never again | | A counter of days |
 | Widget | The latest notes and three buttons; no locked note, and none at all while the app is locked | Anyone who holds the phone sees it | |
 
+### The owner's nine pages, 28 December 2026
+
+A document with thirteen screenshots, from daily use of the phone build: English interface, Arabic notes, dark. Built, tested and rendered; not yet tried on a phone.
+
+| Asked | Decision | Why | Instead of |
+| --- | --- | --- | --- |
+| "Back on the map should let go of the chosen note first" | It does: Back takes away what lies on top, then the choice, then the map. This turns round the rule of one Back | The owner lived with the one Back and it threw them out | One Back, whatever is chosen |
+| Names of the islands can't be read, and the cards and options are crowded | Names have the ground's colour behind them and grow with the zoom; a card says its note, its place and what it goes with, and its actions carry words | A map without names is only a picture | More on the card |
+| Several notes carried should look like several | The sheets fly together into a stack under the finger, with their number on it | What is carried must be seen, or nobody trusts the drop | One card with a number |
+| A pinned card needs two holds to be moved | The first hold picks it up | One rule for every card | |
+| A to-do ticked on its card in the list | The card's boxes are real, and only they tick: its words open the note like the rest of it. The note keeps its place in the list until the list is seen anew | The next box must not jump from under the thumb | Sorting at once |
+| When was it done? | The core keeps the day of the tick in the block, so it syncs; the line and paper say it, shorter the nearer it is. A setting turns it off | It belongs to the to-do, not the device | A second list of done things |
+| The writing bar's tools should be mine | Its tools and their order are chosen from its own format panel or in the settings | They are missed while writing, not in Settings | A page of switches |
+| | Undo is among the first of them; numbers wait in the format panel and come by typing "1. " | While someone writes, the top bar with its own Undo is away. A blind reviewer looked for it and found nothing | Keeping the top bar up for one button |
+| The top bar takes room while writing | It leaves with the first letter; a small pill brings it back | On a phone with a keyboard three lines were left | A smaller bar |
+| The grip is on the wrong side of an Arabic line | It stands where the line ends, whichever language the app is in; a setting fixes it to one side | A line is read by its own direction | The app's direction |
+| Moving several lines | A selection is carried by any of its grips | It looks like one thing | A menu |
+| Nobody would know a picture has options | A small mark on each picture and cover opens what the hold opens | A hold can't be seen | A hint shown once |
+| Words beside a picture; pictures put anywhere | Lines nested under a picture stand next to it. A picture stands anywhere across the page and slides there by hand | It stays a list of blocks, so it syncs, exports and fits another width | Free placing over the text |
+| Captions "ugly" | A caption has a place, a look, a colour and a size, seen before it is chosen | A caption on a holiday picture isn't one under a chart | One better default only |
+| Pictures cut in the PDF | On paper a picture is never cut; it goes to the next page, or shrinks to one | | Splitting it over pages |
+| "A small, suitable Excalidraw" | Shapes, lines, arrows that hold on, words, choosing and moving, and a held pen that tidies its mark, in the drawing block and, but for words in shapes, over a note | The strokes stay each its own change in the note, so drawings still merge | Embedding a web whiteboard: another file format, and no merging |
+| Crop, turn and draw on a picture | One editor with three tabs. The result is a new file, and the block remembers the first one, so "Back to the original" is always there. What is drawn stays ink and can still be moved | Nothing done to a photo may be final | Baking everything into the pixels |
+| | Going back to the original takes the ink with it: the block remembers how the picture was cut (`cut`), so a mark lies again on what it was drawn on | A ring round a face that ends up on the sky is worse than none | Leaving the ink where it was; asking first |
+| Messages "out of tune and ugly" | A small piece of the same surface as the dock, no wider than its words, with a picture for what it is about. The ring round it empties with the time left to undo, a finger stops the clock, a flick sends it off, and a new one takes the place of the last | The inverse bar of Material was the one thing on the page of another colour | A bar over the full width, or a queue |
+| A saved file needs a name of its own, with the day | Title, day and a number by default; three other ways in the settings; the name can be changed before it is saved, and asked for each time. A number is used up only when the file is there | Two files never share a name, and they sort by day in any file app | Leaving it to the system's "(1)" |
 
 ### Fourteen notes from the owner's phone, 27 December 2026
 
@@ -60,6 +86,21 @@ A list with screenshots, from daily use in Arabic. Built, tested and rendered; n
 | "Hold and scroll to choose several", "drag several like one" | While some are picked, a hold on one that isn't, moved on, picks all between, scrolling on at the edges, in lists, the gallery and the pinned row; back lets go of them. A hold on a picked one carries all that are | The first hold keeps meaning pick or carry, so nothing learned changes | Sweeping from the first hold, which would take the place of carrying |
 | "Hold here, then slide to choose without lifting" | Every button with a menu opens it under a held finger, which slides on to a line of it; the bar over the keyboard is slid along like the dock (`HoldSlide`). Let go outside and nothing is chosen | One movement for what took two taps. A tap is still a tap | A gesture for two buttons only |
 | "Leaving a drawing, and unlocking, buzz" | Sheaf itself vibrates at neither (`QuietReturnsTest`). What is felt is Android's: its Back gesture and its unlock sheet, which an app can't change | | A tick of our own on top, which would be felt as well as the buzz |
+
+### "No folder" as a place of its own
+
+The owner's idea, 27 December 2026: some file their notes, some a few, some never, and all of them use the app. Built, tested and rendered; not yet tried on a phone.
+
+| Decision | Why | Instead of |
+| --- | --- | --- |
+| One name everywhere: "No folder", «بلا مجلد» | Two names read as two places | "Not in a folder" beside "No folder" |
+| It is the last row among the folders, with a count, opened and dropped into like them. It is there once a first folder is | It answers the same question as a folder: where is this note? Without folders it would only be All notes again | A tile among the smart views |
+| It is spoken of as a place and not as a chore: a number, never "3 to file" | Not filing is a way to use the app, not something left undone | A tile that says "All done" at none |
+| It stays the absence of a folder in the data, and has no menu | It can't be renamed, deleted, moved, or made twice by two devices | A folder row in the store |
+| On the map it is one land, and a sheet put down anywhere on it leaves its folder. Hashtags, linked groups and quarters are neighbourhoods in it: a tint of the land, with smaller names. A tap on one goes to it | As islands of their own they looked like folders, and a sheet put down on "#book" only lost its folder | A plain heap, which is one large grey island for someone with few folders |
+| The neighbourhoods are the same with folders and without | The first folder someone makes moves nothing but the notes put into it | Other limits beside folders than without any |
+| Without any folder the land has no name and isn't seen, and its neighbourhoods look as islands do | It is all notes, and they are the map | |
+| Every neighbourhood has a name in sight: over it, else on its own papers, else a little smaller. The room for names grows with the library. Whole quarters are called so in Arabic («الربع الرابع 2026») | Three blind comparisons with the map before: nameless grounds were what it lost by, and Arabic months with a year are wider than what they name | A name that is left out where another is in its way |
 
 ### After the owner's days with PR #22
 
@@ -251,16 +292,18 @@ On trial, off until turned on in the settings' Experimental page. Decide each by
 - **Paint the checkboxes** (`PaintTicks`): rest on a box, slide along the others, and they all take the state the first one got; one tick of haptic each, one undo for all. Nothing changes until the finger lifts. A finger that moves at once is scrolling: it has to rest 90 ms on the box first. Works in a note and in To-dos. *Question: does ticking by sliding ever happen when you meant to scroll?*
 - **Colour from the picture** (`ColorFromPicture`): the first picture put into a note without a colour lends it one. *Question: does it feel like the note dressing itself, or like something changed without asking?*
 - **Map** (`NoteMap`): every note as a sheet of paper on the island of its folder. *Question: after a week, do you open it to find a note or to see what goes with it, or only to look? And does a pinch on the list ever open it when you didn't mean to?*
-  - The idea is one movement: zoom out of a note or the list and there is the map, zoom into a sheet and there is the note. The dock's place opens it and closes it. One Back closes it, whatever note is chosen on it; only what lies over it, the options and the search, goes first. A note opened from it comes back to the same place, zoom and card.
+  - The idea is one movement: zoom out of a note or the list and there is the map, zoom into a sheet and there is the note. The dock's place opens it and closes it. Back takes away what lies over it, then lets go of the chosen note, then closes it. A note opened from it comes back to the same place, zoom and card.
   - A map is only one while its places hold. Where each sheet lies is kept on the device (`map_places`), a new note finds room beside its own, and nothing is ever shaken into place in sight.
   - Paper on islands, and never points on lines: names stand on the sheets themselves at every zoom, a few for each island from afar. Blind reviewers couldn't read the first version, whose names came only when near.
   - A chosen note gathers what it goes with into sight, and its cards say why, with the sentence that holds the link. A swipe goes round them, and all of them stay in sight meanwhile, the others thinner: a card that says "1 of 5" beside three names was not believed. A note alone has the others of its island behind it.
   - What it suggests is found on the device by plain rules (`map.rs`), few and sure rather than many: a title said in another note, or rare words that one of the two is about. A title that everyone says, and notes of one numbered series, are left out. Each can be turned down for good (`map_apart`).
   - Two notes someone knows belong together are linked by hand: "Link to…" on a card, then a tap on the other, which may be searched for first. The link is made at once, says where it went and can be undone; nothing asks beforehand. Both blind reviewers who tried to join two notes of their own choice failed without it. While the other is searched for, a strip over the search still says what the next tap does.
   - A sheet held and carried to another island changes its note's folder, with Undo. A chosen note's card has a button for the same on every width and with the largest letters, and the sheet an action for a screen reader.
-  - Without folders, islands form around hashtags and well-linked notes, and the rest by the quarter it was written in, counted from the oldest so that they never shift.
+  - The notes in no folder are one land. In it, neighbourhoods form around hashtags and well-linked notes, and the rest by the quarter it was written in, counted from the oldest so that they never shift. See "No folder" above.
   - In the code a note is its id and never its number: the map is numbered by when notes were last changed, so a save or a sync changes every number under a finger that is already down.
-  - Rejected: Back letting go of the chosen note first (the owner chose one Back), a live physics layout, and a dark sky of dots.
+  - A chosen note's card has a ✕. Back lets go of it too, but two blind reviewers looked for a way to close it and saw none.
+  - One Back that closed it whatever was chosen was tried, and the owner turned it round on 28 December 2026.
+  - Rejected: a live physics layout, and a dark sky of dots.
 
 Next, best first:
 1. **Hold Back in a note** to see the notes you came through, and slide to one. Sheaf has links between notes, so the trail is real.
@@ -268,15 +311,26 @@ Next, best first:
 
 ## Proposed, not built
 
-- **"No folder" as a place of its own** (the owner's idea, 27 December 2026: some file their notes, some a few, some never, and all of them use the app). The notes in no folder are treated as a folder: one name everywhere (today "No folder" and "Not in a folder"), a place among the folders, a count, and something to open and drop into. It stays the absence of a folder in the data, never a row: it can't be renamed, deleted, or made twice by two devices.
-  - On the map it becomes one land. Today nine loose notes or more fall apart into islands of tags, links and quarters that lie among the folders as if they were folders too, and a sheet put down on "#book" only loses its folder. Those groups should become neighbourhoods inside the one land, with small names of their own.
-  - Not a plain heap instead: someone with few folders would see one large grey island, and for someone without any, the first folder they made would throw every island together.
-  - Without any folder the land needs no name: it is all notes, and its neighbourhoods are the map.
-
 From looking at June, Apple Notes, Samsung Notes, Obsidian and Notion; each needs the owner's yes:
 - **A quick tile**: capture without opening the app.
 - **The words of a recording** written out on the device, so they are found by search.
-- **Scanning a page** into a note, and finding notes by the words in their pictures.
 - **Going back to an earlier version** of a note. The update log already holds it.
 - **Clearing out remote files** no note uses.
 - **Pen writes at once** over a note, without entering the mode, on devices with a stylus.
+
+## Wanted later: what others have and Sheaf doesn't
+
+The owner wants these built one day (28 December 2026), from comparing Sheaf with Notion, Samsung Notes, Apple Notes and Obsidian. No order is settled yet. Take one off when it ships.
+
+- From Notion:
+  - **Due dates** for to-dos.
+  - **Working on a note together** with others.
+- From Samsung Notes and Apple Notes:
+  - **Selecting handwriting** with the pen (a lasso). Choosing one shape or mark at a time is there already.
+  - **A ruler** for drawing.
+  - **Handwriting into text.**
+  - **Scanning a page** into a note.
+  - **Finding notes by the words in their pictures.**
+  - **Export to Word** (Samsung Notes only).
+- From Obsidian:
+  - **One note as a `.md` file.** Today Markdown leaves in a backup, as copied text or by dragging.

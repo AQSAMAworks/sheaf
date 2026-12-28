@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.material.icons.rounded.Crop
+import app.sheaf.core.designsystem.motion.fadeOut
+import app.sheaf.core.designsystem.motion.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,6 +76,9 @@ internal class CoverTools(
     val open: (String) -> Unit,
     val change: (((NoteDetails) -> NoteDetails) -> Unit)?,
     val add: (() -> Unit)?,
+    val edit: ((String) -> Unit)? = null,
+    /** Whether the small marks that open its options show now. */
+    val marked: () -> Boolean = { true },
 )
 
 /** Where one picture of a cover lies, in dp from the start and the top. */
@@ -215,6 +222,15 @@ private fun CoverPicture(covers: List<String>, at: Int, tools: CoverTools, look:
                 }
             }
         }
+        // A hold opens the same menu, but nothing says so.
+        if (change != null && (at == 0 || look == CoverLook.Pages)) {
+            AnimatedVisibility(tools.marked(), Modifier.align(Alignment.TopEnd), enter = fadeIn(), exit = fadeOut()) {
+                Row {
+                    tools.add?.takeIf { covers.size < NoteDetails.MAX_COVERS }?.let { MoreMark(strings.addToCover, icon = Icons.Outlined.AddPhotoAlternate, onClick = it) }
+                    MoreMark(strings.coverOptions) { menu = true }
+                }
+            }
+        }
         if (change != null) {
             SheafMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 @Composable
@@ -229,6 +245,7 @@ private fun CoverPicture(covers: List<String>, at: Int, tools: CoverTools, look:
                         },
                     )
                 }
+                tools.edit?.let { edit -> item(strings.editPicture, Icons.Rounded.Crop) { edit(hash) } }
                 if (at > 0) item(strings.coverFirst, Icons.Rounded.LooksOne) { change { d -> d.copy(covers = listOf(hash) + (d.covers - hash)) } }
                 if (covers.size > 1) {
                     if (look == CoverLook.Collage) {

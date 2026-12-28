@@ -19,6 +19,11 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -227,5 +232,34 @@ class RangeUiTest {
         bar(s.cut).performClick()
         settle()
         assertEquals(listOf("السطر  هنا"), lines())
+    }
+
+    /** The grip at the selection's edge carries every line in it. */
+    @Test
+    fun theGripMovesAllThatIsSelected() = note("# T\n\nThe first line\n\nThe second line\n\nThe third line\n\nThe fourth line\n") {
+        test.onRoot().performTouchInput { longClick(at("The first line", 5)) }
+        settle()
+        val end = at("The first line", 9)
+        drag(end + Offset(8f, 24f), listOf(end + Offset(8f, 40f), at("The second line", 3) + Offset(8f, 24f)))
+        val grips = test.onAllNodes(hasContentDescription(s.moveSelection))
+        grips.assertCountEquals(2)
+        val from = grips.onFirst().fetchSemanticsNode().boundsInRoot.center
+        val to = at("The fourth line", 0)
+        test.onRoot().performTouchInput {
+            down(from)
+            repeat(10) { moveBy(Offset(0f, (to.y + 30f - from.y) / 10)) }
+        }
+        settle()
+        picture("carry-lines")
+        test.onRoot().performTouchInput { up() }
+        settle()
+        assertEquals(listOf("The third line", "The fourth line", "The first line", "The second line"), lines())
+        test.onNodeWithTag("range:bar").assertIsDisplayed()
+    }
+
+    private fun Note.picture(name: String) {
+        if (System.getProperty("sheaf.shots") == null) return
+        val bytes = org.jetbrains.skia.Image.makeFromBitmap(test.onRoot().captureToImage().asSkiaBitmap()).encodeToData()!!.bytes
+        java.io.File("build/hillclimb").apply { mkdirs() }.resolve("$name.png").writeBytes(bytes)
     }
 }

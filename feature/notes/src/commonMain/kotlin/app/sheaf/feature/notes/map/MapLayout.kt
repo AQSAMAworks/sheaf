@@ -23,8 +23,21 @@ private const val APART_Y = 126f
 /** How long a link likes to be. */
 private const val NEAR = 165f
 
+/** About what a note takes of a map with the gaps between its islands, and how high the room for the whole of it is on a phone, in dp. */
+private const val NOTE_ROOM = 50_000f
+private const val SEEN_HIGH = 650f
+
+/** How high the name of a neighbourhood is at its smallest, in dp. */
+private const val NAME_HIGH = 17f
+
 /** With more new notes than this share of an island, it is laid out anew rather than filled up. */
 private const val MOSTLY_NEW = 0.45f
+
+/**
+ * The room over a neighbourhood for its name on a map of [notes] notes. Names don't get smaller with the map, so the more there
+ * is on it, the more of it they take. It changes only when the library has doubled, so that nothing creeps.
+ */
+private fun nameRoom(notes: Int, shape: Float): Float = max(HOOD_NAME, sqrt(notes.takeHighestOneBit() * 1.4f * NOTE_ROOM / shape.coerceIn(0.3f, 4f)) * NAME_HIGH / SEEN_HIGH)
 
 /**
  * Works out where everything lies. The same library always gives the same map, and a map that has been there stays: what
@@ -39,7 +52,7 @@ internal fun layOutMap(
     before: MapPlaces = MapPlaces(),
     shape: Float = 0.5f,
 ): NoteMap {
-    if (notes.isEmpty()) return NoteMap(emptyList(), emptyList(), emptyList(), emptyList(), before)
+    if (notes.isEmpty()) return NoteMap(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), before)
     val index = HashMap<String, Int>(notes.size * 2)
     notes.forEachIndexed { i, note -> index[note.id.value] = i }
 
@@ -67,20 +80,28 @@ internal fun layOutMap(
     threads.values.forEach { degree[it.a]++; degree[it.b]++ }
 
     val islands = islandsOf(notes, folders, links, before)
-    val held = List(islands.kinds.size) { ArrayList<Int>() }
-    islands.of.forEachIndexed { note, island -> held[island] += note }
+    // The parts the sheets lie together in: each island, and in place of the land of those in no folder its neighbourhoods.
+    val land = islands.kinds.indexOf(IslandKind.Loose).takeIf { islands.hoods.isNotEmpty() }
+    val whole = islands.kinds.indices.filter { it != land }
+    val kinds = whole.map { islands.kinds[it] } + islands.hoods
+    val partOf = IntArray(notes.size) { i -> if (islands.of[i] == land) whole.size + islands.hoodOf[i] else whole.indexOf(islands.of[i]) }
+    fun keyOf(part: Int) = if (part < whole.size) kinds[part].key else kinds[part].keyInLand
+    val held = List(kinds.size) { ArrayList<Int>() }
+    partOf.forEachIndexed { note, part -> held[part] += note }
 
     val x = FloatArray(notes.size)
     val y = FloatArray(notes.size)
-    val pulls = threads.values.filter { islands.of[it.a] == islands.of[it.b] }.map { Pull(it.a, it.b, 0.05f) } +
+    val pulls = threads.values.filter { partOf[it.a] == partOf[it.b] }.map { Pull(it.a, it.b, 0.05f) } +
         // What looks related lies a little nearer too, so an island without links still has an order to it.
-        hints.filter { islands.of[it.a] == islands.of[it.b] }.map { Pull(it.a, it.b, 0.02f) }
-    val pullsOf = pulls.groupBy { islands.of[it.a] }
+        hints.filter { partOf[it.a] == partOf[it.b] }.map { Pull(it.a, it.b, 0.02f) }
+    val pullsOf = pulls.groupBy { partOf[it.a] }
 
-    islands.kinds.forEachIndexed { number, kind ->
+    kinds.forEachIndexed { number, kind ->
         val its = held[number]
+        // What is left over was the whole of the land before that had neighbourhoods, and is again when they are gone.
+        val group = if (kind == IslandKind.Rest || kind == IslandKind.Loose) setOf(IslandKind.Rest.key, IslandKind.Loose.key) else setOf(kind.key)
         val known = its.filter { i ->
-            before.notes[notes[i].id]?.takeIf { it.island == kind.key }?.also { x[i] = it.x; y[i] = it.y } != null
+            before.notes[notes[i].id]?.takeIf { before.groupOf(notes[i].id) in group }?.also { x[i] = it.x; y[i] = it.y } != null
         }
         if (known.size < its.size * (1f - MOSTLY_NEW)) {
             arrange(its.sortedWith(compareByDescending<Int> { degree[it] }.thenBy { notes[it].createdAt }.thenBy { notes[it].id.value }), pullsOf[number].orEmpty(), x, y)
@@ -95,21 +116,47 @@ internal fun layOutMap(
         y[i] = round(y[i])
     }
 
-    val reach = FloatArray(held.size) { n -> held[n].maxOf { hypot(x[it], y[it]) }.coerceAtLeast(46f) }
-    val kin = kinship(islands.kinds, threads.values, islands.of)
-    val middles = placeIslands(islands.kinds, reach, kin, before, shape)
-    val places = MapPlaces(
-        islands = islands.kinds.withIndex().associate { (n, kind) -> kind.key to middles[n] },
-        notes = notes.indices.associate { i -> notes[i].id to MapPlaces.Sheet(islands.kinds[islands.of[i]].key, x[i], y[i]) },
-    )
+    val kept = notes.indices.associate { i -> notes[i].id to MapPlaces.Sheet(keyOf(partOf[i]), x[i], y[i]) }
+
+    // The neighbourhoods find their places in their land first, and then it is one island among the others.
+    var spots = emptyList<MapPlaces.Spot>()
+    val naming = nameRoom(notes.size, shape)
+    if (land != null) {
+        val reach = FloatArray(islands.hoods.size) { h -> held[whole.size + h].maxOf { hypot(x[it], y[it]) }.coerceAtLeast(46f) }
+        val room = IslandRoom(reach, HOOD_SHORE, besides = HOOD_SHORE + 8f, over = HOOD_SHORE + max(HOOD_NAME - 8f, naming / 2))
+        // On its own it is the whole map and fills the screen; among others it is only half as far from round.
+        spots = placeIslands(islands.hoods, islands.hoods.map { it.keyInLand }, room, kinship(islands.hoods, threads.values, islands.hoodOf), before, if (whole.isEmpty()) shape else sqrt(shape), enough = 0.95f)
+        for (i in notes.indices) islands.hoodOf[i].takeIf { it >= 0 }?.let { h ->
+            x[i] += spots[h].x
+            y[i] += spots[h].y
+        }
+    }
+
+    val lands = List(islands.kinds.size) { ArrayList<Int>() }
+    islands.of.forEachIndexed { note, island -> lands[island] += note }
+    val room = IslandRoom(FloatArray(lands.size) { n -> lands[n].maxOf { hypot(x[it], y[it]) }.coerceAtLeast(46f) }, SHORE, besides = SHORE + 22f, over = SHORE + 58f)
+    if (land != null) room.fit(land, lands[land], x, y, HOOD_SHORE + naming)
+    val middles = placeIslands(islands.kinds, islands.kinds.map { it.key }, room, kinship(islands.kinds, threads.values, islands.of), before, shape, enough = 0.86f)
     for (i in notes.indices) {
         x[i] += middles[islands.of[i]].x
         y[i] += middles[islands.of[i]].y
     }
 
-    val sheets = notes.indices.map { i -> MapSheet(notes[i], islands.of[i], x[i], y[i], tilt(notes[i].id.value), degree[i]) }
-    val shores = held.mapIndexed { n, its -> MapIsland(islands.kinds[n], middles[n].x, middles[n].y, its, shore(its, x, y)) }
-    return NoteMap(sheets, shores, threads.values.toList(), hints, places)
+    val sheets = notes.indices.map { i -> MapSheet(notes[i], islands.of[i], partOf[i], x[i], y[i], tilt(notes[i].id.value), degree[i]) }
+    val hoods = islands.hoods.mapIndexed { h, kind ->
+        val its = held[whole.size + h]
+        MapIsland(kind, middles[land!!].x + spots[h].x, middles[land].y + spots[h].y, its, shore(corners(its, x, y)), within = land)
+    }
+    val shores = islands.kinds.mapIndexed { n, kind ->
+        // The land goes on over its neighbourhoods as far as their names stand.
+        val names = if (n == land) hoods.flatMap { listOf(it.middleX - SHEET_WIDTH / 2 to it.top - naming, it.middleX + SHEET_WIDTH / 2 to it.top - naming) } else emptyList()
+        MapIsland(kind, middles[n].x, middles[n].y, lands[n], shore(corners(lands[n], x, y) + names))
+    }
+    val places = MapPlaces(
+        islands = islands.kinds.indices.associate { islands.kinds[it].key to middles[it] } + islands.hoods.indices.associate { islands.hoods[it].keyInLand to spots[it] },
+        notes = kept,
+    )
+    return NoteMap(sheets, shores, whole.map { shores[it] } + hoods, threads.values.toList(), hints, places)
 }
 
 private class Pull(val a: Int, val b: Int, val strength: Float)
@@ -229,7 +276,7 @@ private fun kinship(kinds: List<IslandKind>, threads: Collection<MapThread>, of:
     for (thread in threads) {
         val a = of[thread.a]
         val b = of[thread.b]
-        if (a == b) continue
+        if (a == b || a < 0 || b < 0) continue
         kin[a][b] = min(kin[a][b] + 0.05f, 0.25f)
         kin[b][a] = kin[a][b]
     }
@@ -244,20 +291,53 @@ private fun kinship(kinds: List<IslandKind>, threads: Collection<MapThread>, of:
     return kin
 }
 
-/** The room each island takes about its middle, its shore and the name over it included. */
-private class IslandRoom(reach: FloatArray) {
-    val across = FloatArray(reach.size) { reach[it] + SHEET_WIDTH / 2 + SHORE + 22f }
-    val down = FloatArray(reach.size) { reach[it] + SHEET_HEIGHT / 2 + SHORE + 58f }
+/** The room each island takes about its middle: as far as its sheets [reach], what lies [besides] them, and [over] them its name too. */
+private class IslandRoom(reach: FloatArray, private val shore: Float, private val besides: Float, private val over: Float) {
+    val across = FloatArray(reach.size) { reach[it] + SHEET_WIDTH / 2 + besides }
+    val down = FloatArray(reach.size) { reach[it] + SHEET_HEIGHT / 2 + over }
 
-    /** How far [a] and [b] are from each other, 1 where they would just touch. */
-    fun apart(a: Int, b: Int, dx: Float, dy: Float): Float = hypot(dx / (across[a] + across[b]), dy / (down[a] + down[b]))
+    /** Makes the room of [n], a land that may be much longer than wide, as narrow as [its] sheets, with [name] over them, let it be. */
+    fun fit(n: Int, its: List<Int>, x: FloatArray, y: FloatArray, name: Float) {
+        full = n
+        val wide = its.maxOf { abs(x[it]) } + SHEET_WIDTH / 2
+        val tall = its.maxOf { abs(y[it]) } + SHEET_HEIGHT / 2 + name
+        val reach = its.maxOf { hypot((abs(x[it]) + SHEET_WIDTH / 2) / wide, (abs(y[it]) + SHEET_HEIGHT / 2 + name) / tall) }
+        across[n] = wide * reach + besides
+        down[n] = tall * reach + over
+    }
+
+    /** The one made to [fit], whose shape is unlike the others'. */
+    private var full = -1
+
+    /** How close [a] and [b] may be left: [enough], and for large ones no closer than that the [shore] of one keeps off the sheets of the other. */
+    fun enough(a: Int, b: Int, enough: Float): Float = max(enough, 1f - (2 * besides - shore) / (across[a] + across[b]))
+
+    /** How far [a] and [b] are from each other, 1 where they would just touch. Twice as far apart is twice as much. */
+    fun apart(a: Int, b: Int, dx: Float, dy: Float): Float {
+        if (a != full && b != full) return hypot(dx / (across[a] + across[b]), dy / (down[a] + down[b]))
+        // A long oval and a round one touch before their sides added up say so: what counts is the way they are farthest apart in.
+        var most = 0f
+        for (way in 0 until WAYS) {
+            val cos = WAY_X[way]
+            val sin = WAY_Y[way]
+            val room = hypot(across[a] * cos, down[a] * sin) + hypot(across[b] * cos, down[b] * sin)
+            most = max(most, abs(dx * cos + dy * sin) / room)
+        }
+        return most
+    }
+
+    private companion object {
+        const val WAYS = 24
+        val WAY_X = FloatArray(WAYS) { cos(it * PI.toFloat() / WAYS) }
+        val WAY_Y = FloatArray(WAYS) { sin(it * PI.toFloat() / WAYS) }
+    }
 }
 
-private fun placeIslands(kinds: List<IslandKind>, reach: FloatArray, kin: Array<FloatArray>, before: MapPlaces, shape: Float): List<MapPlaces.Spot> {
-    val room = IslandRoom(reach)
+/** Where each of [kinds] lies, which goes by its one of [keys] in [before]. Those that were there move over only when closer than [enough] lets them be. */
+private fun placeIslands(kinds: List<IslandKind>, keys: List<String>, room: IslandRoom, kin: Array<FloatArray>, before: MapPlaces, shape: Float, enough: Float): List<MapPlaces.Spot> {
     val x = FloatArray(kinds.size)
     val y = FloatArray(kinds.size)
-    val known = kinds.indices.filter { n -> before.islands[kinds[n].key]?.also { x[n] = it.x; y[n] = it.y } != null }
+    val known = kinds.indices.filter { n -> before.islands[keys[n]]?.also { x[n] = it.x; y[n] = it.y } != null }
     // The largest first, each folder followed by the ones inside it, so that these still find room beside it.
     val byFolder = kinds.withIndex().mapNotNull { (n, kind) -> (kind as? IslandKind.InFolder)?.let { it.folder.id to n } }.toMap()
     fun top(n: Int): Int {
@@ -266,7 +346,7 @@ private fun placeIslands(kinds: List<IslandKind>, reach: FloatArray, kin: Array<
         return at
     }
     val family = kinds.indices.groupBy(::top)
-    val bySize = family.values.sortedByDescending { its -> its.maxOf { reach[it] } }.flatMap { its -> its.sortedByDescending { reach[it] } }
+    val bySize = family.values.sortedByDescending { its -> its.maxOf { room.across[it] } }.flatMap { its -> its.sortedByDescending { room.across[it] } }
 
     /** The spot for [n] beside one of the [put], the best by where it is and whom it belongs with. */
     fun beside(n: Int, put: List<Int>, across: Float, cx: Float, cy: Float) {
@@ -275,8 +355,12 @@ private fun placeIslands(kinds: List<IslandKind>, reach: FloatArray, kin: Array<
         var by = 0f
         for (p in put) for (step in 0 until 72) {
             val angle = step * PI.toFloat() / 36
-            val px = x[p] + cos(angle) * (room.across[p] + room.across[n])
-            val py = y[p] + sin(angle) * (room.down[p] + room.down[n])
+            val dx = cos(angle) * (room.across[p] + room.across[n])
+            val dy = sin(angle) * (room.down[p] + room.down[n])
+            // Just touching it.
+            val out = 1f / room.apart(p, n, dx, dy)
+            val px = x[p] + dx * out
+            val py = y[p] + dy * out
             if (put.any { room.apart(it, n, x[it] - px, y[it] - py) < 0.995f }) continue
             var cost = ((px - cx) * across).let { it * it } + (py - cy) * (py - cy)
             for (it in put) if (kin[n][it] > 0f) {
@@ -323,14 +407,15 @@ private fun placeIslands(kinds: List<IslandKind>, reach: FloatArray, kin: Array<
         put += n
     }
     // One that has grown into another pushes it over, and nothing else moves.
-    repeat(80) { if (!pushApart(room, x, y, enough = 0.86f)) return@repeat }
+    repeat(80) { if (!pushApart(room, x, y, enough)) return@repeat }
     return kinds.indices.map { MapPlaces.Spot(round(x[it]), round(y[it])) }
 }
 
-/** Moves islands that are closer than [enough] away from each other, the larger of two less. Whether any was. */
-private fun pushApart(room: IslandRoom, x: FloatArray, y: FloatArray, enough: Float): Boolean {
+/** Moves islands that are closer than [least] away from each other, the larger of two less. Whether any was. */
+private fun pushApart(room: IslandRoom, x: FloatArray, y: FloatArray, least: Float): Boolean {
     var moved = false
     for (a in x.indices) for (b in a + 1 until x.size) {
+        val enough = room.enough(a, b, least)
         val dx = x[b] - x[a]
         val dy = y[b] - y[a]
         val at = room.apart(a, b, dx, dy)
@@ -383,7 +468,7 @@ private fun pack(room: IslandRoom, kin: Array<FloatArray>, wide: Float, x: Float
                 x[b] -= dx
                 y[b] -= dy
             }
-            pushApart(room, x, y, enough = 1f)
+            pushApart(room, x, y, least = 1f)
             for (n in all) {
                 val h = (tall * wide / 2 - room.across[n]).coerceAtLeast(0f)
                 val v = (tall / 2 - room.down[n]).coerceAtLeast(0f)
@@ -410,11 +495,13 @@ private fun pack(room: IslandRoom, kin: Array<FloatArray>, wide: Float, x: Float
     return 1f / fits / (1f + 0.35f * if (whole > 0) (bonds / whole).toFloat() else 0f)
 }
 
-/** The corners of the smallest shape without a dent that holds every sheet of [its], in order around it: x, y, x, y… */
-private fun shore(its: List<Int>, x: FloatArray, y: FloatArray): List<Float> {
-    val corners = its.flatMap { i ->
-        listOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1).map { (a, b) -> x[i] + a * SHEET_WIDTH / 2 to y[i] + b * SHEET_HEIGHT / 2 }
-    }.sortedWith(compareBy({ it.first }, { it.second }))
+private fun corners(its: List<Int>, x: FloatArray, y: FloatArray): List<Pair<Float, Float>> = its.flatMap { i ->
+    listOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1).map { (a, b) -> x[i] + a * SHEET_WIDTH / 2 to y[i] + b * SHEET_HEIGHT / 2 }
+}
+
+/** The corners of the smallest shape without a dent that holds all [points], in order around it: x, y, x, y… */
+private fun shore(points: List<Pair<Float, Float>>): List<Float> {
+    val corners = points.sortedWith(compareBy({ it.first }, { it.second }))
     fun half(points: List<Pair<Float, Float>>): List<Pair<Float, Float>> {
         val line = ArrayList<Pair<Float, Float>>()
         for (c in points) {

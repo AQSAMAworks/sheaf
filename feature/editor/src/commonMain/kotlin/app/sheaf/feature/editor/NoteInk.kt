@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.calculatePan
@@ -38,7 +41,6 @@ import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.InkOnBlock
-import app.sheaf.core.model.InkTool
 import app.sheaf.core.model.Stroke
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -50,6 +52,7 @@ internal fun DrawScope.drawNoteInk(
     blocks: List<Block>,
     tops: Map<Any, Float>,
     paper: Color,
+    letters: TextMeasurer,
     cache: MutableMap<Stroke, List<InkPiece>>,
     faded: Set<String> = emptySet(),
 ) {
@@ -57,7 +60,7 @@ internal fun DrawScope.drawNoteInk(
         if (block.ink.isEmpty()) continue
         val top = tops[block.id.value] ?: continue
         for ((place, strokes) in page.placed(block)) {
-            translate(place.x, top + place.y) { drawInk(strokes, place.scale, paper, cache, faded) }
+            translate(place.x, top + place.y) { drawInk(strokes, place.scale, paper, letters, cache, faded) }
         }
     }
 }
@@ -76,10 +79,16 @@ internal fun NoteInk(
     listState: LazyListState,
     firstRow: Int,
     page: InkPage,
+    /** Where the pictures of a row are that carries its ink itself, from the row's top. */
+    placed: (PageRow, Float) -> Map<BlockId, PicturePlace>,
+    /** Where a line stands that is beside a picture: its top, and from where to where its words go. */
+    lineAt: (BlockId) -> Rect?,
     drawing: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val blocks = remember(rows) { rows.flatMap { it.blocks } }
+    val blocks = remember(rows) { rows.flatMap { it.blocks + it.beside } }
+    // What its row draws with it isn't drawn here again.
+    val drawn = remember(rows) { rows.flatMap { if (it.carriesInk) it.beside else it.blocks + it.beside } }
     if (!drawing && blocks.none { it.ink.isNotEmpty() }) return
     val strings = SheafTheme.strings
     val haptics = LocalHapticFeedback.current
@@ -91,6 +100,8 @@ internal fun NoteInk(
     val cache = remember(controller) { HashMap<Stroke, List<InkPiece>>() }
     val places = remember(controller) { BlockTops() }
     val live = remember { LiveStroke() }
+    val letters = rememberTextMeasurer(0)
+    if (drawing) PerfectsWhenHeld(live)
     val erasing = remember { SnapshotStateMap<String, BlockId>() }
     val pen = remember { PenSeen() }
     val keys = remember(rows) { rows.map { it.head.id.value } }
@@ -104,8 +115,13 @@ internal fun NoteInk(
         val shown = info.visibleItemsInfo.map { BlockTops.Row(it.index, it.key, it.offset + shift, it.size) }
         val tops = places.of(shown, now.keys, firstRow, info.viewportSize.width)
         if (now.rows.size == now.blocks.size) return tops
-        // Pictures side by side have the top of their row.
-        return buildMap { for (row in now.rows) tops[row.head.id.value]?.let { top -> row.blocks.forEach { put(it.id.value, top) } } }
+        // Pictures side by side have the top of their row, and a line beside one its own.
+        return buildMap {
+            for (row in now.rows) tops[row.head.id.value]?.let { top ->
+                row.blocks.forEach { put(it.id.value, top) }
+                row.beside.forEach { put(it.id.value, lineAt(it.id)?.top ?: top) }
+            }
+        }
     }
 
     fun addPoint(at: Offset, type: PointerType, pressure: Float) {
@@ -116,9 +132,10 @@ internal fun NoteInk(
     fun eraseAt(at: Offset) {
         val radius = with(density) { 14.dp.toPx() }
         val tops = tops()
+        val page = now.page.withMoved(now.rows, tops, placed, lineAt)
         for (block in now.blocks) {
             if (block.ink.isEmpty()) continue
-            for (id in now.page.touched(block, tops[block.id.value] ?: continue, at, radius)) {
+            for (id in page.touched(block, tops[block.id.value] ?: continue, at, radius)) {
                 if (erasing.put(id, block.id) == null) haptics.tick()
             }
         }
@@ -128,8 +145,8 @@ internal fun NoteInk(
         val stroke = live.chosen()
         live.clear()
         if (stroke == null) return
-        val at = now.page
         val tops = tops()
+        val at = now.page.withMoved(now.rows, tops, placed, lineAt)
         val heights = listState.layoutInfo.visibleItemsInfo.associate { it.key to it.size.toFloat() }
         val heads = now.rows.map { it.head }
         val ys = (0 until stroke.pointCount).map { stroke.y(it) * perUnit }
@@ -199,10 +216,30 @@ internal fun NoteInk(
             }
     }
     Canvas(modifier.clipToBounds().then(input)) {
-        drawNoteInk(page, blocks, tops(), paper, cache, faded = erasing.keys)
+        val tops = tops()
+        drawNoteInk(page.withBeside(rows, tops, placed, lineAt), drawn, tops, paper, letters, cache, faded = erasing.keys)
         live.tick // redraw as the stroke grows
-        live.chosen()?.let { drawInk(listOf(it), perUnit, paper) }
+        live.chosen()?.let { drawInk(listOf(it), perUnit, paper, letters) }
     }
+}
+
+/** This page with the pictures where they are now whose rows move them. */
+private fun InkPage.withMoved(rows: List<PageRow>, tops: Map<Any, Float>, placed: (PageRow, Float) -> Map<BlockId, PicturePlace>, lineAt: (BlockId) -> Rect?): InkPage {
+    val moved = rows.filter { it.carriesInk }
+    val page = withBeside(rows, tops, placed, lineAt)
+    if (moved.isEmpty()) return page
+    return page.copy(pictures = pictures + moved.mapNotNull { row -> tops[row.head.id.value]?.let { placed(row, it) } }.flatMap { it.entries }.associate { it.key to it.value })
+}
+
+/** This page with what is written on that stands beside a picture where it is now. */
+private fun InkPage.withBeside(rows: List<PageRow>, tops: Map<Any, Float>, placed: (PageRow, Float) -> Map<BlockId, PicturePlace>, lineAt: (BlockId) -> Rect?): InkPage {
+    val beside = rows.flatMap { it.beside }.filter { it.ink.isNotEmpty() }
+    if (beside.isEmpty()) return this
+    val (own, lines) = beside.partition { it.kind is BlockKind.Image }
+    return copy(
+        pictures = pictures + own.flatMap { block -> tops[block.id.value]?.let { placed(PageRow(listOf(block)), it) }.orEmpty().entries }.associate { it.key to it.value },
+        columns = lines.mapNotNull { block -> lineAt(block.id)?.let { block.id to (it.left to it.right) } }.toMap(),
+    )
 }
 
 /** The note as it is laid out: its [rows], the [blocks] in them, the [keys] the list knows the rows by, and the [page] under them. */
@@ -210,7 +247,8 @@ private class OnPage(val rows: List<PageRow>, val blocks: List<Block>, val keys:
 
 /** The one of a row's pictures that is behind [x], or nearest to it; the row's block when it holds only one. */
 internal fun InkPage.pictureUnder(x: Float, row: PageRow): Block = row.blocks.minBy { block ->
-    val place = pictures[block.id] ?: return@minBy 0f
+    // One without a place isn't there to be drawn on: a card under the others.
+    val place = pictures[block.id] ?: return@minBy Float.MAX_VALUE
     maxOf(place.x - x, x - place.x - place.width, 0f)
 }
 
@@ -218,11 +256,4 @@ internal fun InkPage.pictureUnder(x: Float, row: PageRow): Block = row.blocks.mi
 internal fun Block.readsFromRight(rtlPage: Boolean): Boolean {
     val direction = (kind as? BlockKind.Table)?.let(::tableDirection) ?: directionOf(text)
     return if (direction == null) rtlPage else direction == TextDirection.Rtl
-}
-
-/** The stroke under way with the tool, colour and width chosen. */
-internal fun LiveStroke.chosen(): Stroke? {
-    val tool = if (InkChoice.tool == DrawTool.Marker) InkTool.Marker else InkTool.Pen
-    val widths = if (tool == InkTool.Marker) Ink.markerWidths else Ink.penWidths
-    return stroke(tool, InkChoice.color, widths[InkChoice.width.coerceIn(0, 2)])
 }

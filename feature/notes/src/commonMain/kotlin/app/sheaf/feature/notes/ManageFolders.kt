@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -59,6 +60,8 @@ import app.sheaf.core.designsystem.onWindowGround
 import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
+import app.sheaf.core.model.LibraryCounts
+import app.sheaf.core.model.NoteView
 import androidx.compose.material3.SnackbarHostState
 import kotlinx.coroutines.CoroutineScope
 import app.sheaf.core.designsystem.motion.squish
@@ -91,13 +94,14 @@ internal fun folderAccessibilityActions(folder: Folder, folders: List<Folder>, s
 fun ManageFoldersScreen(
     notes: NoteRepository,
     onBack: (() -> Unit)?,
-    onOpenFolder: (FolderId) -> Unit,
+    onOpen: (NoteView) -> Unit,
     snackbar: SnackbarHostState,
     modifier: Modifier = Modifier,
     actionScope: CoroutineScope? = null,
 ) {
     val strings = SheafTheme.strings
     val folders by notes.folders.collectAsState(initial = emptyList())
+    val counts by notes.counts.collectAsState(initial = LibraryCounts())
     val tree = remember(folders) { folderTree(folders) }
     val reorder = rememberFolderReorder()
     SideEffect { reorder.show(tree) }
@@ -152,15 +156,42 @@ fun ManageFoldersScreen(
                             folders = folders,
                             reorder = reorder,
                             onPlace = place,
-                            onOpen = { onOpenFolder(folder.id) },
+                            onOpen = { onOpen(NoteView.InFolder(folder.id)) },
                             onAction = { dialog = it },
                         )
                     }
                 }
             }
+            if (tree.isNotEmpty()) NoFolderRow(counts.unfiled, grips = tree.size > 1) { onOpen(NoteView.Unfiled) }
         }
     }
     FolderDialogs(notes, writes, dialog, onDone = { dialog = null })
+}
+
+/** The notes in no folder, under the folders: only to be opened, as there is no folder to move or to change. In line with them, whether they have [grips] or not. */
+@Composable
+private fun NoFolderRow(count: Int, grips: Boolean, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .padding(horizontal = Gutter)
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .squish()
+            .clip(segmentCorners(0, 1))
+            .background(SheafTheme.extras.listContainer)
+            .selectable(selected = false, role = Role.Button, onClick = onOpen)
+            .testTag("manage-no-folder")
+            .heightIn(min = 64.dp)
+            .padding(start = if (grips) 52.dp else 16.dp, end = 52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+            Icon(viewIcon(NoteView.Unfiled, null, selected = false), contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        }
+        Text(SheafTheme.strings.noFolder, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, modifier = Modifier.weight(1f).padding(horizontal = 16.dp))
+        Text(count.toString(), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+    }
 }
 
 @Composable

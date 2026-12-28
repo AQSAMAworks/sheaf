@@ -281,7 +281,7 @@ fun NoteMapPane(
             state.nodes.forEach { sheet -> state.map.sheets.getOrNull(sheet)?.let { key(it.note.id.value) { SheetNode(state, look, measurer, sheet) } } }
         }
         if (open) {
-            MapMarks(state, look, onChoose = choose, onOpen = openSheet, onGo = { key -> state.map.islands.indexOfFirst { it.kind.key == key }.takeIf { it >= 0 }?.let(touch::go) }, onMoveTo = { moving = it })
+            MapMarks(state, look, onChoose = choose, onOpen = openSheet, onGo = { key -> state.map.run { islands + parts }.firstOrNull { it.kind.key == key }?.let(touch::go) }, onMoveTo = { moving = it })
             if (state.loaded && state.map.sheets.isEmpty()) {
                 EmptyState(Icons.Outlined.Hub, strings.emptyMap, strings.emptyMapHint, Modifier.align(Alignment.Center))
             }
@@ -344,7 +344,7 @@ private fun BoxScope.Controls(
         enter = fadeIn() + scaleIn(initialScale = 0.94f) + slideInVertically { it / 6 },
         exit = fadeOut() + scaleOut(targetScale = 0.96f) + slideOutVertically { it / 6 },
         modifier = lead,
-    ) { MapOptions(state, tallest = 420.dp, Modifier.padding(horizontal = Gutter).widthIn(max = 420.dp).fillMaxWidth()) }
+    ) { MapOptions(state, tallest = 480.dp, Modifier.padding(horizontal = Gutter).widthIn(max = 420.dp).fillMaxWidth()) }
     AnimatedVisibility(
         state.joining != null && !state.searching,
         enter = fadeIn() + slideInVertically { it / 2 },
@@ -462,7 +462,7 @@ private fun BoxScope.SheetNode(state: NoteMapState, look: MapLook, measurer: Tex
                     }
                 }
             }
-            .noteContainer(sheet.note.id, paperColor(look, sheet, i, state), 11.dp, onMap = true)
+            .noteContainer(sheet.note.id, paperColor(look, i), 11.dp, onMap = true)
             .mapSheet(state, look, measurer, i),
     )
 }
@@ -472,7 +472,7 @@ private fun BoxScope.SheetNode(state: NoteMapState, look: MapLook, measurer: Tex
  * no touches; those are the map's own.
  */
 @Composable
-private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (NoteId) -> Unit, onOpen: (NoteId) -> Unit, onGo: (island: String) -> Unit, onMoveTo: (NoteId) -> Unit) {
+private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (NoteId) -> Unit, onOpen: (NoteId) -> Unit, onGo: (ground: String) -> Unit, onMoveTo: (NoteId) -> Unit) {
     val strings = SheafTheme.strings
     val density = LocalDensity.current.density
     var marks by remember { mutableStateOf<Marks?>(null) }
@@ -486,17 +486,17 @@ private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Not
     val shown = marks?.takeIf { it.map === state.map } ?: return
     val map = shown.map
     Box(Modifier.matchParentSize()) {
-        shown.islands.forEach { (i, at) ->
-            val island = map.islands[i]
+        shown.grounds.forEach { ground ->
+            val (island, name, at) = ground
             // Counted on the map they are of: what is read out may be asked for once the next one is there.
             val until = state.until
             val held = island.sheets.count { until == null || map.sheets[it].note.createdAt <= until }
             key(island.kind.key) {
                 Box(
-                    Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(at.left.dp, at.top.dp).size(at.width.dp, at.height.dp).testTag("map-island:${island.kind.key}").semantics {
-                        contentDescription = strings.islandWithNotes(look.islandNames.getOrElse(i) { "" }, held)
+                    Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(at.left.dp, at.top.dp).size(at.width.dp, at.height.dp).testTag((if (island.within == null) "map-island:" else "map-hood:") + island.kind.key).semantics {
+                        contentDescription = strings.islandWithNotes(name(look), held)
                         heading()
-                        traversalIndex = i + 0.5f
+                        traversalIndex = ground.turn
                         onClick { onGo(island.kind.key); true }
                     },
                 )
@@ -507,7 +507,7 @@ private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Not
             key(sheet.note.id.value) {
                 Box(
                     Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(at.left.dp, at.top.dp).size(at.width.dp, at.height.dp).testTag("map-sheet:${sheet.note.id.value}").semantics {
-                        contentDescription = listOf(look.names.getOrElse(i) { "" }, look.islandNames.getOrElse(sheet.island) { "" }, strings.around(map.threads(i).size, map.hints(i).size.takeIf { state.offers } ?: 0)).joinToString(if (strings.rightToLeft) "، " else ", ")
+                        contentDescription = listOf(look.names.getOrElse(i) { "" }, look.partNames.getOrElse(sheet.part) { "" }, strings.around(map.threads(i).size, map.hints(i).size.takeIf { state.offers } ?: 0)).joinToString(if (strings.rightToLeft) "، " else ", ")
                         role = Role.Button
                         selected = state.chosen == sheet.note.id
                         onClick(strings.chooseOnMap) { onChoose(sheet.note.id); true }
@@ -516,8 +516,8 @@ private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Not
                             CustomAccessibilityAction(strings.linkTo) { state.join(sheet.note.id); true }.takeIf { state.joins(sheet) },
                             CustomAccessibilityAction(strings.moveToFolder) { onMoveTo(sheet.note.id); true },
                         )
-                        // Island by island, whatever lies above what.
-                        traversalIndex = sheet.island + 1f
+                        // Part by part, whatever lies above what.
+                        traversalIndex = sheet.part + 1f
                     },
                 )
             }
@@ -525,27 +525,32 @@ private fun BoxScope.MapMarks(state: NoteMapState, look: MapLook, onChoose: (Not
     }
 }
 
-private class Marks(val map: NoteMap, val islands: List<Pair<Int, androidx.compose.ui.geometry.Rect>>, val sheets: List<Pair<Int, androidx.compose.ui.geometry.Rect>>)
+/** An island or a neighbourhood at [place]. [turn] is when it is read: before its sheets, and a land before its neighbourhoods. */
+private data class GroundMark(val island: MapIsland, val name: (MapLook) -> String, val place: androidx.compose.ui.geometry.Rect, val turn: Float)
+
+private class Marks(val map: NoteMap, val grounds: List<GroundMark>, val sheets: List<Pair<Int, androidx.compose.ui.geometry.Rect>>)
 
 private fun marksOf(state: NoteMapState, density: Float): Marks {
     val map = state.map
     val window = state.window
     val at = state.camera
     val seen = androidx.compose.ui.geometry.Rect(0f, 0f, window.width, window.height)
-    val islands = map.islands.indices.mapNotNull { i ->
-        val island = map.islands[i]
-        if (island.sheets.none(state::there)) return@mapNotNull null
+    fun mark(island: MapIsland, turn: Float, name: (MapLook) -> String): GroundMark? {
+        if (island.sheets.none(state::there)) return null
         val place = androidx.compose.ui.geometry.Rect(window.across(at, island.left), window.down(at, island.top) - 24f, window.across(at, island.right), window.down(at, island.top))
-        (i to place).takeIf { place.overlaps(seen) }
+        return GroundMark(island, name, place, turn).takeIf { place.overlaps(seen) }
     }
+    // Lands stand before the first of their parts, and the parts go by the order of the islands.
+    val grounds = map.islands.mapIndexedNotNull { i, island -> mark(island, map.parts.indices.first { map.islandOf(it) == i } + 0.4f) { it.islandNames.getOrElse(i) { "" } } } +
+        map.parts.indices.filter(map::isNamedHood).mapNotNull { i -> mark(map.parts[i], i + 0.7f) { it.partNames.getOrElse(i) { "" } } }
     // Those with their names on lie over the others, and what they cover can't be touched.
     val papers = state.papers.mapNotNull { paper -> map.find(paper.note)?.let { it to paper.at } }.associate { (i, at) -> i to androidx.compose.ui.geometry.Rect(at.left / density, at.top / density, at.right / density, at.bottom / density) }
     val sheets = map.landmarks.asSequence().filter(state::there).mapNotNull { i ->
         val place = papers[i] ?: state.placeOf(map.sheets[i], at)
         (i to place).takeIf { seen.contains(place.center) && (i in papers || papers.values.none { it.contains(place.center) }) }
     }.take(MARKS_MOST).toList()
-    // Island by island, as they are read.
-    return Marks(map, islands, sheets.sortedBy { map.sheets[it.first].island })
+    // Part by part, as they are read.
+    return Marks(map, grounds, sheets.sortedBy { map.sheets[it.first].part })
 }
 
 /** The way back at the start, where someone is on the map beside it, and at the end the whole map and what it shows. */
@@ -557,21 +562,27 @@ private fun MapTopBar(state: NoteMapState, look: MapLook, searches: Boolean, onC
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, strings.closeMap, onClose, Modifier.testTag("map-close"))
+        // One step at a time, as the Back gesture does: first what lies over the map, then the map.
+        RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, if (state.holdsCard) strings.closeCard else if (state.busy) strings.close else strings.closeMap, { if (!state.stepBack()) onClose() }, Modifier.testTag("map-close"))
         val island = state.island
+        val hood = state.hood
         val hand = state.carried
-        val called = if (island == null) strings.allNotes else look.islandNames.getOrElse(island) { "" }
+        val called = if (hood != null) look.partNames.getOrElse(hood) { "" } else if (island == null) strings.allNotes else look.islandNames.getOrElse(island) { "" }
+        val dot = if (hood != null) look.parts.getOrNull(hood)?.dot else island?.let { look.islands.getOrNull(it)?.dot }
         val name = if (hand == null || hand.landing) called else if (island == null) strings.dropSomewhere else strings.dropOn(called)
-        val count = if (island == null) state.map.sheets.indices.count(state::there) else state.map.islands[island].sheets.count(state::there)
+        val count = (if (hood != null) state.map.parts[hood].sheets else if (island != null) state.map.islands[island].sheets else state.map.sheets.indices).count(state::there)
         val until = state.until
         if (until != null && !state.choosing) Box(Modifier.weight(1f)) {
             // A map of the past says so for as long as it is one, and one tap brings it back to now.
-            PastPill(monthTitle(monthOf(until), strings), count) { state.until = null }
+            LensPill(Icons.Rounded.History, monthTitle(monthOf(until), strings), count, strings.backToNow, Modifier.testTag("map-past")) { state.until = null }
+        } else if (state.lens != MapLens.Folder && !state.choosing && !state.quiet && hand == null) Box(Modifier.weight(1f)) {
+            // And so does one that lights up only some of the notes.
+            LensPill(state.lens.icon, state.lens.title(strings), state.standOut, strings.wholeMap, Modifier.testTag("map-lens")) { state.lens = MapLens.Folder }
         } else BoxWithConstraints(Modifier.weight(1f)) {
             // In a narrow window the name is worth more than the number.
             val narrow = maxWidth / LocalDensity.current.fontScale < 160.dp
             GlassSurface(CircleShape, SheafTheme.extras.searchBar, depth = GlassDepth.Button) {
-                AnimatedContent(Triple(name, island?.let { look.islands.getOrNull(it)?.dot }, count), contentKey = { it.first }, transitionSpec = { fadeIn() togetherWith fadeOut() }) { (name, dot, count) ->
+                AnimatedContent(Triple(name, dot, count), contentKey = { it.first }, transitionSpec = { fadeIn() togetherWith fadeOut() }) { (name, dot, count) ->
                     Row(
                         Modifier.height(48.dp).padding(horizontal = if (narrow) 14.dp else 18.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
                         verticalAlignment = Alignment.CenterVertically,
@@ -590,34 +601,30 @@ private fun MapTopBar(state: NoteMapState, look: MapLook, searches: Boolean, onC
         if (searches) RoundButton(Icons.Rounded.Search, strings.searchNoteMap, state::search, Modifier.testTag("map-find"))
         Box {
             RoundButton(if (state.choosing) Icons.Rounded.Close else Icons.Rounded.Tune, if (state.choosing) strings.close else strings.mapOptions, state::options, Modifier.testTag("map-options"))
-            // Its colours say something else than usual.
-            if (state.lens != MapLens.Folder && !state.choosing) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
         }
     }
 }
 
 @Composable
-private fun PastPill(month: String, count: Int, onNow: () -> Unit) {
-    val strings = SheafTheme.strings
+private fun LensPill(icon: ImageVector, says: String, count: Int, back: String, modifier: Modifier, onNow: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
     Row(
-        Modifier
+        modifier
             .squish()
             .height(48.dp)
             .clip(CircleShape)
             .background(scheme.tertiaryContainer)
-            .clickable(onClickLabel = strings.backToNow, role = Role.Button) {
+            .clickable(onClickLabel = back, role = Role.Button) {
                 haptics.tick()
                 onNow()
             }
-            .testTag("map-past")
             .padding(start = 14.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Rounded.History, contentDescription = null, tint = scheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
-        Text(month, style = MaterialTheme.typography.titleSmall, color = scheme.onTertiaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Icon(icon, contentDescription = null, tint = scheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
+        Text(says, style = MaterialTheme.typography.titleSmall, color = scheme.onTertiaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Text(count.toString(), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal), color = scheme.onTertiaryContainer, maxLines = 1)
         Icon(Icons.Rounded.Close, contentDescription = null, tint = scheme.onTertiaryContainer, modifier = Modifier.size(18.dp))
     }

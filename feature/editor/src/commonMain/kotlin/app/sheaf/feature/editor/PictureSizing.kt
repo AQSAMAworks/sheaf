@@ -77,6 +77,10 @@ internal class PictureSizing(private val controller: EditorController) {
         private set
     private var live by mutableStateOf<Pair<BlockId, BlockKind.Image>?>(null)
 
+    /** The picture that goes sideways under a finger. */
+    var sliding by mutableStateOf<BlockId?>(null)
+        private set
+
     /** Shows the handles on [block], which is [width] hundredths of the page wide now and stands alone from here on. */
     fun begin(block: Block, width: Int) {
         val kind = block.kind as? BlockKind.Image ?: return
@@ -86,6 +90,22 @@ internal class PictureSizing(private val controller: EditorController) {
 
     fun show(block: BlockId, kind: BlockKind.Image) {
         live = block to kind
+    }
+
+    /** The same while it is drawn across the page. */
+    fun slide(block: BlockId, kind: BlockKind.Image) {
+        sliding = block
+        show(block, kind)
+    }
+
+    /** It is where it was: the finger went on to do something else with it. */
+    fun drop() {
+        sliding = null
+        if (id == null) live = null
+    }
+
+    fun rest() {
+        sliding = null
     }
 
     /** Lets the note keep what is shown. */
@@ -117,6 +137,35 @@ internal fun pictureWidth(wanted: Float): Int {
     return if (abs(stop - wanted) <= 2f) stop else wanted.roundToInt().coerceIn(BlockKind.Image.WIDTHS)
 }
 
+/** Where a picture stands that was drawn to [wanted] hundredths of its room: at a side or in the middle when it is close to that. */
+internal fun pictureSide(wanted: Float): PictureSide {
+    val stop = listOf(0, 50, 100).minBy { abs(it - wanted) }
+    return PictureSide(if (abs(stop - wanted) <= 6f) stop else wanted.roundToInt().coerceIn(0, 100))
+}
+
+/**
+ * A picture going sideways with a finger, that was [from] and [width] pixels wide on a page of [page] pixels when it was taken.
+ * One that fills the page has nowhere to go, so it is made smaller on its way, and fills it again when it is brought back.
+ */
+internal class PictureSlide(private val block: BlockId, private val from: BlockKind.Image, width: Int, page: Float, private val sizing: PictureSizing, private val haptics: HapticFeedback) {
+    private val fills = width > page * .8f
+    private val room = maxOf(1f, if (fills) page * (1 - ASIDE / 100f) else page * .94f - width)
+    private var side = from.side
+
+    /** The finger is [moved] pixels from where it took the picture. */
+    fun by(moved: Float) {
+        val next = pictureSide(from.side.at + moved / room * 100)
+        if (next != side && next.at in listOf(0, 50, 100)) haptics.step()
+        side = next
+        sizing.slide(block, if (fills && next != from.side) from.copy(width = ASIDE, side = next) else from.copy(side = next))
+    }
+
+    private companion object {
+        /** How wide a picture is, in hundredths of the page, that filled it and was drawn aside. */
+        const val ASIDE = 60
+    }
+}
+
 /** Shows [kind] at [wanted] hundredths of the page, felt as it comes to a stop. */
 private fun PictureSizing.resize(block: BlockId, kind: BlockKind.Image, wanted: Float, haptics: HapticFeedback) {
     val width = pictureWidth(wanted)
@@ -127,7 +176,7 @@ private fun PictureSizing.resize(block: BlockId, kind: BlockKind.Image, wanted: 
 
 /** The handles at the lower corners of a picture that is being resized, and a line around it. */
 @Composable
-internal fun BoxScope.SizeHandles(block: Block, kind: BlockKind.Image, room: Float, sizing: PictureSizing) {
+internal fun BoxScope.SizeHandles(block: Block, kind: BlockKind.Image, part: Int, room: Float, sizing: PictureSizing) {
     val scheme = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current.density
@@ -153,9 +202,9 @@ internal fun BoxScope.SizeHandles(block: Block, kind: BlockKind.Image, room: Flo
                         onDragCancel = { sizing.keep() },
                     ) { change, by ->
                         change.consume()
-                        // In the middle of the page it grows on both sides at once.
-                        val both = if (now.side == PictureSide.Center) 2 else 1
-                        width += (if (left) -by.x else by.x) / density / room * 100 * both
+                        // It grows to both sides at once, as much to each as it has room there, so the edge stays under the finger.
+                        val share = if (left) now.side.share else 1 - now.side.share
+                        width += (if (left) -by.x else by.x) / density / room * 100 / (if (share < .25f) 1f else share)
                         sizing.resize(block.id, now, width, haptics)
                     }
                 },
@@ -163,7 +212,7 @@ internal fun BoxScope.SizeHandles(block: Block, kind: BlockKind.Image, room: Flo
         ) { Box(Modifier.size(20.dp).background(scheme.surface, CircleShape).padding(3.dp).background(scheme.primary, CircleShape)) }
     }
     Box(Modifier.align(Alignment.TopCenter).padding(8.dp).background(Color.Black.copy(alpha = .55f), CircleShape).padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Text(SheafTheme.strings.percent(kind.width), color = Color.White, style = MaterialTheme.typography.labelLarge)
+        Text(SheafTheme.strings.percent(part), color = Color.White, style = MaterialTheme.typography.labelLarge)
     }
 }
 

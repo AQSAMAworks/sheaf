@@ -65,7 +65,7 @@ internal class MapTouch(
             // From afar only a sheet with its name on can be meant; anywhere else on an island goes there.
             val far = state.camera.scale < ISLAND_FROM
             val other = state.sheetAt(x, y, density)?.takeIf { sheet -> !far || state.papers.any { it.note == id(sheet) } }
-            if (other != null) onChoose(id(other)) else if (far) state.islandAt(x, y)?.let(::go)
+            if (other != null) onChoose(id(other)) else if (far) state.groundAt(x, y)?.let(::go)
             return
         }
         val sheet = if (again) state.chosenSheet ?: state.sheetAt(x, y, density) else state.sheetAt(x, y, density)
@@ -76,14 +76,15 @@ internal class MapTouch(
             return
         }
         // From afar an island is a place to go to; from near it is only the ground the sheets lie on.
-        val island = state.islandAt(x, y) ?: return
-        if (state.camera.scale < ISLAND_FROM) go(island)
+        val ground = state.groundAt(x, y) ?: return
+        if (state.camera.scale < ISLAND_FROM) go(ground)
     }
 
     private fun id(sheet: Int): NoteId = state.map.sheets[sheet].note.id
 
-    fun go(island: Int) {
-        val bounds = state.map.bounds(state.map.islands[island].sheets) ?: return
+    /** Goes to an island or a neighbourhood. */
+    fun go(ground: MapIsland) {
+        val bounds = state.map.bounds(ground.sheets) ?: return
         scope.launch { state.fly(state.window.fit(bounds, most = 0.8f, least = state.home.scale)) }
     }
 

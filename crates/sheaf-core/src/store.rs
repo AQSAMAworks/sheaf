@@ -233,6 +233,13 @@ impl NoteStore {
         Ok(load(&db, rowid, random_peer()?)?.to_markdown())
     }
 
+    /// A note as Markdown for reading in another app: see [`NoteDoc::to_shared_markdown`].
+    pub fn share_markdown(&self, id: String) -> Result<String, SheafError> {
+        let db = self.db()?;
+        let rowid = rowid(&db, &id)?;
+        Ok(load(&db, rowid, random_peer()?)?.to_shared_markdown())
+    }
+
     /// Loads a note for editing. `peer` must be unique to this device and session.
     pub fn load_note(&self, id: String, peer: u64) -> Result<Arc<NoteDoc>, SheafError> {
         let db = self.db()?;

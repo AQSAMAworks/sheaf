@@ -55,8 +55,8 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** What the colours of the map say. */
-internal enum class MapLens { Folder, Recent, Todos }
+/** What stands out on the map: all of it, what was written in lately, what has something left to do, or what no link leads to. */
+internal enum class MapLens { Folder, Recent, Todos, Alone }
 
 /** The sheet of a [note] that shows its name, where it was drawn last, in pixels, and whether that is at the edge of the window because its place is out of sight. */
 internal class NamedPaper(val note: NoteId, val at: Rect, val aside: Boolean)
@@ -214,11 +214,11 @@ class NoteMapState internal constructor(
         return linked + map.hints(sheet).filter { there(it.other()) && (only == null || it.other() == only) }.sortedByDescending { it.related.score }.map { Neighbour(it.other(), null, it) }
     }
 
-    /** The cards behind the chosen note's: what is [near] it, or for a note that is alone the others of its island, the last written in first. */
+    /** The cards behind the chosen note's: what is [near] it, or for a note that is alone the others of its island or neighbourhood, the last written in first. */
     internal val deck: List<Neighbour> by derivedStateOf { chosenSheet?.let(::deckOf).orEmpty() }
 
     internal fun deckOf(sheet: Int): List<Neighbour> = around(sheet).ifEmpty {
-        map.islands[map.sheets[sheet].island].sheets.filter { it != sheet && there(it) }.sortedByDescending { map.sheets[it].note.updatedAt }.take(MATES_MOST).map { Neighbour(it, null, null) }
+        map.parts[map.sheets[sheet].part].sheets.filter { it != sheet && there(it) }.sortedByDescending { map.sheets[it].note.updatedAt }.take(MATES_MOST).map { Neighbour(it, null, null) }
     }
 
     /** The neighbour whose card is in front. */
@@ -313,6 +313,20 @@ class NoteMapState internal constructor(
         return ground.localBoundingBoxOf(at, clipBounds = false).takeIf { it.width > 0f && it.height > 0f }
     }
 
+    /** The moment a note must have been written in since to count as lately; with a map of the past, counted from there. */
+    private val lately: Long get() = (until ?: nowMs()) - LATELY_MS
+
+    /** Whether [sheet] is one of those [lens] is about. */
+    internal fun shownBy(lens: MapLens, sheet: Int): Boolean = there(sheet) && when (lens) {
+        MapLens.Folder -> true
+        MapLens.Recent -> map.sheets[sheet].note.updatedAt >= lately
+        MapLens.Todos -> map.sheets[sheet].note.openTodos > 0
+        MapLens.Alone -> map.threads(sheet).none { there(if (it.a == sheet) it.b else it.a) }
+    }
+
+    /** How many notes the map lights up now, for what stands over it. */
+    internal val standOut: Int by derivedStateOf { map.sheets.indices.count { shownBy(lens, it) } }
+
     /** How brightly each sheet is lit, 0 to 1. */
     internal val light: FloatArray by derivedStateOf {
         val found = hits
@@ -324,8 +338,7 @@ class NoteMapState internal constructor(
                 found != null -> if (map.sheets[i].note.id in found) 1f else DIM
                 joining != null -> 1f
                 centre != null -> if (i == centre || i == front || around.any { it.sheet == i }) 1f else DIM
-                lens == MapLens.Todos -> if (map.sheets[i].note.openTodos > 0) 1f else DIM
-                else -> 1f
+                else -> if (shownBy(lens, i)) 1f else DIM
             }
         }
     }
@@ -335,6 +348,15 @@ class NoteMapState internal constructor(
 
     /** Something lies open over the map that Back closes first. */
     val busy: Boolean get() = choosing || searching || joining != null
+
+    /** A note is chosen, with its card over the map, which Back puts away before it closes the map. */
+    val holdsCard: Boolean get() = chosenSheet != null && joining == null
+
+    /** Puts away what lies nearest: search, options, or the card of a chosen note. False when only the map itself is left. */
+    fun stepBack(): Boolean {
+        if (busy) closeTop() else if (holdsCard) forget() else return false
+        return true
+    }
 
     fun closeTop() {
         if (choosing) choosing = false else if (searching) leaveSearch() else choose(joining)
@@ -486,12 +508,24 @@ class NoteMapState internal constructor(
     internal val island: Int? by derivedStateOf {
         if (carried != null) return@derivedStateOf landing
         if (joining == null) (pointed?.sheet ?: chosenSheet)?.let { return@derivedStateOf map.sheets[it].island.takeIf { map.islands.size > 1 } }
+        if (map.islands.size < 2) null else nearest(map.islands, 90f)
+    }
+
+    /** And which neighbourhood of [NoteMap.parts], in the land of the notes in no folder; null anywhere else. */
+    internal val hood: Int? by derivedStateOf {
+        if (carried != null) return@derivedStateOf null
+        if (joining == null) (pointed?.sheet ?: chosenSheet)?.let { return@derivedStateOf map.sheets[it].part.takeIf(map::isNamedHood) }
+        nearest(map.parts, 40f)?.takeIf { map.isNamedHood(it) && (map.islands.size == 1 || map.parts[it].within == island) }
+    }
+
+    /** The one of [lands] in the middle of the window, or no further from it than [most]; null while the whole map is looked at. */
+    private fun nearest(lands: List<MapIsland>, most: Float): Int? {
         val at = camera
-        if (map.islands.size < 2 || at.scale <= home.scale * 1.5f) return@derivedStateOf null
+        if (at.scale <= home.scale * 1.5f) return null
         val room = clear
         val x = at.x + (room.left - room.right) / 2 / at.scale
         val y = at.y + (room.top - room.bottom) / 2 / at.scale
-        map.islands.indices.minByOrNull { map.islands[it].outside(x, y) }?.takeIf { map.islands[it].outside(x, y) < 90f }
+        return lands.indices.minByOrNull { lands[it].outside(x, y) }?.takeIf { lands[it].outside(x, y) < most }
     }
 
     /** The sheet at a spot of the window, or one so close to it that it was meant. */
@@ -517,12 +551,15 @@ class NoteMapState internal constructor(
         return best
     }
 
-    internal fun islandAt(x: Float, y: Float): Int? {
-        val at = camera
-        val mx = (x - window.width / 2) / at.scale + at.x
-        val my = (y - window.height / 2) / at.scale + at.y
-        return map.islands.indexOfFirst { it.holds(mx, my) }.takeIf { it >= 0 }
+    internal fun islandAt(x: Float, y: Float): Int? = onMap(x, y).let { at -> map.islands.indexOfFirst { it.holds(at.x, at.y) }.takeIf { it >= 0 } }
+
+    /** The ground at a spot of the window that a tap goes to: a neighbourhood, or the island beside and around them. */
+    internal fun groundAt(x: Float, y: Float): MapIsland? {
+        val at = onMap(x, y)
+        return map.parts.indices.firstOrNull { map.isNamedHood(it) && map.parts[it].holds(at.x, at.y) }?.let(map.parts::get) ?: map.islands.firstOrNull { it.holds(at.x, at.y) }
     }
+
+    private fun onMap(x: Float, y: Float): Offset = camera.let { at -> Offset((x - window.width / 2) / at.scale + at.x, (y - window.height / 2) / at.scale + at.y) }
 
     /** The sheet nearest to the middle of what can be seen. */
     internal fun middleSheet(): Int? {
@@ -542,7 +579,12 @@ class NoteMapState internal constructor(
         choose(from)
         place = null
         awaited = from
-        facing = if (from != null) null else (view as? NoteView.InFolder)?.let { "folder:${it.id.value}" }
+        facing = when {
+            from != null -> null
+            view is NoteView.InFolder -> "folder:${view.id.value}"
+            view == NoteView.Unfiled -> IslandKind.Loose.key
+            else -> null
+        }
     }
 
     /** A note asked for before it was laid out, as one just made is; gone to as soon as it is there. */
@@ -640,8 +682,11 @@ class NoteMapState internal constructor(
         /** So many cards of its island a note without links has behind it. */
         private const val MATES_MOST = 24
 
+        /** What was written in within a week is lately. */
+        private const val LATELY_MS = 7 * 86_400_000L
+
         /** How bright a sheet is while others are lit. */
-        private const val DIM = 0.38f
+        private const val DIM = 0.5f
         private const val GLIDE_MS = 700
         private const val GLIDE_FAR = 0.26f
 
@@ -658,7 +703,7 @@ class NoteMapState internal constructor(
                 NoteMapState(
                     startAt = scale?.let { MapCamera(kept[0] as Float, kept[1] as Float, it) },
                     startChosen = (kept[3] as String?)?.let(::NoteId),
-                    startLens = MapLens.valueOf(kept[4] as String),
+                    startLens = MapLens.entries.firstOrNull { it.name == kept[4] } ?: MapLens.Folder,
                     startOffers = kept[5] as Boolean,
                 )
             },
