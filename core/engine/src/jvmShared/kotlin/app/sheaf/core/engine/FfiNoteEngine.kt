@@ -5,6 +5,7 @@ package app.sheaf.core.engine
 import app.sheaf.core.engine.ffi.InternalException
 import app.sheaf.core.engine.ffi.NoteDoc
 import app.sheaf.core.engine.ffi.SheafException
+import app.sheaf.core.engine.ffi.passwordKey as ffiPasswordKey
 import app.sheaf.core.engine.ffi.raiseFault
 import app.sheaf.core.engine.ffi.takeFault
 import app.sheaf.core.engine.ffi.watchFaults
@@ -88,6 +89,9 @@ private object FfiNoteEngine : NoteEngine {
         ffi { FfiNoteDocument(NoteDoc.open(peer(), snapshot, updates)) }
 
     override fun openStore(directory: String): NoteStore = ffi { FfiNoteStore(FfiStore.open(directory), ::peer) }
+
+    override fun passwordKey(password: String, salt: ByteArray, memoryKib: Int, rounds: Int): ByteArray? =
+        if (memoryKib < 0 || rounds < 0) null else ffi { ffiPasswordKey(password, salt, memoryKib.toUInt(), rounds.toUInt()) }
 
     override fun breakOnPurpose() = ffi { raiseFault() }
 }

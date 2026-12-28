@@ -185,6 +185,9 @@ interface NoteEngine {
     /** Opens (or creates) the note store in [directory]. */
     fun openStore(directory: String): NoteStore
 
+    /** The 32-byte key [password] gives with [salt] by Argon2id, or null when a device shouldn't pay those costs. */
+    fun passwordKey(password: String, salt: ByteArray, memoryKib: Int, rounds: Int): ByteArray?
+
     /** Breaks inside the core on purpose, to try how that is caught and reported. Always throws an [EngineException]. */
     fun breakOnPurpose()
 }

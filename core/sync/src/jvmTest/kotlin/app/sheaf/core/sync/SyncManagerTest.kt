@@ -4,6 +4,7 @@ package app.sheaf.core.sync
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.data.SettingsRepository
 import app.sheaf.core.engine.noteEngine
+import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.SyncSettings
 import kotlinx.coroutines.CompletableDeferred
@@ -20,6 +21,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
@@ -277,5 +279,81 @@ class SyncManagerTest {
         until { it is SyncState.Idle && it.last != null }
         manager.disconnect()
         assertEquals(listOf("/first"), released)
+    }
+
+    /** What a place would show to somebody who looks through its files. */
+    private fun MemoryStorage.reveals(words: String) = files.any { (path, file) -> words in path || words in file.first.decodeToString() }
+
+    @Test
+    fun aPlaceIsEncryptedAndAnotherDeviceJoins() = test {
+        val storage = storage
+        notes.importMarkdown("# Diary\n\nsecret words")
+        val hash = notes.putAttachment(picture, "image/png")
+        val withPicture = Device("tablet", storage)
+        withPicture.notes.importMarkdown("# From the tablet")
+        val folder = withPicture.notes.createFolder("Private matters")
+        assertTrue(folder.value.isNotEmpty())
+        val id = notes.createNote()
+        notes.open(id).run { edit { insertBlock(null, 0, BlockKind.Image(hash), "") }; close() }
+        manager.connectFolder()
+        until { it is SyncState.Idle && it.last != null }
+        // It wrote before it could hear that the place is to be encrypted.
+        withPicture.sync()
+        assertTrue(storage.reveals("Private matters") && storage.files.keys.any { hash in it })
+
+        val password = manager.suggestPassword()
+        assertEquals(ConnectResult.Connected, manager.protect(password))
+        withTimeout(20.seconds) { while (storage.files.keys.any { it != "lock.json" && !it.endsWith(".sealed") }) delay(20) }
+        until { it is SyncState.Idle }
+        assertFalse(storage.reveals("secret words") || storage.reveals("Private matters") || storage.files.keys.any { hash in it })
+        assertTrue(settings.settings.value.sync.encrypted)
+        assertTrue(store.allSettings().values.none { password in it }, "the password is not in settings")
+        assertTrue(store.listNotes().any { it.title == "From the tablet" })
+
+        // A device that doesn't know the password sends nothing, and joins with it.
+        val phone = Phone(storage)
+        try {
+            phone.notes.importMarkdown("# From the phone")
+            phone.manager.connectFolder()
+            assertEquals(SyncProblem.KeyNeeded, assertIs<SyncState.Failed>(phone.until { it is SyncState.Failed }).problem)
+            assertTrue(storage.files.keys.all { it == "lock.json" || it.endsWith(".sealed") })
+            assertEquals(ConnectResult.Failed(SyncProblem.WrongKey), phone.manager.protect("not the password"))
+            assertEquals(ConnectResult.Connected, phone.manager.protect(" $password "))
+            withTimeout(20.seconds) { while (phone.store.listNotes().size < 4) delay(20) }
+            phone.until { it is SyncState.Idle }
+            assertTrue(phone.notes.folders.first().any { it.name == "Private matters" })
+            assertEquals(emptyList(), phone.store.missingAttachments())
+
+            // Another password: devices that have the key go on, and it opens for a new one.
+            assertEquals(ConnectResult.Connected, phone.manager.protect("quite another one"))
+            manager.syncNow()
+            withTimeout(20.seconds) { while (store.listNotes().size < 4) delay(20) }
+            until { it is SyncState.Idle }
+
+            // Somebody cleared the folder: everything goes up again, with the lock as it was changed last.
+            storage.files.clear()
+            manager.syncNow()
+            withTimeout(20.seconds) { while (storage.files.keys.count { it.startsWith("notes/") } < 4) delay(20) }
+            val lock = Lock.of(storage.files.getValue("lock.json").first.decodeToString())!!
+            assertEquals(null, SyncKey.of(lock, password))
+            assertTrue(SyncKey.of(lock, "quite another one") != null)
+        } finally {
+            phone.scope.cancel()
+        }
+    }
+
+    @Test
+    fun aSealedFileOpensOnlyWholeAndInItsPlace() {
+        val key = SyncKey.new()
+        val sealed = key.seal("words".encodeToByteArray(), "notes/a")
+        assertEquals("words", key.open(sealed, "notes/a").decodeToString())
+        assertEquals(sealed.size, 5 + SyncKey.SEAL_BYTES)
+        assertFailsWith<Damaged> { key.open(sealed, "notes/b") }
+        assertFailsWith<Damaged> { key.open(sealed.copyOf(sealed.size - 1), "notes/a") }
+        assertFailsWith<Damaged> { SyncKey.new().open(sealed, "notes/a") }
+        val hash = "0123456789abcdef".repeat(4)
+        assertNotEquals(hash, key.hide(hash))
+        assertEquals(hash, key.show(key.hide(hash)))
+        assertEquals(key.hide(hash), SyncKey.of(key.secret)!!.hide(hash))
     }
 }

@@ -43,6 +43,12 @@ enum class SyncProblem {
     /** The chosen folder is gone or can't be reached, such as a drive that isn't plugged in. */
     FolderMissing,
 
+    /** The place is encrypted, and this device doesn't have the password yet, or it became another. */
+    KeyNeeded,
+
+    /** The password doesn't open what is there. */
+    WrongKey,
+
     /** This device couldn't store or read its own data. */
     ThisDevice,
     ;
@@ -105,6 +111,16 @@ interface SyncControls {
 
     /** Signs in to Google in the browser. */
     suspend fun connectDrive(): ConnectResult
+
+    /**
+     * Encrypts the place with [password], so that only devices that know it can read what is there; what is there already
+     * is replaced. On a place that is encrypted, a device that can't read it yet joins with its password, and one that can
+     * gives it another.
+     */
+    suspend fun protect(password: String): ConnectResult
+
+    /** A password nobody guesses, that can be copied from paper. */
+    fun suggestPassword(): String
 
     /** Gives up on a sign-in or a picker that is waiting for the person; its call returns [ConnectResult.Cancelled]. */
     fun cancelConnecting()

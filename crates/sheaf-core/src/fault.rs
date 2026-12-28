@@ -60,8 +60,14 @@ mod tests {
                 "/home/me/.cargo/registry/src/index.crates.io-19/loro-internal-1.2.0/src/a.rs",
                 "loro-internal-1.2.0/src/a.rs",
             ),
-            ("/home/me/sheaf/crates/sheaf-core/src/doc.rs", "crates/sheaf-core/src/doc.rs"),
-            ("/rustc/ab12/library/core/src/str/mod.rs", "library/core/src/str/mod.rs"),
+            (
+                "/home/me/sheaf/crates/sheaf-core/src/doc.rs",
+                "crates/sheaf-core/src/doc.rs",
+            ),
+            (
+                "/rustc/ab12/library/core/src/str/mod.rs",
+                "library/core/src/str/mod.rs",
+            ),
             ("src/doc.rs", "src/doc.rs"),
         ] {
             assert_eq!(short(whole), kept);

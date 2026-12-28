@@ -48,6 +48,8 @@ internal class SyncEngine(
     /** Gives this device another name, and keeps it. */
     private val rename: () -> String,
     private val onProgress: (SyncProgress) -> Unit = {},
+    /** Only takes in what is there, and writes nothing. */
+    private val receiveOnly: Boolean = false,
 ) {
     private val ownLibrary get() = RemoteName.Library(device).path
 
@@ -145,6 +147,10 @@ internal class SyncEngine(
                 }
             }
 
+            if (receiveOnly) {
+                (held ?: trouble)?.let { throw it }
+                return End.Done(SyncReport(received.get(), 0, SkippedFiles(unreadable.get(), newer.get()), heardAll))
+            }
             holding { sendAttachments(files) }
             val announced = sendLibrary(files)
             sendNotes(files)
@@ -184,6 +190,10 @@ internal class SyncEngine(
                     storage.get(file, limit) ?: return@each
                 } catch (e: TooLarge) {
                     strange.set(true)
+                    return@each
+                } catch (e: Damaged) {
+                    // Sealed, and it doesn't open: cut short, since another device's would.
+                    broken += name.path
                     return@each
                 }
                 val print = fingerprint(bytes)

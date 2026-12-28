@@ -28,7 +28,9 @@ import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.SyncProblem
@@ -92,8 +94,8 @@ import app.sheaf.core.sync.SyncProblem
 import app.sheaf.core.sync.SyncState
 import kotlinx.coroutines.launch
 
-/** What the sync page shows: how sync goes, the places to choose from, or a server's address and sign-in. */
-enum class SyncStep { Status, Choose, WebDav }
+/** What the sync page shows: how sync goes, the places to choose from, or a server's address and sign-in, or its encryption. */
+enum class SyncStep { Status, Choose, WebDav, Protect }
 
 /**
  * Everything about sync on one page: choosing a place and signing in while it is off; then how it goes, when it runs by
@@ -114,7 +116,7 @@ fun SyncPage(
     val on = settings.provider != SyncProvider.None
     var step by rememberSaveable { mutableStateOf(start ?: if (on) SyncStep.Status else SyncStep.Choose) }
     // Connected or disconnected meanwhile, here or by a sign-in that came back late.
-    LaunchedEffect(settings.provider, settings.webDavUrl, settings.webDavUser, settings.folder, settings.driveAccount) {
+    LaunchedEffect(settings.provider, settings.webDavUrl, settings.webDavUser, settings.folder, settings.driveAccount, settings.encrypted) {
         if (start == null) step = if (on) SyncStep.Status else SyncStep.Choose
     }
     val scope = rememberCoroutineScope()
@@ -134,13 +136,13 @@ fun SyncPage(
 
     val stepBack: (() -> Unit)? = when {
         step == SyncStep.WebDav -> ({ failure = null; controls.cancelConnecting(); step = SyncStep.Choose })
-        step == SyncStep.Choose && on -> ({ failure = null; controls.cancelConnecting(); step = SyncStep.Status })
+        (step == SyncStep.Choose || step == SyncStep.Protect) && on -> ({ failure = null; controls.cancelConnecting(); step = SyncStep.Status })
         else -> null
     }
     val back = stepBack ?: onBack
     systemBack(back != null) { back?.invoke() }
 
-    BarredPage(if (step == SyncStep.WebDav) strings.syncWebDav else strings.sync, back, modifier, icon = SettingsPage.Sync.icon) {
+    BarredPage(when (step) { SyncStep.WebDav -> strings.syncWebDav; SyncStep.Protect -> strings.syncProtect; else -> strings.sync }, back, modifier, icon = SettingsPage.Sync.icon) {
         when (step) {
             SyncStep.Status -> Status(
                 controls,
@@ -155,6 +157,7 @@ fun SyncPage(
                     }
                 },
                 onChangePlace = { step = SyncStep.Choose },
+                onProtect = { failure = null; step = SyncStep.Protect },
                 onDisconnect = { scope.launch { controls.disconnect() } },
             )
             SyncStep.Choose -> Choose(
@@ -163,13 +166,14 @@ fun SyncPage(
                 onDrive = { connect(SyncProvider.GoogleDrive, controls::connectDrive) },
                 onFolder = { connect(SyncProvider.Folder, controls::connectFolder) },
             )
+            SyncStep.Protect -> ProtectForm(controls, settings.encrypted, busy = waiting != null, onDone = { password -> connect(settings.provider) { controls.protect(password) } })
             SyncStep.WebDav -> WebDavForm(
                 settings,
                 busy = waiting == SyncProvider.WebDav,
                 onConnect = { address, user, password -> connect(SyncProvider.WebDav) { controls.connectWebDav(address, user, password) } },
             )
         }
-        if (waiting == SyncProvider.GoogleDrive) {
+        if (waiting == SyncProvider.GoogleDrive && step != SyncStep.Protect) {
             Notice(Icons.Outlined.Cloud, strings.syncWaitingForBrowser, null, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer) {
                 TextButton(onClick = controls::cancelConnecting, modifier = Modifier.align(Alignment.End)) { Text(strings.cancel) }
             }
@@ -275,6 +279,71 @@ private fun WebDavForm(settings: SyncSettings, busy: Boolean, onConnect: (addres
     }
 }
 
+/** Turning encryption on, joining a place that has it, or giving it another password: which one the place decides. */
+@Composable
+private fun ProtectForm(controls: SyncControls, encrypted: Boolean, busy: Boolean, onDone: (String) -> Unit) {
+    val strings = SheafTheme.strings
+    val state by controls.state.collectAsState()
+    val joining = (state as? SyncState.Failed)?.problem == SyncProblem.KeyNeeded
+    // Not saved with the screen: the system writes that to disk.
+    var password by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    var visible by remember { mutableStateOf(false) }
+    val long = password.trim().length >= 10
+    val ready = !busy && if (joining) password.isNotBlank() else long && password == again
+    val go = { if (ready) onDone(password) }
+    val latin = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr)
+
+    @Composable
+    fun Field(value: String, onChange: (String) -> Unit, label: String, last: Boolean, wrong: String?) = OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.replace("\n", "")) },
+        modifier = Modifier.fillMaxWidth().semantics { contentType = if (joining) ContentType.Password else ContentType.NewPassword },
+        enabled = !busy,
+        singleLine = true,
+        textStyle = latin,
+        label = { Text(label) },
+        isError = wrong != null && value.isNotEmpty(),
+        supportingText = wrong?.let { { Text(it) } },
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = {
+            IconButton(onClick = { visible = !visible }) {
+                Icon(if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = if (visible) strings.syncHidePassword else strings.syncShowPassword)
+            }
+        },
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = if (last) ImeAction.Go else ImeAction.Next),
+        keyboardActions = KeyboardActions(onGo = { go() }),
+    )
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                if (joining) strings.syncUnlockTitle else if (encrypted) strings.syncProtectChange else strings.syncProtectTitle,
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                if (joining) strings.syncUnlockBody else if (encrypted) strings.syncNewPasswordBody else strings.syncProtectBody,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Field(password, { password = it }, strings.syncProtectPassword, last = joining, wrong = strings.syncProtectShort.takeIf { !joining && !long })
+        if (!joining) {
+            Field(again, { again = it }, strings.syncProtectAgain, last = true, wrong = strings.syncProtectDiffers.takeIf { again.isNotEmpty() && again != password })
+            TextButton(onClick = { password = controls.suggestPassword(); again = password; visible = true }, enabled = !busy) { Text(strings.syncProtectSuggest) }
+            Notice(Icons.Outlined.Key, strings.syncProtectLost, null, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+        }
+        Button(onClick = go, enabled = ready, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+            if (busy) {
+                CircularProgressIndicator(Modifier.padding(end = 12.dp).size(18.dp), strokeWidth = 2.dp)
+                Text(strings.syncProtecting)
+            } else {
+                Text(if (joining) strings.syncUnlock else if (encrypted) strings.syncProtectChange else strings.syncProtectDo)
+            }
+        }
+    }
+}
+
 @Composable
 private fun Status(
     controls: SyncControls,
@@ -282,12 +351,13 @@ private fun Status(
     onChange: ((SyncSettings) -> SyncSettings) -> Unit,
     onSignIn: () -> Unit,
     onChangePlace: () -> Unit,
+    onProtect: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
     val strings = SheafTheme.strings
     val state by controls.state.collectAsState()
     var leaving by rememberSaveable { mutableStateOf(false) }
-    StatusCard(state, controls, onSignIn)
+    StatusCard(state, controls, onSignIn, onProtect)
 
     val options = listOfNotNull<@Composable (Int, Int) -> Unit>(
         { i, n -> PageSwitch(i, n, Icons.Outlined.Sync, strings.syncAutomatic, strings.syncAutomaticHint, settings.automatic) { v -> onChange { it.copy(automatic = v) } } },
@@ -309,13 +379,14 @@ private fun Status(
     Title(strings.syncWhere)
     Column(verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
         when (settings.provider) {
-            SyncProvider.WebDav -> PageRow(0, 3, Icons.Outlined.Dns, serverName(settings.webDavUrl), settings.webDavUser.ifEmpty { null }?.let(strings::syncSignedInAs))
-            SyncProvider.GoogleDrive -> PageRow(0, 3, Icons.Outlined.Cloud, strings.syncDrive, settings.driveAccount?.let(strings::syncSignedInAs))
-            SyncProvider.Folder -> PageRow(0, 3, Icons.Outlined.Folder, strings.syncFolder, settings.folder?.let { "\u2066${controls.folderName(it)}\u2069" })
+            SyncProvider.WebDav -> PageRow(0, 4, Icons.Outlined.Dns, serverName(settings.webDavUrl), settings.webDavUser.ifEmpty { null }?.let(strings::syncSignedInAs))
+            SyncProvider.GoogleDrive -> PageRow(0, 4, Icons.Outlined.Cloud, strings.syncDrive, settings.driveAccount?.let(strings::syncSignedInAs))
+            SyncProvider.Folder -> PageRow(0, 4, Icons.Outlined.Folder, strings.syncFolder, settings.folder?.let { "\u2066${controls.folderName(it)}\u2069" })
             SyncProvider.None -> Unit
         }
-        PageRow(1, 3, Icons.Outlined.SwapHoriz, strings.syncChangePlace, null, onClick = onChangePlace)
-        PageRow(2, 3, Icons.Outlined.LinkOff, strings.syncDisconnect, null, onClick = { leaving = true })
+        PageRow(1, 4, Icons.Outlined.Lock, strings.syncProtect, if (settings.encrypted) strings.syncProtectOn else strings.syncProtectOff, onClick = onProtect)
+        PageRow(2, 4, Icons.Outlined.SwapHoriz, strings.syncChangePlace, null, onClick = onChangePlace)
+        PageRow(3, 4, Icons.Outlined.LinkOff, strings.syncDisconnect, null, onClick = { leaving = true })
     }
 
     if (leaving) {
@@ -337,7 +408,7 @@ private fun Status(
 /** The state in human words, large, with the one thing to do about it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StatusCard(state: SyncState, controls: SyncControls, onSignIn: () -> Unit) {
+private fun StatusCard(state: SyncState, controls: SyncControls, onSignIn: () -> Unit, onProtect: () -> Unit) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
     val failed = state as? SyncState.Failed
@@ -397,6 +468,8 @@ private fun StatusCard(state: SyncState, controls: SyncControls, onSignIn: () ->
                 if (failed != null && failed.problem in NeedsSignIn) {
                     TextButton(onClick = controls::syncNow) { Text(strings.syncNow) }
                     Button(onClick = onSignIn) { Text(if (failed.problem == SyncProblem.FolderMissing) strings.syncChooseFolder else strings.syncSignInAgain) }
+                } else if (failed?.problem == SyncProblem.KeyNeeded) {
+                    Button(onClick = onProtect) { Text(strings.syncUnlock) }
                 } else if (state is SyncState.Running) {
                     FilledTonalButton(onClick = controls::stop) { Text(strings.syncStop) }
                 } else {
