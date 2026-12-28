@@ -47,7 +47,7 @@ A document with thirteen screenshots, from daily use of the phone build: English
 | The grip is on the wrong side of an Arabic line | It stands where the line ends, whichever language the app is in; a setting fixes it to one side | A line is read by its own direction | The app's direction |
 | Moving several lines | A selection is carried by any of its grips | It looks like one thing | A menu |
 | Nobody would know a picture has options | A small mark on each picture and cover opens what the hold opens | A hold can't be seen | A hint shown once |
-| Words beside a picture; pictures put anywhere | Lines nested under a picture stand next to it. A picture stands anywhere across the page and slides there by hand | It stays a list of blocks, so it syncs, exports and fits another width | Free placing over the text |
+| Words beside a picture; pictures put anywhere | Lines nested under a picture stand next to it. A picture stands anywhere across the page and slides there by hand; with words beside it, at one side or the other | It stays a list of blocks, so it syncs, exports and fits another width | Free placing over the text |
 | Captions "ugly" | A caption has a place, a look, a colour and a size, seen before it is chosen | A caption on a holiday picture isn't one under a chart | One better default only |
 | Pictures cut in the PDF | On paper a picture is never cut; it goes to the next page, or shrinks to one | | Splitting it over pages |
 | "A small, suitable Excalidraw" | Shapes, lines, arrows that hold on, words, choosing and moving, and a held pen that tidies its mark, in the drawing block and, but for words in shapes, over a note | The strokes stay each its own change in the note, so drawings still merge | Embedding a web whiteboard: another file format, and no merging |
@@ -55,6 +55,18 @@ A document with thirteen screenshots, from daily use of the phone build: English
 | | Going back to the original takes the ink with it: the block remembers how the picture was cut (`cut`), so a mark lies again on what it was drawn on | A ring round a face that ends up on the sky is worse than none | Leaving the ink where it was; asking first |
 | Messages "out of tune and ugly" | A small piece of the same surface as the dock, no wider than its words, with a picture for what it is about. The ring round it empties with the time left to undo, a finger stops the clock, a flick sends it off, and a new one takes the place of the last | The inverse bar of Material was the one thing on the page of another colour | A bar over the full width, or a queue |
 | A saved file needs a name of its own, with the day | Title, day and a number by default; three other ways in the settings; the name can be changed before it is saved, and asked for each time. A number is used up only when the file is there | Two files never share a name, and they sort by day in any file app | Leaving it to the system's "(1)" |
+
+### After trying the pages' build on the phone, 28 December 2026
+
+Built, tested and rendered. Whether the first hold now carries on the owner's own phone waits for their word.
+
+| Asked | Decision | Why | Instead of |
+| --- | --- | --- | --- |
+| "A long press doesn't move the note unless I lift and press again" | One press has one answer: whatever makes a row pick its note makes that press one that carries it (`NotePress`), on every page. The Developer page says what became of the last hold | The row and the list each timed the hold by themselves. Android tells the row early of a firm press, and a thumb that rolls askew kept the row's hold and lost the list's | A longer time or a wider slop |
+| "The drawing button isn't there while I write" | A drawing is one of the things the paperclip offers, everywhere; the bar and the format panel no longer have a second button for it. Whoever put it in their bar keeps it there | One place to look for what goes into a note | Another button in a full bar |
+| "3/4 stays though I ticked them all"; an empty box counted, and had a date | A finished note's card stays, and says what the note says now. A box with no words is no to-do: not counted, not dated. Its tick is kept for when it has words | The card showed the note as it was before the last tick | Reading the list again only on coming back |
+| Pictures jump from side to side, and Centre does nothing | Next to empty lines a picture stands anywhere. Next to words it goes with the finger, a frame shows the side it will take, and Centre and widths that would change nothing aren't offered | Words need one column, empty lines need none | Removing the empty lines; words on both sides |
+| At 15% the frame is wider than the picture and "…" covers it | The frame takes no room of its own; on a small picture the share stands over it and the mark beside it | | A larger least size |
 
 ### Fourteen notes from the owner's phone, 27 December 2026
 

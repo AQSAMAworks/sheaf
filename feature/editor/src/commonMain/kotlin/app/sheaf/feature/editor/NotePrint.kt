@@ -413,7 +413,8 @@ internal fun layoutNote(
                     last = nested.kind
                 }
             }
-            pieces += BesidePiece(indent, width - indent, picture, words, onLeft = kind.side.leaves(note.rightToLeft), gap = BesideGap * dp).apply {
+            val captioned = if (block.text.isBlank() || kind.caption.place != CaptionPlace.Above && kind.caption.place != CaptionPlace.Below) null else CaptionPiece(0f, picture.width, caption(block, picture.width, on = false))
+            pieces += BesidePiece(indent, width - indent, picture, captioned, kind.caption.place == CaptionPlace.Above, words, onLeft = kind.side.leaves(note.rightToLeft), gap = BesideGap * dp).apply {
                 before = 8 * u
                 ink = (listOf(PieceInk(block)) + lines.map { (line, shown) -> PieceInk(line, at = topOf(shown), span = column) }).filter { it.block.ink.isNotEmpty() }
             }
@@ -821,7 +822,7 @@ private class CaptionPiece(x: Float, private val width: Float, private val said:
 }
 
 /** A picture with [words] of the note next to it, on its left when [onLeft]. What is longer than the picture goes on under it. */
-private class BesidePiece(x: Float, private val width: Float, private val picture: PicturePiece, private val words: List<Piece>, private val onLeft: Boolean, private val gap: Float) : Piece(x, 0f) {
+private class BesidePiece(x: Float, private val width: Float, private val picture: PicturePiece, private val said: Piece?, private val saidOver: Boolean, private val words: List<Piece>, private val onLeft: Boolean, private val gap: Float) : Piece(x, 0f) {
     private val tops = buildList {
         var y = 0f
         words.forEachIndexed { i, piece ->
@@ -831,10 +832,13 @@ private class BesidePiece(x: Float, private val width: Float, private val pictur
         }
         add(y)
     }
-    override val height = maxOf(picture.height, tops.last())
+    /** The picture with what is said over or under it. */
+    private val stands = picture.height + (said?.height ?: 0f)
+    private val top = if (saidOver) said?.height ?: 0f else 0f
+    override val height = maxOf(stands, tops.last())
 
     /** Never through the picture; past its foot, wherever its words may be. */
-    override val cuts: List<Float> = words.flatMapIndexed { i, piece -> (piece.cuts + piece.height).map { it + tops[i] } }.filter { it >= picture.height && it < height }.let { if (it.isEmpty()) it else (it + height) }
+    override val cuts: List<Float> = words.flatMapIndexed { i, piece -> (piece.cuts + piece.height).map { it + tops[i] } }.filter { it >= stands && it < height }.let { if (it.isEmpty()) it else (it + height) }
 
     private val left = if (onLeft) width - picture.width else 0f
 
@@ -846,10 +850,11 @@ private class BesidePiece(x: Float, private val width: Float, private val pictur
     fun topOf(word: Piece): Float = tops[words.indexOf(word)]
 
     override val pictures: Map<BlockId, PicturePlace> =
-        picture.pictures.mapValues { (_, at) -> at.copy(x = x + left + at.x) } + words.flatMap { it.pictures.entries }.associate { (id, at) -> id to at.copy(x = x + from + at.x) }
+        picture.pictures.mapValues { (_, at) -> at.copy(x = x + left + at.x, y = at.y + top) } + words.flatMap { it.pictures.entries }.associate { (id, at) -> id to at.copy(x = x + from + at.x) }
 
     override fun DrawScope.draw() {
-        translate(left = left) { with(picture) { draw() } }
+        translate(left = left, top = top) { with(picture) { draw() } }
+        said?.let { translate(left = left, top = if (saidOver) 0f else picture.height) { with(it) { draw() } } }
         words.forEachIndexed { i, piece -> translate(from + if (piece.rtl) 0f else piece.x, tops[i]) { with(piece) { draw() } } }
     }
 }
