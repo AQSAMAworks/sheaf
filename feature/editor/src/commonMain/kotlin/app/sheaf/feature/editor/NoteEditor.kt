@@ -1326,7 +1326,8 @@ private fun BlockRow(
                         TodoBox(block, kind, controller, settings.checkedToBottom, readOnly, paint)
                         Column(Modifier.weight(1f)) {
                             field(Modifier.fillMaxWidth().padding(top = ((48.dp - firstLine) / 2).coerceAtLeast(0.dp), bottom = 4.dp))
-                            if (settings.doneDates) DoneDate(block.id, kind, controller, readOnly)
+                            // An empty box is nothing done, ticked or not.
+                            if (settings.doneDates && block.text.isNotBlank()) DoneDate(block.id, kind, controller, readOnly)
                         }
                     }
                     BlockKind.Toggle -> Row(

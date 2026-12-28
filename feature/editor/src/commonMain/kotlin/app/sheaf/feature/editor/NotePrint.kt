@@ -328,7 +328,7 @@ internal fun layoutNote(
             val style = if (checked) body.copy(color = PrintInk.muted, textDecoration = TextDecoration.LineThrough) else body
             val text = measure(block.printed(), style.copy(textDirection = reads.of(block.id).asText()), width - indent - marker)
             val number = (kind as? BlockKind.Numbered)?.let { measure(AnnotatedString("${numbers[block.id] ?: 1}."), body.copy(color = PrintInk.muted), marker * 2, fill = false) }
-            val done = (kind as? BlockKind.Todo)?.takeIf { it.checked }?.doneAt?.let(note.doneLine)
+            val done = (kind as? BlockKind.Todo)?.takeIf { it.checked && block.text.isNotBlank() }?.doneAt?.let(note.doneLine)
                 ?.let { measure(AnnotatedString(it), under.copy(fontSize = 8.sp, lineHeight = 11.sp, textDirection = if (text.rtl()) TextDirection.Rtl else TextDirection.Ltr), width - indent - marker) }
             ListPiece(indent, width - indent, marker, text, kind, number, u, done)
         }

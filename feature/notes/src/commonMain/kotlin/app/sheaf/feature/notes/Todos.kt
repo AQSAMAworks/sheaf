@@ -106,9 +106,6 @@ internal class TodoTicks(private val notes: NoteRepository, private val scope: C
     /** The notes a tick is being written to, by how many. */
     private val writing = HashMap<NoteId, Int>()
 
-    /** Notes whose only to-dos left are empty lines, as of this edit: their cards show their words. */
-    private val bare = mutableStateMapOf<NoteId, Long>()
-
     /** The edit [note] goes by in the list, when that isn't its last, [updatedAt]: one that only ticked a box here. */
     private fun before(note: NoteId, updatedAt: Long): Long? = edited[note]?.takeIf { note in writing || updatedAt <= (through[note] ?: Long.MAX_VALUE) }
 
@@ -124,7 +121,7 @@ internal class TodoTicks(private val notes: NoteRepository, private val scope: C
     fun letGo() = edited.clear()
 
     /** Whether [note] shows to-dos on its card: some are left, or the last one was ticked just now. */
-    fun onCard(note: NoteSummary): Boolean = note.id in lingering || note.openTodos > 0 && bare[note.id] != note.updatedAt
+    fun onCard(note: NoteSummary): Boolean = note.id in lingering || note.openTodos > 0
 
     /** How often a tick was written here so far: what was read of a note while that changed is of no use to [heard]. */
     var writes = 0
@@ -142,11 +139,13 @@ internal class TodoTicks(private val notes: NoteRepository, private val scope: C
                 settled.remove(it.block)
             }
         }
-        if (note.openTodos > 0 && items.all { it.checked }) bare[note.id] = note.updatedAt else bare.remove(note.id)
     }
 
     /** What each to-do touched here was last set to. */
     private val touched = mutableStateMapOf<BlockId, Boolean>()
+
+    /** When those ticked here were ticked. */
+    private val times = HashMap<BlockId, Long>()
 
     /** Each note's to-dos in the order they first came here, so one that moves in its note stays under the finger. */
     private val places = HashMap<NoteId, List<BlockId>>()
@@ -159,9 +158,14 @@ internal class TodoTicks(private val notes: NoteRepository, private val scope: C
     /** To-dos ticked a moment ago and since let go by a pinned card, which has room for only what is next. */
     private val settled = mutableStateMapOf<BlockId, Unit>()
 
-    fun take(list: List<NoteSummary>) {
+    /**
+     * [list] has the notes with something left to do. One whose last to-do was ticked here has left it and stays on show, as
+     * it is in [library] now: it is all of the notes, or null while they aren't read yet.
+     */
+    fun take(list: List<NoteSummary>, library: List<NoteSummary>?) {
         val fresh = list.associateBy { it.id }
-        val stay = shown.mapNotNull { old -> fresh[old.id] ?: old.takeIf { it.id in held } }
+        val finished = library?.filter { it.id in held && it.openTodos + it.doneTodos > 0 }?.associateBy { it.id }
+        val stay = shown.mapNotNull { old -> fresh[old.id] ?: if (finished == null) old.takeIf { it.id in held } else finished[old.id] }
         val known = stay.mapTo(HashSet()) { it.id }
         shown = stay + list.filter { it.id !in known }
     }
@@ -181,6 +185,9 @@ internal class TodoTicks(private val notes: NoteRepository, private val scope: C
 
     fun done(item: TodoItem): Boolean = touched[item.block] ?: item.checked
 
+    /** When [item] was done: as its note says, or as it was ticked here while the note doesn't say so yet. */
+    fun doneAt(item: TodoItem): Long? = if (item.checked) item.doneAt else times[item.block]
+
     /** Whether [item] belongs in a list of what is left: still open, or ticked here just now. */
     fun shows(item: TodoItem): Boolean = !item.checked || item.block in touched
 
@@ -193,6 +200,7 @@ internal class TodoTicks(private val notes: NoteRepository, private val scope: C
     fun set(note: NoteId, items: List<TodoItem>, done: Boolean) {
         val before = items.associate { it.block to touched[it.block] }
         items.forEach { touched[it.block] = done }
+        if (done) items.forEach { times[it.block] = Clock.System.now().toEpochMilliseconds() }
         held += note
         latest[note]?.let { if (before(note, it) == null) edited[note] = it }
         writing[note] = (writing[note] ?: 0) + 1
@@ -441,8 +449,7 @@ internal fun TodoCard(
                             enabled = !selecting,
                             modifier = Modifier.padding(start = (item.depth * 20).dp),
                             box = Modifier.paintBox(paint, item.block),
-                            // One ticked here just now is done as of now, before the note says so.
-                            doneAt = if (dates) item.doneAt ?: remember(item.block, done) { Clock.System.now().toEpochMilliseconds() }.takeIf { !item.checked } else null,
+                            doneAt = if (dates) ticks.doneAt(item) else null,
                         )
                     }
                     if (folds) {

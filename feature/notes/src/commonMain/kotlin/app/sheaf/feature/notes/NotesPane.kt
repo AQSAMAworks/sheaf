@@ -331,7 +331,10 @@ fun NotesPane(
     val carousel = phone && view == NoteView.All && !state.searching && !arranging && sections.any { it.title == SectionTitle.Pinned }
     val shownSections = if (carousel) sections.filterNot { it.title == SectionTitle.Pinned } else sections
     val pinnedNotes = if (carousel) sections.first { it.title == SectionTitle.Pinned }.notes else emptyList()
-    if (todos) remember(ticks, current) { ticks.take(current) }
+    if (todos) {
+        val library by remember(notes) { notes.notes }.collectAsState(initial = null)
+        remember(ticks, current, library) { ticks.take(current, library) }
+    }
     // A hold on a note lifts it, to be carried to another place in its list. One of several picked notes goes with the
     // others instead, and a list with an order of its own keeps it.
     val movable = !trash && !todos && !calendar && !state.searching && !arranging && current.size > 1

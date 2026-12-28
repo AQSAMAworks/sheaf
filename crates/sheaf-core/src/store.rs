@@ -41,7 +41,7 @@ use crate::{BlockKind, NoteDetails, NoteDoc, SheafError, Stroke};
 pub const COMPACT_AFTER: i64 = 32;
 
 /// The database version this code writes, and brings older ones up to.
-const SCHEMA: i64 = 10;
+const SCHEMA: i64 = 11;
 
 /// Unused attachments younger than this are kept: a picture is stored before the block that shows it.
 const ATTACHMENT_GRACE_MS: i64 = 24 * 60 * 60 * 1000;
@@ -1106,9 +1106,32 @@ fn migrate(db: &mut Connection) -> Result<(), SheafError> {
     if version < 10 {
         migrate_covers(db)?;
     }
+    if version < 11 {
+        migrate_todo_counts(db)?;
+    }
     db.pragma_update(None, "user_version", SCHEMA)?;
     // What the migrations wrote is folded into the database now, rather than left in a log that size for good.
     db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+    Ok(())
+}
+
+/// Version 11: a to-do with nothing written in it no longer counts, so the notes with to-dos are counted again.
+fn migrate_todo_counts(db: &mut Connection) -> Result<(), SheafError> {
+    let tx = db.transaction()?;
+    let rowids: Vec<i64> = tx
+        .prepare("SELECT rowid FROM notes WHERE open_todos + done_todos > 0")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for rowid in rowids {
+        if let Some(note) = load_for_migration(&tx, rowid)? {
+            let digest = Digest::of(&note);
+            tx.prepare_cached(
+                "UPDATE notes SET open_todos = ?2, done_todos = ?3 WHERE rowid = ?1",
+            )?
+            .execute(params![rowid, digest.open_todos, digest.done_todos])?;
+        }
+    }
+    tx.commit()?;
     Ok(())
 }
 

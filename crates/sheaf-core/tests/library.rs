@@ -539,6 +539,43 @@ fn opening_an_older_database_fills_in_word_counts_and_thumbnails() {
 }
 
 #[test]
+fn a_box_with_no_words_is_no_to_do_in_notes_saved_before_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = NoteStore::open(path(&dir)).unwrap();
+    let id = note(&store, "Tomorrow", &["words"]);
+    let todo = |checked| BlockKind::Todo {
+        checked,
+        done_at: None,
+    };
+    let doc = store.load_note(id.clone(), 2).unwrap();
+    let blank = doc.insert_block(None, 0, todo(true), "  ".into()).unwrap();
+    doc.insert_block(None, 0, todo(false), String::new())
+        .unwrap();
+    doc.insert_block(None, 0, todo(false), "Bread".into())
+        .unwrap();
+    store.save_note(id.clone(), doc.clone()).unwrap();
+    let counts = |store: &NoteStore| {
+        let note = store.note(id.clone()).unwrap().unwrap();
+        (note.open_todos, note.done_todos)
+    };
+    assert_eq!(counts(&store), (1, 0));
+    drop(store);
+
+    let db = rusqlite::Connection::open(dir.path().join("sheaf.db")).unwrap();
+    db.execute_batch("UPDATE notes SET open_todos = 2, done_todos = 1; PRAGMA user_version = 10;")
+        .unwrap();
+    drop(db);
+    let store = NoteStore::open(path(&dir)).unwrap();
+    assert_eq!(counts(&store), (1, 0));
+
+    // Its tick was kept all along, and counts once there is something it says is done.
+    let doc = store.load_note(id.clone(), 3).unwrap();
+    doc.insert_text(blank, 0, "Milk".into()).unwrap();
+    store.save_note(id.clone(), doc).unwrap();
+    assert_eq!(counts(&store), (1, 1));
+}
+
+#[test]
 fn trashing_a_note_twice_keeps_when_it_first_went() {
     let (_dir, store) = store();
     let id = note(&store, "twice", &["text"]);
