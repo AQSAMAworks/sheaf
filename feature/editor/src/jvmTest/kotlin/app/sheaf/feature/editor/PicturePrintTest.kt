@@ -2,10 +2,6 @@
 package app.sheaf.feature.editor
 
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.font.createFontFamilyResolver
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
@@ -36,7 +32,7 @@ class PicturePrintTest {
     private fun picture(name: String, said: String = "", kind: (BlockKind.Image) -> BlockKind.Image = { it }) = line(said, kind = kind(BlockKind.Image(name)))
 
     private fun lay(blocks: List<Block>, rtl: Boolean = false, spec: PageSpec = PageSpec(595f, 842f, 54f, 2f), done: (Long) -> String? = { null }): PrintLayout {
-        val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr, cacheSize = 0)
+        val measurer = TestLetters
         return layoutNote(PrintNote("Pictures", blocks, null, rtl, pictures, doneLine = done), spec, measurer, null, "…")
     }
 

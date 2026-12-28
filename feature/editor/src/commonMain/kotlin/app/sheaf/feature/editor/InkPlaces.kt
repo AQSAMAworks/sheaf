@@ -92,7 +92,7 @@ internal fun InkPage.over(stroke: Stroke, perUnit: Float, block: Block, top: Flo
         points[2 * i + 1] = ((stroke.y(i) * perUnit - top - place.y) / place.scale).roundToInt().coerceIn(-INK_REACH, INK_REACH)
     }
     val width = (stroke.width * perUnit / place.scale).roundToInt().coerceIn(1, 400)
-    return Stroke(stroke.id, stroke.tool, stroke.color, width, points, stroke.pressure)
+    return stroke.copy(width = width, points = points)
 }
 
 /** The ids of [block]'s strokes an eraser of [radius] pixels at [at] touches, the block's top being at [top]. */

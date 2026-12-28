@@ -886,6 +886,12 @@ class EditorController(
         ink(id) { eraseStrokes(id, strokes) }
     }
 
+    /** Changes drawing [id]'s strokes, all in one step: see [NoteDocument.changeStrokes]. Returns the ids of [put]. */
+    fun changeStrokes(id: BlockId, gone: Collection<String>, put: List<Stroke>): List<String> {
+        if (readOnly || gone.isEmpty() && put.isEmpty() || block(id)?.kind !is BlockKind.Drawing) return emptyList()
+        return ink(id) { changeStrokes(id, gone, put) }
+    }
+
     /** Erases the whole drawing [id] in one undoable change. */
     fun clearDrawing(id: BlockId) {
         if (readOnly || block(id)?.kind !is BlockKind.Drawing) return

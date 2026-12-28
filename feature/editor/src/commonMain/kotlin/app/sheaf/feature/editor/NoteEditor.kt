@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -1484,6 +1485,7 @@ private fun DrawingRow(block: Block, kind: BlockKind.Drawing, controller: Editor
     val strings = SheafTheme.strings
     val paper = MaterialTheme.colorScheme.surfaceContainerLowest
     val cache = remember(block.id) { HashMap<app.sheaf.core.model.Stroke, List<InkPiece>>() }
+    val letters = rememberTextMeasurer(0)
     // In the note the drawing shows down to just below its lowest stroke, not the canvas's spare room below that.
     val height = remember(kind.strokes) { drawnHeight(kind.strokes) }
     val shape = MaterialTheme.shapes.large
@@ -1499,7 +1501,7 @@ private fun DrawingRow(block: Block, kind: BlockKind.Drawing, controller: Editor
     ) {
         val shown = maxWidth * (height.toFloat() / DrawingCanvas.WIDTH)
         Canvas(Modifier.fillMaxWidth().height(shown)) {
-            drawInk(kind.strokes, size.width / DrawingCanvas.WIDTH, paper, cache)
+            drawInk(kind.strokes, size.width / DrawingCanvas.WIDTH, paper, letters, cache)
         }
         // On its own corner, since a drawing has no caret to bring out the block's handle.
         SaveBlockButton(block, Modifier.align(Alignment.TopEnd))

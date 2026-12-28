@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.calculatePan
@@ -38,7 +40,6 @@ import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.InkOnBlock
-import app.sheaf.core.model.InkTool
 import app.sheaf.core.model.Stroke
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -50,6 +51,7 @@ internal fun DrawScope.drawNoteInk(
     blocks: List<Block>,
     tops: Map<Any, Float>,
     paper: Color,
+    letters: TextMeasurer,
     cache: MutableMap<Stroke, List<InkPiece>>,
     faded: Set<String> = emptySet(),
 ) {
@@ -57,7 +59,7 @@ internal fun DrawScope.drawNoteInk(
         if (block.ink.isEmpty()) continue
         val top = tops[block.id.value] ?: continue
         for ((place, strokes) in page.placed(block)) {
-            translate(place.x, top + place.y) { drawInk(strokes, place.scale, paper, cache, faded) }
+            translate(place.x, top + place.y) { drawInk(strokes, place.scale, paper, letters, cache, faded) }
         }
     }
 }
@@ -95,6 +97,8 @@ internal fun NoteInk(
     val cache = remember(controller) { HashMap<Stroke, List<InkPiece>>() }
     val places = remember(controller) { BlockTops() }
     val live = remember { LiveStroke() }
+    val letters = rememberTextMeasurer(0)
+    if (drawing) PerfectsWhenHeld(live)
     val erasing = remember { SnapshotStateMap<String, BlockId>() }
     val pen = remember { PenSeen() }
     val keys = remember(rows) { rows.map { it.head.id.value } }
@@ -204,9 +208,9 @@ internal fun NoteInk(
             }
     }
     Canvas(modifier.clipToBounds().then(input)) {
-        drawNoteInk(page, drawn, tops(), paper, cache, faded = erasing.keys)
+        drawNoteInk(page, drawn, tops(), paper, letters, cache, faded = erasing.keys)
         live.tick // redraw as the stroke grows
-        live.chosen()?.let { drawInk(listOf(it), perUnit, paper) }
+        live.chosen()?.let { drawInk(listOf(it), perUnit, paper, letters) }
     }
 }
 
@@ -231,11 +235,4 @@ internal fun InkPage.pictureUnder(x: Float, row: PageRow): Block = row.blocks.mi
 internal fun Block.readsFromRight(rtlPage: Boolean): Boolean {
     val direction = (kind as? BlockKind.Table)?.let(::tableDirection) ?: directionOf(text)
     return if (direction == null) rtlPage else direction == TextDirection.Rtl
-}
-
-/** The stroke under way with the tool, colour and width chosen. */
-internal fun LiveStroke.chosen(): Stroke? {
-    val tool = if (InkChoice.tool == DrawTool.Marker) InkTool.Marker else InkTool.Pen
-    val widths = if (tool == InkTool.Marker) Ink.markerWidths else Ink.penWidths
-    return stroke(tool, InkChoice.color, widths[InkChoice.width.coerceIn(0, 2)])
 }

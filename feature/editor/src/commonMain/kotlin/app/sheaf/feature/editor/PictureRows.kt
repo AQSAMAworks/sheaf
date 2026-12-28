@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.editor
 
+import androidx.compose.ui.text.rememberTextMeasurer
 import app.sheaf.core.designsystem.drop
 import app.sheaf.core.model.DrawingCanvas
 import app.sheaf.core.model.BlockId
@@ -436,10 +437,11 @@ internal fun PictureCell(
         }
         if (inked && block.ink.isNotEmpty()) {
             val pieces = remember(block.id) { HashMap<Stroke, List<InkPiece>>() }
+            val letters = rememberTextMeasurer(0)
             Canvas(Modifier.matchParentSize()) {
                 val (x, y, width) = wholePicture(kind.attachment, size.width, size.height)
                 val scaled = width / DrawingCanvas.WIDTH
-                translate(x, y - INK_ABOVE_PICTURE * scaled) { drawInk(block.ink, scaled, paper, pieces) }
+                translate(x, y - INK_ABOVE_PICTURE * scaled) { drawInk(block.ink, scaled, paper, letters, pieces) }
             }
         }
         Box(Modifier.matchParentSize()) {

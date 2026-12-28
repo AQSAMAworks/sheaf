@@ -119,6 +119,7 @@ internal class PrintLayout(
     val tallHeight: Float,
     /** Whether a tall page was cut short at [PageSpec.maxHeight]. */
     val cut: Boolean,
+    private val measurer: TextMeasurer,
     private val footer: (page: Int, total: Int) -> TextLayoutResult?,
 ) {
     val pageCount: Int get() = pages.size
@@ -149,7 +150,7 @@ internal class PrintLayout(
                     val (left, right) = placed.piece.inkSpan ?: (0f to spec.contentWidth * u)
                     val page = InkPage(left, right, width = right + margin, dp = u * PRINT_PER_DP, pictures = placed.piece.pictures)
                     for ((place, strokes) in page.placed(ink.block)) {
-                        translate(place.x, place.y - ink.from) { drawInk(strokes, place.scale, Color.White) }
+                        translate(place.x, place.y - ink.from) { drawInk(strokes, place.scale, Color.White, measurer) }
                     }
                 }
             }
@@ -345,7 +346,7 @@ internal fun layoutNote(
             val picture = note.pictures[kind.attachment]
             PicturePiece(indent, width - indent, block.id, kind, picture, spec, u, caption(block, (width - indent) * (if (kind.width > 0) kind.width / 100f else 1f) - 16 * u, on = true).takeIf { block.text.isNotBlank() && kind.caption.place.isOnPicture })
         }
-        is BlockKind.Drawing -> DrawingPiece(indent, width - indent, kind, spec, u)
+        is BlockKind.Drawing -> DrawingPiece(indent, width - indent, kind, spec, u, measurer)
         is BlockKind.Place -> {
             val name = body.copy(fontWeight = FontWeight.SemiBold)
             val room = width - indent - 24 * u
@@ -495,7 +496,7 @@ private fun paginate(
             placed += Placed(note, 0f, note.height, y + 16 * u)
             y += 16 * u + note.height
         }
-        return PrintLayout(spec, listOf(placed), tallHeight = y + 2 * spec.margin * u, cut = cut, footer = footer)
+        return PrintLayout(spec, listOf(placed), tallHeight = y + 2 * spec.margin * u, cut = cut, measurer = measurer, footer = footer)
     }
 
     val room = (spec.height - 2 * spec.margin) * u
@@ -575,7 +576,7 @@ private fun paginate(
         }
     }
     if (page.isNotEmpty() || pages.isEmpty()) pages += page
-    return PrintLayout(spec, pages, tallHeight = 0f, cut = false, footer = footer)
+    return PrintLayout(spec, pages, tallHeight = 0f, cut = false, measurer = measurer, footer = footer)
 }
 
 /** Room for the ink that hangs [height] pixels below the note's last block, [from] pixels under that block's top. */
@@ -972,9 +973,10 @@ private class DrawingPiece(
     private val kind: BlockKind.Drawing,
     private val spec: PageSpec,
     private val u: Float,
+    private val measurer: TextMeasurer,
     height: Float = drawingHeight(width, kind, spec, u),
 ) : Piece(x, height) {
-    override fun shrunk(height: Float): Piece = DrawingPiece(x, width, kind, spec, u, height)
+    override fun shrunk(height: Float): Piece = DrawingPiece(x, width, kind, spec, u, measurer, height)
 
     override val inkSpan: Pair<Float, Float>
         get() {
@@ -989,7 +991,7 @@ private class DrawingPiece(
         translate(left = (width - w) / 2) {
             drawRoundRect(PrintInk.rule, size = Size(w, height), cornerRadius = CornerRadius(6 * u), style = LineStyle(width = .75f * u))
             clipRect(0f, 0f, w, height) {
-                drawInk(kind.strokes, scale, Color.White)
+                drawInk(kind.strokes, scale, Color.White, measurer)
             }
         }
     }

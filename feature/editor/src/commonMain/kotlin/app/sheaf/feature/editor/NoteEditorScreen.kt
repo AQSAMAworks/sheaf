@@ -1078,9 +1078,6 @@ private fun EditorScreen(
             CompositionLocalProvider(LocalBlockExport provides blockExport) { DrawingCanvasScreen(editor, shown, onClose = { editor.closeDrawing() }) }
         }
     }
-    if (drawingId != null && editor != null) {
-        EditorBackHandler(enabled = true) { editor.closeDrawing() }
-    }
     // Over the canvas too, as a drawing is saved from there; and above the toolbar and the keyboard, which would hide it.
     val overTools = with(LocalDensity.current) { (screenFloor - pageFloor).coerceAtLeast(0).toDp() }
     SheafSnackbarHost(

@@ -17,7 +17,7 @@ interface SheafStrings :
     MediaStrings,
     FrameStrings,
     LookStrings,
-    TodoStrings, PictureStrings,
+    TodoStrings, PictureStrings, InkStrings,
     EditorToolStrings,
     MapStrings {
     /** The BCP 47 language this catalog speaks. */
@@ -659,7 +659,7 @@ object EnglishStrings :
     MediaStrings by EnglishMediaStrings,
     FrameStrings by EnglishFrameStrings,
     LookStrings by EnglishLookStrings,
-    TodoStrings by EnglishTodoStrings, PictureStrings by EnglishPictureStrings,
+    TodoStrings by EnglishTodoStrings, PictureStrings by EnglishPictureStrings, InkStrings by EnglishInkStrings,
     EditorToolStrings by EnglishEditorToolStrings,
     MapStrings by EnglishMapStrings {
     override val language = "en"
@@ -1274,7 +1274,7 @@ object ArabicStrings :
     MediaStrings by ArabicMediaStrings,
     FrameStrings by ArabicFrameStrings,
     LookStrings by ArabicLookStrings,
-    TodoStrings by ArabicTodoStrings, PictureStrings by ArabicPictureStrings,
+    TodoStrings by ArabicTodoStrings, PictureStrings by ArabicPictureStrings, InkStrings by ArabicInkStrings,
     EditorToolStrings by ArabicEditorToolStrings,
     MapStrings by ArabicMapStrings {
     override val language = "ar"
