@@ -28,6 +28,13 @@ else
   cp "$outputs/mapping/githubRelease/mapping.txt" out/mapping.txt
   gzip -9nc out/mapping.txt > "out/unsigned/$NAME-mapping.txt.gz"
   gzip -9nc "$outputs/mapping/fdroidRelease/mapping.txt" > "out/unsigned/$NAME-fdroid-mapping.txt.gz"
+  # The names and lines in the Rust core, which the APKs go without: what llvm-symbolizer reads for a native crash.
+  objcopy=$(find "${ANDROID_HOME:?}/ndk" -path '*/bin/llvm-objcopy' | sort -V | tail -1)
+  for library in app/android/build/intermediates/merged_native_libs/githubRelease/*/out/lib/*/libsheaf_core.so; do
+    abi=$(basename "$(dirname "$library")")
+    "$objcopy" --only-keep-debug "$library" "out/symbols-$abi.so"
+    gzip -9nc "out/symbols-$abi.so" > "out/unsigned/$NAME-symbols-$abi.so.gz"
+  done
   package=io.github.aqsamaworks.sheaf
 fi
 {

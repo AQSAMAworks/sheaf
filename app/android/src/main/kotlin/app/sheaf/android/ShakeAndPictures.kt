@@ -18,47 +18,13 @@ import android.view.PixelCopy
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import app.sheaf.core.service.CoveredPart
+import app.sheaf.core.service.ShakeSense
 import java.io.ByteArrayOutputStream
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
-
-/**
- * Tells a shake that is meant from a phone that is carried, dropped on a table or run with: a few hard jerks close
- * together. [felt] takes the force on the phone in units of its own weight, and says when that was one.
- */
-internal class ShakeSense {
-    private var first = 0L
-    private var last = 0L
-    private var jerks = 0
-    private var rest = 0L
-
-    fun felt(force: Float, at: Long): Boolean {
-        if (force < HARD || at < rest) return false
-        // One swing is felt many times over.
-        if (at - last < SWING_MS) return false
-        if (at - first > WITHIN_MS) {
-            first = at
-            jerks = 0
-        }
-        last = at
-        if (++jerks < ENOUGH) return false
-        jerks = 0
-        first = 0
-        rest = at + REST_MS
-        return true
-    }
-
-    private companion object {
-        const val HARD = 2.4f
-        const val ENOUGH = 4
-        const val SWING_MS = 90L
-        const val WITHIN_MS = 1_200L
-        const val REST_MS = 2_500L
-    }
-}
 
 /** Hears the phone being shaken while [start]ed. */
 internal class Shaking(context: Context, private val onShake: () -> Unit) : SensorEventListener {

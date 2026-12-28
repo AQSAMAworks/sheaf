@@ -9,8 +9,13 @@ rust() {
   set -e
   python3 -B -m unittest discover -s scripts -p 'test_*.py'
   node --test tools/artifact-store/test/*.mjs
-  # Cargo's own checks are skipped only while no file they read has changed since they passed on this disk.
-  local files stamp=.ci/rust-passed
+  # The feedback server's and Cargo's own checks are skipped only while no file they read has changed since they passed on this disk.
+  local files stamp=.ci/rust-passed server
+  server=$(git ls-tree -r HEAD -- backend | sha256sum)
+  if [ "$(cat .ci/backend-passed 2>/dev/null)" != "$server" ]; then
+    (cd backend && npm ci --no-audit --no-fund && npm run check && npm test)
+    echo "$server" > .ci/backend-passed
+  fi
   files=$(git ls-tree -r HEAD -- crates Cargo.toml Cargo.lock rust-toolchain.toml scripts core/engine/src/jvmShared | sha256sum)
   if [ "$(cat "$stamp" 2>/dev/null)" = "$files" ]; then
     echo "The Rust core passed with these files before."

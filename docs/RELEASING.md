@@ -57,8 +57,10 @@ it when tapped.
    it, a beta as a pre-release; and tells installed copies.
 
 The files are `Sheaf-<version>-android-arm64.apk` (nearly every phone), `-android-universal.apk` (emulators and
-Chromebooks too), `-fdroid.apk` (what F-Droid's own build is compared with, [fdroid.md](fdroid.md)), `SHA256SUMS`, and
-the R8 mappings that turn a crash report's names back. A version is never replaced. If a run fails halfway, run the
+Chromebooks too), `-fdroid.apk` (what F-Droid's own build is compared with, [fdroid.md](fdroid.md)), `SHA256SUMS`, the
+R8 mappings that turn a crash report's names back, and the Rust core's symbols, one file for each processor. For a native
+crash, unpack the one of that version and ask it about each address:
+`llvm-symbolizer --obj=Sheaf-<version>-symbols-arm64-v8a.so 0x3f2a10` (it is in the NDK). A version is never replaced. If a run fails halfway, run the
 Release workflow by hand with *publish* ticked: it takes the version that is on `main`, and does nothing if that is out.
 
 ## Updates
