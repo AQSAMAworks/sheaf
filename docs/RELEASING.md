@@ -105,10 +105,11 @@ same four values also go into Doppler. Then delete the file from the folder it w
 
 ## Before the first release
 
-- [ ] The release key and its four secrets, and `certificate` in `ship.toml`.
-- [ ] Delete the old draft release `v0.1.0-beta.1`: it was signed with the preview key, and a version is never replaced.
-- [ ] `services.properties` ([services.md](services.md)), with one test message, one test crash and one update seen
-      arriving on a phone.
+- [x] The release key and its four secrets, and `certificate` in `ship.toml`.
+- [ ] Two copies of the key off the computer it was made on.
+- [x] Delete the old draft release `v0.1.0-beta.1`: it was signed with the preview key, and a version is never replaced.
+- [x] `services.properties` ([services.md](services.md)).
+- [ ] One message, one crash and one update seen arriving from a phone.
 
 ## Where builds are kept
 

@@ -9,7 +9,7 @@ Sheaf asks for one permission, `drive.appdata`: a hidden folder of its own in th
 other file. Google counts this as a non-sensitive scope, so its longer review for sensitive scopes doesn't apply.
 
 Google renames things in its console now and then. The names below were checked against Google's documentation in
-December 2026, not by going through the console.
+December 2026, and gone through in the console on the 29th.
 
 ## 1. A project
 
@@ -21,6 +21,8 @@ December 2026, not by going through the console.
 Open **Google Auth Platform** (<https://console.cloud.google.com/auth/overview>) and go through its first setup:
 
 1. **Branding**: the app's name ("Sheaf"), a support address and a contact address. The person signing in sees them.
+   *Publish app* stays off until the home page and the privacy policy are filled in too, with their domain under
+   **Authorized domains**: the two addresses in `services.properties`, and `github.com`. No logo: one asks for a review.
 2. **Audience**: **External**.
 3. **Data access > Add or remove scopes**: add `https://www.googleapis.com/auth/drive.appdata`.
 4. **Audience > Publishing status**: press **Publish app**, so it says **In production**. While it says "Testing", only
@@ -43,7 +45,7 @@ keytool -list -v -keystore app/android/preview.keystore -alias preview -storepas
 The preview key is public, so its client must never be used for the official app. F-Droid's APK carries the release
 key's signature, so it uses the first. For each:
 
-- Create it, open it again, and under **Advanced settings** turn on **Enable custom URI scheme**. Google leaves this off
+- Under **Advanced settings** turn on **Enable custom URI scheme**, and answer **Yes**. Google leaves this off
   and advises against it, because another app could claim the same address. Sheaf needs it: the alternative is
   Google's own closed library. An app that caught the answer couldn't use it, since only Sheaf holds the other half
   (PKCE). If Google ever removes the setting, Drive sync on Android has to change.

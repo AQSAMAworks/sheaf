@@ -15,12 +15,18 @@ npx convex dev           # signs in and makes the project, once
 npx convex deploy        # production
 ```
 
+Sheaf's own is the project `sheaf-feedback-1e90f`, in Ireland. A deployment can't change its region, and the first
+`deploy` of a new project goes to the United States unless production was made before it:
+`npx convex deployment create <team>:<project>:production --type prod --region aws-eu-west-1 --default`. On a computer
+with another Convex account, `npx convex login --force --account sheaf`, and `CONVEX_ACCOUNT=sheaf` before each command.
+
 Then:
 
 1. Put the deployment's **HTTP** address (`https://<name>.convex.site`) in `services.properties` as `feedback.url`.
 2. Make a **private** repository, `sheaf-feedback`, with the labels `problem`, `request`, `opinion`, `thanks`, `seen`,
    `planned`, `done` and `declined`. Never a public one: people write private things.
-3. Make a fine-grained token for that repository only, with *Issues: read and write*.
+3. Make a fine-grained token for that repository only, with *Issues: read and write*. The one in use ends on
+   29 December 2027: after that, messages stay in Convex until it is replaced.
 4. Set three variables on the production deployment. Give values in the dashboard, or at a prompt, not on the command line:
    `GITHUB_REPO` (`owner/sheaf-feedback`), `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET` (a long random text).
 5. In the repository, *Settings > Webhooks*: address `https://<name>.convex.site/github`, content type
@@ -39,7 +45,8 @@ GitHub lets only a person on its site delete an issue, and its edit history can 
 2. In the project's settings, turn on *Discard client IP data*.
 3. To turn R8's names back into real ones in crash reports, give the repository a secret `POSTHOG_PERSONAL_API_KEY` (a
    personal key allowed to write error tracking) and a variable `POSTHOG_PROJECT_ID`. `release.yml` uploads the mapping.
-4. Under *Error tracking > Alerting*, ask for a message on a new issue.
+4. Under *Error tracking > Configuration > Alerting*, ask for a message on a new issue. It goes to Slack, Discord, GitHub
+   and the like, not to an e-mail address.
 
 What is sent is in [PRIVACY.md](../PRIVACY.md): change both together. The events are `visit`, `setup`, `experiment` and
 `$exception`; `usageEvent` refuses any text that isn't a short plain name, so a note's words can't get in.
