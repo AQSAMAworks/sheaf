@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.LocalUsage
@@ -244,7 +245,7 @@ private fun Writing(draft: FeedbackDraft, feedback: Feedback, pictures: Feedback
                     BasicTextField(
                         value = text,
                         onValueChange = { text = it.take(MOST_WORDS) },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface, textDirection = TextDirection.Content),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).focusRequester(focus).semantics { contentDescription = prompt },
@@ -339,7 +340,7 @@ private fun Conversation(thread: FeedbackThread, feedback: Feedback, actionScope
             thread.replies.forEach { Said(it, null) }
         }
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            OutlinedTextField(more, { more = it.take(MOST_WORDS) }, Modifier.weight(1f), placeholder = { Text(s.writeMore) }, shape = MaterialTheme.shapes.extraLarge, maxLines = 5)
+            OutlinedTextField(more, { more = it.take(MOST_WORDS) }, Modifier.weight(1f), textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content), placeholder = { Text(s.writeMore) }, shape = MaterialTheme.shapes.extraLarge, maxLines = 5)
             IconButton(
                 enabled = more.isNotBlank() && !sending,
                 onClick = {
@@ -367,7 +368,8 @@ private fun ColumnScope.Said(reply: FeedbackReply, picture: String?) {
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("${if (reply.mine) s.yourMessage else s.fromSheaf} · ${whenSaid(reply.at, s)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-            if (reply.text.isNotBlank()) Text(reply.text, style = MaterialTheme.typography.bodyLarge)
+            // Someone's own words go their own way: an Arabic answer in an English app ends at its left.
+            if (reply.text.isNotBlank()) Text(reply.text, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content))
             if (picture != null) AsyncImage(picture, contentDescription = s.feedbackPicture, modifier = Modifier.heightIn(max = 240.dp).clip(MaterialTheme.shapes.medium))
         }
     }

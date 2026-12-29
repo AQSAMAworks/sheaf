@@ -14,8 +14,9 @@ The one list of it. Tick a line when it was seen to work, with the date; delete 
 ## 2. On a phone, with Sheaf Preview
 
 - [x] A message with a picture, part of it painted over, arrives as an issue (29 December, Android 16).
-- [ ] The answer to it (`/reply`) shows in the app, and a label changes its state there.
-- [ ] *Developer > Break the app*, then reopen: the crash is offered, and arrives in PostHog. None has yet.
+- [x] The answer to it (`/reply`) shows in the app (29 December).
+- [ ] A label on the issue changes the message's state in the app.
+- [ ] *Settings > Developer > For a report > Break the app* (or search the settings for "crash"), then reopen: the crash is offered, and arrives in PostHog. None has yet.
 - [ ] Google Drive: sign in, and see a note on a second device. Google may take some hours to accept a new client.
 - [ ] The widget: add, resize, dark theme, Arabic; it shows no locked note, and no note at all while the app lock is on.
 - [ ] Encrypted sync between two phones on a real WebDAV server or Drive, and turning it on where plain files already are.
