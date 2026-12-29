@@ -45,8 +45,10 @@ GitHub lets only a person on its site delete an issue, and its edit history can 
 2. In the project's settings, turn on *Discard client IP data*.
 3. To turn R8's names back into real ones in crash reports, give the repository a secret `POSTHOG_PERSONAL_API_KEY` (a
    personal key allowed to write error tracking) and a variable `POSTHOG_PROJECT_ID`. `release.yml` uploads the mapping.
-4. Under *Error tracking > Configuration > Alerting*, ask for a message on a new issue. It goes to Slack, Discord, GitHub
-   and the like, not to an e-mail address.
+4. Under *Error tracking > Configuration > Alerting*, ask for a message on a new issue. Ours opens one in
+   `AQSAMAworks/sheaf-crashes`, a private repository with nothing else in it: PostHog's GitHub app wants to read and
+   write code, issues and more, so give it that repository only, never `sheaf` or `sheaf-feedback`, where people's
+   messages are.
 
 What is sent is in [PRIVACY.md](../PRIVACY.md): change both together. The events are `visit`, `setup`, `experiment` and
 `$exception`; `usageEvent` refuses any text that isn't a short plain name, so a note's words can't get in.

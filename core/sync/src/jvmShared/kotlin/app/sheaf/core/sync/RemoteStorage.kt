@@ -19,6 +19,9 @@ internal data class RemoteFile(val path: String, val tag: String, val size: Long
  * when its coroutine is cancelled.
  */
 internal interface RemoteStorage {
+    /** How many small files it is asked for at the same time. A server at home is easily asked too much. */
+    val atOnce: Int get() = 3
+
     /** Every file under Sheaf's folder, whoever wrote it. None when there is no such folder yet. */
     suspend fun list(): List<RemoteFile>
 

@@ -8,7 +8,7 @@ The one list of it. Tick a line when it was seen to work, with the date; delete 
 - [ ] Two copies of `sheaf-release.p12` off the computer it was made on, on different media, and its password apart from
       them. Open one copy with the `keytool -list` command in [RELEASING.md](RELEASING.md), then delete `~/sheaf-key`.
       Doppler (`sheaf/dev`) has a copy too, but whoever loses that account must not lose the key.
-- [ ] Choose where PostHog tells of a new crash: Slack, Discord or GitHub. It has no e-mail.
+- [x] PostHog tells of a new crash by an issue in the private `sheaf-crashes` (29 December, tried with its test).
 - [ ] Optional: a GitHub Sponsors address in `donate.url`.
 
 ## 2. On a phone, with Sheaf Preview
@@ -16,8 +16,9 @@ The one list of it. Tick a line when it was seen to work, with the date; delete 
 - [x] A message with a picture, part of it painted over, arrives as an issue (29 December, Android 16).
 - [x] The answer to it (`/reply`) shows in the app (29 December).
 - [ ] A label on the issue changes the message's state in the app.
-- [ ] *Settings > Developer > For a report > Break the app* (or search the settings for "crash"), then reopen: the crash is offered, and arrives in PostHog. None has yet.
-- [ ] Google Drive: sign in, and see a note on a second device. Google may take some hours to accept a new client.
+- [x] *Settings > Developer > For a report > Break the app* (or search the settings for "crash"), then reopen: the crash arrives in PostHog, with nothing of a note in it (29 December).
+- [x] Google Drive: sign in, send, remove the app, install it, sign in again, and the notes come back (29 December).
+- [ ] The same with the faster transfers made after that: a first sync of many notes, sending and receiving.
 - [ ] The widget: add, resize, dark theme, Arabic; it shows no locked note, and no note at all while the app lock is on.
 - [ ] Encrypted sync between two phones on a real WebDAV server or Drive, and turning it on where plain files already are.
       Trial notes first: a lost password can't be recovered.
@@ -47,6 +48,8 @@ The one list of it. Tick a line when it was seen to work, with the date; delete 
 
 ## Known, and can wait
 
+- A crash of Sheaf Preview keeps R8's short names (`j90`), since only a release's mapping goes to PostHog. The same crash
+  in two previews is two issues.
 - The six steps of *Get to know Sheaf* are to-dos, so a new person's to-do badge says 6 before they wrote anything.
 - Encryption can't be turned off again, only left by choosing another place. Two devices that turn it on at the same
   moment with different passwords leave one of them asking for the other's.

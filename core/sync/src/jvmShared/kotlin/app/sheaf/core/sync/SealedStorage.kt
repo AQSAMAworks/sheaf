@@ -177,6 +177,8 @@ internal class SealedStorage(private val inner: RemoteStorage, private val key: 
     var open: List<RemoteFile> = emptyList()
         private set
 
+    override val atOnce get() = inner.atOnce
+
     override suspend fun list(): List<RemoteFile> {
         val all = inner.list()
         check(all.firstOrNull { it.path == LOCK_FILE })

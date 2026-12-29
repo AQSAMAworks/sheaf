@@ -21,7 +21,8 @@ a switch; nothing is sent before you leave that screen. In the app from F-Droid 
 
 They are sent to [PostHog](https://posthog.com/privacy), in the European Union. Your copy is known by a random number it
 made up. It isn't tied to you, and is thrown away when you turn both off. PostHog is told to keep no profile of you and
-not to work out a place from your internet address, which any server you connect to sees.
+not to work out a place from your internet address, which any server you connect to sees. When something breaks for the
+first time, PostHog opens an issue in a private repository on GitHub that names the kind of failure and where it broke.
 
 ## Messages you send
 

@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.security.SecureRandom
 import kotlin.time.Duration
@@ -66,7 +67,8 @@ class SyncManager internal constructor(
         val longestRetry: Duration = 1.hours,
     )
 
-    private val http by lazy { syncHttpClient() }
+    // By itself OkHttp asks one host for five things at once, which would hold Drive back.
+    private val http by lazy { syncHttpClient().newBuilder().dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 }).build() }
     private val place get() = settings.settings.value.sync
 
     private val _state = MutableStateFlow<SyncState>(if (place.provider.on) SyncState.Idle(place.lastSync) else SyncState.Off)
