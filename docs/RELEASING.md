@@ -39,8 +39,8 @@ scripts/ship.py cost                          # what CI cost lately, from the Bl
 
 They are installed side by side, each with notes of its own, so a build that goes wrong never touches anyone's real
 notes. A beta and the stable version after it have the same id and key: the one installs over the other. Moving notes
-from Preview, or from a version older than this split, is a backup there and a restore here. A nightly may be older than
-notes a pull request's build wrote, or newer: keep nothing in Preview that you can't lose.
+from Preview, or from a version older than this split, is a backup there and a restore here. Keep
+nothing in Preview that you can't lose.
 
 All of them are release builds, shrunk and not debuggable. A debug build exists on a developer's machine only.
 
@@ -76,7 +76,9 @@ Chromebooks too), `-fdroid.apk` (what F-Droid's own build is compared with, [fdr
 `-for-developers.zip`. In that one are the R8 mappings that turn a crash report's names back, and the Rust core's symbols,
 one file for each processor. For a native crash, unpack the one of that version and ask it about each address:
 `llvm-symbolizer --obj=Sheaf-<version>-symbols-arm64-v8a.so 0x3f2a10` (it is in the NDK). The page itself is written by
-`page` in `scripts/ship.py`: the download, what is new in both languages, then every change, folded. A version is never replaced. If a run fails halfway, run the
+`page` in `scripts/ship.py`: the download, what is new in both languages, then every change, folded.
+
+A version is never replaced. If a run fails halfway, run the
 Release workflow by hand with *publish* ticked: it takes the version that is on `main`, and does nothing if that is out.
 
 ## Updates

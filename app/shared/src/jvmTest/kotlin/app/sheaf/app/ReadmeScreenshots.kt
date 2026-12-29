@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.app
 
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performSemanticsAction
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
@@ -61,10 +59,8 @@ internal abstract class ReadmeScreenshots(private val arabic: Boolean, private v
         phone("list", ShellStart())
         phone("note", ShellStart(ShellRoute().open(library.trip)))
         phone("media", ShellStart(ShellRoute().open(library.trip))) {
-            val page = onAllNodes(hasScrollToIndexAction()).onLast()
-            // From the end back up a little, to the whole of the recording.
-            page.performScrollToIndex(12)
-            page.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -330f) }
+            // As far down as it goes.
+            onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(12)
             rest()
         }
         phone("work", ShellStart(ShellRoute().open(library.launch)))
@@ -205,10 +201,10 @@ private class ShownLibrary(val app: AppHarness, val trip: NoteId, val launch: No
             val trip = write(
                 12 * MINUTE,
                 t(
-                    "# A week in Lisbon\n\nTram 28 at dawn, before anyone else is up. Then **pastries in Belém**, still warm, and the long way back along the river.\n\n" +
+                    "# A week in Lisbon\n\nTram 28 at dawn, before anyone else is up. Then **pastries in Belém**, still warm, and the long way back along the river. #travel\n\n" +
                         "> [!NOTE]\n> The museum is closed on Mondays. Go on Tuesday, it is free after five.\n\n" +
                         "## Before we go\n\n- [x] Book the flat in Alfama\n- [x] Tell the neighbours\n- [ ] Finish the [packing list](sheaf://note/${packing.value})\n- [ ] Choose [a book](sheaf://note/${books.value}) for the train\n\n## Found on the way",
-                    "# أسبوع في لشبونة\n\nالترام 28 عند الفجر، قبل أن يستيقظ أحد. ثم **حلوى بيليم** وهي ساخنة، والعودة من الطريق الطويل بمحاذاة النهر.\n\n" +
+                    "# أسبوع في لشبونة\n\nالترام 28 عند الفجر، قبل أن يستيقظ أحد. ثم **حلوى بيليم** وهي ساخنة، والعودة من الطريق الطويل بمحاذاة النهر. #سفر\n\n" +
                         "> [!NOTE]\n> المتحف مغلق يوم الاثنين. نذهب الثلاثاء، والدخول مجاني بعد الخامسة.\n\n" +
                         "## قبل السفر\n\n- [x] حجز الشقة في ألفاما\n- [x] إخبار الجيران\n- [ ] إكمال [قائمة الحقيبة](sheaf://note/${packing.value})\n- [ ] اختيار [كتاب](sheaf://note/${books.value}) للقطار\n\n## وجدناه في الطريق",
                 ),
@@ -219,7 +215,7 @@ private class ShownLibrary(val app: AppHarness, val trip: NoteId, val launch: No
                     BlockKind.Place(38_711_900, -9_130_400, 16, t("Largo das Portas do Sol, Alfama", "ساحة بورتاس دو سول، ألفاما"), town) to t("The view we liked", "الإطلالة التي أحببناها"),
                     BlockKind.Image(street) to t("Up the hill, slowly", "صعودًا، على مهل"),
                     BlockKind.Image(coast) to "",
-                    BlockKind.Paragraph to t("Come back in the autumn. #travel", "نعود في الخريف. #سفر"),
+                    BlockKind.Image(hills) to "",
                 ),
             ).also { notes.moveNote(it, trips) }
             val launch = write(

@@ -28,7 +28,8 @@ they report changes and redraw from the engine. `docs/architecture.md` has the f
   (`FeedbackKeeper`), updates (`Updater`). Nothing of a note may enter it: count a `Feature`, never what was in it, and never
   report an exception's message. Change `PRIVACY.md` with what is sent. The server for feedback is `backend/` (Convex).
 - Android flavours: `preview` (its own app, public key, updates itself to the next nightly), `github` (updates itself) and
-  `fdroid` (no updater, reports off until asked). Three starts that fail bring up `RescueActivity`, which must need neither the notes nor Compose to draw.
+  `fdroid` (no updater, reports off until asked). Three starts that fail bring up `RescueActivity`, which must need
+  neither the notes nor Compose to draw.
 - After adding or updating a library run `scripts/licences.py`, which writes the list the About page shows.
 - Backups: `BackupArchive.kt` (`:core:data`, `jvmShared`) writes and reads the ZIP, `backup.rs` restores. Restoring only
   adds; it never deletes or replaces what is here. What is in a ZIP is untrusted: ids and sizes are checked, and no name in
