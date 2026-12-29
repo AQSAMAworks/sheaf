@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SelectedInk
+import app.sheaf.core.designsystem.SelectedInkOnceSelected
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.Stamp
@@ -290,25 +291,26 @@ internal fun NoteRow(
     val accent = MaterialTheme.colorScheme.primary
     val highlighted = selected || active
     Box(modifier.squish()) {
-        SelectedInk(highlighted) {
-            val strings = SheafTheme.strings
-            val colors = MaterialTheme.colorScheme
-            val direction = LocalLayoutDirection.current
-            NoteSheet(
-                index = index,
-                count = count,
-                picked = highlighted,
-                fill = noteWash(washColor(note)),
-                pickedFill = colors.secondaryContainer,
-                lifted = lifted,
-                onClick = onClick,
-                onLongClick = onLongClick,
-                onLongClickLabel = if (onLongClick != null) strings.noteActions else null,
-                modifier = (if (selecting && selected) Modifier.border(2.dp, accent, PickedShape) else Modifier).semantics {
-                    if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
-                },
-            ) {
-                val ink = if (highlighted) colors.onSecondaryContainer else colors.onSurface
+        val strings = SheafTheme.strings
+        val colors = MaterialTheme.colorScheme
+        val direction = LocalLayoutDirection.current
+        NoteSheet(
+            index = index,
+            count = count,
+            picked = highlighted,
+            fill = noteWash(washColor(note)),
+            pickedFill = colors.secondaryContainer,
+            lifted = lifted,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            onLongClickLabel = if (onLongClick != null) strings.noteActions else null,
+            modifier = (if (selecting && selected) Modifier.border(2.dp, accent, PickedShape) else Modifier).semantics {
+                if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
+            },
+        ) {
+            SelectedInkOnceSelected(highlighted) {
+                val inked = MaterialTheme.colorScheme
+                val ink = if (highlighted) inked.onSecondaryContainer else inked.onSurface
                 val lines = if (tight) 1 else 2
                 val name: @Composable (Modifier) -> Unit = { mod ->
                     if (titleText != null) {
@@ -323,7 +325,7 @@ internal fun NoteRow(
                         Icon(
                             Icons.Rounded.PushPin,
                             contentDescription = strings.pinned,
-                            tint = colors.primary,
+                            tint = inked.primary,
                             modifier = Modifier.padding(top = 3.dp).size(16.dp),
                         )
                     }
@@ -346,9 +348,9 @@ internal fun NoteRow(
                             else -> strings.noAdditionalText
                         }
                         if (previewText != null) {
-                            if (previewText.isNotEmpty()) Text(previewText, style = body, color = colors.onSurfaceVariant, maxLines = most, overflow = TextOverflow.Ellipsis)
+                            if (previewText.isNotEmpty()) Text(previewText, style = body, color = inked.onSurfaceVariant, maxLines = most, overflow = TextOverflow.Ellipsis)
                         } else if (start.isNotEmpty()) {
-                            Text(start, style = body, color = colors.onSurfaceVariant, maxLines = most, overflow = TextOverflow.Ellipsis)
+                            Text(start, style = body, color = inked.onSurfaceVariant, maxLines = most, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (tight) NotePicture(notes, note, Modifier.fillMaxWidth().height(72.dp), squares = 2)

@@ -27,8 +27,9 @@ import kotlin.test.assertEquals
 class DragRowsTest {
     private val s = EnglishStrings
 
-    private fun ComposeUiTest.bounds(text: String): Rect = 
-        onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.single { it.width > 0f }
+    /** Where [text] is. A drawer that is shut isn't laid anywhere, and what is in it only remembers where it was. */
+    private fun ComposeUiTest.bounds(text: String): Rect =
+        onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }.map { it.boundsInRoot }.single { it.width > 0f }
 
     private fun ComposeUiTest.root() = onAllNodes(isRoot()).onFirst()
 

@@ -219,6 +219,7 @@ class SmoothTest {
             press(hasContentDescription(s.back) or hasContentDescription(s.backToNotes))
             settleUi()
             assertTrue(onAllNodes(hasContentDescription(s.openMenu) and hasClickAction()).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty(), "$what: no list after Back")
+            assertTrue(look().let { apart(it, list) < apart(it, drawer) * 0.6 }, "$what: the drawer is still open after Back")
         }
     }
 
