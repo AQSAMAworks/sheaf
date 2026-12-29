@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the copy from the releases page updates itself, so only it asks for the right to. -->
+<!-- The copies from the releases page, nightlies too, update themselves, so only they ask for the right to. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

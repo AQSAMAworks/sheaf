@@ -3,7 +3,7 @@ package app.sheaf.core.model
 
 /** Where a copy of the app comes from. The same code everywhere; this decides what it may do by itself. */
 enum class BuildSource {
-    /** From a pull request, from main or a developer's machine. An app of its own on Android. */
+    /** Built at night from main, from a pull request or on a developer's machine. An app of its own on Android. */
     Preview,
 
     /** The releases page. It can update itself. */
@@ -17,7 +17,7 @@ enum class BuildSource {
 /** Which build of Sheaf this is, and where its people can be found. */
 data class AppBuild(
     val source: BuildSource,
-    /** `0.2.0`, `0.2.0-beta.3`, `0.2.0-dev.20261227.pr40`. */
+    /** `0.2.0`, `0.2.0-beta.3`, `0.2.0-nightly.20261227`, `0.2.0-pr42.20261227`. */
     val version: String,
     /** The day and pair of minutes it was numbered, such as 261227612; see `scripts/ship.py`. */
     val code: Long = 0,
@@ -30,6 +30,9 @@ data class AppBuild(
 ) {
     /** On the way to a version: what is still being worked out shows itself here. */
     val trial: Boolean get() = source != BuildSource.FDroid && (source == BuildSource.Preview || '-' in version)
+
+    /** What main was on some night, and not somebody's try at something. */
+    val nightly: Boolean get() = source == BuildSource.Preview && "-nightly." in version
 
     /** Nothing may be sent before it is asked for, not even what says nothing of anyone. */
     val asksFirst: Boolean get() = source == BuildSource.FDroid

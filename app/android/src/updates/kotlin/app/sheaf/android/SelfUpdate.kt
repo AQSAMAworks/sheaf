@@ -31,7 +31,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The copy from the releases page keeps itself up to date. */
+/** A copy from the releases page keeps itself up to date: Sheaf, and the nightly Sheaf Preview. */
 internal object SelfUpdate {
     fun updater(app: Context, notes: NoteRepository, settings: SettingsRepository, backups: AutoBackups): Updater? = Updater(
         File(app.noBackupFilesDir, "updates"),
