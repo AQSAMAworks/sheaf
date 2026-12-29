@@ -1,0 +1,9 @@
+The first Sheaf for everyone. It is a beta, so keep a backup.
+
+• Notes that open at once: to-dos, tables, drawings, pictures, voice and places
+• A map of your notes, each on the island of its folder. Pinch the list to see it
+• Sync through your own Google Drive, WebDAV or a folder, encrypted if you like
+• Backups by themselves, and Google Keep import
+• English and Arabic
+
+Something wrong? Shake the phone and write to us.
