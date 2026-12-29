@@ -76,6 +76,8 @@ scripts/ship.py release beta                   # prepares the next beta; merging
 
 [docs/RELEASING.md](docs/RELEASING.md) has the rest. Previews are signed with the public key in
 `app/android/preview.keystore`, which proves nothing about who built an APK; releases with a secret one.
+[docs/remaining.md](docs/remaining.md) lists what is left before the first release.
+
 [docs/services.md](docs/services.md) sets up feedback, usage numbers and crash reports, and [PRIVACY.md](PRIVACY.md) says
 what they send.
 
