@@ -66,12 +66,12 @@ def alone(shots, shot, name):
 
 
 def hero(shots, theme):
-    wide, high = 1480, 1010
+    wide, high = 1480, 1080
     ground = ("#0f1a16", "#1d332b") if theme == "dark" else ("#dfeee6", "#f6efe2")
     parts = [f'<defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="{ground[0]}"/><stop offset="1" stop-color="{ground[1]}"/></linearGradient>'
              '<filter id="s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dy="18" stdDeviation="22" flood-color="#000" flood-opacity=".28"/></filter></defs>'
              f'<clipPath id="c"><rect width="{wide}" height="{high}" rx="44"/></clipPath><g clip-path="url(#c)"><rect width="{wide}" height="{high}" fill="url(#g)"/>']
-    for i, (shot, x, y, size) in enumerate([("list", 82, 150, .94), ("map", 1016, 150, .94), ("note", 527, 64, 1.05)]):
+    for i, (shot, x, y, size) in enumerate([("list", 78, 110, .94), ("map", 1018, 110, .94), ("note", 526, 60, 1.05)]):
         body, *_ = phone(shots / f"readme-{shot}-en-{theme}.png", f"p{i}", 1.4)
         parts.append(f'<g transform="translate({x} {y}) scale({size})" filter="url(#s)">{body}</g>')
     write(f"hero-{theme}", "".join(parts) + "</g>", wide, high, 1760)

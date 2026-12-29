@@ -14,7 +14,7 @@ note's Loro `props` map so they sync; folders themselves are rows in the store. 
 `NoteRepository`. `:feature:editor` edits a note: `EditorController` holds the rules, `RangeController` the selection
 that runs over several lines, and `NoteEditor` is its Compose UI; `:feature:notes` holds the folders, note list,
 calendar, search and trash screens, and `:app:shared`'s `SheafApp` navigates between them; text fields never own text,
-they report changes and redraw from the engine. The README has the full picture.
+they report changes and redraw from the engine. `docs/architecture.md` has the full picture.
 
 - Modules: `:core:model`, `:core:engine`, `:core:data`, `:core:sync`, `:core:service`, `:core:designsystem`, `:feature:*`, `:app:shared`,
   `:app:android`, `:app:desktop`. Packages live under `app.sheaf`.
@@ -27,8 +27,8 @@ they report changes and redraw from the engine. The README has the full picture.
 - What reaches the makers is `:core:service`: crashes (`CrashBox`), usage numbers (`UsageTally`, `ReportSender`), feedback
   (`FeedbackKeeper`), updates (`Updater`). Nothing of a note may enter it: count a `Feature`, never what was in it, and never
   report an exception's message. Change `PRIVACY.md` with what is sent. The server for feedback is `backend/` (Convex).
-- Android flavours: `preview` (its own app, public key), `github` (updates itself) and `fdroid` (no updater, reports off until
-  asked). Three starts that fail bring up `RescueActivity`, which must need neither the notes nor Compose to draw.
+- Android flavours: `preview` (its own app, public key, updates itself to the next nightly), `github` (updates itself) and
+  `fdroid` (no updater, reports off until asked). Three starts that fail bring up `RescueActivity`, which must need neither the notes nor Compose to draw.
 - After adding or updating a library run `scripts/licences.py`, which writes the list the About page shows.
 - Backups: `BackupArchive.kt` (`:core:data`, `jvmShared`) writes and reads the ZIP, `backup.rs` restores. Restoring only
   adds; it never deletes or replaces what is here. What is in a ZIP is untrusted: ids and sizes are checked, and no name in
@@ -67,7 +67,7 @@ they report changes and redraw from the engine. The README has the full picture.
   `derivedStateOf`. Compose compares the model's classes by contents (`compose-stability.conf`), so keep them immutable.
   After an edit the core says which lines changed (`NoteDoc.changes`), and the rest stay the same `Block` instances; a save
   reads only those too (`digest.rs`). Don't walk the whole note for each letter or line, nor ask the store for the library's lists
-  for a save that only changed words (`NoteRepository.noteChanged`). The benchmarks are in the README.
+  for a save that only changed words (`NoteRepository.noteChanged`). The benchmarks are in `docs/architecture.md`.
   On a phone, `FrameWatch` (`:core:designsystem`, `frames`) counts frames for the Developer page's test and its gauge, from the
   platform's `FrameSource`. To see a movement frame by frame, use `FilmStrips.kt`.
   A frame of a movement places pictures and composes nothing: `PhoneStage` keeps the list composed under a note, waits for
@@ -82,6 +82,10 @@ they report changes and redraw from the engine. The README has the full picture.
   module's tests need `jvmTest` to run there. Tests of a screen take `androidx.compose.ui.test.v2.runDesktopComposeUiTest`:
   the one without `v2` goes on with a screen's coroutines on background threads, and fails now and then. The Rust core alone:
   `cargo test --workspace`. After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh`.
+- CI makes no APK. Put the label `apk` on a pull request that changes how notes are saved, synced or backed up, and ask the
+  owner to try its build before merging; anything else is tried in the next nightly (`scripts/previews.py`, `nightly.yml`).
+- The README's pictures come from `ReadmeScreenshots.kt` and `docs/pictures/frame.py`. After a change to how those screens
+  look, make them anew; never use anyone's real notes or photos.
 - CI keeps its whole workspace on a Blacksmith sticky disk, and skips files that already passed. Test, build and release
   with `scripts/ship.py` (`docs/RELEASING.md`). It, `scripts/test_ship.py` and `.github/actions/setup` are the same files
   in sheaf, curiosity and FAndroidTerminal: change them in all three. What a run builds is kept on Cloudflare by

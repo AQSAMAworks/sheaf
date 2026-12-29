@@ -225,6 +225,15 @@ class Preparing(unittest.TestCase):
             self.assertIn("compare/main...release/v0.1.0-beta.1?quick_pull=1", said.call_args[0][0])
 
 
+    def test_the_readme_leads_to_the_newest_but_never_from_a_stable_version_to_a_beta(self):
+        link = "[Get it](https://github.com/me/app/releases/tag/v{})."
+        for before, version, after in [("0.1.0-beta.1", "0.1.0-beta.2", "0.1.0-beta.2"), ("0.1.0-beta.2", "0.1.0", "0.1.0"),
+                                       ("0.1.0", "0.1.1-beta.1", "0.1.0"), ("0.1.0", "0.2.0", "0.2.0")]:
+            with self.subTest(before=before, version=version):
+                self.assertEqual(link.format(after), ship.relink(link.format(before), "me/app", version))
+        self.assertEqual(link.format("1.0.0"), ship.relink(link.format("1.0.0"), "you/app", "2.0.0"))
+
+
 class Passing(unittest.TestCase):
     def test_ignores_what_cannot_change_a_build(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -1,96 +1,135 @@
+<div align="center">
+
+<img src="docs/pictures/icon.svg" width="112" alt="">
+
 # Sheaf
 
-**A local-first, open-source notes app.** Google Keep's zero-friction capture, Apple Notes' depth, and a clean,
-thumb-first interface — without anyone's walled garden.
+**Notes that open before the thought is gone, and stay yours.**
 
-> *sheaf* (n.) — a bundle of pages gathered together.
+For Android, in English and Arabic. Free, open source, and without an account.
 
-Sheaf is Android-first and built to grow to desktop (Linux, Windows, macOS) and iOS from the same codebase.
+[![Beta](https://img.shields.io/github/v/release/AQSAMAworks/sheaf?include_prereleases&filter=v*&label=beta&color=1b6b55)](https://github.com/AQSAMAworks/sheaf/releases/tag/v0.1.0-beta.1)
+[![Checks](https://img.shields.io/github/actions/workflow/status/AQSAMAworks/sheaf/ci.yml?branch=main&label=checks)](https://github.com/AQSAMAworks/sheaf/actions/workflows/ci.yml)
+[![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-4f8a75)](LICENSE)
 
-## Principles
+### [Download for Android](https://github.com/AQSAMAworks/sheaf/releases/tag/v0.1.0-beta.1)
 
-- **Fast.** Cold start and typing latency are features. Everything works offline; the network is optional.
-- **Clean.** One calm visual language, one-handed control, the important actions under your thumb.
-- **Yours.** Your notes live on your device in an open format. Export everything, any time.
-- **Rich, not Markdown-bound.** Notes are documents made of blocks — text with real formatting, checklists,
-  headings, toggles, code, tables, images. Markdown is a typing shortcut and an export format, not the backbone.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/hero-dark.webp">
+  <img src="docs/pictures/hero-light.webp" alt="Three phones: the list of notes, an open note about a week in Lisbon with a cover of pictures, and the map of the notes">
+</picture>
 
-## Architecture
+</div>
 
-| Layer | Technology |
-|---|---|
-| UI | Compose Multiplatform (native Jetpack Compose on Android) |
-| App logic | Kotlin Multiplatform, unidirectional data flow with Kotlin Flow |
-| Document model | One [Loro](https://loro.dev) CRDT document per note: blocks in a movable tree with stable ids, rich text as text plus style marks, and undo and redo of each session's own edits (typing undoes in word-sized steps; changes from other devices are never undone). A Rust core bound to Kotlin with UniFFI |
-| Storage | SQLite inside the Rust core: an append-only update log per note folded into snapshots, small rows for the lists with each note's text kept apart, a trigram FTS5 index that ignores case, accents and Arabic diacritics and spelling variants, content-addressed attachments, and a key/value table for this device's settings (theme, language, sort, text size, trash retention and the like), which don't sync |
-| Attachments | Content-addressed files on disk |
-| Sync | Optional, and off until you choose a place you already have: a WebDAV server (Nextcloud, ownCloud, a NAS), Google Drive (a hidden folder of Sheaf's own; [needs client ids at build time](docs/google-drive.md)), or a folder another program such as Syncthing keeps in step. There is no Sheaf server. The place only stores files: each device writes its own copy of a note it changed and reads everyone's, and the Rust core merges them, so edits made on two devices at once are both kept and nothing needs a lock. Folders, trash and deletions travel in one file per device, pictures once by their hash. Turn on encryption and every file is sealed with a password only you have (`SealedStorage.kt`); without it, whoever runs the server can read them. A sync that breaks off anywhere is finished by the next one (`:core:sync`) |
-| Organizing | Pins and nested folders kept inside each note (so they sync with it), hashtags read from the text in any script (`#ideas`, `#أفكار`), and to-do counts. Each note's word count and first picture are kept beside it for the list, which sorts by date edited, date created, title (ignoring case, accents and Arabic spelling variants) or an order of your own, arranged by hand and kept on the device. Smart views (all notes, pinned, to-dos, not in a folder) are counted in one query; select notes with a long press, more of them by holding another and sliding on, to pin, move, drag, duplicate or trash them together; the trash empties itself after a chosen number of days, or never |
-| Screens | Material 3 throughout, drawn and named as Sheaf's own: dynamic colour on Android 12 and later, a seed scheme with six accents elsewhere, an optional pure black dark theme, Material icons, and the system's font or one of eighteen that come with the app (nine Arabic, nine Latin, all OFL). The layout follows the window: on a phone the note list then the note, with a dock under the thumb (notes, to-dos, search, create: tap to go, or hold, slide and let go to pick up a note, tick the next to-do or start from a template) and a drawer that pushes the page aside; from 600dp a navigation rail beside the list and the open note; from 1200dp a permanent drawer, the list and the note side by side. White cards lie on a tinted ground (a raised tone in dark) and an open note is a page of its own. The list is a large title on a phone or a search bar in wider windows, a pinned section (a carousel from three cards) and date groups (Today, Yesterday, Previous 7 days, Previous 30 days, then months and years, via `kotlinx-datetime`), as rows or a gallery of cards with pictures, and a way to start a note, a checklist, a drawing or a template. The drawer shows the last seven days as bars to slide along, live tiles for to-dos, pins and pictures, then the folders with "No folder" after them, and tags; its parts can be hidden and put in another order. To-dos from every note show as cards ticked in place, without opening the note. Folders fold, nest, take a colour and an icon, and are put in order by dragging; notes drag onto folders, Pinned and the trash, and rows and gallery cards swipe to pin or delete. Search as you type with scope chips and marked matches; trash with restore and undo; settings as a hub of pages that says whether the notes are backed up, with a search over all of them that changes them on the spot. Forty app icons to choose from, each with an opening animation and a layer for Android's themed icons. As an experiment, what floats over the notes can be liquid glass (Android 12 and later, and desktop). Right to left ready |
-| Editor | One text field per block. `EditorController` (plain Kotlin, tested without a UI) turns each change into the smallest engine edit and handles Enter, Backspace at a block's start, Markdown shortcuts (`# `, `- `, `1. `, `[] `, `> `, ` ``` `, `---`), Tab to nest and Ctrl/Cmd+B, I, U, E for styles, Ctrl/Cmd+Z and Y to undo and redo, Ctrl/Cmd+1, 2, 3 and 0 for headings and body, Ctrl/Cmd+Shift+L for a checklist and Ctrl/Cmd+F to find. A toolbar floats over a note being read, beside a new-note button on phones, and docks above the keyboard while typing (it always floats on wide windows); it opens a format panel for the text style, lists, checklists, nesting, callouts, toggles and dividers, and a paper clip attaches pictures, photos, recordings and places. The top bar holds undo, redo, the note's look, ink and a sheet with the note's day, tiles to pin, lock, be reminded of, share or save it, its contents, find, move, duplicate, copy as Markdown, its length, reading time and dates, and the trash. Under the title are its day, an emoji, its folder and tags, each a tap from being changed. A note can wear a colour (its own or its folder's, grown into a whole Material scheme), a typeface and a paper, all kept in the note so they sync. A locked note opens with the device's own unlock; that hides it, and doesn't encrypt it. Ticked to-dos can move to the bottom, paper can be lined or squared, and a note in the trash opens read-only. A selection runs over any number of lines, by touch, mouse or keyboard, and cut, copy, paste, styles and lists act on all of it in one undo step. Type `/` for a menu that turns the line into any block; web and email addresses show as links with a bar to open or copy them. Type `[[` to link to another note (or make it): the link is ordinary link text to `sheaf://note/<id>`, so it syncs and exports, and the store mirrors links so a note can list the ones that link to it. A sum ending in `=` offers its result, with names given earlier in the note (`rent = 500`). Blocks move with their children by a drag handle (tap it on a phone to move, duplicate or delete the line), by holding the toolbar's arrows and sliding, or with Alt+Shift+Up/Down; pictures, text and Markdown files dropped from other apps go in after the caret |
-| Drawing | A drawing block opens on a full-screen canvas: pen with stylus pressure, translucent marker, stroke eraser, eight colours, three widths, undo and redo, and shapes, lines, arrows that hold on to what they touch, and words, all to be chosen, moved, sized, filled and copied; a pen held still tidies its line, circle or box; two fingers pan and zoom, and a stylus keeps the palm from drawing. Strokes live in the note's Loro document, each one change that syncs, merges and undoes on its own; the core renders a PNG of each drawing for list thumbnails and Markdown (`![Drawing](sheaf:<hash>)<!-- sheaf-drawing … -->`, which imports back as the same strokes) |
-| Pictures | Several at once from the photo picker, the camera, a drop or a paste. Pictures that follow each other stand in justified rows, whole and in their own shapes (`Mosaic.kt`): hold one and carry it to another place in the row, the grid or the note. With two fingers, or from its menu, one takes a width and a side of its own. A note can open with a cover: one picture, or a large one with the others small beside it, or one at a time; lists show it too. Lines can stand beside one, and a caption under, over, beside or on it. A tap opens them full screen to swipe through, zoom, caption, save and share. The editor crops, turns, straightens, lights and draws on a picture, and the original is always kept |
-| Voice | A recording is a block with its loudness drawn in it: play, slide along it, and listen at up to twice the speed. The note stays open to write in while it records, on Android also with the screen off, and leaving the note keeps what was said. The list says which notes speak, and for how long. AAC on Android; on desktops a WAV that every device plays, which the core decodes together with the phone's (`sound.rs`, [Symphonia](https://github.com/pdeljanov/Symphonia), MPL-2.0) |
-| Places | A place is a block with a name, an address and a small map kept in the note, so it shows without a connection. The map screen is drawn here from [OpenStreetMap](https://www.openstreetmap.org/copyright)'s tiles, with search by name and where you are; nothing is asked of a server before the person has read whose map it is and what that server sees, and there is no key or account. Exports to Markdown as a link with the coordinates |
-| Ink | Write over anything in a note with the drawing tools. Each stroke belongs to the block behind it (`ink.rs`, `InkPlaces.kt`), so it moves with that block, merges, undoes, and prints with the note |
-| Tables | A table block with a header row: cells typed in place, Tab, Enter and the arrows to move, rows and columns added, moved and deleted from handles on the focused cell, each change one undo step. Columns share the note's width, and a wide table scrolls on its own. Rows, columns and each cell's text merge apart in the Loro document, so edits on two devices keep both (`table.rs` says how) |
-| Export | Any note as a PDF (A4 or Letter by region, pages that break between lines and table rows, with a table's header again on each) or one tall picture, laid out on white paper with every block kind, pictures and drawings, in Arabic too. A table or a drawing can be saved or shared by itself from its own corner. Files go to `Downloads/Sheaf` or a chosen folder without a dialog, or ask each time; each is named by its note, the day and a number, or another way chosen in the settings. Share it (Android) or save it. Android writes real PDF text; the desktop's PDF pages are pictures at 180 dpi, because its Skia has no PDF backend |
-| Backup | Everything, or one folder with those inside it, in one ZIP: the notes as Sheaf keeps them, their pictures and folders, and a Markdown copy any app can open. Restoring only adds: a note that is here takes in what it lacks, a deleted one comes back, and nothing is replaced. Backups can make themselves, by the day, week or month and after a number of changed notes, into the folder files are saved to; the newest few of each device are kept, and one that fails says so in the settings and is tried again. A ZIP of Markdown files from another app comes in with its folders (`backup.rs`, `BackupArchive.kt`) |
-| Markdown | Export and import in the Rust core (`markdown.rs`): headings, lists with nesting and numbering, to-dos, quotes, callouts (`> [!NOTE]`), code fences, dividers, pipe tables, pictures and every inline style, with a round trip that keeps the blocks. Copy a note as Markdown, share it to another app as text, a PDF or a picture, paste Markdown into the library to import it, or share text into Sheaf from any Android app to make a note |
-| Languages | English and Arabic from one typed catalog (`SheafStrings`): a missing translation doesn't compile, Arabic gets all six plural forms, and the layout turns right to left with the language on Android and desktop. Android 13+ lists both under the app's language setting |
+> *sheaf* (n.): a bundle of pages gathered together.
 
-The work lands in stages, one pull request per section.
+## Write anything
 
-## Building
+Words with real formatting, to-dos, tables, quotes and code. Pictures in a mosaic, a voice recording, a place on a map.
+Draw on a page of its own, or write by hand over anything in a note. Type `12 × 4 =` and Sheaf fills in the rest.
 
-You need JDK 21, the Android SDK, [Rust](https://rustup.rs) (the version in `rust-toolchain.toml` installs itself)
-and [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) for the Android libraries:
+<p align="center">
+  <img src="docs/pictures/media-en-light.webp" width="31%" alt="A recording, a small map and two pictures inside a note">
+  <img src="docs/pictures/work-en-light.webp" width="31%" alt="A note about work with a table and to-dos">
+  <img src="docs/pictures/gallery-en-dark.webp" width="31%" alt="The notes as a gallery of cards, in the dark theme">
+</p>
 
-```sh
-cargo install cargo-ndk --locked
-./gradlew build                                  # everything: Rust core, Android, desktop, tests
-./gradlew jvmTest -Psheaf.skipScreenshots=true   # fast unit and UI tests without rendering screenshots
-./gradlew :app:desktop:run                       # the desktop app
-cargo test --workspace                           # the Rust core alone
-```
+## Find it again
 
-Three benchmarks, for comparing one build with another on the same machine; the number is how many notes to fill in, or
-for the last how many lines its long notes have:
+Notes lie on a map, near the ones they are linked to. A calendar shows what each day held, and every to-do from every
+note is in one place. Search forgives accents, diacritics and the many ways Arabic is spelled. Folders, tags and pins are
+there too.
 
-```sh
-cargo run --release --example perf -p sheaf-core -- 2000                                             # the store
-./gradlew :app:shared:jvmTest --tests '*Speed' -Dsheaf.speed=600 -Psheaf.rustRelease=true   # the app: opening, search, writing
-./gradlew :app:shared:jvmTest --tests '*Frames' -Dsheaf.frames=1500 -Psheaf.rustRelease=true  # every frame of each screen: still, flung, written in
-```
+<p align="center">
+  <img src="docs/pictures/map-chosen-en-light.webp" width="31%" alt="The map of the notes, with one note chosen and its links drawn">
+  <img src="docs/pictures/calendar-en-light.webp" width="31%" alt="A month of notes, each day in the colour of what was written">
+  <img src="docs/pictures/todos-en-light.webp" width="31%" alt="To-dos from every note">
+</p>
 
-After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh` to refresh the Kotlin bindings.
+## At home in Arabic
 
-### Installable builds and releases
+<p align="center">
+  <img src="docs/pictures/list-ar-light.webp" width="31%" alt="قائمة الملاحظات بالعربية">
+  <img src="docs/pictures/note-ar-light.webp" width="31%" alt="ملاحظة عن أسبوع في لشبونة">
+  <img src="docs/pictures/map-chosen-ar-light.webp" width="31%" alt="خريطة الملاحظات">
+</p>
 
-Every CI run that builds links a ready-to-install `arm64-v8a` build of **Sheaf Preview** in its summary, an app of its own beside the official one.
-`scripts/ship.py` makes any other build, and the releases; it needs Python 3.11 and a signed-in `gh`:
+<div dir="rtl">
 
-```sh
-scripts/ship.py build --pr 12                  # a pull request, downloaded to dist/
-scripts/ship.py build --ref main --abis x86_64 # a branch, tag or commit, here for an emulator
-scripts/ship.py release beta                   # prepares the next beta; merging its pull request publishes it
-```
+واجهة عربية كاملة من اليمين إلى اليسار، وتسعة خطوط عربية، وبحث يفهم الهمزات والتشكيل.
 
-[docs/RELEASING.md](docs/RELEASING.md) has the rest. Previews are signed with the public key in
-`app/android/preview.keystore`, which proves nothing about who built an APK; releases with a secret one.
-[docs/remaining.md](docs/remaining.md) lists what is left before the first release.
+</div>
 
-[docs/services.md](docs/services.md) sets up feedback, usage numbers and crash reports, and [PRIVACY.md](PRIVACY.md) says
-what they send.
+## Your notes are yours
 
-## Agent skills
+- **Everything works offline**, without an account. There is no Sheaf server for notes.
+- **Sync is optional**, through a place you already have: Google Drive, WebDAV (Nextcloud) or a folder. With a password of
+  your own it is end-to-end encrypted. Edits made on two devices at once are both kept.
+- **Take them out whenever you like**, as Markdown, PDF or a picture. Backups can make themselves.
+- **No ads.** The copy from here sends anonymous usage numbers and crash reports, never anything from a note.
+  [PRIVACY.md](PRIVACY.md) says exactly what, the app shows you every word it sent, and one switch turns it off.
 
-Sheaf ships skills for coding agents in [`.agents/skills/`](.agents/skills): Google's official
-[Android skills](https://github.com/android/skills), a pull request and debugging set adapted from Theo Browne's
-[tstack](https://github.com/t3dotgg/tstack) and [Matt Pocock's skills](https://github.com/mattpocock/skills), and
-`ui-hillclimb` for UI/UX overhauls. Upstream licences are kept beside the files. See [AGENTS.md](AGENTS.md) for details.
+## Get it
 
-## License
+| | What it is | Where |
+|---|---|---|
+| **Beta** | The first version, nearly done. It updates itself. | [Download](https://github.com/AQSAMAworks/sheaf/releases/tag/v0.1.0-beta.1) |
+| **Nightly** | Last night’s work, for the curious. It is an app of its own, *Sheaf Preview*, beside Sheaf and with notes of its own. | [Releases](https://github.com/AQSAMAworks/sheaf/releases) |
+| **Stable** and **F-Droid** | After the beta. | |
 
-Sheaf is free software: you can redistribute it and/or modify it under the terms of the
-[GNU General Public License v3.0](LICENSE) as published by the Free Software Foundation.
+Take the `arm64` file; it is the right one for nearly every phone. Until 0.1.0 is out, keep a backup of anything you
+can't lose.
+
+## On a wider screen
+
+The same code runs on the desktop. It has no download yet, but [it can be built](docs/architecture.md#building-and-testing).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/desktop-dark.webp">
+  <img src="docs/pictures/desktop-light.webp" alt="Sheaf in a desktop window: folders, the list and an open note side by side">
+</picture>
+
+## For developers
+
+Sheaf is Kotlin Multiplatform with Compose, over a core in Rust where every note is a CRDT document.
+
+- [How it is built](docs/architecture.md), and how to build and test it
+- [How it reaches people](docs/RELEASING.md): nightlies, betas and releases
+- [AGENTS.md](AGENTS.md): the rules of the code, for people and coding agents alike
+- [What is left before 0.1.0](docs/remaining.md)
+
+Found a fault, or missing something? *Settings > Feedback* in the app, or an [issue](https://github.com/AQSAMAworks/sheaf/issues).
+
+## Thank you
+
+Sheaf stands on other people's work.
+
+- [**June**](https://github.com/DenserMeerkat/June), whose care for pictures, places and voice in a journal was a constant
+  inspiration.
+- [**RikkaHub**](https://github.com/rikkahub/rikkahub), which showed how good a Material app can feel. A great deal here
+  was inspired by it.
+- [**T3 Code**](https://github.com/pingdotgg/t3code), where Sheaf is built, day after day, from a computer and a phone.
+- [**Claude**](https://claude.com/claude-code), which wrote it with me.
+
+And the libraries it could not be without:
+
+- [Loro](https://github.com/loro-dev/loro), the CRDT that lets two devices edit one note
+- [Kotlin](https://kotlinlang.org) and [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform), with
+  Google's [Jetpack Compose](https://developer.android.com/compose) and Material 3
+- [UniFFI](https://github.com/mozilla/uniffi-rs), between Kotlin and Rust
+- [SQLite](https://sqlite.org) through [rusqlite](https://github.com/rusqlite/rusqlite), where the notes are kept
+- [Coil](https://github.com/coil-kt/coil), [OkHttp](https://github.com/lysine-dev/okhttp),
+  [MaterialKolor](https://github.com/jordond/materialkolor) and
+  [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass)
+- [tiny-skia](https://github.com/linebender/tiny-skia), which draws, and
+  [Symphonia](https://github.com/pdeljanov/Symphonia), which listens
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) and its volunteers, for the maps
+- The makers of the eighteen open fonts, from Amiri to Vazirmatn
+
+*Settings > About* in the app lists every one of them with its licence. The skills for coding agents in
+[`.agents/skills`](.agents/skills) come mostly from [Google](https://github.com/android/skills),
+[Theo Browne](https://github.com/t3dotgg/tstack) and [Matt Pocock](https://github.com/mattpocock/skills).
+
+## Licence
+
+[GPL-3.0-or-later](LICENSE). Use it, study it, change it and share it, and keep it free for the next person.

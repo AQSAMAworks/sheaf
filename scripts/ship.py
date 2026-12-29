@@ -282,6 +282,12 @@ def bullets(titles, limit=490):
     return "\n".join(lines)
 
 
+def relink(text, repo, version):
+    """Turns links to a release's page to `version`. One that leads to a stable version stays when this is a beta."""
+    link = re.compile(rf"(?<=github\.com/{re.escape(repo)}/releases/tag/v){VERSION.pattern}(?![\w.-])")
+    return link.sub(lambda old: old[0] if "-" in version and not old[4] else version, text)
+
+
 def command_prepare(args):
     """Writes the next version and what is new in it into the files that a release is made from."""
     settings, release = config(), config()["release"]
@@ -316,6 +322,8 @@ def command_prepare(args):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text + "\n", encoding="utf-8")
         changed.append(file)
+    if (readme := ROOT / "README.md").exists():
+        readme.write_text(relink(readme.read_text(encoding="utf-8"), repo, version), encoding="utf-8")
     branch, title = f"release/v{version}", f"Release {settings['name']} {version}"
     body = "\n".join([
         f"Merging this publishes **{version}** (code `{code}`): it is built, signed with the release key, put on the "
