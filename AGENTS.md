@@ -68,7 +68,8 @@ they report changes and redraw from the engine. The README has the full picture.
   doesn't show waits for `Notes.Open.shown`.
 - Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
 - Build and test everything: `./gradlew build`. CI runs `scripts/ci.sh`, one Gradle run on one machine, so a new
-  module's tests need `jvmTest` to run there. The Rust core alone:
+  module's tests need `jvmTest` to run there. Tests of a screen take `androidx.compose.ui.test.v2.runDesktopComposeUiTest`:
+  the one without `v2` goes on with a screen's coroutines on background threads, and fails now and then. The Rust core alone:
   `cargo test --workspace`. After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh`.
 - CI keeps its whole workspace on a Blacksmith sticky disk, and skips files that already passed. Test, build and release
   with `scripts/ship.py` (`docs/RELEASING.md`). It, `scripts/test_ship.py` and `.github/actions/setup` are the same files
