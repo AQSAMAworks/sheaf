@@ -98,8 +98,8 @@ def store(shots, language, short, i, shot):
 
 def main():
     shots = Path(sys.argv[1])
-    alones = ("media-en-light", "work-en-light", "gallery-en-light", "todos-en-light", "calendar-en-light", "map-chosen-en-light",
-              "list-ar-light", "note-ar-light", "map-chosen-ar-light", "gallery-en-dark", "note-en-dark", "calendar-en-dark")
+    alones = ("media-en-light", "work-en-light", "todos-en-light", "calendar-en-light", "map-chosen-en-light",
+              "list-ar-light", "note-ar-light", "map-chosen-ar-light", "gallery-en-dark")
     stored = ("list-{}-light", "note-{}-light", "map-{}-light", "media-{}-light", "todos-{}-light", "gallery-{}-dark")
     # Half the processors: each piece of it uses more than one by itself.
     with ThreadPoolExecutor(max(2, (os.cpu_count() or 2) // 2)) as pool:
