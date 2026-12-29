@@ -1,0 +1,87 @@
+name: Nightly
+run-name: ${{ github.event_name == 'schedule' && 'Nightly' || 'Nightly, now' }}
+
+# Sheaf Preview from main, once a night when something was merged since the last one: put on the releases page, and
+# offered to the phones that have it. The Actions tab builds one at once. docs/RELEASING.md explains.
+
+on:
+  schedule:
+    - cron: '17 1 * * *' # 04:17 in Baghdad.
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build it even if nothing changed since the last one
+        type: boolean
+        default: false
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    name: Is there anything new
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
+    timeout-minutes: 40 # It waits for CI when something was merged just now.
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      go: ${{ steps.look.outputs.go }}
+      commit: ${{ steps.look.outputs.commit }}
+      version: ${{ steps.look.outputs.version }}
+      tag: ${{ steps.look.outputs.tag }}
+      files: ${{ steps.look.outputs.files }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/previews.py look ${{ inputs.force && '--force' || '' }}
+
+  build:
+    name: Sheaf Preview
+    needs: look
+    if: needs.look.outputs.go == 'true'
+    permissions: # What release.yml may ask for. It publishes nothing here, and is handed no secret.
+      contents: write
+      id-token: write
+      pull-requests: read
+    uses: ./.github/workflows/release.yml
+    with:
+      source: ${{ needs.look.outputs.commit }}
+      name: ${{ needs.look.outputs.version }}
+
+  publish:
+    name: Publish
+    needs: [look, build]
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write # Shows scripts/artifacts.py's store which run this is.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.look.outputs.commit }}
+          fetch-depth: 0 # What was merged since the last one is read from the history.
+          persist-credentials: false
+      - run: python3 -B scripts/artifacts.py get "release-$NAME" --to out/signed
+        env:
+          NAME: ${{ needs.build.outputs.name }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.look.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+          CODE: ${{ needs.build.outputs.code }}
+          COMMIT: ${{ needs.look.outputs.commit }}
+          FILES: ${{ needs.look.outputs.files }}
+        run: >-
+          python3 -B scripts/previews.py publish out/signed --tag "$TAG" --version "$VERSION" --code "$CODE"
+          --commit "$COMMIT" --files "$FILES"

@@ -34,12 +34,12 @@ rust() {
 (rust) > .ci/rust.log 2>&1 &
 rust=$!
 
-# The preview is what a phone gets from here; the two official builds are compiled, shrunk and linted all the same.
+# A debug build shows that the app goes together, and the two official ones are compiled with their manifests. Shrinking
+# takes the longest and is left to what is installed: the nightly, a pull request with the label `apk`, and a release.
 ./gradlew --continue --stacktrace --profile -Psheaf.androidAbis=arm64-v8a \
-  ${VERSION:+-Psheaf.versionName="$VERSION" -Psheaf.versionCode="$CODE" -Psheaf.pull="$PULL"} \
-  :app:android:assemblePreviewDebug :app:android:lint :app:android:test :app:android:assemblePreviewRelease \
-  :app:android:assembleGithubRelease :app:android:assembleFdroidRelease compileCommonMainKotlinMetadata \
-  -x lintVitalPreviewRelease -x lintVitalGithubRelease -x lintVitalFdroidRelease \
+  :app:android:assemblePreviewDebug :app:android:lint :app:android:test \
+  :app:android:compileGithubReleaseKotlin :app:android:processGithubReleaseManifest \
+  :app:android:compileFdroidReleaseKotlin :app:android:processFdroidReleaseManifest compileCommonMainKotlinMetadata \
   jvmTest allTests :app:desktop:build
 gradle=$?
 

@@ -59,7 +59,7 @@ internal abstract class ReadmeScreenshots(private val arabic: Boolean, private v
         phone("list", ShellStart())
         phone("note", ShellStart(ShellRoute().open(library.trip)))
         phone("media", ShellStart(ShellRoute().open(library.trip))) {
-            onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(12)
+            onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(11)
             rest()
         }
         phone("work", ShellStart(ShellRoute().open(library.launch)))
@@ -265,15 +265,28 @@ private class ShownLibrary(val app: AppHarness, val trip: NoteId, val launch: No
             write(16 * DAY, t("# Interview with Mona\n\nShe asked better questions than we did. #work", "# مقابلة منى\n\nسألت أسئلة أفضل من أسئلتنا. #عمل"), NoteDetails(emoji = "☕")).also { notes.moveNote(it, work) }
             // Something small on most days, as the calendar of somebody who writes looks.
             val small = if (arabic) {
-                listOf("مشي على النهر", "درس العود", "رسالة إلى جدتي", "سوق السبت", "فيلم الجمعة", "حلم غريب", "قائمة أغانٍ", "كلمة جديدة")
+                listOf(
+                    "مشي على النهر" to "ثلاثة كيلومترات، وبجعة لم تهتم بنا.", "درس العود" to "الأسبوع القادم: المقطع نفسه، أبطأ.",
+                    "رسالة إلى جدتي" to "تسأل عن الشرفة، فأرسلت لها صورة.", "سوق السبت" to "التين انتهى موسمه، والبرتقال بدأ.",
+                    "فيلم الجمعة" to "نهاية أهدأ مما توقعنا.", "حلم غريب" to "مكتبة رفوفها من ماء.",
+                    "أغانٍ للطريق" to "خمس أغنيات، وكلها أقدم مني.", "كلمة جديدة" to "سَمَر: حديث الليل بين الأصحاب.",
+                )
             } else {
-                listOf("A walk by the river", "Oud lesson", "A letter to grandma", "Saturday market", "Friday’s film", "A strange dream", "Songs for the road", "A new word")
+                listOf(
+                    "A walk by the river" to "Three kilometres, and a swan that did not mind us.", "Oud lesson" to "Next week: the same passage, slower.",
+                    "A letter to grandma" to "She asked about the balcony, so I sent a picture.", "Saturday market" to "The figs are over and the oranges have begun.",
+                    "Friday’s film" to "A quieter ending than we expected.", "A strange dream" to "A library whose shelves were water.",
+                    "Songs for the road" to "Five of them, all older than I am.", "A new word" to "Samar: staying up late to talk with friends.",
+                )
             }
             val marks = listOf(null to null, "sky" to "🎧", null to null, "amber" to "🍊", null to "🎬", "rose" to null, null to null, "lime" to "🌱")
             val today = LocalDate.now().dayOfMonth
             for (i in 0 until 24) {
                 val (color, emoji) = marks[i % marks.size]
-                write((i * 5L % (today + 11)) * DAY + (100 + i * 37L) * MINUTE, "# ${small[i % small.size]}\n\n" + t("A line, so that the day isn’t lost.", "سطر، حتى لا يضيع اليوم."), NoteDetails(color = color, emoji = emoji))
+                val (title, line) = small[i % small.size]
+                // The last few days a little fuller than those before them.
+                val age = if (i < 7) 1 + i / 2L else 1 + (i * 5L) % (today + 10)
+                write(age * DAY + (100 + i * 37L) * MINUTE, "# $title\n\n$line", NoteDetails(color = color, emoji = emoji))
             }
 
             // Only another device's notes come with dates of their own.

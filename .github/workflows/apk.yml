@@ -1,0 +1,51 @@
+name: APK
+
+# Sheaf Preview of a pull request, for one that is worth trying on a phone before it is merged: put the label `apk` on
+# it, and a comment links the file. While the label is on, every push makes a new one. docs/RELEASING.md explains.
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+# Another label put on it meanwhile must not end the build.
+concurrency:
+  group: apk-${{ github.event.pull_request.number }}-${{ github.event.action == 'labeled' && github.event.label.name != 'apk' && github.run_id || 'build' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Sheaf Preview
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && contains(github.event.pull_request.labels.*.name, 'apk')
+      && (github.event.action != 'labeled' || github.event.label.name == 'apk')
+    permissions: # What release.yml may ask for. It publishes nothing here, and is handed no secret.
+      contents: write
+      id-token: write
+      pull-requests: read
+    uses: ./.github/workflows/release.yml
+    with:
+      source: ${{ format('{0}', github.event.pull_request.number) }}
+
+  link:
+    name: Link it
+    needs: build
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PULL: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+        run: python3 -B scripts/previews.py comment --pull "$PULL" --commit "$COMMIT"
