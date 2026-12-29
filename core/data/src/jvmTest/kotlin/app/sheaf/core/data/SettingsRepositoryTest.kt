@@ -21,7 +21,9 @@ import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.PaperStyle
 import app.sheaf.core.model.SaveTo
+import app.sheaf.core.model.Sharing
 import app.sheaf.core.model.SidebarItem
+import app.sheaf.core.model.UpdatePlan
 import app.sheaf.core.model.SidebarLayout
 import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.SyncSettings
@@ -99,6 +101,16 @@ class SettingsRepositoryTest {
         knowsMap = true,
         lastBackup = 34,
         backups = BackupPlan(BackupRhythm.Weekly, at = 7 * 60 + 30, afterChanges = 25, keep = 0, folder = "/home/me/Kept", failed = true),
+        sharing = Sharing(usage = false, crashes = true),
+        updates = UpdatePlan(check = false, betas = true, byItself = false),
+        shake = false,
+        developer = true,
+        welcomed = true,
+        hints = setOf("Dock", "Shake"),
+        lastHint = 56,
+        since = 7,
+        supportAsked = true,
+        newsSeen = 261228360,
     )
 
     @Test

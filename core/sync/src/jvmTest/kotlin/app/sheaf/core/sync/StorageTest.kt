@@ -341,7 +341,7 @@ class StorageTest {
     @Test
     fun driveTellsAFullDriveFromAForbiddenOneAndDropsOldCopies() = runBlocking {
         DriveServer().use { server ->
-            val storage = DriveStorage(http, auth(server), "refresh-1", server.hosts)
+            val storage = DriveStorage(http, auth(server), "refresh-1", server.hosts, patience = 1)
             // The same path twice, as an upload leaves it when its answer was lost.
             storage.put("notes/a", byteArrayOf(1), null, "")
             storage.put("notes/a", byteArrayOf(2), null, "")
@@ -360,6 +360,41 @@ class StorageTest {
             }
         }
         Unit
+    }
+
+    @Test
+    fun driveTakesASmallFileInOneRequestAndABigOneInASession() = runBlocking {
+        DriveServer().use { server ->
+            val storage = DriveStorage(http, auth(server), "refresh-1", server.hosts)
+            storage.list()
+            for ((size, requests) in listOf(0 to 1, 3_000 to 1, 5 * 1024 * 1024 + 1 to 2)) {
+                val bytes = ByteArray(size) { (it * 31).toByte() }
+                val before = server.seen.size
+                storage.put("notes/$size", bytes, null, "")
+                assertEquals(requests, server.seen.size - before, "$size bytes")
+                val listed = storage.list().single { it.path == "notes/$size" }
+                assertContentEquals(bytes, storage.get(listed, size + 1))
+                // Written over, and not beside.
+                storage.put("notes/$size", bytes + 1, listed, "")
+                assertContentEquals(bytes + 1, storage.get(storage.list().single { it.path == "notes/$size" }, size + 1))
+            }
+            assertEquals(3, server.files.size)
+        }
+    }
+
+    @Test
+    fun driveIsAskedAgainWhenItWasAskedTooMuch() = runBlocking {
+        DriveServer().use { server ->
+            val storage = DriveStorage(http, auth(server), "refresh-1", server.hosts, patience = 1)
+            val refusals = java.util.concurrent.atomic.AtomicInteger(2)
+            server.before = { exchange ->
+                (exchange.requestURI.path.startsWith("/upload") && refusals.getAndDecrement() > 0).also {
+                    if (it) exchange.reply(403, """{"error":{"errors":[{"reason":"userRateLimitExceeded"}]}}""".encodeToByteArray())
+                }
+            }
+            storage.put("notes/a", byteArrayOf(1), null, "")
+            assertEquals(1, server.files.size)
+        }
     }
 
     @Test

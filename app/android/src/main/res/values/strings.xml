@@ -5,4 +5,7 @@
     <string name="shortcut_new_note">New note</string>
     <string name="shortcut_new_checklist">New checklist</string>
     <string name="shortcut_search">Search</string>
+    <string name="widget_notes">Notes</string>
+    <string name="widget_about">Your latest notes, and a quick way to write another</string>
+    <string name="widget_waiting">Your notes will be here</string>
 </resources>

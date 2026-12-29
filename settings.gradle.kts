@@ -40,6 +40,7 @@ include(
     ":core:engine",
     ":core:data",
     ":core:sync",
+    ":core:service",
     ":core:designsystem",
     ":feature:editor",
     ":feature:notes",

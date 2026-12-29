@@ -60,6 +60,8 @@ class SyncShots {
 
         override suspend fun connectFolder() = ConnectResult.Cancelled
         override suspend fun connectDrive() = ConnectResult.Cancelled
+        override suspend fun protect(password: String) = answer
+        override fun suggestPassword() = "k7mqp-x3dfa-9wbtn-hs5ru"
         override fun cancelConnecting() = Unit
         override fun syncNow() = Unit
         override fun stop() = Unit

@@ -22,7 +22,7 @@ import kotlin.coroutines.resumeWithException
  * The one way out to the network. Redirects are never followed by themselves (whoever asks decides, so a password
  * can't travel), and plain http reaches only this device and private addresses.
  */
-internal fun syncHttpClient(): OkHttpClient = OkHttpClient.Builder()
+fun syncHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .followRedirects(false)
     .followSslRedirects(false)
     .connectTimeout(15, TimeUnit.SECONDS)
@@ -67,7 +67,7 @@ private fun InetAddress.isPrivate(): Boolean = when (this) {
 }
 
 /** What the server said, read whole. Header names are matched without case. */
-internal class Reply(val code: Int, val body: ByteArray, private val response: Response) {
+class Reply internal constructor(val code: Int, val body: ByteArray, private val response: Response) {
     fun header(name: String): String? = response.header(name)
 
     val text: String get() = body.decodeToString()
@@ -79,7 +79,7 @@ internal class Reply(val code: Int, val body: ByteArray, private val response: R
  * Sends [request] and reads the answer, at most [limit] bytes of it ([TooLarge] beyond). Cancelling the coroutine
  * ends the call. A connection that fails is a [SyncException], without the address in its words.
  */
-internal suspend fun OkHttpClient.send(request: Request, limit: Int = 4 * 1024 * 1024): Reply = suspendCancellableCoroutine { waiting ->
+suspend fun OkHttpClient.send(request: Request, limit: Int = 4 * 1024 * 1024): Reply = suspendCancellableCoroutine { waiting ->
     val call = newCall(request)
     waiting.invokeOnCancellation { call.cancel() }
     call.enqueue(

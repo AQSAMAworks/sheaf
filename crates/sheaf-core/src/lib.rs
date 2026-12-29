@@ -14,10 +14,12 @@ mod digest;
 mod doc;
 mod drawing;
 mod error;
+mod fault;
 mod ink;
 mod links;
 mod map;
 mod markdown;
+mod seal;
 mod search;
 mod sound;
 mod store;
@@ -38,9 +40,11 @@ pub use drawing::{
     CANVAS_WIDTH, InkColor, InkFill, InkTool, MAX_HEIGHT, MIN_HEIGHT, Stroke, drawing_height,
 };
 pub use error::SheafError;
+pub use fault::{raise_fault, take_fault, watch_faults};
 pub use ink::InkOnBlock;
 pub use links::Backlink;
 pub use map::{MapLink, PlacedLink, RelatedBy, RelatedNotes};
+pub use seal::password_key;
 pub use search::Highlight;
 pub use sound::SoundReader;
 pub use store::{

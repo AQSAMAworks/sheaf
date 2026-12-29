@@ -29,6 +29,20 @@ The wide rail and the permanent drawer keep their places and have the same tiles
 
 ## Decisions
 
+### Ready for other people, 28 December 2026
+
+Settled with the owner in conversation before the first public release. Not yet tried on a phone.
+
+| About | Decision | Why | Instead of |
+| --- | --- | --- | --- |
+| Feedback | A page of its own in Settings with every message and its state; a card over the notes only for a draft or a new answer | It is a letter, not a note: it isn't synced, counted, searched or backed up | A note among the notes |
+| Shake | On in betas, a choice in stable versions. The picture is shown first and can be painted over or left out, and none is taken of a locked note | A shake can be an accident | Sending at once |
+| Usage numbers | On in the GitHub build, said calmly on the welcome screen with its switch in sight; Settings shows what was sent | The owner's choice; honest because it is said before anything goes | A question in a dialog |
+| Getting to know it | A real note whose lines tick themselves as each thing is done; hints one at a time, once, at most one a day | It is learnt by doing | A tour with arrows |
+| Experimental and Developer | Experimental stays in sight and asks what people think. Developer is behind seven taps on the version, and always there in betas | Trials need testers; tools don't | Hiding both |
+| Asking for support | One card after about a month, never again | | A counter of days |
+| Widget | The latest notes and three buttons; no locked note, and none at all while the app is locked | Anyone who holds the phone sees it | |
+
 ### The owner's nine pages, 28 December 2026
 
 A document with thirteen screenshots, from daily use of the phone build: English interface, Arabic notes, dark. Built, tested and rendered; not yet tried on a phone.
@@ -310,10 +324,10 @@ Next, best first:
 ## Proposed, not built
 
 From looking at June, Apple Notes, Samsung Notes, Obsidian and Notion; each needs the owner's yes:
-- **A home screen widget** and a quick tile: capture without opening the app.
+- **A quick tile**: capture without opening the app.
 - **The words of a recording** written out on the device, so they are found by search.
 - **Going back to an earlier version** of a note. The update log already holds it.
-- **Encryption before sync**, with a passphrase; and clearing out remote files no note uses.
+- **Clearing out remote files** no note uses.
 - **Pen writes at once** over a note, without entering the mode, on devices with a stylus.
 
 ## Wanted later: what others have and Sheaf doesn't

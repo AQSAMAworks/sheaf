@@ -126,6 +126,25 @@ import app.sheaf.core.designsystem.family
 import androidx.compose.material.icons.outlined.FontDownload
 import androidx.compose.material.icons.outlined.TextFormat
 import androidx.compose.material.icons.outlined.FormatPaint
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Handshake
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.RateReview
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.VolunteerActivism
+import androidx.compose.ui.platform.LocalUriHandler
+import app.sheaf.core.service.FeedbackKind
+import app.sheaf.core.service.Makers
 
 /** What the pages' rows act on. */
 internal class SettingsActions(
@@ -152,6 +171,12 @@ internal class SettingsActions(
     val onRebuildSearch: (suspend () -> Int)?,
     /** Plays an icon's opening over the whole of settings. */
     val onPreviewLaunch: (AppIcon) -> Unit,
+    val makers: Makers = Makers(),
+    /** Opens the page to write to the makers on, about a part of the app if one is named. */
+    val onWrite: ((kind: FeedbackKind?, about: String?) -> Unit)? = null,
+    val onThread: (String) -> Unit = {},
+    val onLearn: (() -> Unit)? = null,
+    val onImportKeep: (() -> Unit)? = null,
 )
 
 /** Lets reminders through: asks where the system still lets an app ask, and opens its settings where it doesn't. */
@@ -170,6 +195,7 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
         s.groupColors to listOf(Setting.Theme, Setting.DynamicColor, Setting.Accent, Setting.PureBlack),
         s.groupPage to listOf(Setting.Font, Setting.ArabicFont, Setting.LatinFont, Setting.FontEverywhere, Setting.TextSize, Setting.Paper),
         s.groupTouch to listOf(Setting.Haptics),
+        s.groupSpeed to listOf(Setting.FullRate, Setting.LighterEffects),
     )
     SettingsPage.Icon -> listOf(null to listOf(Setting.AppIcon, Setting.LaunchAnimation))
     SettingsPage.Sidebar -> listOf(null to listOf(Setting.SidebarParts))
@@ -186,20 +212,29 @@ private fun cards(page: SettingsPage, s: SheafStrings): List<Pair<String?, List<
         s.groupBackup to listOf(Setting.BackUp, Setting.Restore),
         s.groupAutoBackup to listOf(Setting.BackupEvery, Setting.BackupAt, Setting.BackupAfter, Setting.BackupFolder, Setting.BackupKeep),
         s.groupSaveFiles to listOf(Setting.SaveTo, Setting.SaveFolder, Setting.FileNaming, Setting.AskFileName),
-        s.groupAllNotes to listOf(Setting.Import, Setting.Export),
+        s.groupAllNotes to listOf(Setting.Import, Setting.ImportKeep, Setting.Export),
+        s.groupStorage to listOf(Setting.SpaceUsed, Setting.ClearCache),
     )
-    SettingsPage.Privacy -> listOf(null to listOf(Setting.AppLock))
+    SettingsPage.Privacy -> listOf(
+        null to listOf(Setting.AppLock),
+        s.groupSharing to listOf(Setting.ShareUsage, Setting.ShareCrashes, Setting.WhatWasSent),
+    )
     SettingsPage.Experiments -> listOf(
         s.dockBar to listOf(Setting.DockParts),
         s.groupTrials to listOf(Setting.LiquidGlass, Setting.GlassKind, Setting.NoteMap, Setting.ColorFromPicture, Setting.PaintTicks),
     )
     SettingsPage.Developer -> listOf(
-        s.groupSpeed to listOf(Setting.FullRate, Setting.MotionPace, Setting.LighterEffects),
+        null to listOf(Setting.MotionPace),
         s.groupMeasure to listOf(Setting.TestSmoothness, Setting.FrameMeter, Setting.OpeningTime),
-        s.groupStorage to listOf(Setting.SpaceUsed, Setting.RebuildSearch, Setting.ClearCache),
-        s.groupReport to listOf(Setting.LastHold, Setting.CopyDetails),
+        s.groupReport to listOf(Setting.LastHold, Setting.CopyDetails, Setting.RebuildSearch, Setting.BreakIt),
     )
-    SettingsPage.About -> listOf(null to listOf(Setting.Version, Setting.Licence))
+    SettingsPage.Feedback -> listOf(null to listOf(Setting.WriteFeedback), null to listOf(Setting.Shake))
+    SettingsPage.About -> listOf(
+        null to listOf(Setting.Version),
+        s.groupUpdates to listOf(Setting.UpdateNow, Setting.CheckUpdates, Setting.UpdateByItself, Setting.TryBetas),
+        s.groupSupport to listOf(Setting.SendThanks, Setting.Star, Setting.Donate),
+        s.groupProject to listOf(Setting.WhatsNew, Setting.Learn, Setting.SourceCode, Setting.PrivacyPolicy, Setting.Works, Setting.Licence),
+    )
     SettingsPage.Sync -> emptyList()
 }
 
@@ -212,7 +247,12 @@ internal fun SettingsPageContent(page: SettingsPage, settings: AppSettings, offe
     val s = SheafTheme.strings
     if (page == SettingsPage.Experiments) PageText(s.experimentsIntro)
     CompositionLocalProvider(LocalChoiceSets provides segmentedChoices(page, s)) {
+        val feedback = actions.makers.feedback
+        val write = actions.onWrite
+        if (page == SettingsPage.Feedback && feedback != null && write != null) FeedbackList(feedback, onWrite = { write(null, null) }, onOpen = actions.onThread)
         cards(page, s).forEach { (title, all) ->
+            // The list over them begins with it.
+            if (Setting.WriteFeedback in all) return@forEach
             SettingsCard(title, all.filter(offer::has), marked, onMarkShown) { SettingControl(it, settings, offer, actions) }
             if (Setting.BackupEvery in all && offer.autoBackups) AutoBackupNote(settings, library, actions.onBackUpNow)
             // What the test found, straight under what starts it.
@@ -221,7 +261,10 @@ internal fun SettingsPageContent(page: SettingsPage, settings: AppSettings, offe
     }
     ResetRow(page, settings, offer, actions.onChange)
     when (page) {
-        SettingsPage.Privacy -> Column(Modifier.padding(top = 8.dp)) { s.appLockFacts.forEach { PageText(it) } }
+        SettingsPage.Privacy -> Column(Modifier.padding(top = 8.dp)) {
+            PageText(s.nothingLeaves)
+            if (offer.lock) s.appLockFacts.forEach { PageText(it) }
+        }
         SettingsPage.Experiments -> PageText(s.experimentsBack)
         else -> Unit
     }
@@ -495,12 +538,23 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
             }
         }
 
-        Setting.LiquidGlass -> OnOffRow(Icons.Outlined.WaterDrop, if (glassRests(settings) && Experiment.LiquidGlass in settings.experiments) s.glassResting else hint)
+        Setting.LiquidGlass -> SwitchRow(
+            Icons.Outlined.WaterDrop,
+            title,
+            hint = null,
+            checked = Experiment.LiquidGlass in settings.experiments,
+            supporting = {
+                Column {
+                    Text((if (glassRests(settings) && Experiment.LiquidGlass in settings.experiments) s.glassResting else hint).orEmpty())
+                    AskOpinion(setting, settings, actions)
+                }
+            },
+        ) { on -> change { it.trying(Experiment.LiquidGlass, on) } }
         Setting.GlassKind -> ChoiceRow(Icons.Outlined.BlurOn, title, glassOptions(s), settings.glass, hint) { v -> change { it.copy(glass = v) } }
         Setting.DockParts -> DockEditor(settings.dock, offers = { it != DockItem.Map || Experiment.NoteMap in settings.experiments }, onChange = { layout -> change { it.copy(dock = layout) } })
-        Setting.ColorFromPicture -> ExperimentRow(setting, s.experimentColor, settings, change)
-        Setting.PaintTicks -> ExperimentRow(setting, s.experimentPaint, settings, change)
-        Setting.NoteMap -> ExperimentRow(setting, s.experimentMap, settings, change)
+        Setting.ColorFromPicture -> ExperimentRow(setting, s.experimentColor, settings, actions)
+        Setting.PaintTicks -> ExperimentRow(setting, s.experimentPaint, settings, actions)
+        Setting.NoteMap -> ExperimentRow(setting, s.experimentMap, settings, actions)
 
         Setting.FullRate -> OnOffRow(Icons.Outlined.ShutterSpeed, LocalFrameWatch.current?.source?.fastest?.let { s.fullRateHint((it + 0.5f).toInt()) })
         Setting.TestSmoothness -> ActionRow(Icons.Outlined.Speed, title, hint, actions.onTestSmoothness)
@@ -514,15 +568,65 @@ private fun SettingControl(setting: Setting, settings: AppSettings, offer: Setti
         Setting.LastHold -> ActionRow(Icons.Outlined.TouchApp, title, app.sheaf.feature.notes.LastHold.report?.let { holdSaid(it, s) } ?: hint, null)
         Setting.CopyDetails -> CopyDetailsRow(title, hint, settings, actions)
 
-        Setting.Version -> ActionRow(Icons.Outlined.Info, title, if (actions.version.isBlank()) s.aboutTagline else s.version(actions.version) + "\n" + s.aboutTagline, null)
+        Setting.ImportKeep -> ActionRow(Icons.Outlined.FileDownload, title, hint, actions.onImportKeep)
+        Setting.ShareUsage -> OnOffRow(Icons.Outlined.BarChart)
+        Setting.ShareCrashes -> OnOffRow(Icons.Outlined.BugReport)
+        Setting.WhatWasSent -> {
+            var open by remember { mutableStateOf(false) }
+            ActionRow(Icons.Outlined.ReceiptLong, title, hint) { open = true }
+            actions.makers.reports?.takeIf { open }?.let { SentSheet(it) { open = false } }
+        }
+        Setting.BreakIt -> ActionRow(Icons.Outlined.BugReport, title, hint, actions.makers.breakIt)
+        Setting.WriteFeedback -> ActionRow(Icons.Outlined.RateReview, title, hint, actions.onWrite?.let { write -> { write(null, null) } })
+        Setting.Shake -> SwitchRow(Icons.Outlined.Vibration, title, hint, checked = settings.shake ?: actions.makers.build.trial) { on -> change { it.copy(shake = on) } }
+
+        Setting.Version -> AboutHead(settings, actions.makers, actions.version, offer.developer) { change { it.copy(developer = true) } }
+        Setting.UpdateNow -> actions.makers.updates?.let { UpdateRow(it) }
+        Setting.CheckUpdates -> OnOffRow(Icons.Outlined.EventRepeat)
+        Setting.UpdateByItself -> OnOffRow(Icons.Outlined.DownloadDone)
+        Setting.TryBetas -> SwitchRow(Icons.Outlined.Science, title, hint, checked = settings.updates.betas ?: actions.makers.build.trial) { on ->
+            change { it.copy(updates = it.updates.copy(betas = on)) }
+        }
+        Setting.SendThanks -> ActionRow(Icons.Outlined.FavoriteBorder, title, hint) { actions.onWrite?.invoke(FeedbackKind.Thanks, null) }
+        Setting.Star -> LinkRow(Icons.Outlined.StarOutline, title, hint, actions.makers.build.sourceUrl)
+        Setting.Donate -> LinkRow(Icons.Outlined.VolunteerActivism, title, hint, actions.makers.build.donateUrl)
+        Setting.WhatsNew -> {
+            var open by remember { mutableStateOf(false) }
+            ActionRow(Icons.Outlined.NewReleases, title, s.version(actions.version)) { open = true }
+            if (open) WordsSheet(title, actions.makers.news(s.language).orEmpty()) { open = false }
+        }
+        Setting.Learn -> ActionRow(Icons.Outlined.School, title, hint, actions.onLearn)
+        Setting.SourceCode -> LinkRow(Icons.Outlined.Code, title, hint, actions.makers.build.sourceUrl)
+        Setting.PrivacyPolicy -> LinkRow(Icons.Outlined.PrivacyTip, title, hint, actions.makers.build.privacyUrl)
+        Setting.Works -> {
+            var open by remember { mutableStateOf(false) }
+            ActionRow(Icons.Outlined.Handshake, title, hint) { open = true }
+            actions.makers.works?.takeIf { open }?.let { WorksSheet(it) { open = false } }
+        }
         Setting.Licence -> ActionRow(Icons.Outlined.Gavel, title, "GPL-3.0-or-later", null)
     }
 }
 
+/** Under an experiment that is on: the way to say what one thinks of it, to whoever decides what becomes of it. */
+@Composable
+private fun AskOpinion(setting: Setting, settings: AppSettings, actions: SettingsActions) {
+    val write = actions.onWrite?.takeIf { actions.makers.feedback != null } ?: return
+    if (setting.experiment !in settings.experiments) return
+    TextButton(onClick = { write(FeedbackKind.Opinion, setting.name) }, contentPadding = PaddingValues(horizontal = 0.dp)) { Text(SheafTheme.strings.whatDoYouThink) }
+}
+
+/** A row that leads out of the app, to a page of the project's. */
+@Composable
+private fun LinkRow(icon: ImageVector, title: String, hint: String?, url: String) {
+    val links = LocalUriHandler.current
+    ActionRow(icon, title, hint) { runCatching { links.openUri(url) } }
+}
+
 /** A change on trial: what it changes and where to try it, with its switch. */
 @Composable
-private fun ExperimentRow(setting: Setting, words: ExperimentWords, settings: AppSettings, change: ((AppSettings) -> AppSettings) -> Unit) {
+private fun ExperimentRow(setting: Setting, words: ExperimentWords, settings: AppSettings, actions: SettingsActions) {
     val experiment = setting.experiment ?: return
+    val change = actions.onChange
     val icon = when (setting) {
         Setting.ColorFromPicture -> Icons.Outlined.Colorize
         Setting.NoteMap -> Icons.Outlined.Hub
@@ -543,6 +647,7 @@ private fun ExperimentRow(setting: Setting, words: ExperimentWords, settings: Ap
                         append(words.tryIt)
                     },
                 )
+                AskOpinion(setting, settings, actions)
             }
         },
     ) { on -> change { it.trying(experiment, on) } }

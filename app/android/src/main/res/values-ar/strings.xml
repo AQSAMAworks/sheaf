@@ -4,4 +4,7 @@
     <string name="shortcut_new_note">ملاحظة جديدة</string>
     <string name="shortcut_new_checklist">قائمة مهام جديدة</string>
     <string name="shortcut_search">بحث</string>
+    <string name="widget_notes">الملاحظات</string>
+    <string name="widget_about">أحدث ملاحظاتك، وطريق سريع لكتابة غيرها</string>
+    <string name="widget_waiting">ستظهر ملاحظاتك هنا</string>
 </resources>

@@ -15,6 +15,7 @@ import app.sheaf.core.engine.ffi.InkColor as FfiInkColor
 import app.sheaf.core.engine.ffi.InkFill as FfiInkFill
 import app.sheaf.core.engine.ffi.InkOnBlock as FfiInkOnBlock
 import app.sheaf.core.engine.ffi.InkTool as FfiInkTool
+import app.sheaf.core.engine.ffi.InternalException
 import app.sheaf.core.engine.ffi.LibraryCounts as FfiCounts
 import app.sheaf.core.engine.ffi.LibraryState as FfiLibraryState
 import app.sheaf.core.engine.ffi.NoteDetails as FfiDetails
@@ -34,6 +35,10 @@ import app.sheaf.core.engine.ffi.SheafException
 import app.sheaf.core.engine.ffi.Stroke as FfiStroke
 import app.sheaf.core.engine.ffi.Style as FfiStyle
 import app.sheaf.core.engine.ffi.TableRow as FfiTableRow
+import app.sheaf.core.engine.ffi.passwordKey as ffiPasswordKey
+import app.sheaf.core.engine.ffi.raiseFault
+import app.sheaf.core.engine.ffi.takeFault
+import app.sheaf.core.engine.ffi.watchFaults
 import app.sheaf.core.model.AttachmentInfo
 import app.sheaf.core.model.Backlink
 import app.sheaf.core.model.Block
@@ -80,6 +85,10 @@ import kotlin.random.nextULong
 actual fun noteEngine(): NoteEngine = FfiNoteEngine
 
 private object FfiNoteEngine : NoteEngine {
+    init {
+        watchFaults()
+    }
+
     // Each open note gets a fresh random peer id, so two sessions never write under the same id.
     private fun peer(): ULong = Random.nextULong()
 
@@ -89,6 +98,11 @@ private object FfiNoteEngine : NoteEngine {
         ffi { FfiNoteDocument(NoteDoc.open(peer(), snapshot, updates)) }
 
     override fun openStore(directory: String): NoteStore = ffi { FfiNoteStore(FfiStore.open(directory), ::peer) }
+
+    override fun passwordKey(password: String, salt: ByteArray, memoryKib: Int, rounds: Int): ByteArray? =
+        if (memoryKib < 0 || rounds < 0) null else ffi { ffiPasswordKey(password, salt, memoryKib.toUInt(), rounds.toUInt()) }
+
+    override fun breakOnPurpose() = ffi { raiseFault() }
 }
 
 private class FfiNoteStore(private val store: FfiStore, private val peer: () -> ULong) : NoteStore {
@@ -409,6 +423,9 @@ private inline fun <T> ffi(block: () -> T): T =
             is SheafException.Engine -> "document engine error: ${e.reason}"
         }
         throw EngineException(message, e)
+    } catch (e: InternalException) {
+        // What it says may quote a note, so it goes no further: only where it was.
+        throw EngineException("the core broke", fault = takeFault() ?: "unknown")
     }
 
 private fun Int.u(): UInt {

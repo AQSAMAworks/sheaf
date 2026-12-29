@@ -152,6 +152,7 @@ internal class DriveServer : LocalServer() {
             path == "/drive/v3/about" -> exchange.reply(200, """{"user":{"emailAddress":"sara@example.com"}}""".encodeToByteArray())
             path.startsWith("/upload/") -> {
                 if (id.isNotEmpty() && id !in files) return exchange.reply(404)
+                if (query["uploadType"] == "multipart") return whole(exchange, id, body)
                 val key = "s${sessions.size}"
                 sessions[key] = id.ifEmpty { null } to Regex("\"name\":\"([^\"]*)\"").find(body.decodeToString())?.groupValues?.get(1)
                 exchange.reply(200, headers = arrayOf("Location" to "$address/session/$key"))
@@ -169,6 +170,18 @@ internal class DriveServer : LocalServer() {
                 exchange.reply(200, "{$next\"files\":[$page]}".encodeToByteArray())
             }
         }
+    }
+
+    /** What a file is and the file itself, in one request. */
+    private fun whole(exchange: HttpExchange, id: String, body: ByteArray) {
+        val type = exchange.requestHeaders.getFirst("Content-Type")
+        check(type.startsWith("multipart/related"))
+        // One letter for each byte, so what is found in the text is found in the bytes.
+        val (about, file) = body.toString(Charsets.ISO_8859_1).split("--" + type.substringAfter("boundary=").trim('"')).drop(1).dropLast(1).map { it.substringAfter("\r\n\r\n").removeSuffix("\r\n") }
+        val bytes = file.toByteArray(Charsets.ISO_8859_1)
+        val key = id.ifEmpty { "f${files.size + 1}-${++clock}" }
+        if (id.isNotEmpty()) files.getValue(id).let { it.bytes = bytes; it.at = ++clock } else files[key] = Stored(Regex("\"name\":\"([^\"]*)\"").find(about)!!.groupValues[1], bytes, ++clock)
+        exchange.reply(200, "{\"id\":\"$key\",\"md5Checksum\":\"${md5(bytes)}\"}".encodeToByteArray())
     }
 
     private fun md5(bytes: ByteArray) = java.security.MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }

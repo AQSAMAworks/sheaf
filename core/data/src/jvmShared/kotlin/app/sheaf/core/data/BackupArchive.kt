@@ -43,14 +43,14 @@ private const val READABLE = "Markdown"
 
 private const val MAX_LISTING_BYTES = 16 * 1024 * 1024
 private const val MAX_NOTE_BYTES = 64 * 1024 * 1024
-private const val MAX_ATTACHMENT_BYTES = 64 * 1024 * 1024
-private const val MAX_TEXT_BYTES = 5 * 1024 * 1024
+internal const val MAX_ATTACHMENT_BYTES = 64 * 1024 * 1024
+internal const val MAX_TEXT_BYTES = 5 * 1024 * 1024
 
 private val Id = Regex("[0-9a-f]{32}")
 private val Hash = Regex("[0-9a-f]{64}")
 
 /** The latest is the year 9999; a time that is nonsense would sort a note out of sight. */
-private val Times = 0L..253_402_300_799_999L
+internal val Times = 0L..253_402_300_799_999L
 
 private val json = Json { ignoreUnknownKeys = true }
 
@@ -179,10 +179,11 @@ private class ReadableCopy(contents: BackupContents, untitled: String, private v
 }
 
 /**
- * Opens [file], a backup or any other zip with Markdown files in it, such as an export from another app. [onClose] runs
- * once it is closed, or when it can't be opened.
+ * Opens [file]: a backup, what Google Takeout made of someone's Google Keep, or any other zip with Markdown files in it,
+ * such as an export from another app. Keep's archived notes go in a folder called [archive]. [onClose] runs once it is
+ * closed, or when it can't be opened.
  */
-suspend fun NoteRepository.openBackup(file: File, onClose: () -> Unit = {}): Backup {
+suspend fun NoteRepository.openBackup(file: File, archive: String = "Archive", onClose: () -> Unit = {}): Backup {
     var zip: ZipFile? = null
     try {
         val opened = syncing {
@@ -192,7 +193,8 @@ suspend fun NoteRepository.openBackup(file: File, onClose: () -> Unit = {}): Bac
                 throw BackupException(BackupProblem.NotABackup, e)
             }
         }
-        return if (opened.getEntry(LISTING) != null) SheafBackup.open(this, opened, onClose) else MarkdownBackup.open(this, opened, onClose)
+        if (opened.getEntry(LISTING) != null) return SheafBackup.open(this, opened, onClose)
+        return KeepBackup.open(this, opened, archive, onClose) ?: MarkdownBackup.open(this, opened, onClose)
     } catch (e: Throwable) {
         zip?.close()
         onClose()
@@ -339,7 +341,7 @@ private class MarkdownBackup(
 }
 
 /** [entry]'s bytes, at most [limit] of them: what it says of its own size is not to be trusted. */
-private fun ZipFile.read(entry: ZipEntry, limit: Int): ByteArray {
+internal fun ZipFile.read(entry: ZipEntry, limit: Int): ByteArray {
     if (entry.size > limit) throw IOException("An entry is too large")
     return getInputStream(entry).use { it.readUpTo(limit) }
 }

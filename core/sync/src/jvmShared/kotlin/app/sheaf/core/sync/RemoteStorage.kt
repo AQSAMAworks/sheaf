@@ -5,7 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
 /** A sync can't go on. The message is only the kind of [problem]: never an address, a name or a password. */
-internal class SyncException(val problem: SyncProblem, val host: String? = null, cause: Throwable? = null) : Exception(problem.name, cause)
+class SyncException(val problem: SyncProblem, val host: String? = null, cause: Throwable? = null) : Exception(problem.name, cause)
 
 /**
  * A file on the remote. [path] counts from Sheaf's own folder there ("notes/…"). [tag] changes whenever the content
@@ -19,6 +19,9 @@ internal data class RemoteFile(val path: String, val tag: String, val size: Long
  * when its coroutine is cancelled.
  */
 internal interface RemoteStorage {
+    /** How many small files it is asked for at the same time. A server at home is easily asked too much. */
+    val atOnce: Int get() = 3
+
     /** Every file under Sheaf's folder, whoever wrote it. None when there is no such folder yet. */
     suspend fun list(): List<RemoteFile>
 

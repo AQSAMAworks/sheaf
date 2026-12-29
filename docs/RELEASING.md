@@ -1,36 +1,111 @@
 # Testing, building and releasing
 
-`scripts/ship.py` does all three, for this repository or for sheaf, curiosity and FAndroidTerminal together. It needs
-Python 3.11 and a signed-in `gh`. Everything it starts can also be started in the Actions tab, with the same inputs.
+`scripts/ship.py` does all three. It needs Python 3.11 and a signed-in `gh`. Everything it starts can also be started in
+the Actions tab, with the same inputs. The script is the same file in sheaf, curiosity and FAndroidTerminal; what only
+Sheaf uses (a version file, a preview app, updates) is switched on by its `ship.toml`.
 
 ```sh
 scripts/ship.py doctor                        # is everything set up
 scripts/ship.py status -R all                 # what is running, what was released, everywhere
 scripts/ship.py test                          # CI on the current branch
 scripts/ship.py test --force                  # from clean, even if these files already passed
-scripts/ship.py build --pr 12                 # an APK of a pull request, downloaded to dist/
-scripts/ship.py build --ref main --abis all   # of a branch, tag or commit, for chosen processors
-scripts/ship.py release beta --draft          # the next beta, left as a draft
-scripts/ship.py release minor --notes "…"     # the next minor version, published
+scripts/ship.py build --pr 12                 # Sheaf Preview of a pull request, downloaded to dist/
+scripts/ship.py build --ref main --abis arm64-v8a,x86_64
+scripts/ship.py release beta                  # prepare the next beta; merging its pull request publishes it
 scripts/ship.py cost                          # what CI cost lately, from the Blacksmith CLI
 ```
 
-`release` asks before it starts. It takes `patch`, `minor`, `major`, `beta` or an exact version, counts on from the
-newest tag and releases only commits that are on `main`. A version is never replaced.
+## Two apps, two keys
 
-## What happens
+| | Sheaf | Sheaf Preview |
+|---|---|---|
+| Made from | a release: beta or stable | pull requests, `main`, your own machine |
+| Application id | `io.github.aqsamaworks.sheaf` | `io.github.aqsama.sheaf` |
+| Signed with | the release key, a secret | `app/android/preview.keystore`, public |
+| Gradle | `githubRelease`, `fdroidRelease` | `previewDebug`, `previewRelease` |
+| Updates itself | from GitHub (not the F-Droid one) | no |
 
-1. **Build** settles the commit and the version, and builds without any signing key. The version code is the number of
-   minutes since 2020, so a later build always installs over an earlier one. Files that were built before with the same
-   options are not built again.
-2. **Sign** runs apart from the build. It refuses an APK that is debuggable or not the app and version it should be.
-   Merged commits get the release key; pull requests and other branches get the preview key.
-3. **Publish** writes the notes from the merged pull requests, uploads the APKs with their `SHA256SUMS`, and makes the
-   release public once everything is up.
+They are installed side by side, each with notes of its own, so a build that goes wrong never touches anyone's real
+notes. A beta and the stable version after it have the same id and key: the one installs over the other. Moving notes
+from Preview, or from a version older than this split, is a backup there and a restore here.
 
-The release key is four repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-`ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. What differs between the repositories is in `ship.toml` and
-`scripts/build-release.sh`.
+All of them are release builds, shrunk and not debuggable. A debug build exists on a developer's machine only.
+
+## Versions
+
+| Build | Name | |
+|---|---|---|
+| Stable | `0.2.0` | |
+| Beta | `0.2.0-beta.3` | a pre-release on GitHub |
+| From `main` | `0.2.0-dev.20261227.pr40` | the last merged pull request |
+| From a pull request | `0.2.0-pr42.20261227` | |
+
+The code is the day and the pair of minutes: `261227612` is 27 December 2026, 20:24 UTC. It rises by itself, says when a
+build was made, and stays below Android's limit until 2100. Settings > About shows all of it with the commit, and copies
+it when tapped.
+
+## A release
+
+1. **Prepare.** *Actions > Prepare release > Run workflow*, or `scripts/ship.py release beta`. Choose `patch`, `minor`,
+   `major`, `beta` (the next beta), `minor-beta`, `major-beta` or an exact version. It writes `version.properties` and
+   `fastlane/metadata/android/{en-US,ar}/changelogs/<code>.txt` on a branch. Nothing is public yet.
+2. **Read it over.** The run's page has a link that opens the pull request. (A person opens it, because GitHub starts no
+   CI for one that a workflow opened.) Say what is new in words people know, in both languages, at most 500 characters:
+   the releases page, the app and F-Droid all show these.
+3. **Merge it.** `release.yml` sees the new version and builds the official app without any key; signs it in a job of
+   its own, where no code of the app runs; checks the name, version, certificate and that it isn't debuggable; publishes
+   it, a beta as a pre-release; and tells installed copies.
+
+The files are `Sheaf-<version>-android-arm64.apk` (nearly every phone), `-android-universal.apk` (emulators and
+Chromebooks too), `-fdroid.apk` (what F-Droid's own build is compared with, [fdroid.md](fdroid.md)), `SHA256SUMS`, the
+R8 mappings that turn a crash report's names back, and the Rust core's symbols, one file for each processor. For a native
+crash, unpack the one of that version and ask it about each address:
+`llvm-symbolizer --obj=Sheaf-<version>-symbols-arm64-v8a.so 0x3f2a10` (it is in the NDK). A version is never replaced. If a run fails halfway, run the
+Release workflow by hand with *publish* ticked: it takes the version that is on `main`, and does nothing if that is out.
+
+## Updates
+
+Installed copies from GitHub ask about once a day for `stable.json` or `beta.json` on the `updates` branch, which holds
+nothing else. `release.yml` writes them when it publishes: a beta is offered to everyone who chose betas, a stable
+version to 20% at first.
+
+*Actions > Push update* changes that afterwards: offer the newest release (or a named one) to 5% to 100% of the
+installed copies, or hold it back. Which copies come first is decided by a number each made up for itself. Going back to
+an older version isn't possible on Android: fix it, and release again.
+
+The app downloads an update on Wi-Fi, checks its size and SHA-256, and Android checks that the key is the same. From
+Android 12 on it can install without a question, while the app is out of sight.
+
+This needs the repository to be public: until then the files can't be read without signing in, the app finds nothing,
+and builds go to friends by the links on a run's page.
+
+## The release key
+
+It is made once, on the owner's computer, and **is never replaced**: Android updates an app only from the key it was
+installed with. Without it no release can be made (`ship.py sign` refuses), and nothing can sign one in its place.
+
+```sh
+# 1. Make it. keytool asks for a password: a long one, from a password manager. Answer the rest as you like.
+keytool -genkeypair -v -keystore sheaf-release.p12 -storetype PKCS12 -alias sheaf \
+  -keyalg RSA -keysize 4096 -sigalg SHA256withRSA -validity 18250 -dname "CN=Sheaf, O=AQSAMAworks"
+
+# 2. Give it to the repository. Nothing is printed; each command asks for its value or reads the file.
+base64 < sheaf-release.p12 | gh secret set ANDROID_KEYSTORE_BASE64 --repo AQSAMAworks/sheaf
+gh secret set ANDROID_KEYSTORE_PASSWORD --repo AQSAMAworks/sheaf
+gh secret set ANDROID_KEY_PASSWORD --repo AQSAMAworks/sheaf      # the same password
+gh secret set ANDROID_KEY_ALIAS --repo AQSAMAworks/sheaf --body sheaf
+
+# 3. Its fingerprints. The SHA-256, in lower case and without colons, goes into ship.toml ([release] certificate) and
+#    the F-Droid recipe; the SHA-1 goes to Google (docs/google-drive.md). They are public.
+keytool -list -v -keystore sheaf-release.p12 -alias sheaf | grep -E 'SHA(1|256):'
+```
+
+Keep two copies of `sheaf-release.p12` off this computer, on different media, and the password apart from them; the
+same four values also go into Doppler. Then delete the file from the folder it was made in. **Never** commit it.
+
+## Before the first release
+
+[remaining.md](remaining.md) lists what is left, and what was already seen to work.
 
 ## Where builds are kept
 
@@ -47,7 +122,3 @@ and what a published release was built from after 14 days, its mapping after 90.
 - A run that passes leaves a note named after a fingerprint of the files, without the documentation. Another run on the
   same files, such as the merge of an up-to-date pull request, finds it and stops. Forks cannot leave one.
 - To start over with an empty disk, change `-workspace-v1` to `-workspace-v2` in the workflows.
-
-Sheaf has no release key yet. Until the four secrets are set, releases are signed with the public preview key, which
-proves nothing about who made them. Android will not update from one key to the other: people would have to export their
-notes and install anew, so set the secrets before the first release that others get.

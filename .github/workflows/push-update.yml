@@ -1,0 +1,45 @@
+name: Push update
+run-name: ${{ inputs.paused && 'Hold back' || format('Offer to {0}%', inputs.rollout) }} ${{ inputs.tag || 'the newest release' }}
+
+# What installed copies are told of a published release: to how many of them it is offered, or that it is held back.
+# release.yml does this by itself when it publishes; this is for the steps after that. docs/RELEASING.md explains.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release, such as v1.4.0 (empty = the newest)
+        default: ""
+      rollout:
+        description: The share of installed copies it is offered to, of a hundred
+        type: choice
+        options: ["100", "50", "20", "10", "5"]
+        default: "100"
+      paused:
+        description: Stop offering it. Copies that have it keep it
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: push-update
+
+jobs:
+  announce:
+    name: Tell installed copies
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          ROLLOUT: ${{ inputs.rollout }}
+          PAUSED: ${{ inputs.paused }}
+        run: |
+          paused=(); [ "$PAUSED" = true ] && paused=(--paused)
+          python3 -B scripts/ship.py announce "$TAG" --rollout "$ROLLOUT" "${paused[@]}"

@@ -33,6 +33,7 @@ kotlin {
             api(projects.core.designsystem)
             api(projects.feature.editor)
             api(projects.core.sync)
+            api(projects.core.service)
             implementation(projects.feature.notes)
             implementation(libs.lifecycle.viewmodel.compose)
             implementation(libs.kotlinx.serialization.json)

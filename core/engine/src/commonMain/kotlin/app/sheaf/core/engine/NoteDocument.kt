@@ -211,9 +211,19 @@ interface NoteEngine {
 
     /** Opens (or creates) the note store in [directory]. */
     fun openStore(directory: String): NoteStore
+
+    /** The 32-byte key [password] gives with [salt] by Argon2id, or null when a device shouldn't pay those costs. */
+    fun passwordKey(password: String, salt: ByteArray, memoryKib: Int, rounds: Int): ByteArray?
+
+    /** Breaks inside the core on purpose, to try how that is caught and reported. Always throws an [EngineException]. */
+    fun breakOnPurpose()
 }
 
-class EngineException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+/**
+ * @property fault where the core itself broke (`crates/sheaf-core/src/doc.rs:120`), when it did; null for a request that
+ * it refused. Safe to report: it says nothing of what a note holds.
+ */
+class EngineException(message: String, cause: Throwable? = null, val fault: String? = null) : RuntimeException(message, cause)
 
 /** The engine for this platform. */
 expect fun noteEngine(): NoteEngine

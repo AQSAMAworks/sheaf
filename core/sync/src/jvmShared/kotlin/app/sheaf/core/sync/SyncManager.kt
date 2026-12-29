@@ -26,7 +26,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.security.SecureRandom
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -65,7 +67,8 @@ class SyncManager internal constructor(
         val longestRetry: Duration = 1.hours,
     )
 
-    private val http by lazy { syncHttpClient() }
+    // By itself OkHttp asks one host for five things at once, which would hold Drive back.
+    private val http by lazy { syncHttpClient().newBuilder().dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 }).build() }
     private val place get() = settings.settings.value.sync
 
     private val _state = MutableStateFlow<SyncState>(if (place.provider.on) SyncState.Idle(place.lastSync) else SyncState.Off)
@@ -201,8 +204,11 @@ class SyncManager internal constructor(
         val sync = currentCoroutineContext().job
         _state.value = SyncState.Running(SyncProgress(SyncStage.Looking))
         val outcome = try {
-            val engine = engine(open(here))
+            val raw = open(here)
+            val storage = if (here.encrypted) sealed(raw) else OpenStorage(raw)
+            val engine = engine(storage)
             var report = engine.run(retry = asked)
+            if (storage is SealedStorage && storage.open.isNotEmpty()) report = sealTheRest(raw, storage, engine, report)
             if (report.heardAll) clearTrash()
             // What was written while it ran, once: a note the place won't take must not keep it going for ever.
             if (engine.pending()) report = engine.run().let { it.copy(received = report.received + it.received, sent = report.sent + it.sent) }
@@ -217,6 +223,29 @@ class SyncManager internal constructor(
             Result.failure(e)
         }
         withContext(NonCancellable) { end(sync, finish(outcome, here)) }
+    }
+
+    private fun sealed(raw: RemoteStorage): SealedStorage {
+        val key = platform.secrets.get(SYNC_KEY)?.let(SyncKey::of)
+        val lock = platform.secrets.get(SYNC_LOCK)
+        if (key == null || lock == null) throw SyncException(SyncProblem.KeyNeeded)
+        return SealedStorage(raw, key, lock) { platform.secrets.set(SYNC_LOCK, it) }
+    }
+
+    /**
+     * Takes in what still lies there for anyone to read, from before the place was encrypted or from a device that hadn't
+     * heard, sends it on sealed, and only then deletes it. If any of it can't be read, all of it stays.
+     */
+    private suspend fun sealTheRest(raw: RemoteStorage, storage: SealedStorage, engine: SyncEngine, first: SyncReport): SyncReport {
+        val open = storage.open
+        val read = engine(raw, BEFORE_SEALING, receiveOnly = true).run()
+        val sent = engine.run()
+        if (read.skipped == SkippedFiles() && sent.skipped.refused == 0) {
+            val now = raw.list().associateBy { it.path }
+            open.filter { now[it.path] == it }.forEach { raw.delete(it) }
+            withContext(Dispatchers.IO) { notes.syncing { it.forgetRemote(BEFORE_SEALING) } }
+        }
+        return sent.copy(received = first.received + read.received + sent.received, sent = first.sent + sent.sent)
     }
 
     /**
@@ -258,10 +287,11 @@ class SyncManager internal constructor(
         before?.cancel()
     }
 
-    private suspend fun engine(storage: RemoteStorage) = withContext(Dispatchers.IO) {
-        SyncEngine(notes, storage, platform.deviceId(), REMOTE, platform::newDeviceId) { progress ->
-            _state.value.let { if (it is SyncState.Running) _state.value = SyncState.Running(progress) }
-        }
+    private suspend fun engine(storage: RemoteStorage, remote: String = REMOTE, receiveOnly: Boolean = false) = withContext(Dispatchers.IO) {
+        SyncEngine(
+            notes, storage, platform.deviceId(), remote, platform::newDeviceId, receiveOnly = receiveOnly,
+            onProgress = { progress -> _state.value.let { if (it is SyncState.Running) _state.value = SyncState.Running(progress) } },
+        )
     }
 
     private suspend fun open(place: SyncSettings): RemoteStorage = withContext(Dispatchers.IO) {
@@ -313,6 +343,48 @@ class SyncManager internal constructor(
         adopt(SyncProvider.GoogleDrive, { it.copy(driveAccount = account) }, DRIVE_TOKEN to token)
     }
 
+    override fun suggestPassword(): String {
+        val chance = SecureRandom()
+        return List(4) { String(CharArray(5) { CLEAR[chance.nextInt(CLEAR.length)] }) }.joinToString("-")
+    }
+
+    override suspend fun protect(password: String): ConnectResult = connecting {
+        val here = place
+        if (!here.provider.on) throw SyncException(SyncProblem.SignInNeeded)
+        val held = withContext(Dispatchers.IO) { platform.secrets.get(SYNC_KEY) }?.let(SyncKey::of)?.takeIf { here.encrypted }
+        val raw = open(here)
+        val file = raw.list().firstOrNull { it.path == LOCK_FILE }
+        val there = file?.let { Lock.read(raw, it) }
+        // A lock that can't be read may be the only way to somebody's notes.
+        if (file != null && there == null && held == null) throw SyncException(SyncProblem.ServerTrouble)
+        val (key, lock) = withContext(Dispatchers.Default) {
+            if (there != null && there.id != held?.id) {
+                (SyncKey.of(there, password) ?: throw SyncException(SyncProblem.WrongKey)) to there
+            } else {
+                (held ?: SyncKey.new()).let { it to it.lock(password) }
+            }
+        }
+        if (lock !== there) raw.put(LOCK_FILE, lock.text.encodeToByteArray(), file, "$LOCK_FILE.part")
+        withContext(NonCancellable) {
+            changingPlace {
+                // Meanwhile it was disconnected.
+                if (place.copy(lastSync = null) != here.copy(lastSync = null)) return@changingPlace
+                withContext(Dispatchers.IO) {
+                    platform.secrets.set(SYNC_KEY, key.secret)
+                    platform.secrets.set(SYNC_LOCK, lock.text)
+                    if (key.id != held?.id) {
+                        notes.syncing { it.forgetRemote(REMOTE) }
+                        platform.newDeviceId()
+                    }
+                }
+                settings.update { it.copy(sync = it.sync.copy(encrypted = true)) }
+                _state.value = SyncState.Idle(place.lastSync)
+            }
+        }
+        syncNow()
+        ConnectResult.Connected
+    }
+
     @Volatile private var connecting: Deferred<ConnectResult>? = null
 
     override fun cancelConnecting() {
@@ -352,13 +424,13 @@ class SyncManager internal constructor(
                 val before = place
                 val next = change(SyncSettings(provider = provider, automatic = before.automatic, unmeteredOnly = before.unmeteredOnly))
                 // A Drive that won't say whose it is may be another one.
-                val same = next == before.copy(lastSync = null) && (provider != SyncProvider.GoogleDrive || next.driveAccount != null)
+                val same = next == before.copy(lastSync = null, encrypted = false) && (provider != SyncProvider.GoogleDrive || next.driveAccount != null)
                 if (!same) leave(before, keepFolder = next.folder)
                 withContext(Dispatchers.IO) {
                     if (secret != null) platform.secrets.set(secret.first, secret.second)
                     if (!same) platform.newDeviceId()
                 }
-                settings.update { it.copy(sync = if (same) next.copy(lastSync = before.lastSync) else next) }
+                settings.update { it.copy(sync = if (same) next.copy(lastSync = before.lastSync, encrypted = before.encrypted) else next) }
                 _state.value = SyncState.Idle(place.lastSync)
             }
         }
@@ -396,6 +468,8 @@ class SyncManager internal constructor(
         notes.syncing { it.forgetRemote(REMOTE) }
         platform.secrets.set(WEBDAV_PASSWORD, null)
         platform.secrets.set(DRIVE_TOKEN, null)
+        platform.secrets.set(SYNC_KEY, null)
+        platform.secrets.set(SYNC_LOCK, null)
         before.folder?.takeIf { it != keepFolder }?.let(::release)
         Unit
     }
@@ -412,6 +486,14 @@ class SyncManager internal constructor(
         const val REMOTE = "main"
         const val WEBDAV_PASSWORD = "webdav.password"
         const val DRIVE_TOKEN = "drive.token"
+        const val SYNC_KEY = "sync.key"
+        const val SYNC_LOCK = "sync.lock"
+
+        /** The store's name for the same place as it was before it was encrypted. */
+        const val BEFORE_SEALING = "before-sealing"
+
+        /** Letters and digits nobody takes for each other when copying them from paper. */
+        const val CLEAR = "abcdefghjkmnpqrstuvwxyz23456789"
     }
 }
 
