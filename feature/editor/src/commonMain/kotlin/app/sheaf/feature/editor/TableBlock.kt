@@ -526,6 +526,7 @@ private fun CellField(
             }
         },
         modifier = modifier
+            .writtenIn(LocalPageCover.current)
             .focusRequester(requester)
             .onFocusChanged {
                 focused = it.isFocused

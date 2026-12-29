@@ -124,11 +124,12 @@ class NotesPaneState(
     }
 
     /**
-     * Forgets the selection, the calendar's place and the scroll position, for a different list. It asks for the scroll and doesn't wait:
+     * Forgets the selection, the calendar's place and the scroll position, for a different list, which [arrives]; the same one
+     * only goes back to its start. It asks for the scroll and doesn't wait:
      * only one of the list and the gallery is on screen, and waiting for the other's first layout would never end.
      */
-    fun reset() {
-        arrival.begin()
+    fun reset(arrives: Boolean = true) {
+        if (arrives) arrival.begin()
         clearSelection()
         arranging = false
         calendar.reset()

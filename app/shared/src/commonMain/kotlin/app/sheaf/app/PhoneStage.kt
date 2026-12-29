@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.app
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -53,18 +50,16 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import app.sheaf.core.designsystem.motion.LocalPageMoment
+import app.sheaf.core.designsystem.motion.PUSH_GIVES_WAY
+import app.sheaf.core.designsystem.motion.PUSH_MS
 import app.sheaf.core.designsystem.motion.PageMoment
-import app.sheaf.core.designsystem.motion.fadeIn
-import app.sheaf.core.designsystem.motion.fadeOut
-import app.sheaf.core.designsystem.motion.slideInHorizontally
-import app.sheaf.core.designsystem.motion.slideOutHorizontally
+import app.sheaf.core.designsystem.motion.PushEasing
+import app.sheaf.core.designsystem.motion.PushPages
 import app.sheaf.core.designsystem.motion.spring
 import app.sheaf.core.designsystem.motion.tween
 import app.sheaf.core.model.NoteId
@@ -218,7 +213,7 @@ internal class PhoneStage(start: DetailKey?) {
         return stage.localBoundingBoxOf(at, clipBounds = false).takeIf { it.width > 0f && it.height > 0f }
     }
 
-    private fun slide() = tween<Float>(SLIDE_MS, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+    private fun slide() = tween<Float>(PUSH_MS, easing = PushEasing)
 
     private companion object {
         /** Well under a pixel of the largest phone, so nothing jumps as the pictures make way for the real thing. */
@@ -226,7 +221,6 @@ internal class PhoneStage(start: DetailKey?) {
 
         /** A note that is slow to open doesn't hold the movement for longer than this. */
         const val READY_WITHIN_MS = 260L
-        const val SLIDE_MS = 380
 
         /** Pixels of a card that have to be in sight for a page to go back to it. */
         const val SEEN_LEAST = 24f
@@ -276,8 +270,9 @@ internal fun PhoneScreens(stage: PhoneStage, list: @Composable () -> Unit, page:
                     // Under the list while it leaves, so that touches find the list. It is drawn by the stage meanwhile.
                     .zIndex(if (stage.leaving) -1f else 1f)
                     .then(if (stage.leaving) Modifier.clearAndSetSemantics { } else Modifier)
-                    // The keyboard goes as the page does; the page needn't be laid out again for each step of that.
-                    .then(if (stage.leaving) Modifier.consumeWindowInsets(WindowInsets.ime) else Modifier)
+                    // The keyboard goes as the page does; the page needn't be laid out again for each step of that. A note isn't: its
+                    // tools ride the keyboard down.
+                    .then(if (stage.leaving && shown !is DetailKey.Note) Modifier.consumeWindowInsets(WindowInsets.ime) else Modifier)
                     .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
                     .graphicsLayer()
                     .drawWithContent {
@@ -286,16 +281,12 @@ internal fun PhoneScreens(stage: PhoneStage, list: @Composable () -> Unit, page:
             ) {
                 key(stage.visit) {
                     CompositionLocalProvider(LocalPageMoment provides stage.moment) {
-                        // From one page to another: by a link in a note, or a reminder.
-                        AnimatedContent(
-                            targetState = shown,
-                            contentKey = { it.key },
-                            transitionSpec = {
-                                val edge = if (rtl) -1 else 1
-                                val spec = tween<IntOffset>(300)
-                                (slideInHorizontally(spec) { edge * it / 5 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
-                                    (slideOutHorizontally(spec) { -edge * it / 8 } + fadeOut(tween(140)))
-                            },
+                        // From one page to another: by a link in a note, or a reminder. Back to the note the link was in, the other way.
+                        PushPages(
+                            target = shown,
+                            deeper = { from, to -> !(from is DetailKey.Note && to is DetailKey.Note && from.trail.lastOrNull() == to.id && to.trail.size < from.trail.size) },
+                            key = { it.key },
+                            dark = dark,
                         ) { page(it) }
                     }
                 }
@@ -380,7 +371,7 @@ private fun DrawScope.rise(at: Float, page: GraphicsLayer, outline: Path) {
 
 /** Settings and folders come in from the end's side over the list, which gives way a little. */
 private fun DrawScope.slide(at: Float, list: GraphicsLayer, page: GraphicsLayer, dark: Boolean, edge: Int) {
-    translate(left = -edge * size.width * 0.24f * at) { drawLayer(list) }
+    translate(left = -edge * size.width * PUSH_GIVES_WAY * at) { drawLayer(list) }
     drawRect(Color.Black, alpha = (if (dark) 0.5f else 0.24f) * at)
     page.alpha = 1f
     translate(left = edge * size.width * (1f - at)) { drawLayer(page) }

@@ -45,7 +45,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,7 +55,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -765,11 +763,19 @@ private fun EditorScreen(
     val under = !wide
     val scene = rememberGlassScene()
     val cover = remember { PageCover() }
+    // The keyboard only lies over the page: nothing gets another size for it, and what stands on it asks for its height as it is
+    // placed. That is the frame the keyboard moves in; whatever is composed for it comes one later.
+    val ime = WindowInsets.ime
+    val systemBar = WindowInsets.navigationBars
+    val pixels = LocalDensity.current
+    val keyboardNow = remember(ime, systemBar, pixels) { { (ime.getBottom(pixels) - systemBar.getBottom(pixels)).coerceAtLeast(0) } }
+    SideEffect { cover.keyboardNow = keyboardNow }
+    val moment = LocalPageMoment.current
+    LaunchedEffect(moment, cover) { snapshotFlow { moment.leaving }.collect { cover.held = if (it) cover.bottom else null } }
     val bars = rememberBarHiding(cover)
     val listState = rememberLazyListState()
     if (editor != null) {
-        val keyboardUp = LocalKeyboardUp.current ?: (WindowInsets.ime.getBottom(LocalDensity.current) > 0)
-        bars.Follow(editor, listState, needed = panelOpen || findOpen || inking || holder.recorder != null, enabled = under && settings.hideBars, writing = keyboardUp)
+        bars.FollowKeyboard(editor, listState, needed = panelOpen || findOpen || inking || holder.recorder != null, enabled = under && settings.hideBars)
     }
     Box(
         modifier
@@ -944,25 +950,30 @@ private fun EditorScreen(
         containerColor = SheafTheme.extras.paper,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
-        // On a phone the note also goes on under the system's own bar, so only the keyboard ends it.
-        val bottomInsets = if (under) WindowInsets.ime.exclude(WindowInsets.navigationBars) else WindowInsets.ime.union(WindowInsets.navigationBars)
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
                 .then(if (glass || under) Modifier else Modifier.padding(padding))
-                .windowInsetsPadding(bottomInsets.only(WindowInsetsSides.Bottom)),
+                // On a phone the note also goes on under the system's own bar.
+                .then(if (under) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))),
         ) {
             // What is left between the top bar and the keyboard: the panel's shape and height follow it, so the note
             // always keeps a fair share of what can be seen.
             val fontScale = LocalDensity.current.fontScale
-            val systemBar = if (under) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
-            val room = if (glass || under) maxHeight - padding.calculateTopPadding() - systemBar else maxHeight
-            val compactPanel = compactFormatPanel(room, fontScale)
-            val panelMaxHeight = room * (1f - NoteShareAbovePanel)
+            val barUnder = if (under) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+            val whole = if (glass || under) maxHeight - padding.calculateTopPadding() - barUnder else maxHeight
+            val room = remember(whole, cover, pixels) { { whole - with(pixels) { cover.keyboard.toDp() } } }
+            val compactPanel by remember(room, fontScale) { derivedStateOf { compactFormatPanel(room(), fontScale) } }
+            // Above the docked toolbar, whose 64 dp and its 16 dp margin a floating one leaves clear.
+            val panelMaxHeight = remember(room, wide) { { room() * (1f - NoteShareAbovePanel) - if (wide) FloatingToolbarRoom else 0.dp } }
+            // What floats at a wide page's foot stands on the keyboard too.
+            val lifted = Modifier.offset { IntOffset(0, -cover.keyboard) }
             // A large screen floats the toolbar over the page, beside the text. On a phone it is docked, full width, above the
             // keyboard while that is up.
             val paper = SheafTheme.extras.paper
             val floating = !readOnly && wide
+            val floats = with(pixels) { if (floating) FloatingToolbarRoom.roundToPx() else 0 }
+            SideEffect { cover.above = floats }
             Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalNoteLinks provides noteLinks, LocalAttaching provides attaching, LocalSoundPlayer provides media.player, LocalPlaceTools provides placeTools, LocalBlockExport provides blockExport, LocalShareText provides shareText) {
                     when {
@@ -1086,8 +1097,8 @@ private fun EditorScreen(
                                         Modifier
                                             .align(Alignment.BottomCenter)
                                             .fillMaxWidth()
-                                            .onSizeChanged { cover.bottom = it.height }
-                                            .graphicsLayer { translationY = bars.footAway(size.height) }
+                                            .onSizeChanged { cover.tools = it.height }
+                                            .graphicsLayer { translationY = bars.footAway(size.height) - cover.keyboard }
                                             .then(if (glass || readOnly) Modifier else Modifier.background(Brush.verticalGradient(0f to paper.copy(alpha = 0f), .22f to paper, 1f to paper))),
                                     ) {
                                         if (!readOnly) GlassEdge(SheafTheme.extras.paper, bottom = true)
@@ -1104,9 +1115,9 @@ private fun EditorScreen(
                                 }
                             }
                             CompositionLocalProvider(LocalGlassScene provides scene.takeIf { glass }) {
-                            if (floating) recording(Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = FloatingToolbarRoom))
+                            if (floating) recording(Modifier.align(Alignment.BottomCenter).then(lifted).padding(start = 24.dp, end = 24.dp, bottom = FloatingToolbarRoom))
                             if (floating && inking) {
-                                InkTools(Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarMargin))
+                                InkTools(Modifier.align(Alignment.BottomCenter).then(lifted).padding(bottom = FloatingToolbarMargin))
                             } else if (floating) {
                                 FloatingEditorToolbar(
                                     editor = editor,
@@ -1115,13 +1126,12 @@ private fun EditorScreen(
                                     onPanel = { panelOpen = it },
                                     onNew = onNew,
                                     compactPanel = compactPanel,
-                                    // Above the docked toolbar, whose 64 dp and its 16 dp margin it leaves clear.
-                                    panelMaxHeight = panelMaxHeight - FloatingToolbarRoom,
+                                    panelMaxHeight = panelMaxHeight,
                                     scrollBehavior = toolbarScroll,
                                     bottomMargin = FloatingToolbarMargin,
                                     bar = settings.editorBar,
                                     onCustomise = onEditorBar?.let { { holder.customising = true } },
-                                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarMargin),
+                                    modifier = Modifier.align(Alignment.BottomCenter).then(lifted).padding(bottom = FloatingToolbarMargin),
                                 )
                             }
                             }
@@ -1185,14 +1195,15 @@ private fun EditorScreen(
     }
     val overAll = drawingId != null || editingPicture != null
     // Over the canvas too, as a drawing is saved from there; and above the toolbar and the keyboard, which would hide it.
-    val overTools = with(LocalDensity.current) { (screenFloor - pageFloor).coerceAtLeast(0).toDp() }
     SheafSnackbarHost(
         snackbar,
         Modifier
             .align(Alignment.BottomCenter)
             // Under glass the page goes on beneath the tools. Read as it is placed, so a panel growing recomposes nothing.
-            .offset { IntOffset(0, if (!overAll) -(cover.bottom * (1f - bars.footGone)).roundToInt() else 0) }
-            .padding(bottom = maxOf(overTools + if (wide && !readOnly) FloatingToolbarRoom else 0.dp, if (overAll) CanvasToolsRoom else 0.dp)),
+            .offset {
+                val page = (screenFloor - pageFloor).coerceAtLeast(0) + cover.keyboard + if (wide && !readOnly) FloatingToolbarRoom.roundToPx() else 0
+                IntOffset(0, -if (overAll) maxOf(page, CanvasToolsRoom.roundToPx()) else page + (cover.tools * (1f - bars.footGone)).roundToInt())
+            },
     )
     // While something from outside is held over the note: a frame around it and a word on what a drop does.
     AnimatedVisibility(

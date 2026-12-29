@@ -4,6 +4,7 @@ package app.sheaf.app
 import app.sheaf.core.designsystem.NoticeKind
 import app.sheaf.core.designsystem.say
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -98,6 +99,8 @@ import app.sheaf.core.designsystem.SheafSnackbarHost
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.dynamicColorAvailable
+import app.sheaf.core.designsystem.motion.Curtain
+import app.sheaf.core.designsystem.motion.LocalCurtain
 import app.sheaf.core.designsystem.motion.fadeIn
 import app.sheaf.core.designsystem.motion.fadeOut
 import app.sheaf.core.designsystem.motion.slideInHorizontally
@@ -164,6 +167,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -227,6 +231,7 @@ fun SheafApp(
     slots: SettingsSlots = SettingsSlots(),
     lock: AppLock? = null,
     playLaunchAnimation: Boolean = false,
+    curtain: Curtain? = null,
 ) {
     SheafRoot(
         notes = notes,
@@ -245,6 +250,7 @@ fun SheafApp(
         slots = slots,
         lock = lock,
         playLaunchAnimation = playLaunchAnimation,
+        curtain = curtain,
     )
 }
 
@@ -309,13 +315,18 @@ internal fun SheafRoot(
     slots: SettingsSlots = SettingsSlots(),
     lock: AppLock? = null,
     playLaunchAnimation: Boolean = false,
+    curtain: Curtain? = null,
 ) {
     val current by settings.settings.collectAsState()
-    var showLaunchSplash by rememberSaveable { mutableStateOf(playLaunchAnimation) }
+    var opening by rememberSaveable { mutableStateOf(playLaunchAnimation) }
+    // Not again for an activity made anew during it.
+    val showLaunchSplash = opening && playLaunchAnimation
     val strings = appStrings(current.language, Locale.current.toLanguageTag())
     val family = remember(current.arabicFont, current.latinFont) { bundledFamily(current.arabicFont, current.latinFont) }
     val frames = LocalFrameSource.current.let { source -> remember(source) { source?.let(::FrameWatch) } }
     val light = glassRests(current)
+    // What rises on the first page waits for whatever lies over it.
+    val over = remember { curtain ?: Curtain(lowered = showLaunchSplash && current.launchAnimation && !light) }
     SheafTheme(
         darkTheme = current.isDark(isSystemInDarkTheme()),
         dynamicColor = current.dynamicColor,
@@ -337,14 +348,15 @@ internal fun SheafRoot(
         Surface(modifier.fillMaxSize(), color = SheafTheme.extras.ground) {
             GlassWindow(Modifier.fillMaxSize()) {
                 AppLockGate(lock, on = current.appLock) {
-                    CompositionLocalProvider(LocalFrameWatch provides frames) {
+                    CompositionLocalProvider(LocalFrameWatch provides frames, LocalCurtain provides over) {
                         Shell(notes, settings, current, Modifier, sharedText, onSharedTextHandled, onShare, media, pickMarkdownFiles, saveExport, commands, version, start, keyShortcuts, sync, slots)
                     }
                 }
                 if (showLaunchSplash && current.launchAnimation && !light) {
                     AppIconLaunchSplash(
                         icon = current.appIcon,
-                        onFinished = { showLaunchSplash = false },
+                        onFinished = { opening = false },
+                        onOpens = over::lift,
                     )
                 }
             }
@@ -475,9 +487,10 @@ private fun Shell(
         }
 
         fun show(view: NoteView) {
+            val before = route.view
             route = route.show(view, layout.twoPane)
             pane.closeSearch()
-            pane.reset()
+            pane.reset(arrives = route.view != before)
             scope.launch { drawer.close() }
         }
 
@@ -486,14 +499,23 @@ private fun Shell(
             pane.clearSelection()
         }
 
+        // The drawer goes as the page over it comes. Building that takes longer than a frame, so the drawer waits for it:
+        // begun at once, it would jump by as much.
+        fun closeDrawerUnderPage() {
+            scope.launch {
+                if (layout == ShellLayout.Compact && drawer.isOpen) withTimeoutOrNull(PAGE_WITHIN_MS) { snapshotFlow { stage.phase }.first { it == PhoneStage.Phase.Moving } }
+                drawer.close()
+            }
+        }
+
         fun openSettings() {
             route = route.openSettings()
-            scope.launch { drawer.close() }
+            closeDrawerUnderPage()
         }
 
         fun manageFolders() {
             route = route.copy(detail = DetailKey.Folders)
-            scope.launch { drawer.close() }
+            closeDrawerUnderPage()
         }
 
         // Notes dropped on a folder, Pinned, No folder or the trash; each with Undo.
@@ -882,7 +904,7 @@ private fun Shell(
                     )
                 }
                 DetailKey.Settings -> EntryScope(stores, entry.key) {
-                    val all by notes.notes.collectAsState(initial = null)
+                    val all by notes.notes.collectAsState(initial = remember { notes.lastSeen(NoteView.All) })
                     val library = remember(all, folders, settings.lastBackup) {
                         val now = Clock.System.now().toEpochMilliseconds()
                         all?.let { list ->
@@ -937,12 +959,12 @@ private fun Shell(
         val drawerContent: @Composable (Boolean) -> Unit = { permanent ->
             LibraryDrawerContent(
                 notes = notes,
-                current = if (route.detail == DetailKey.Settings) null else route.view.toView(),
+                current = if (permanent && route.detail == DetailKey.Settings) null else route.view.toView(),
                 onSelect = ::show,
                 onSettings = ::openSettings,
                 onOpen = { id ->
                     open(id)
-                    scope.launch { drawer.close() }
+                    closeDrawerUnderPage()
                 },
                 onNewNote = ::newNote,
                 onTemplate = ::fromTemplate,
@@ -1153,6 +1175,9 @@ private fun Shell(
     }
 }
 
+/** The longest the drawer waits for the page that opens from it. */
+private const val PAGE_WITHIN_MS = 500L
+
 /** How wide the strip at a phone's start edge is that opens the drawer under dragged notes. */
 private val DrawerEdgeWidth = 96.dp
 private val EdgeTabHeight = 160.dp
@@ -1312,7 +1337,7 @@ private fun MapPanes(map: NoteMapState, asks: MapAsks, room: Dp, detailEntry: De
             modifier = Modifier.align(Alignment.CenterEnd),
         ) {
             Surface(Modifier.width(wide + 8.dp).fillMaxHeight().padding(top = 8.dp, bottom = 8.dp, end = 8.dp), shape = page, color = SheafTheme.extras.paper, shadowElevation = 3.dp) {
-                AnimatedContent(last, contentKey = { it?.key }, transitionSpec = { fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90)) }) { entry -> if (entry != null) detail(entry) }
+                AnimatedContent(last, contentKey = { it?.key }, transitionSpec = { fadeIn(tween(220)) togetherWith ExitTransition.KeepUntilTransitionsFinished }) { entry -> if (entry != null) detail(entry) }
             }
         }
     }
@@ -1340,10 +1365,11 @@ private fun Panes(
             AnimatedContent(
                 targetState = detailEntry,
                 contentKey = { it?.key },
-                transitionSpec = { fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90)) },
+                // Over the one before, which stays whole until it is covered: two that fade past each other blink.
+                transitionSpec = { fadeIn(tween(220)) togetherWith ExitTransition.KeepUntilTransitionsFinished },
                 label = "detail",
             ) { entry ->
-                if (entry == null) nothingOpen() else detail(entry)
+                Box(Modifier.fillMaxSize().windowGround()) { if (entry == null) nothingOpen() else detail(entry) }
             }
         }
     }

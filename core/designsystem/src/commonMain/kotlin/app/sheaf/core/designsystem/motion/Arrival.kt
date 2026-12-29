@@ -6,13 +6,20 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A page that has just come: what is on it rises into place, each thing a moment after the one over it. What is only
@@ -28,6 +35,11 @@ class Arrival {
         awaited = true
     }
 
+    /** The page is there: what is first shown from now on isn't part of its coming, even if nothing else was. */
+    fun end() {
+        awaited = false
+    }
+
     /** Whether something shown for the first time now is part of the arrival. */
     internal fun takes(): Boolean {
         if (awaited) {
@@ -38,6 +50,29 @@ class Arrival {
     }
 }
 
+/**
+ * What lies over the app while it opens: the system's splash screen or Sheaf's own. A page under it is there already, and
+ * what is on it only starts to rise as the curtain does, so that both are one movement.
+ */
+@Stable
+class Curtain(lowered: Boolean) {
+    var lowered by mutableStateOf(lowered)
+        private set
+
+    fun lift() {
+        lowered = false
+    }
+
+    /** Never for long: whatever became of the curtain, the page is there. */
+    internal suspend fun awaitLift() {
+        if (lowered) withTimeoutOrNull(CURTAIN_MS) { snapshotFlow { lowered }.first { !it } }
+    }
+}
+
+val LocalCurtain = staticCompositionLocalOf<Curtain?> { null }
+
+private const val CURTAIN_MS = 1_000L
+
 /** The [order]th thing on the page, which rises into place if the page is just arriving. */
 @Composable
 fun Modifier.arriving(arrival: Arrival, order: Int): Modifier {
@@ -45,7 +80,9 @@ fun Modifier.arriving(arrival: Arrival, order: Int): Modifier {
     if (!rises) return this
     val place = remember { Animatable(0f) }
     val ink = remember { Animatable(0f) }
+    val curtain = LocalCurtain.current
     LaunchedEffect(Unit) {
+        curtain?.awaitLift()
         delay(order * EACH_MS)
         launch { ink.animateTo(1f, tween(160, easing = LinearOutSlowInEasing)) }
         place.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 340f))

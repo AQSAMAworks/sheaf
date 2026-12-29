@@ -109,6 +109,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -225,6 +226,7 @@ import app.sheaf.feature.notes.map.NoteMapPane
 import app.sheaf.feature.notes.map.PhoneMap
 import app.sheaf.feature.notes.map.mapCardHeight
 import app.sheaf.feature.notes.map.mapFades
+import app.sheaf.feature.notes.map.outOfReach
 import app.sheaf.feature.notes.map.underMap
 
 /**
@@ -395,6 +397,13 @@ fun NotesPane(
         if (state.selection.any { it !in ids }) state.select(state.selection.filter { it in ids })
     }
     LaunchedEffect(docked) { if (!docked) state.dock.dismiss() }
+    // Once the list has been shown, whatever comes later is simply there.
+    LaunchedEffect(view, list == null) {
+        if (list == null) return@LaunchedEffect
+        withFrameNanos { }
+        withFrameNanos { }
+        state.arrival.end()
+    }
 
     fun trashNotes(ids: Set<NoteId>) {
         onTrashed(ids)
@@ -972,8 +981,11 @@ fun NotesPane(
         if (phone) CompositionLocalProvider(LocalGlassScene provides page) {
             val folder = (view as? NoteView.InFolder)?.let { folderMap[it.id] }
             val title = viewTitle(view, folderMap, strings)
-            // The map has buttons of its own in this place, and the list's fades aren't laid over it.
-            if (!mapOpen) PhoneTopBar(
+            // The map has buttons of its own in this place, and the list's fades aren't laid over it. They give way to each
+            // other as the map comes and goes; while it is where the app is, only its own answer.
+            val overList by remember(map?.state) { derivedStateOf { map == null || map.state.door.value < 1f } }
+            if (!mapOpen || overList) PhoneTopBar(
+                modifier = Modifier.mapFades(map).then(if (mapOpen) Modifier.outOfReach() else Modifier),
                 title = if (calendar) pickedDay?.let { dayName(it, today, strings) } ?: monthTitle(month, strings) else title,
                 titleIcon = if (view == NoteView.All) null else ({ Icon(viewIcon(view, folder, selected = true), contentDescription = null, tint = folderTint(folder), modifier = Modifier.size(20.dp)) }),
                 showTitle = titleGone,
@@ -983,7 +995,7 @@ fun NotesPane(
                 onClear = state::clearSelection,
                 onSelectAll = { state.select(ordered.map { it.id }) },
             ) { ViewOptionsButton(settings, onSettingsChange, trash, round = true, ordered = !calendar, onArrange = startArranging.takeIf { !todos }) }
-            if (!mapOpen) DockFade(Modifier.align(Alignment.BottomCenter).mapFades(map))
+            if (!mapOpen || overList) DockFade(Modifier.align(Alignment.BottomCenter).mapFades(map))
             ArrangeDock(arranging, onDone = { state.arranging = false }, modifier = Modifier.align(Alignment.BottomCenter))
             SelectionDock(
                 visible = state.selecting,

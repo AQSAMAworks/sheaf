@@ -93,6 +93,13 @@ internal class MapLook(
     fun on(other: NoteMap): MapLook = if (map === other) this else of(other)
 }
 
+/**
+ * Between these parts of a sheet's way to its row the words of the one give way to the other's. They cross in the middle, so
+ * that no sheet goes blank on the way.
+ */
+private const val ROW_FROM = 0.42f
+private const val ROW_UNTIL = 0.78f
+
 /** How much of the way from [from] to [to] this is, 0 to 1, eased at both ends. */
 internal fun step(from: Float, to: Float, at: Float): Float = ((at - from) / (to - from)).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
 
@@ -221,7 +228,8 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
         if (one != null) {
             // Until it is all map, the map draws this one with the others.
             if (door == 1f) drawAlone(one)
-        } else if (door > 0f) {
+        } else if (door > 0f || state.rows.isNotEmpty()) {
+            // Also in the frame the door shuts in: the rows are still this picture's until it hands them back, a frame later.
             drawRect(look.ground, alpha = step(0f, 0.3f, door))
             if (state.loaded) drawMap(door)
         }
@@ -695,7 +703,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
     /** The picture of a list's row at [place], which gives way to its sheet as the [door] opens. */
     private fun DrawScope.drawRow(row: NoteCard, place: Rect, door: Float) {
         val picture = row.picture ?: return
-        val gone = 1f - step(0f, 0.55f, door)
+        val gone = 1f - step(1f - ROW_UNTIL, 1f - ROW_FROM, door)
         if (picture.size.width == 0 || gone <= 0f) return
         picture.alpha = gone
         val k = place.width / picture.size.width
@@ -740,7 +748,7 @@ private class NoteMapNode(var state: NoteMapState, var look: MapLook, var measur
                     val strong = if (paper.hint) grown else paper.aside
                     if (strong > 0f) drawRoundRect(look.accent, place.topLeft, place.size, CornerRadius(corner), alpha = shows * strong, style = rim)
                 }
-                if (row < 0.7f) drawInside(sheet, i, place, s, near, shows * (1f - row / 0.7f), paper)
+                if (row < ROW_UNTIL) drawInside(sheet, i, place, s, near, shows * step(1f - ROW_UNTIL, 1f - ROW_FROM, 1f - row), paper)
             }
         }
     }

@@ -132,6 +132,9 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrain
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
@@ -149,7 +152,9 @@ import app.sheaf.core.designsystem.holdSlides
 import app.sheaf.core.designsystem.onGlass
 import app.sheaf.core.designsystem.slideSpot
 import app.sheaf.core.designsystem.tick
+import app.sheaf.core.designsystem.motion.slideInVertically
 import app.sheaf.core.designsystem.motion.spring
+import app.sheaf.core.designsystem.motion.tween
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.TextStyle as InlineStyle
 import kotlin.math.abs
@@ -233,7 +238,7 @@ internal fun DockedEditorToolbar(
     onNew: (() -> Unit)?,
     modifier: Modifier = Modifier,
     compactPanel: Boolean = false,
-    panelMaxHeight: Dp = Dp.Infinity,
+    panelMaxHeight: () -> Dp = { Dp.Infinity },
     bar: EditorBarLayout = EditorBarLayout.Default,
     /** Opens the choice of what the bar holds. */
     onCustomise: (() -> Unit)? = null,
@@ -261,25 +266,36 @@ internal fun DockedEditorToolbar(
                 FormatPanel(editor, onClose = { onPanel(false) }, compact = compactPanel, maxHeight = panelMaxHeight, onCustomise = onCustomise)
                 SlideLabel(slide)
             } else {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = DockedBarHeight).padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (inTable) {
-                        TableActions(editor)
-                        Spacer(Modifier.weight(1f))
-                        ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
-                    } else if (typing) {
-                        Row(Modifier.weight(1f).fadingEdges(along, BarFade).horizontalScroll(along).keepsTextFocus(), verticalAlignment = Alignment.CenterVertically) {
-                            QuickActions(editor, bar, onFormat = { onPanel(true) })
-                        }
-                        ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
-                    } else {
-                        ContinueActions(editor, onPanel)
-                        Spacer(Modifier.weight(1f))
-                        if (onNew != null) {
-                            FilledTonalIconButton(onClick = onNew, modifier = Modifier.padding(end = 4.dp).slideSpot(strings.newNote, onChoose = onNew).size(ControlHeight)) {
-                                Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = strings.newNote)
+                // One row of tools makes way for the other in place: the keyboard is on its way up or down meanwhile.
+                AnimatedContent(
+                    targetState = if (inTable) BarOf.Table else if (typing) BarOf.Writing else BarOf.Reading,
+                    transitionSpec = { (fadeIn(tween(180)) + slideInVertically(tween(260)) { it / 4 }) togetherWith fadeOut(tween(90)) },
+                    label = "tools",
+                ) { of ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = DockedBarHeight).padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        when (of) {
+                            BarOf.Table -> {
+                                TableActions(editor)
+                                Spacer(Modifier.weight(1f))
+                                ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
+                            }
+                            BarOf.Writing -> {
+                                Row(Modifier.weight(1f).fadingEdges(along, BarFade).horizontalScroll(along).keepsTextFocus(), verticalAlignment = Alignment.CenterVertically) {
+                                    QuickActions(editor, bar, onFormat = { onPanel(true) })
+                                }
+                                ToolButton(Icons.Rounded.KeyboardHide, strings.hideKeyboard, onClick = onHideKeyboard)
+                            }
+                            BarOf.Reading -> {
+                                ContinueActions(editor, onPanel)
+                                Spacer(Modifier.weight(1f))
+                                if (onNew != null) {
+                                    FilledTonalIconButton(onClick = onNew, modifier = Modifier.padding(end = 4.dp).slideSpot(strings.newNote, onChoose = onNew).size(ControlHeight)) {
+                                        Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = strings.newNote)
+                                    }
+                                }
                             }
                         }
                     }
@@ -288,6 +304,16 @@ internal fun DockedEditorToolbar(
             }
         }
     } }
+}
+
+/** What the docked bar's tools are for now. */
+private enum class BarOf { Table, Writing, Reading }
+
+/** At most [most] tall, asked as it is measured: it changes with every frame of the keyboard's movement. */
+private fun Modifier.noTaller(most: () -> Dp): Modifier = layout { measurable, constraints ->
+    val limit = most().let { if (it == Dp.Infinity) constraints.maxHeight else it.roundToPx().coerceAtLeast(0) }
+    val placeable = measurable.measure(constraints.constrain(Constraints(maxHeight = limit)))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /** The floating bar's height, as Material's. */
@@ -493,7 +519,7 @@ internal fun FormatPanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    maxHeight: Dp = Dp.Infinity,
+    maxHeight: () -> Dp = { Dp.Infinity },
     onCustomise: (() -> Unit)? = null,
 ) {
     val strings = SheafTheme.strings
@@ -516,7 +542,7 @@ internal fun FormatPanel(
     Column(
         modifier
             .fillMaxWidth()
-            .heightIn(max = maxHeight)
+            .noTaller(maxHeight)
             .verticalScroll(rememberScrollState())
             .keepsTextFocus()
             .padding(end = 4.dp, top = 4.dp, bottom = 8.dp)
@@ -893,7 +919,7 @@ internal fun FloatingEditorToolbar(
     onNew: (() -> Unit)?,
     modifier: Modifier = Modifier,
     compactPanel: Boolean = false,
-    panelMaxHeight: Dp = Dp.Infinity,
+    panelMaxHeight: () -> Dp = { Dp.Infinity },
     scrollBehavior: FloatingToolbarScrollBehavior? = null,
     bottomMargin: Dp = 0.dp,
     bar: EditorBarLayout = EditorBarLayout.Default,

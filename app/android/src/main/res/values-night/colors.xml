@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <color name="ground_own">@color/ground_own_dark</color>
+    <bool name="light">false</bool>
+</resources>

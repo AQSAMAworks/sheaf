@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The splash screen's ground for each way the app can look: rememberSplashGround picks one for the next start.
+     Android remembers the one picked by its name, so never rename or remove a style that has shipped. -->
+<resources>
+    <style name="Splash" parent="Theme.Sheaf">
+        <item name="android:windowSplashScreenBackground">@color/ground</item>
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:windowLightStatusBar">@bool/light</item>
+        <item name="android:windowLightNavigationBar">@bool/light</item>
+    </style>
+    <style name="Splash.Light">
+        <item name="android:windowSplashScreenBackground">@color/ground_light</item>
+        <item name="android:windowBackground">@color/ground_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="Splash.Dark">
+        <item name="android:windowSplashScreenBackground">@color/ground_dark</item>
+        <item name="android:windowBackground">@color/ground_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="Splash.Dark.Black">
+        <item name="android:windowSplashScreenBackground">@android:color/black</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+    <style name="Splash.Black">
+        <item name="android:windowSplashScreenBackground">@color/ground_black</item>
+        <item name="android:windowBackground">@color/ground_black</item>
+    </style>
+    <style name="Splash.Own">
+        <item name="android:windowSplashScreenBackground">@color/ground_own</item>
+        <item name="android:windowBackground">@color/ground_own</item>
+    </style>
+    <style name="Splash.Own.Light">
+        <item name="android:windowSplashScreenBackground">@color/ground_own_light</item>
+        <item name="android:windowBackground">@color/ground_own_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="Splash.Own.Dark">
+        <item name="android:windowSplashScreenBackground">@color/ground_own_dark</item>
+        <item name="android:windowBackground">@color/ground_own_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="Splash.Own.Black">
+        <item name="android:windowSplashScreenBackground">@color/ground_own_black</item>
+        <item name="android:windowBackground">@color/ground_own_black</item>
+    </style>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The app's ground (SheafExtras.ground), for what Android draws before the app does. WindowGroundTest compares them. -->
+<resources>
+    <color name="ground_own_light">#FFE9EFEA</color>
+    <color name="ground_own_dark">#FF0F1512</color>
+    <color name="ground_own">@color/ground_own_light</color>
+    <color name="ground">@color/ground_own</color>
+    <bool name="light">true</bool>
+</resources>

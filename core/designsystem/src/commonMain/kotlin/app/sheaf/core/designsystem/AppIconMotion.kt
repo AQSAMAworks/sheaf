@@ -9,17 +9,20 @@ import app.sheaf.core.designsystem.motion.spring
 import app.sheaf.core.designsystem.motion.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +41,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppIconAnimation
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
@@ -58,6 +60,8 @@ fun AnimatedAppIcon(
     parallax: Offset = Offset.Zero,
     replayKey: Int = 0,
     play: Boolean = true,
+    /** Where it lies while it doesn't [play]: 1 at rest, 0 where its movement begins. */
+    still: Float = 1f,
 ) {
     val layers = rememberAppIconLayers(icon)
     val monoGround = MaterialTheme.colorScheme.primaryContainer
@@ -65,13 +69,13 @@ fun AnimatedAppIcon(
     val accent = MaterialTheme.colorScheme.primary
     val cameraDistancePx = with(LocalDensity.current) { 12f * density }
 
-    val progress = remember { Animatable(if (play) 0f else 1f) }
+    val progress = remember { Animatable(if (play) 0f else still) }
     val sheen = remember { Animatable(0f) }
 
     LaunchedEffect(icon, replayKey, play) {
         if (!play) {
-            progress.snapTo(1f)
-            sheen.snapTo(1f)
+            progress.snapTo(still)
+            sheen.snapTo(still)
             return@LaunchedEffect
         }
         progress.snapTo(0f)
@@ -298,17 +302,73 @@ private fun AppIconAnimation.pose(p: Float, s: Float): IconPose = IconPose().app
     }
 }
 
+/** The whole icon and the ground behind it at one moment of the way from the splash screen into the app. */
+class LeavingIcon internal constructor(
+    val scaleX: Float,
+    val scaleY: Float,
+    val rotationZ: Float,
+    val rotationY: Float,
+    /** In dp. */
+    val shiftX: Float,
+    val shiftY: Float,
+    val alpha: Float,
+    val groundAlpha: Float,
+)
+
+/** How long an icon takes from the splash screen into the app, before [pace]. */
+const val LEAVING_MS = 420f
+
+/**
+ * The icon that lies still on the system's splash screen, [ms] into leaving it. It starts and ends as that one icon, so
+ * nothing is swapped: it draws itself up the way its own movement begins, springs off, and goes up into the app. The ground
+ * opens from the first moment, under all of that, so nobody waits for the page to watch an icon.
+ */
+fun AppIcon.leaving(ms: Float): LeavingIcon {
+    val back = ((ms - WIND_MS) / (SPRUNG_MS - WIND_MS)).coerceIn(0f, 1f)
+    val wound = if (ms < WIND_MS) {
+        FastOutSlowInEasing.transform((ms / WIND_MS).coerceAtLeast(0f))
+    } else {
+        // Back past where it lay, and then to it.
+        val t = back - 1f
+        -t * t * (2.7f * t + 1.7f)
+    }
+    val pose = animation.pose(p = 1f - WOUND * wound, s = back)
+    val gone = FastOutSlowInEasing.transform(((ms - GOES_MS) / (LEAVING_MS - GOES_MS)).coerceIn(0f, 1f))
+    val lift = 1f + 0.18f * gone
+    return LeavingIcon(
+        // The art moves on its tile where it is drawn in two; here the whole of it takes half of that.
+        scaleX = pose.tileScaleX * (1f + pose.artScaleX) / 2f * lift,
+        scaleY = pose.tileScaleY * (1f + pose.artScaleY) / 2f * lift,
+        rotationZ = pose.artRotZ / 2f,
+        rotationY = pose.tileRotY,
+        shiftX = pose.artShiftX / 2f,
+        shiftY = pose.artShiftY / 2f,
+        alpha = 1f - gone,
+        groundAlpha = 1f - FastOutSlowInEasing.transform((ms / OPEN_MS).coerceIn(0f, 1f)),
+    )
+}
+
+/** When it is drawn up, when it has sprung back, when it starts to go, and when the ground is open. */
+private const val WIND_MS = 110f
+private const val SPRUNG_MS = 350f
+private const val GOES_MS = 230f
+private const val OPEN_MS = 270f
+
+/** How far back into its own entrance an icon goes before it leaves. */
+private const val WOUND = 0.5f
+
 /**
  * Full-screen animated opening reveal for [icon]: its signature choreography on Sheaf's ground surface, which then blooms
- * out into the app. Used on cold start and for live full-screen launch previews inside Settings. It lies over an app
- * that is already there and never makes anyone wait for it: a touch goes through to what is under it, and it is gone in
- * a blink ([LaunchHold] and a short fade).
+ * out into the app. For the desktop, for Android before its own splash screens (12), whose icon goes into the app by
+ * itself ([leaving]), and for the previews inside Settings. It lies over an app that is already there, begins once that
+ * app has taken its first, slow frames, and a touch goes through to what is under it. [onOpens] is when the ground starts to go.
  */
 @Composable
 fun AppIconLaunchSplash(
     icon: AppIcon,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpens: () -> Unit = {},
     iconSize: Dp = 116.dp,
 ) {
     val strings = SheafTheme.strings
@@ -316,11 +376,17 @@ fun AppIconLaunchSplash(
     val labelAlpha = remember { Animatable(0f) }
     val ring = remember { Animatable(0f) }
 
+    var plays by remember { mutableStateOf(false) }
+
     LaunchedEffect(icon) {
+        awaitSteadyFrames()
+        plays = true
         launch { ring.animateTo(1f, tween(durationMillis = 420, easing = FastOutSlowInEasing)) }
         launch { labelAlpha.animateTo(1f, tween(durationMillis = 120)) }
-        delay(LaunchHold)
-        exit.animateTo(1f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
+        // On the frames' clock, as the movement it waits for.
+        Animatable(0f).animateTo(1f, tween(LaunchHold, easing = LinearEasing))
+        onOpens()
+        exit.animateTo(1f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
         onFinished()
     }
 
@@ -339,14 +405,14 @@ fun AppIconLaunchSplash(
         Canvas(Modifier.size(iconSize * 2.4f)) {
             val r = ring.value
             drawCircle(
-                color = primary.copy(alpha = 0.16f * (1f - r)),
+                color = primary.copy(alpha = 0.16f * (1f - r) * labelAlpha.value),
                 radius = size.minDimension * (0.22f + 0.28f * r),
                 style = Stroke(width = 3.dp.toPx() * (1f - r * 0.4f)),
             )
         }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+        // The icon is in the middle, wherever its name goes.
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier.graphicsLayer {
                 val zoomOut = 1f + 0.16f * exit.value
                 scaleX = zoomOut
@@ -355,20 +421,36 @@ fun AppIconLaunchSplash(
         ) {
             AnimatedAppIcon(
                 icon = icon,
-                modifier = Modifier.size(iconSize),
+                modifier = Modifier.size(iconSize).graphicsLayer { alpha = labelAlpha.value },
                 mask = AppIconMask.Squircle,
                 shape = RoundedCornerShape(28),
-                play = true,
+                play = plays,
+                still = 0f,
             )
             Text(
                 text = strings.appName,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.graphicsLayer { alpha = labelAlpha.value * (1f - exit.value) },
+                modifier = Modifier.offset(y = iconSize / 2 + 30.dp).graphicsLayer { alpha = labelAlpha.value * (1f - exit.value) },
             )
         }
     }
 }
 
-/** How long the reveal holds before it fades. The icon goes on moving as it does. */
-private const val LaunchHold = 16L
+/** How long the icon's own movement has to itself before the ground opens. */
+private const val LaunchHold = 270
+
+/** Until two frames in a row came on time: an app's first ones are slow, and a movement would jump over them. */
+private suspend fun awaitSteadyFrames() {
+    val began = withFrameNanos { it }
+    var last = began
+    var steady = 0
+    while (steady < 2 && last - began < STEADY_WITHIN_NANOS) {
+        val now = withFrameNanos { it }
+        steady = if (now - last < ON_TIME_NANOS) steady + 1 else 0
+        last = now
+    }
+}
+
+private const val ON_TIME_NANOS = 25_000_000L
+private const val STEADY_WITHIN_NANOS = 150_000_000L

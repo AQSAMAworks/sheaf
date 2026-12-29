@@ -100,7 +100,7 @@ fun ManageFoldersScreen(
     actionScope: CoroutineScope? = null,
 ) {
     val strings = SheafTheme.strings
-    val folders by notes.folders.collectAsState(initial = emptyList())
+    val folders by notes.folders.collectAsState(initial = remember { notes.lastFolders })
     val counts by notes.counts.collectAsState(initial = LibraryCounts())
     val tree = remember(folders) { folderTree(folders) }
     val reorder = rememberFolderReorder()

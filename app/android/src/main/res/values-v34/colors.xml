@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <color name="ground_light">@android:color/system_surface_container_light</color>
+    <color name="ground_dark">@android:color/system_surface_dark</color>
+</resources>

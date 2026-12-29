@@ -165,6 +165,8 @@ internal class RangeTouch(private val controller: EditorController, private val 
         return Rect(box.left + left, box.top, box.right - right, box.bottom)
     }
 
+    fun fieldOf(id: BlockId): FieldPlace? = fields[id]
+
     fun placeOf(id: BlockId): Rect? {
         val place = fields[id]?.at?.takeIf { it.isAttached } ?: return null
         return root?.takeIf { it.isAttached }?.localBoundingBoxOf(place, clipBounds = false)

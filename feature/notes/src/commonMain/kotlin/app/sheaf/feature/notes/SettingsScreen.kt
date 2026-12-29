@@ -2,17 +2,14 @@
 package app.sheaf.feature.notes
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.animate
 import app.sheaf.core.designsystem.motion.animateFloatAsState
-import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.snap
 import app.sheaf.core.designsystem.motion.tween
 import app.sheaf.core.designsystem.motion.fadeIn
-import app.sheaf.core.designsystem.motion.fadeOut
-import app.sheaf.core.designsystem.motion.slideInHorizontally
-import app.sheaf.core.designsystem.motion.slideOutHorizontally
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.luminance
+import app.sheaf.core.designsystem.motion.PushPages
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -56,7 +53,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,13 +71,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.sheaf.core.data.AutoBackupPlace
@@ -100,7 +93,6 @@ import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BackupRhythm
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.SaveTo
-import kotlinx.coroutines.launch
 import app.sheaf.core.designsystem.motion.squish
 import app.sheaf.core.designsystem.frames.AppFigures
 import app.sheaf.core.designsystem.frames.LocalFrameWatch
@@ -239,41 +231,28 @@ fun SettingsScreen(
                 Row(Modifier.fillMaxSize()) {
                     val current = open ?: SettingsPage.Appearance
                     Box(Modifier.width(HubWidth).fillMaxHeight()) { hub(current, onBack) }
-                    Box(Modifier.weight(1f).fillMaxHeight()) { AnimatedContent(current, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(80)) }, label = "page") { pageOf(it, null) } }
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        // Over the page before, which stays whole until it is covered: two that fade past each other blink.
+                        AnimatedContent(current, transitionSpec = { fadeIn(tween(200)) togetherWith ExitTransition.KeepUntilTransitionsFinished }, label = "page") { Box(Modifier.fillMaxSize().windowGround()) { pageOf(it, null) } }
+                    }
                 }
                 return@BoxWithConstraints
             }
-            val towards = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-            val seek = remember { SeekableTransitionState(open) }
             val progress = backProgress()
-            LaunchedEffect(open, progress) {
-                when {
-                    // Under a Back gesture the page goes part of the way and waits; letting go finishes or takes it back.
-                    open != null && progress > 0f -> seek.seekTo(progress * BACK_REACH, targetState = null)
-                    seek.currentState != open -> seek.animateTo(open)
-                    // Taken back: the way it came. Animating to the page it never left would play its entrance again.
-                    else -> {
-                        val from = seek.fraction
-                        if (from > 0f) animate(from, 0f, animationSpec = tween((from * SLIDE_MS).toInt())) { at, _ -> launch { if (at > 0f) seek.seekTo(at) } }
-                        seek.snapTo(open)
-                    }
-                }
-            }
+            // The hub has nowhere further to go inside settings, so a Back gesture on it leans the whole screen.
             val lean by animateFloatAsState(if (open == null) progress else 0f, if (progress > 0f) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "lean")
-            rememberTransition(seek, label = "settings").AnimatedContent(
-                // The hub has nowhere further to go inside settings, so a Back gesture on it leans the whole screen.
+            PushPages(
+                target = open,
+                deeper = { _, to -> to != null },
                 modifier = Modifier.graphicsLayer {
                     scaleX = 1f - 0.06f * lean
                     scaleY = scaleX
                 },
-                transitionSpec = {
-                    val deeper = if (targetState != null) towards else -towards
-                    val slide = tween<IntOffset>(SLIDE_MS)
-                    (slideInHorizontally(slide) { deeper * it / 4 } + fadeIn(tween(200, 60))) togetherWith
-                        (slideOutHorizontally(slide) { -deeper * it / 4 } + fadeOut(tween(140)))
-                },
+                dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
+                back = progress,
+                under = null,
             ) { shown ->
-                if (shown == null) hub(null, onBack) else pageOf(shown) { show(null) }
+                Box(Modifier.fillMaxSize().windowGround()) { if (shown == null) hub(null, onBack) else pageOf(shown) { show(null) } }
             }
         }
         launching?.let { icon -> AppIconLaunchSplash(icon, onFinished = { launching = null }) }
@@ -283,12 +262,6 @@ fun SettingsScreen(
 /** From here a pane holds the hub and a page side by side, with room for both. */
 private val SideBySideFrom = 840.dp
 private val HubWidth = 340.dp
-
-/** How much of the way to the hub a whole Back gesture takes the page before it is let go. */
-private const val BACK_REACH = 0.4f
-
-/** How long a page takes to slide to or from the hub. */
-private const val SLIDE_MS = 280
 
 @Composable
 private fun summaryOf(

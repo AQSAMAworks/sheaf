@@ -7,6 +7,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -165,6 +166,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // From the first frame on, and not only once the settings are read.
+        Notes.ready()?.settings?.settings?.value?.let { barsFor(it.isDark(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)) }
+        val launch = LaunchScreen(this, begins = savedInstanceState == null, quick = intent?.action != Intent.ACTION_MAIN).also { launching = it }
         askForFullRate(Notes.ready()?.settings?.settings?.value?.fullRate ?: AppSettings().fullRate)
         // After rotation or process death the intent is the old one, and it was already handled, unless the process
         // ended while it still waited behind the app lock.
@@ -207,11 +210,10 @@ class MainActivity : ComponentActivity() {
             // The system bars follow the app's own theme setting, not only the system's.
             val current by settings.settings.collectAsState()
             val dark = current.isDark(isSystemInDarkTheme())
-            LaunchedEffect(dark) {
-                enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
-                    navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
-                )
+            LaunchedEffect(dark) { barsFor(dark) }
+            LaunchedEffect(current.theme, current.dynamicColor, current.pureBlack) {
+                ready.shown.await()
+                if (settings.loaded) rememberSplashGround(settings.settings.value)
             }
             LaunchedEffect(current.fullRate) { askForFullRate(current.fullRate) }
             // The launcher's icon follows the setting, at every start too: settings moved to a new phone arrive without
@@ -254,9 +256,11 @@ class MainActivity : ComponentActivity() {
                 sync = ready.sync,
                 slots = remember(ready) { SettingsSlots(::pickSaveFolder, ::saveFolderName, backups, autoBackupPlace, ready::backUpNow, deviceFigures(applicationContext)) },
                 lock = Lock,
-                playLaunchAnimation = true,
+                playLaunchAnimation = launch.drawsItself,
+                curtain = launch.curtain,
             )
             }
+            SideEffect { launch.pageReady() }
             // Housekeeping waits for the first screen to be laid out (two frames, wherever in a frame this starts): by
             // then a note the app reopens after the system ended the process has asked to open, and the empty-note
             // sweep leaves it alone.
@@ -264,12 +268,27 @@ class MainActivity : ComponentActivity() {
                 withFrameNanos { }
                 Opened.screenShown()
                 withFrameNanos { }
+                // Nor does it take the frames of the opening.
+                launch.awaitEnd()
                 ready.shown.complete(Unit)
                 ready.maintainOnce()
                 clearOldExports()
             }
         }
+        launch.hold()
     }
+
+    private var launching: LaunchScreen? = null
+
+    override fun onDestroy() {
+        launching?.finish()
+        super.onDestroy()
+    }
+
+    private fun barsFor(dark: Boolean) = enableEdgeToEdge(
+        statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+        navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+    )
 
     override fun onResume() {
         super.onResume()

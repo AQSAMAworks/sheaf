@@ -47,8 +47,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -290,9 +288,11 @@ fun NoteEditor(
     }
 
     val touch = remember(controller, listState, cover) { RangeTouch(controller, listState, cover) }
-    // When the page gets shorter (the format panel or the keyboard opens), the line being written keeps clear of the
-    // new edge. A block taller than half the page is left to its text field, which follows the caret itself.
+    // What comes up over the page's foot (the keyboard, the format panel) takes the line being written up with it.
     val clearance = with(LocalDensity.current) { CaretClearance.roundToPx() }
+    val ride = remember(controller, listState, touch, cover, clearance) { KeyboardRide(controller, listState, touch, cover, clearance) }
+    LaunchedEffect(ride) { ride.follow() }
+    // When the page itself gets shorter (a window made smaller), the line being written keeps clear of the new edge. A block taller than half the page is left to its text field, which follows the caret itself.
     LaunchedEffect(listState, controller, clearance) {
         var before = 0
         snapshotFlow { listState.layoutInfo.viewportSize.height }.collectLatest { height ->
@@ -412,7 +412,7 @@ fun NoteEditor(
     val even = minOf(sides.calculateStartPadding(direction), sides.calculateEndPadding(direction)).let { if (it <= GripMargin) minOf(it, PictureSideMargin) else it }
     val evenSides = PaddingValues(horizontal = even)
     val textUnit = with(density) { 1.dp.toPx() } * density.fontScale * settings.textSize.scale
-    BoxWithConstraints(modifier.onGloballyPositioned { touch.root = it }.then(if (inking) Modifier else Modifier.selectsAcrossLines(touch, haptics))) {
+    BoxWithConstraints(modifier.graphicsLayer { translationY = -ride.push() }.onGloballyPositioned { touch.root = it }.then(if (inking) Modifier else Modifier.selectsAcrossLines(touch, haptics))) {
     val textWidth = maxWidth - contentPadding.calculateLeftPadding(direction) - contentPadding.calculateRightPadding(direction)
     val rowWidth = (textWidth + sides.calculateStartPadding(direction) + sides.calculateEndPadding(direction) - even * 2).value
     if (pageWidth.floatValue != rowWidth) pageWidth.floatValue = rowWidth
@@ -448,7 +448,7 @@ fun NoteEditor(
     val paint = if (Experiment.PaintTicks in settings.experiments && !readOnly && !inking) rememberPaintTicks<BlockId>() else null
     // The page brings the caret clear of what covers it; what scrolls inside a block (a wide table) has its own edges.
     val whole = LocalBringIntoViewSpec.current
-    val clear = remember(whole, cover) { CoveredView(whole, cover) }
+    val clear = remember(whole, cover, ride) { CoveredView(whole, cover) { ride.settled } }
     val toggle = remember(controller) { { id: BlockId -> collapsed = if (id in collapsed) collapsed - id else collapsed + id } }
     val carets = remember(controller) { CaretPlaces(controller) }
     LaunchedEffect(carets) { carets.follow() }
@@ -1416,7 +1416,7 @@ private fun TitleField(
             value = line
             controller.setTitle(line)
         },
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).focusRequester(requester),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).writtenIn(LocalPageCover.current).focusRequester(requester),
         readOnly = readOnly,
         textStyle = textStyle,
         cursorBrush = SolidColor(colors.primary),
@@ -1816,23 +1816,6 @@ private fun BlockField(
     }
     val clipboard = rememberTextClipboard()
 
-    // When more of the page is covered (the format panel opens over it), the line being written comes out from under.
-    val view = remember { BringIntoViewRequester() }
-    val cover = LocalPageCover.current
-    val room = with(LocalDensity.current) { CaretClearance.toPx() }
-    if (focused) LaunchedEffect(cover) {
-        var before = cover.bottom
-        snapshotFlow { cover.bottom }.collectLatest { now ->
-            val more = now > before
-            before = now
-            if (!more) return@collectLatest
-            withFrameNanos { }
-            val text = layout ?: return@collectLatest
-            val at = text.getCursorRect(selection.end.coerceIn(0, text.layoutInput.text.length))
-            view.bringIntoView(at.copy(bottom = at.bottom + room))
-        }
-    }
-
     // The "/" menu, the notes to link to or a sum's result, when one is open in this block.
     val menu = if (asks) rememberCaretMenu(controller, block.id, readOnly) else null
 
@@ -1863,7 +1846,6 @@ private fun BlockField(
             }
         },
         modifier = modifier
-            .bringIntoViewRequester(view)
             .opensLinks(links) { layout }
             .focusRequester(requester)
             .onFocusChanged { state ->
