@@ -111,8 +111,8 @@ internal fun PictureMenu(block: Block, kind: BlockKind.Image, tools: PictureTool
         item(strings.writeBeside, Icons.Rounded.EditNote, false) {
             controller.writeBeside(block.id, if (kind.side.leaves(rtl)) PictureSide.Right else PictureSide.Left)
         }
-        item(strings.pictureSize, Icons.Rounded.PhotoSizeSelectLarge, false) { tools.sizing.begin(block, part) }
-        if (kind.isPlaced) item(strings.pictureSizeAuto, Icons.Rounded.AutoFixHigh, false) { controller.placePicture(block.id, 0, PictureSide.Center) }
+        item(strings.pictureSize, Icons.Rounded.PhotoSizeSelectLarge, false) { tools.sizing.begin(block.id, kind, part) }
+        if ((block.kind as? BlockKind.Image)?.isPlaced == true) item(strings.pictureSizeAuto, Icons.Rounded.AutoFixHigh, false) { controller.placePicture(block.id, 0, PictureSide.Center) }
         val covers = controller.content.value.details.covers
         if (kind.attachment !in covers && covers.size < NoteDetails.MAX_COVERS) {
             item(if (covers.isEmpty()) strings.makeCover else strings.addToCover, Icons.Outlined.Wallpaper, false) { controller.changeDetails { it.copy(covers = it.covers + kind.attachment) } }

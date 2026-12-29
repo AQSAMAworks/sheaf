@@ -190,6 +190,7 @@ import app.sheaf.core.model.PaperStyle
 import app.sheaf.core.model.Span
 import app.sheaf.core.model.TextStyle as InlineStyle
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -747,18 +748,25 @@ private fun NoteLine(
                     look.aspect,
                     page.pictures,
                     within.padding(start = (block.depth * 36).dp),
-                    beside = if (row.beside.isEmpty() || own == null) null else { onLeft ->
+                    beside = if (row.beside.isEmpty() || own == null) null else { place ->
                         // The lines go out into the page's own margin, where their grips are.
-                        Column(Modifier.reachesOut(if (onLeft) even else 0.dp, if (onLeft) 0.dp else even)) {
+                        val (toLeft, toRight) = (place != LinesPlace.Right) to (place != LinesPlace.Left)
+                        Column(Modifier.reachesOut(if (toLeft) even else 0.dp, if (toRight) even else 0.dp)) {
                             val rim = PaddingValues.Absolute(
-                                left = if (onLeft) page.sides.calculateLeftPadding(page.direction) else 0.dp,
-                                right = if (onLeft) 0.dp else page.sides.calculateRightPadding(page.direction),
+                                left = if (toLeft) page.sides.calculateLeftPadding(page.direction) else 0.dp,
+                                right = if (toRight) page.sides.calculateRightPadding(page.direction) else 0.dp,
                             )
                             val (left, right) = with(page.density) { rim.calculateLeftPadding(page.direction).toPx() to rim.calculateRightPadding(page.direction).toPx() }
+                            val grips = when (place) {
+                                LinesPlace.Left -> GripSide.Left
+                                LinesPlace.Right -> GripSide.Right
+                                LinesPlace.Under -> page.settings.gripSide
+                            }
                             row.beside.forEachIndexed { i, nested ->
                                 key(nested.id) {
-                                    val place = Modifier.onPlaced { page.touch.besides[nested.id] = Triple(it, left, right) }
-                                    NoteLine(row, nested, beside[i], emptyList(), page, row.head.depth + 1, rim, if (onLeft) GripSide.Left else GripSide.Right, place, Modifier)
+                                    SideEffect { if (place == LinesPlace.Under) page.touch.underneath += nested.id else page.touch.underneath -= nested.id }
+                                    val at = Modifier.onPlaced { page.touch.besides[nested.id] = Triple(it, left, right) }
+                                    NoteLine(row, nested, beside[i], emptyList(), page, row.head.depth + 1, rim, grips, at, Modifier)
                                 }
                             }
                         }
@@ -950,7 +958,7 @@ internal class BlockDrag {
         // Put beside others it is one of their row again, with nothing of its own; elsewhere it takes the side it is let go on.
         val kind = when {
             at.x != null && at.under == null -> picture?.copy(width = 0, side = PictureSide.Center, layout = at.layout ?: picture.layout)
-            at.side != null -> picture?.copy(side = at.side)
+            at.side != null -> picture?.putOn(at.side, at.part, lines = controller.content.value.blocks.any { it.parent == carried })
             else -> picture
         }
         if (controller.moveBlockBefore(carried, at.before, kind, at.under)) haptics.drop()
@@ -971,6 +979,8 @@ internal data class DropTarget(
     val side: PictureSide? = null,
     val width: Float = 0f,
     val left: Float = 0f,
+    /** The same width in hundredths of the page. */
+    val part: Int = 0,
     /** The picture it lands next to the words of, last of them unless [before] is one: a line put beside a picture. */
     val under: BlockId? = null,
     /** How the pictures lie that it joins. */
@@ -1005,7 +1015,7 @@ private fun besidePicture(touch: RangeTouch, drag: BlockDrag): DropTarget? {
  */
 private fun dropTarget(state: LazyListState, touch: RangeTouch, drag: BlockDrag, left: Float, room: Float, dp: Float): DropTarget? {
     besidePicture(touch, drag)?.let { return it }
-    amongWords(state, touch, drag)?.let { return it }
+    amongWords(state, touch, drag, room, dp)?.let { return it }
     val gap = gapTarget(state, touch, drag) ?: return null
     if (drag.pointerX < 0f) return gap
     val row = touch.rows.firstOrNull { it.head.id == drag.id && !it.isMosaic } ?: return gap
@@ -1014,15 +1024,15 @@ private fun dropTarget(state: LazyListState, touch: RangeTouch, drag: BlockDrag,
     val wide = room - indent
     val width = row.pictureSize(picture, KnownAspects[picture.attachment], wide / dp).first * dp
     if (width > wide * .94f) return gap
-    // It stands where it is held, its middle under the finger; one with words beside it at the side that is nearer.
+    // It stands where it is held, its middle under the finger; one that keeps to the sides at the nearer one.
     val from = left + if (touch.rightToLeft) 0f else indent
     val at = (drag.pointerX - from - width / 2) / (wide - width) * 100
-    val side = if (row.hasWordsBeside) nearerSide(at) else pictureSide(at)
-    return gap.copy(side = side, width = width, left = from + (wide - width) * side.share)
+    val side = if (row.keepsToSides) nearerSide(at) else pictureSide(at)
+    return gap.copy(side = side, width = width, left = from + (wide - width) * side.share, part = (width / wide * 100).roundToInt())
 }
 
 /** A line's place next to a picture: between the words there, or the first of them where the line is held over the picture's middle. */
-private fun amongWords(state: LazyListState, touch: RangeTouch, drag: BlockDrag): DropTarget? {
+private fun amongWords(state: LazyListState, touch: RangeTouch, drag: BlockDrag, room: Float, dp: Float): DropTarget? {
     val line = touch.shown.firstOrNull { it.id == drag.id } ?: return null
     if (!line.kind.hasText || drag.group.isNotEmpty()) return null
     val item = state.layoutInfo.visibleItemsInfo.firstOrNull { drag.pointerY >= it.offset && drag.pointerY < it.offset + it.size } ?: return null
@@ -1033,13 +1043,22 @@ private fun amongWords(state: LazyListState, touch: RangeTouch, drag: BlockDrag)
     // Near its top and its foot the line goes over or under the picture.
     val rim = minOf(picture.height * .2f, 72f)
     if (drag.pointerY < picture.top + rim || drag.pointerY > picture.bottom - rim && row.beside.isEmpty()) return null
-    val onLeft = (row.head.kind as BlockKind.Image).side.leaves(touch.rightToLeft)
-    val x = if (onLeft) picture.left else picture.right
+    // As the row will be with the line in it.
+    val with = if (row.beside.isEmpty()) row.copy(beside = listOf(line)) else row
+    val kind = row.head.kind as BlockKind.Image
+    val wide = room / dp - row.head.depth * 36
+    val x = when (with.linesPlace(kind, wide, with.pictureSize(kind, KnownAspects[kind.attachment], wide).first, touch.rightToLeft)) {
+        LinesPlace.Left -> picture.left
+        LinesPlace.Right -> picture.right
+        LinesPlace.Under -> null
+    }
     for (nested in row.beside) {
         if (nested.depth != row.head.depth + 1 || nested.id == drag.id) continue
         val at = touch.placeOf(nested.id) ?: continue
-        if (drag.pointerY < at.center.y) return DropTarget(nested.id, at.top, nested.depth, x = x, height = at.height)
+        if (drag.pointerY < at.center.y) return DropTarget(nested.id, at.top, row.head.depth, x = x, height = at.height)
     }
+    // Under the picture the line shows where it will be: under the last of those there.
+    if (x == null) return DropTarget(null, row.beside.lastOrNull { it.id != drag.id }?.let { touch.placeOf(it.id) }?.bottom ?: picture.bottom, row.head.depth, under = row.head.id)
     return DropTarget(null, picture.top, row.head.depth, x = x, height = picture.height, under = row.head.id)
 }
 

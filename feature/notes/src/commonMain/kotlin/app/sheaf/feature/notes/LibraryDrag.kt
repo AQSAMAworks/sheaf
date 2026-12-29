@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
@@ -313,17 +314,19 @@ private class NoteDragNode(var callbacks: NoteDragCallbacks) : DelegatingNode() 
                 prepared = callbacks.payload()?.let { callbacks.prepare(it.ids) }
                 awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }?.position
             } else {
-                val stays = callbacks.staysInList()
+                // Whoever carries it about in the list follows this press, and says how it went.
+                if (callbacks.staysInList()) return@awaitEachGesture
                 val press = NotePress(down, callbacks.holds)
-                if (!with(press) { isHeld { it.x in 0f..size.width.toFloat() && it.y in 0f..size.height.toFloat() } } || stays) return@awaitEachGesture
+                if (!with(press) { isHeld { it.x in 0f..size.width.toFloat() && it.y in 0f..size.height.toFloat() } }) return@awaitEachGesture
                 // Read the note while the finger rests, so the drag can carry its text.
                 prepared = callbacks.payload()?.let { callbacks.prepare(it.ids) }
                 var at: Offset? = null
                 while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id }
+                    // A finger that lifts is used up by the row it held, and a touch the system takes away is so from the start.
+                    val taken = awaitPointerEvent(PointerEventPass.Initial).changes.none { it.id == down.id && (it.pressed || !it.isConsumed) }
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                     if (change == null || !change.pressed) {
-                        press.end(if (change == null || change.isConsumed) HoldEnd.Stopped else HoldEnd.LetGo, density)
+                        press.end(if (change == null || taken) HoldEnd.Stopped else HoldEnd.LetGo, density)
                         break
                     }
                     // Held still, the list mustn't scroll from under the finger either.

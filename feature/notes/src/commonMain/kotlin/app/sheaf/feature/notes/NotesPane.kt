@@ -547,7 +547,8 @@ fun NotesPane(
         if (map != null) MapDoorway(map, cards)
         Scaffold(
             // On a phone the controls float over the list, so their glass looks through to it.
-            modifier = (if (map != null) Modifier.underMap(map, docked && !trash, view, cards) else Modifier).then(if (glass) Modifier.fillMaxSize().glassScene(page).aurora(SheafTheme.extras.ground) else Modifier.fillMaxSize()),
+            // A note that is carried is picked no more, and still is no time for the map.
+            modifier = (if (map != null) Modifier.underMap(map, docked && !trash && inHand == null, view, cards) else Modifier).then(if (glass) Modifier.fillMaxSize().glassScene(page).aurora(SheafTheme.extras.ground) else Modifier.fillMaxSize()),
             containerColor = onWindowGround,
             // A phone's list draws behind the system bars and keeps clear of them itself.
             contentWindowInsets = if (phone) WindowInsets(0) else WindowInsets.systemBars.only(WindowInsetsSides.Bottom),

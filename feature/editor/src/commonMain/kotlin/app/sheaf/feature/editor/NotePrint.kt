@@ -396,7 +396,13 @@ internal fun layoutNote(
             val dp = PRINT_PER_DP * u
             val wide = besideSize(kind, aspect, (width - indent) / dp).first * dp
             val picture = PicturePiece(0f, wide, block.id, kind.copy(width = 0), note.pictures[kind.attachment], spec, u, caption(block, wide - 16 * u, on = true).takeIf { block.text.isNotBlank() && kind.caption.place.isOnPicture })
-            val room = width - indent - picture.width - BesideGap * dp
+            val stands = row.pictureLeft(kind, width - indent, picture.width, note.rightToLeft)
+            val place = row.linesPlace(kind, (width - indent) / dp, picture.width / dp, note.rightToLeft)
+            val room = when (place) {
+                LinesPlace.Left -> stands - BesideGap * dp
+                LinesPlace.Right -> width - indent - stands - picture.width - BesideGap * dp
+                LinesPlace.Under -> width - indent
+            }
             val lines = ArrayList<Pair<Block, Piece>>()
             val words = buildList {
                 if (block.captionStandsBeside) add(CaptionPiece(0f, room, caption(block, room, on = false), centred = false))
@@ -414,7 +420,7 @@ internal fun layoutNote(
                 }
             }
             val captioned = if (block.text.isBlank() || kind.caption.place != CaptionPlace.Above && kind.caption.place != CaptionPlace.Below) null else CaptionPiece(0f, picture.width, caption(block, picture.width, on = false))
-            pieces += BesidePiece(indent, width - indent, picture, captioned, kind.caption.place == CaptionPlace.Above, words, onLeft = kind.side.leaves(note.rightToLeft), gap = BesideGap * dp).apply {
+            pieces += BesidePiece(indent, width - indent, picture, captioned, kind.caption.place == CaptionPlace.Above, words, stands, place, gap = BesideGap * dp).apply {
                 before = 8 * u
                 ink = (listOf(PieceInk(block)) + lines.map { (line, shown) -> PieceInk(line, at = topOf(shown), span = column) }).filter { it.block.ink.isNotEmpty() }
             }
@@ -821,10 +827,12 @@ private class CaptionPiece(x: Float, private val width: Float, private val said:
     override fun DrawScope.draw() = said.draw(this, Offset(if (centred) (width - said.width) / 2 else if (rtl) width - said.width else 0f, 0f))
 }
 
-/** A picture with [words] of the note next to it, on its left when [onLeft]. What is longer than the picture goes on under it. */
-private class BesidePiece(x: Float, private val width: Float, private val picture: PicturePiece, private val said: Piece?, private val saidOver: Boolean, private val words: List<Piece>, private val onLeft: Boolean, private val gap: Float) : Piece(x, 0f) {
+/** A picture that stands [left] into its room with [words] of the note next to it, in their [place]. What is longer than the picture goes on under it. */
+private class BesidePiece(x: Float, private val width: Float, private val picture: PicturePiece, private val said: Piece?, private val saidOver: Boolean, private val words: List<Piece>, private val left: Float, place: LinesPlace, gap: Float) : Piece(x, 0f) {
+    /** The picture with what is said over or under it. */
+    private val stands = picture.height + (said?.height ?: 0f)
     private val tops = buildList {
-        var y = 0f
+        var y = if (place == LinesPlace.Under) stands + gap else 0f
         words.forEachIndexed { i, piece ->
             if (i > 0) y += piece.before
             add(y)
@@ -832,20 +840,16 @@ private class BesidePiece(x: Float, private val width: Float, private val pictur
         }
         add(y)
     }
-    /** The picture with what is said over or under it. */
-    private val stands = picture.height + (said?.height ?: 0f)
     private val top = if (saidOver) said?.height ?: 0f else 0f
     override val height = maxOf(stands, tops.last())
 
     /** Never through the picture; past its foot, wherever its words may be. */
     override val cuts: List<Float> = words.flatMapIndexed { i, piece -> (piece.cuts + piece.height).map { it + tops[i] } }.filter { it >= stands && it < height }.let { if (it.isEmpty()) it else (it + height) }
 
-    private val left = if (onLeft) width - picture.width else 0f
-
-    private val from = if (onLeft) 0f else picture.width + gap
+    private val from = if (place == LinesPlace.Right) left + picture.width + gap else 0f
 
     /** From where to where its words go. */
-    val column: Pair<Float, Float> = x + from to x + from + width - picture.width - gap
+    val column: Pair<Float, Float> = x + from to x + if (place == LinesPlace.Left) left - gap else width
 
     fun topOf(word: Piece): Float = tops[words.indexOf(word)]
 
