@@ -14,7 +14,7 @@ enum class DockItem {
     Unfiled,
     Search,
 
-    /** On trial: there only with [Experiment.NoteMap] on, see [AppSettings.trying]. */
+    /** There only with [Experiment.NoteMap] on, as it is at first; see [AppSettings.trying]. */
     Map,
     ;
 
@@ -22,7 +22,7 @@ enum class DockItem {
     val canHide: Boolean get() = this != Notes
 
     /** Shown in the default dock before any customisation. */
-    val shownByDefault: Boolean get() = this == Notes || this == Todos || this == Search
+    val shownByDefault: Boolean get() = this == Notes || this == Todos || this == Search || this == Map
 }
 
 data class DockEntry(val item: DockItem, val shown: Boolean = item.shownByDefault)
@@ -61,13 +61,13 @@ class DockLayout private constructor(val entries: List<DockEntry>) {
 
         val Default = DockLayout(DockItem.entries.map { DockEntry(it) })
 
-        /** [entries] normalised: each item once, [DockItem.Notes] always shown, and at most [MAX_SHOWN] shown. */
+        /** [entries] normalised: each item once, [DockItem.Notes] always shown, and at most [MAX_SHOWN] shown. One they don't name is new, and shown only where there is room: it pushes nothing out. */
         fun of(entries: List<DockEntry>): DockLayout {
             val placed = entries.distinctBy { it.item }.mapTo(ArrayList()) { it.copy(shown = it.shown || !it.item.canHide) }
             for (item in DockItem.entries) {
                 if (placed.any { it.item == item }) continue
                 val before = DockItem.entries.take(item.ordinal).lastOrNull { usual -> placed.any { it.item == usual } }
-                placed.add(placed.indexOfFirst { it.item == before } + 1, DockEntry(item))
+                placed.add(placed.indexOfFirst { it.item == before } + 1, DockEntry(item, item.shownByDefault && placed.count { it.shown } < MAX_SHOWN))
             }
             // Notes has its place whatever else is there, so the others share what is left.
             var left = MAX_SHOWN - 1

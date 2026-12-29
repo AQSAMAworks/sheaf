@@ -118,7 +118,7 @@ abstract class SettingsShots(private val shard: Int) {
             add(Shot("down300-notes-$lang", SettingsPage.Notes, arabic = arabic, down = 300))
             add(Shot("down300-notes-$lang-glass", SettingsPage.Notes, arabic = arabic, dark = arabic, down = 300, change = glass))
             add(Shot("down300-developer-$lang", SettingsPage.Developer, arabic = arabic, dark = arabic, down = 300, change = glass))
-            add(Shot("full-bar-$lang", SettingsPage.Experiments, height = 1300, arabic = arabic, dark = arabic) { copy(dock = DockLayout.Default.show(DockItem.Calendar, true).show(DockItem.Pinned, true)) })
+            add(Shot("full-bar-$lang", SettingsPage.Experiments, height = 1300, arabic = arabic, dark = arabic) { copy(dock = DockLayout.Default.show(DockItem.Calendar, true)) })
             for (dark in listOf(false, true)) {
                 val tone = "$lang-glass-${if (dark) "dark" else "light"}"
                 add(Shot("hub-$tone", null, arabic = arabic, dark = dark, change = glass))

@@ -7,9 +7,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DockLayoutTest {
+    private val withoutMap = DockLayout.Default.show(DockItem.Map, false)
+
     @Test
-    fun defaultShowsNotesTodosAndSearch() {
-        assertEquals(listOf(DockItem.Notes, DockItem.Todos, DockItem.Search), DockLayout.Default.shown)
+    fun defaultShowsNotesTodosSearchAndTheMap() {
+        assertEquals(listOf(DockItem.Notes, DockItem.Todos, DockItem.Search, DockItem.Map), DockLayout.Default.shown)
         assertTrue(DockItem.Calendar in DockLayout.Default.hidden)
         assertTrue(DockLayout.Default.canAddMore)
     }
@@ -22,7 +24,7 @@ class DockLayoutTest {
 
     @Test
     fun addRemoveAndReorderWorkWithinMaxCap() {
-        var layout = DockLayout.Default
+        var layout = withoutMap
         layout = layout.show(DockItem.Calendar, true)
         layout = layout.show(DockItem.Pinned, true)
         assertEquals(DockLayout.MAX_SHOWN, layout.shown.size)
@@ -45,7 +47,7 @@ class DockLayoutTest {
     /** What was taken out stays out when the rest is put in order, and comes back in the place it had. */
     @Test
     fun reorderingBringsNothingBack() {
-        val without = DockLayout.Default.show(DockItem.Search, false)
+        val without = withoutMap.show(DockItem.Search, false)
         val turned = without.inOrder(listOf(DockItem.Todos, DockItem.Notes))
         assertEquals(listOf(DockItem.Todos, DockItem.Notes), turned.shown)
         assertEquals(listOf(DockItem.Todos, DockItem.Notes, DockItem.Search), turned.show(DockItem.Search, true).shown)
@@ -58,9 +60,17 @@ class DockLayoutTest {
         assertTrue(DockItem.Notes in crowded.shown)
     }
 
+    /** A bar stored before a place existed gets it if there is room, and loses nothing to it. */
+    @Test
+    fun aNewPlacePushesNothingOutOfAStoredBar() {
+        assertEquals(listOf(DockItem.Notes, DockItem.Search, DockItem.Map), DockLayout.parse("Notes -Todos -Calendar -Pinned -Pictures -Unfiled Search").shown)
+        val full = "Search Notes Todos Calendar Pinned"
+        assertEquals(full, DockLayout.parse(full).shown.joinToString(" "))
+    }
+
     @Test
     fun roundTripsThroughString() {
-        val custom = DockLayout.Default
+        val custom = withoutMap
             .show(DockItem.Calendar, true)
             .show(DockItem.Pinned, true)
             .inOrder(listOf(DockItem.Pinned, DockItem.Notes, DockItem.Calendar, DockItem.Todos))

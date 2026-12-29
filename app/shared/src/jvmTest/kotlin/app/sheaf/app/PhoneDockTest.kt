@@ -44,9 +44,12 @@ import kotlin.time.Duration
 /** The phone's dock by touch: a tap goes, a hold opens a card, and the same finger lets go on a row to do it. */
 @OptIn(ExperimentalTestApi::class)
 class PhoneDockTest {
+    /** The dock without the map, which is off here unless a test tries it. */
+    private val bare = DockLayout.Default.show(DockItem.Map, false)
+
     private class App(val notes: NoteRepository, val settings: SettingsRepository, val list: NoteId)
 
-    private fun app(layout: LibraryLayout = LibraryLayout.List, language: AppLanguage = AppLanguage.English, trying: Set<Experiment> = emptySet(), dock: DockLayout = DockLayout.Default): App {
+    private fun app(layout: LibraryLayout = LibraryLayout.List, language: AppLanguage = AppLanguage.English, trying: Set<Experiment> = emptySet(), dock: DockLayout = bare): App {
         val store = noteEngine().openStore(Files.createTempDirectory("sheaf-dock").toString())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val notes = NoteRepository(store, scope = scope, io = Dispatchers.IO, saveDelay = Duration.ZERO)
@@ -188,13 +191,13 @@ class PhoneDockTest {
         }
     }
 
-    private val withCalendar = DockLayout.Default.show(DockItem.Calendar, true)
+    private val withCalendar = bare.show(DockItem.Calendar, true)
     private val full = withCalendar.show(DockItem.Unfiled, true)
 
     /** The bar follows the settings while it is on the screen, and lights the place whose list is showing. */
     @Test
     fun theDockHoldsWhatSomeoneChoseInTheirOrder() {
-        val app = app(dock = DockLayout.Default.show(DockItem.Search, false).show(DockItem.Pinned, true).inOrder(listOf(DockItem.Pinned, DockItem.Todos, DockItem.Notes)))
+        val app = app(dock = bare.show(DockItem.Search, false).show(DockItem.Pinned, true).inOrder(listOf(DockItem.Pinned, DockItem.Todos, DockItem.Notes)))
         run(app) {
             onNodeWithTag("dock:search").assertDoesNotExist()
             val places = listOf("dock:pinned", "dock:todos", "dock:notes", "dock:create").map { onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.left }

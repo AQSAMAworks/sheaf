@@ -48,6 +48,9 @@ class SettingsRepositoryTest {
     private fun TestScope.settings(store: NoteStore) =
         SettingsRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler))
 
+    /** The bar of someone who does without the map. */
+    private val withoutMap = DockLayout.Default.show(DockItem.Map, false)
+
     private val everythingChanged = AppSettings(
         theme = ThemeMode.Dark,
         language = AppLanguage.Arabic,
@@ -83,7 +86,7 @@ class SettingsRepositoryTest {
         saveFolder = "/home/me/Papers",
         appLock = true,
         experiments = setOf(Experiment.ColorFromPicture, Experiment.PaintTicks),
-        dock = DockLayout.Default.show(DockItem.Pinned, true).show(DockItem.Search, false),
+        dock = withoutMap.show(DockItem.Pinned, true).show(DockItem.Search, false),
         motionPace = MotionPace.Quick,
         lighterEffects = true,
         sync = SyncSettings(
@@ -209,11 +212,11 @@ class SettingsRepositoryTest {
     @Test
     fun whoeverTriedTheCalendarInTheBarStillHasItThere() {
         val tried = SettingsCodec.decode(mapOf("experiments" to "CalendarInDock PaintTicks"))
-        assertEquals(DockLayout.Default.show(DockItem.Calendar, true), tried.dock)
+        assertEquals(withoutMap.show(DockItem.Calendar, true), tried.dock)
         assertEquals(setOf(Experiment.PaintTicks), tried.experiments)
         // Once the bar was changed by hand, that is what counts.
-        val since = tried.copy(dock = DockLayout.Default)
-        assertEquals(DockLayout.Default, SettingsCodec.decode(SettingsCodec.encode(since) + ("experiments" to "CalendarInDock")).dock)
+        val since = tried.copy(dock = withoutMap)
+        assertEquals(withoutMap, SettingsCodec.decode(SettingsCodec.encode(since) + ("experiments" to "CalendarInDock")).dock)
     }
 
     @Test
@@ -221,8 +224,20 @@ class SettingsRepositoryTest {
         noteEngine().openStore(dir).use { store ->
             store.setSettings(mapOf("experiments" to "CalendarInDock"))
             settings(store).update { it.copy(experiments = setOf(Experiment.PaintTicks)) }
-            assertEquals(DockLayout.Default.show(DockItem.Calendar, true), settings(store).settings.value.dock)
+            assertEquals(withoutMap.show(DockItem.Calendar, true), settings(store).settings.value.dock)
         }
+    }
+
+    /** The map is on for whoever never chose, and stays off for whoever did without it. */
+    @Test
+    fun theMapIsOnUntilSomeoneTurnsItOff() {
+        val new = SettingsCodec.decode(emptyMap())
+        assertEquals(setOf(Experiment.NoteMap), new.experiments)
+        assertEquals(true, DockItem.Map in new.dock.shown)
+        val off = SettingsCodec.decode(SettingsCodec.encode(new.trying(Experiment.NoteMap, false)))
+        assertEquals(emptySet(), off.experiments)
+        assertEquals(withoutMap, off.dock)
+        assertEquals(withoutMap, SettingsCodec.decode(mapOf("experiments" to "PaintTicks")).dock)
     }
 
     @Test

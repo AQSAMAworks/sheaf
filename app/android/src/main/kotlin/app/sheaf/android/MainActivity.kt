@@ -97,6 +97,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import app.sheaf.core.model.AppSettings
+import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.Feature
 import app.sheaf.core.service.FeedbackPictures
 import kotlinx.coroutines.runBlocking
@@ -234,7 +235,7 @@ class MainActivity : ComponentActivity() {
                 // The rescue page was asked to leave out what is on trial.
                 if (intent.getBooleanExtra(EXTRA_PLAIN, false)) {
                     intent.removeExtra(EXTRA_PLAIN)
-                    settings.change { it.copy(experiments = emptySet(), lighterEffects = true) }
+                    settings.change { it.trying(Experiment.NoteMap, false).copy(experiments = emptySet(), lighterEffects = true) }
                 }
             }
             DisposableEffect(ready) {

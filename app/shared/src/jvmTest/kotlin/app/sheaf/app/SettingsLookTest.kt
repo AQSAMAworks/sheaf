@@ -88,10 +88,10 @@ class SettingsLookTest {
                 up()
             }
             settleUi()
-            assertEquals(listOf(DockItem.Todos, DockItem.Notes, DockItem.Search), shown())
+            assertEquals(listOf(DockItem.Todos, DockItem.Notes, DockItem.Search, DockItem.Map), shown())
             onNodeWithTag("dock-add:Calendar").performScrollTo().performClick()
             settleUi()
-            assertEquals(setOf(DockItem.Notes, DockItem.Todos, DockItem.Calendar, DockItem.Search), shown().toSet())
+            assertEquals(setOf(DockItem.Notes, DockItem.Todos, DockItem.Calendar, DockItem.Search, DockItem.Map), shown().toSet())
             onNodeWithContentDescription(s.removeFromDock(s.todos)).performScrollTo().performClick()
             settleUi()
             assertTrue(DockItem.Todos !in shown())

@@ -61,7 +61,7 @@ class SettingsValuesTest {
         val back = SettingsPage.entries.associateWith { pageTaken(it, AppSettings(), changed, everything) }
         val start = AppSettings()
         assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, font = start.font, arabicFont = null, latinFont = null, fontEverywhere = false, textSize = start.textSize, paper = start.paper, haptics = start.haptics, fullRate = start.fullRate, lighterEffects = false), back[SettingsPage.Appearance])
-        assertEquals(changed.copy(experiments = emptySet(), glass = start.glass, dock = start.dock), back[SettingsPage.Experiments])
+        assertEquals(changed.copy(experiments = start.experiments, glass = start.glass, dock = start.dock), back[SettingsPage.Experiments])
         // The language someone reads, and a lock or backups someone set, are not swept along.
         assertEquals(changed.copy(saveTo = start.saveTo), back[SettingsPage.Saving])
         assertEquals(changed.copy(weekStart = start.weekStart, timeFormat = start.timeFormat), back[SettingsPage.Time])
@@ -93,13 +93,15 @@ class SettingsValuesTest {
     @Test
     fun theMapComesOntoTheDockWithItsSwitch() {
         val map = Setting.entries.first { it.experiment == Experiment.NoteMap }.onOff!!
-        val mine = AppSettings(dock = DockLayout.Default.show(DockItem.Calendar, true))
+        val without = AppSettings().trying(Experiment.NoteMap, false)
+        val mine = without.copy(dock = without.dock.show(DockItem.Calendar, true))
         val tried = map.turn(mine, true)
         assertEquals(mine.dock.shown + DockItem.Map, tried.dock.shown)
         assertEquals(mine, map.turn(tried, false))
         // There is room for five, so on a full dock it waits to be put there.
-        val full = AppSettings(dock = DockLayout.Default.show(DockItem.Calendar, true).show(DockItem.Pinned, true).show(DockItem.Pictures, true))
-        if (full.dock.shown.size >= 5) assertEquals(full.dock, map.turn(full, true).dock)
+        val full = mine.copy(dock = mine.dock.show(DockItem.Pinned, true))
+        assertEquals(DockLayout.MAX_SHOWN, full.dock.shown.size)
+        assertEquals(full.dock, map.turn(full, true).dock)
     }
 
     @Test

@@ -18,7 +18,7 @@ The one list of it. Tick a line when it was seen to work, with the date; delete 
 - [ ] A label on the issue changes the message's state in the app.
 - [x] *Settings > Developer > For a report > Break the app* (or search the settings for "crash"), then reopen: the crash arrives in PostHog, with nothing of a note in it (29 December).
 - [x] Google Drive: sign in, send, remove the app, install it, sign in again, and the notes come back (29 December).
-- [ ] The same with the faster transfers made after that: a first sync of many notes, sending and receiving.
+- [x] The same with the faster transfers made after that (30 December).
 - [ ] The widget: add, resize, dark theme, Arabic; it shows no locked note, and no note at all while the app lock is on.
 - [ ] Encrypted sync between two phones on a real WebDAV server or Drive, and turning it on where plain files already are.
       Trial notes first: a lost password can't be recovered.
@@ -27,7 +27,7 @@ The one list of it. Tick a line when it was seen to work, with the date; delete 
 
 ## 3. The first beta
 
-- [ ] Merge #42. That publishes nothing.
+- [x] Merge #42 (29 December).
 - [ ] Copy `scripts/ship.py`, `scripts/test_ship.py` and `.github/actions/setup` to curiosity and FAndroidTerminal: they
       changed in #42 and must be the same in all three.
 - [ ] *Actions > Prepare release > beta*, read its notes over in both languages, merge its pull request. The release
@@ -39,9 +39,8 @@ The one list of it. Tick a line when it was seen to work, with the date; delete 
 ## 4. Public, and 0.1.0
 
 - [ ] A week of beta without losing a note.
-- [ ] Scan the whole history for secrets; only a quick look was done.
-- [ ] Make the repository public. Until then no installed copy finds an update, and the home page and privacy policy that
-      Google's sign-in shows open for nobody.
+- [x] Scan for secrets: every commit of every branch and pull request, their texts, and the logs of every run (30 December, gitleaks and TruffleHog; nothing found).
+- [x] Make the repository public (30 December). Workflows of people outside the organization wait for approval.
 - [ ] An update from one version to the next inside the app, also by itself on Android 12 and later.
 - [ ] Store pictures.
 - [ ] Release `0.1.0`, then the merge request to F-Droid ([fdroid.md](fdroid.md)).
