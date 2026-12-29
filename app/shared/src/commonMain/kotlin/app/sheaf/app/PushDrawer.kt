@@ -3,16 +3,22 @@ package app.sheaf.app
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DismissibleDrawerSheet
 import androidx.compose.material3.DismissibleNavigationDrawer
 import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -37,6 +43,9 @@ import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.onWindowGround
 import app.sheaf.core.designsystem.windowGround
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 
 /**
  * A phone's drawer, which lies under the page and not over it: opening pushes the page aside, and it lifts off as a
@@ -48,6 +57,8 @@ internal fun PushDrawer(
     width: Dp,
     gesturesEnabled: Boolean,
     onClose: () -> Unit,
+    /** Returns once there is time to put the drawer together; asked for sooner, it is there sooner. */
+    awaitCalm: suspend () -> Unit,
     content: @Composable () -> Unit,
     /** What lies over the page and goes aside with it. */
     overPage: @Composable () -> Unit = {},
@@ -58,12 +69,22 @@ internal fun PushDrawer(
     val full = with(LocalDensity.current) { width.toPx() }
     // 0 shut, 1 open, read while drawing so a drag doesn't recompose the page.
     val opened = { if (drawer.currentOffset.isNaN()) (if (drawer.isOpen) 1f else 0f) else (1f + drawer.currentOffset / full).coerceIn(0f, 1f) }
+    // The first screen doesn't show it, so it isn't part of what that screen waits for.
+    var built by remember { mutableStateOf(drawer.isOpen) }
+    LaunchedEffect(Unit) {
+        val calm = launch { awaitCalm() }
+        val asked = launch { snapshotFlow { drawer.targetValue == DrawerValue.Open || opened() > 0f }.first { it } }
+        select { calm.onJoin { }; asked.onJoin { } }
+        calm.cancel()
+        asked.cancel()
+        built = true
+    }
     DismissibleNavigationDrawer(
         drawerState = drawer,
         gesturesEnabled = gesturesEnabled,
         modifier = Modifier.windowGround(),
         drawerContent = {
-            DismissibleDrawerSheet(drawerState = drawer, modifier = Modifier.width(width), drawerContainerColor = onWindowGround) { content() }
+            DismissibleDrawerSheet(drawerState = drawer, modifier = Modifier.width(width), drawerContainerColor = onWindowGround) { if (built) content() else Spacer(Modifier.fillMaxSize()) }
         },
     ) {
         Box(Modifier.fillMaxSize()) {

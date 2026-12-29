@@ -72,7 +72,8 @@ they report changes and redraw from the engine. The README has the full picture.
   platform's `FrameSource`. To see a movement frame by frame, use `FilmStrips.kt`.
   A frame of a movement places pictures and composes nothing: `PhoneStage` keeps the list composed under a note, waits for
   the note to be drawn once, then moves both as `GraphicsLayer`s. What is slow in a page (keyboard, toolbars) waits for
-  `LocalPageMoment`'s `arrived`. A page that takes another's place comes with `PushPages`, never by two fades. The
+  `LocalPageMoment`'s `arrived`. A page that takes another's place comes with `PushPages`, never by two fades, and one opened from the drawer
+  comes over it: set the route, then `closeDrawerUnderPage()`. A row of the list is a `NoteSheet`, not Material's list item, and is made ahead (`RowsAhead`). The
   keyboard moves nothing by composition or padding: `PageCover` counts it, what stands on it reads that as it is placed, and
   `KeyboardRide` alone carries the note's page. The opening is one movement of the splash screen's own icon (`LaunchScreen`). On Android the notes open with the process (`SheafApplication`); whatever the first screen
   doesn't show waits for `Notes.Open.shown`.

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
+import androidx.compose.foundation.ExperimentalFoundationApi
 import app.sheaf.core.designsystem.motion.Arrival
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -74,8 +78,18 @@ class NotesPaneState(
     var selection by mutableStateOf(selection)
         private set
 
-    val listState = LazyListState(listIndex, listOffset)
+    private val rowsAhead = RowsAhead()
+
+    @OptIn(ExperimentalFoundationApi::class)
+    val listState = LazyListState(rowsAhead, listIndex, listOffset)
     val gridState = LazyStaggeredGridState(gridIndex, gridOffset)
+
+    val scrolling: Boolean get() = listState.isScrollInProgress || gridState.isScrollInProgress
+
+    /** From now on the rows beyond the screen's edge are made before they are wanted, in what time the frames leave over. */
+    fun lookAhead() {
+        rowsAhead.on = true
+    }
 
     val selecting: Boolean get() = selection.isNotEmpty()
 
@@ -173,3 +187,18 @@ class NotesPaneState(
 @Composable
 fun rememberNotesPaneState(initial: () -> NotesPaneState = { NotesPaneState() }): NotesPaneState =
     rememberSaveable(saver = NotesPaneState.Saver, init = initial)
+
+/**
+ * How much of the list is kept ready beyond the screen: what is ahead of a throw, and what has just been scrolled past, for
+ * the way back. Compose alone makes a row as its edge comes on screen, in the one frame that can least afford it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private class RowsAhead : LazyLayoutCacheWindow {
+    var on = false
+
+    override val isNonScrollCachingEnabled: Boolean get() = on
+
+    override fun Density.calculateAheadWindow(viewport: Int): Int = (viewport * if (on) 0.8f else 0.1f).roundToInt()
+
+    override fun Density.calculateBehindWindow(viewport: Int): Int = if (on) viewport / 2 else 0
+}

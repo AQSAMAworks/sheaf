@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import com.android.build.api.variant.BuildConfigField
 import java.util.Properties
+import java.util.zip.ZipFile
 import javax.inject.Inject
 
 plugins {
@@ -187,6 +188,31 @@ abstract class CargoNdkTask : DefaultTask() {
     }
 }
 
+/**
+ * Puts the list of what to compile ahead of time where Android 15 and later look for it as an APK is installed. A store
+ * hands it over beside the APK; from anywhere else Android would only learn it after days of use, while the phone charges.
+ */
+@CacheableTask
+abstract class InstallProfileTask : DefaultTask() {
+    /** What a store would be given: a folder for each kind of Android, 0 for the newest. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val profiles: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun place() {
+        val newest = profiles.asFileTree.files.single { it.extension == "dm" && it.parentFile.name == "0" }
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        ZipFile(newest).use { zip ->
+            File(out, "art-profile").apply { mkdirs() }.resolve("baseline.prof").outputStream().use { zip.getInputStream(zip.getEntry("primary.prof")).copyTo(it) }
+        }
+    }
+}
+
 val androidAbis = providers.gradleProperty("sheaf.androidAbis")
     .map { it.split(",").map(String::trim).filter(String::isNotEmpty) }
     .orElse(listOf("arm64-v8a", "x86_64"))
@@ -247,6 +273,13 @@ androidComponents {
             outputDir.set(layout.buildDirectory.dir("generated/rust/jniLibs/${variant.name}"))
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(task, CargoNdkTask::outputDir)
+        if (variant.buildType == "release") {
+            val profile = tasks.register<InstallProfileTask>("place${name}InstallProfile") {
+                profiles.from(tasks.named("compile${name}ArtProfile").map { it.outputs.files })
+                outputDir.set(layout.buildDirectory.dir("generated/install-profile/${variant.name}"))
+            }
+            variant.sources.assets?.addGeneratedSourceDirectory(profile, InstallProfileTask::outputDir)
+        }
     }
 }
 

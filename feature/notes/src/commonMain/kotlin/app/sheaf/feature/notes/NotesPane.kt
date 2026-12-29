@@ -892,75 +892,78 @@ fun NotesPane(
                 }
                 val saying = news.takeIf { view == NoteView.All && list != null && !state.selecting && !state.searching && !arranging }
                 val cardWidth = 156.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                if (gallery) {
-                    LazyVerticalStaggeredGrid(
-                        columns = if (singleColumnGallery) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(cardWidth),
-                        state = state.gridState,
-                        contentPadding = PaddingValues(start = Gutter, end = Gutter, top = top, bottom = bottom),
-                        verticalItemSpacing = 12.dp,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.elastic().fillMaxSize(),
-                    ) {
-                        fullLine("header") { Box(Modifier.bleed(Gutter)) { header(Gutter) } }
-                        if (chips != null) fullLine("chips") { Box(Modifier.bleed(Gutter)) { chips() } }
-                        if (saying != null) fullLine("news") { saying(Modifier) }
-                        if (leadIn != null) fullLine("lead-in") { Box(Modifier.bleed(Gutter)) { leadIn() } }
-                        if (empty) fullLine("empty") { emptyContent() }
-                        state.arrangement.arranged(shownSections).forEach { section ->
-                            section.title?.let { title -> fullLine("title:${section.key}") { sectionHeading(section, title, 0.dp) } }
-                            if (arranging || !section.folded(state)) {
-                                items(section.notes, key = { it.id.value }) { note -> rowFor(note, 0, 1, movingItem(), Modifier.arriving(state.arrival, orderOf[note.id] ?: 0)) }
+                // A list of its own for each view: in one that went on, the rows of the last would fade out among the new ones.
+                key(view) {
+                    if (gallery) {
+                        LazyVerticalStaggeredGrid(
+                            columns = if (singleColumnGallery) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(cardWidth),
+                            state = state.gridState,
+                            contentPadding = PaddingValues(start = Gutter, end = Gutter, top = top, bottom = bottom),
+                            verticalItemSpacing = 12.dp,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.elastic().fillMaxSize(),
+                        ) {
+                            fullLine("header") { Box(Modifier.bleed(Gutter)) { header(Gutter) } }
+                            if (chips != null) fullLine("chips") { Box(Modifier.bleed(Gutter)) { chips() } }
+                            if (saying != null) fullLine("news") { saying(Modifier) }
+                            if (leadIn != null) fullLine("lead-in") { Box(Modifier.bleed(Gutter)) { leadIn() } }
+                            if (empty) fullLine("empty") { emptyContent() }
+                            state.arrangement.arranged(shownSections).forEach { section ->
+                                section.title?.let { title -> fullLine("title:${section.key}") { sectionHeading(section, title, 0.dp) } }
+                                if (arranging || !section.folded(state)) {
+                                    items(section.notes, key = { it.id.value }) { note -> rowFor(note, 0, 1, movingItem(), Modifier.arriving(state.arrival, orderOf[note.id] ?: 0)) }
+                                }
                             }
                         }
-                    }
-                } else {
-                    LazyColumn(
-                        state = state.listState,
-                        contentPadding = PaddingValues(top = top, bottom = bottom),
-                        modifier = Modifier.elastic().fillMaxSize(),
-                    ) {
-                        item(key = "header", contentType = "header") { header(Gutter) }
-                        if (chips != null) item(key = "chips", contentType = "chips") { chips() }
-                        if (saying != null) item(key = "news", contentType = "news") { saying(movingItem().padding(horizontal = Gutter)) }
-                        if (leadIn != null) item(key = "lead-in", contentType = "lead-in") { leadIn() }
-                        if (trash && !empty) {
-                            item(key = "retention") {
-                                TrashBanner(settings.trashDays, strings, onEmpty = {
-                                    if (settings.confirmDelete) state.confirmingEmptyTrash = true else emptyTrashNow()
-                                })
+                    } else {
+                        LazyColumn(
+                            state = state.listState,
+                            contentPadding = PaddingValues(top = top, bottom = bottom),
+                            modifier = Modifier.elastic().fillMaxSize(),
+                        ) {
+                            item(key = "header", contentType = "header") { header(Gutter) }
+                            if (chips != null) item(key = "chips", contentType = "chips") { chips() }
+                            if (saying != null) item(key = "news", contentType = "news") { saying(movingItem().padding(horizontal = Gutter)) }
+                            if (leadIn != null) item(key = "lead-in", contentType = "lead-in") { leadIn() }
+                            if (trash && !empty) {
+                                item(key = "retention") {
+                                    TrashBanner(settings.trashDays, strings, onEmpty = {
+                                        if (settings.confirmDelete) state.confirmingEmptyTrash = true else emptyTrashNow()
+                                    })
+                                }
                             }
-                        }
-                        if (empty) item(key = "empty") { emptyContent() }
-                        if (todos) todoCards(ticks) { note ->
-                            TodoCard(
-                                note = note,
-                                notes = notes,
-                                ticks = ticks,
-                                folder = note.folder?.let(folderMap::get),
-                                selecting = state.selecting,
-                                selected = note.id in state.selection,
-                                active = note.id == openNote && !state.selecting,
-                                onOpen = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) },
-                                onLongClick = { state.hold(note.id) },
-                                onPaint = if (Experiment.PaintTicks in settings.experiments) ({ items, done -> actions.paint(note.id, items, done, ticks) }) else null,
-                                dates = settings.doneDates,
-                                modifier = movingItem().arriving(state.arrival, ticks.shown.indexOfFirst { it.id == note.id }).padding(horizontal = Gutter).padding(top = 12.dp).then(carry(note)),
-                            )
-                        } else state.arrangement.arranged(shownSections).forEach { section ->
-                            section.title?.let { title ->
-                                item(key = "title:${section.key}", contentType = "section") { sectionHeading(section, title, Gutter) }
-                            }
-                            if (arranging || !section.folded(state)) noteItems(section.notes) { note, index, count ->
-                                rowFor(
-                                    note,
-                                    index,
-                                    count,
-                                    movingItem(),
-                                    Modifier
-                                        .arriving(state.arrival, orderOf[note.id] ?: 0)
-                                        .padding(horizontal = Gutter)
-                                        .padding(bottom = if (index < count - 1) SegmentGap else 0.dp),
+                            if (empty) item(key = "empty") { emptyContent() }
+                            if (todos) todoCards(ticks) { note ->
+                                TodoCard(
+                                    note = note,
+                                    notes = notes,
+                                    ticks = ticks,
+                                    folder = note.folder?.let(folderMap::get),
+                                    selecting = state.selecting,
+                                    selected = note.id in state.selection,
+                                    active = note.id == openNote && !state.selecting,
+                                    onOpen = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) },
+                                    onLongClick = { state.hold(note.id) },
+                                    onPaint = if (Experiment.PaintTicks in settings.experiments) ({ items, done -> actions.paint(note.id, items, done, ticks) }) else null,
+                                    dates = settings.doneDates,
+                                    modifier = movingItem().arriving(state.arrival, ticks.shown.indexOfFirst { it.id == note.id }).padding(horizontal = Gutter).padding(top = 12.dp).then(carry(note)),
                                 )
+                            } else state.arrangement.arranged(shownSections).forEach { section ->
+                                section.title?.let { title ->
+                                    item(key = "title:${section.key}", contentType = "section") { sectionHeading(section, title, Gutter) }
+                                }
+                                if (arranging || !section.folded(state)) noteItems(section.notes) { note, index, count ->
+                                    rowFor(
+                                        note,
+                                        index,
+                                        count,
+                                        movingItem(),
+                                        Modifier
+                                            .arriving(state.arrival, orderOf[note.id] ?: 0)
+                                            .padding(horizontal = Gutter)
+                                            .padding(bottom = if (index < count - 1) SegmentGap else 0.dp),
+                                    )
+                                }
                             }
                         }
                     }

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -55,13 +56,14 @@ import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,6 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import app.sheaf.core.data.NoteRepository
 import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.designsystem.SheafStrings
@@ -131,9 +134,10 @@ internal fun segmentShapes(index: Int, count: Int): ListItemShapes = ListItemDef
 )
 
 /** A row's own corners outside a list item (for the swipe background behind it). */
-internal fun segmentCorners(index: Int, count: Int): RoundedCornerShape {
+internal fun segmentCorners(index: Int, count: Int, round: Float = 0f): RoundedCornerShape {
     val outer = 24.dp
-    val inner = 6.dp
+    // A row on its way out of its group, [round] from 0 to 1, has all of its corners become the group's own.
+    val inner = lerp(6.dp, outer, round.coerceAtLeast(0f))
     val top = if (index == 0) outer else inner
     val bottom = if (index == count - 1) outer else inner
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
@@ -211,8 +215,14 @@ internal fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier, acc
  */
 @Composable
 internal fun BoxScope.PickedBadge(picked: Boolean) {
+    // Every row of a list is ready for one, and hardly any ever has it.
+    val before = remember { picked }
+    var wanted by remember { mutableStateOf(picked) }
+    if (picked) wanted = true
+    if (!wanted) return
     AnimatedVisibility(
-        picked,
+        // A picked row that is scrolled back to has its badge already.
+        remember { MutableTransitionState(before) }.apply { targetState = picked },
         Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-7).dp),
         enter = scaleIn(spring(dampingRatio = 0.5f, stiffness = 520f), initialScale = 0.3f) + fadeIn(tween(80)),
         exit = scaleOut(tween(130), targetScale = 0.4f) + fadeOut(tween(130)),
@@ -278,66 +288,38 @@ internal fun NoteRow(
 ) {
     // The outline and the badges lie outside the fill, so they keep the theme's own colour.
     val accent = MaterialTheme.colorScheme.primary
+    val highlighted = selected || active
     Box(modifier.squish()) {
-        SelectedInk(selected || active) {
+        SelectedInk(highlighted) {
             val strings = SheafTheme.strings
             val colors = MaterialTheme.colorScheme
-            val besidePicture = note.thumbnail != null && !tight
-            SegmentedListItem(
-                selected = selected || active,
+            val direction = LocalLayoutDirection.current
+            NoteSheet(
+                index = index,
+                count = count,
+                picked = highlighted,
+                fill = noteWash(washColor(note)),
+                pickedFill = colors.secondaryContainer,
+                lifted = lifted,
                 onClick = onClick,
                 onLongClick = onLongClick,
                 onLongClickLabel = if (onLongClick != null) strings.noteActions else null,
-                shapes = segmentShapes(index, count),
-                colors = rowColors(washColor(note)),
-                elevation = ListItemDefaults.elevation(elevation = if (lifted) 8.dp else 0.dp),
-                modifier = Modifier
-                    .then(if (selecting && selected) Modifier.border(2.dp, accent, PickedShape) else Modifier)
-                    .semantics {
-                        if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
-                    },
-                trailingContent = note.thumbnail?.takeIf { besidePicture }?.let { hash ->
-                    { if (note.covers.size > 1) NotePicture(notes, note, Modifier.size(86.dp, 56.dp), squares = 2) else NoteThumbnail(notes, hash, 56.dp) }
-                },
-                supportingContent = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val body = previewText ?: supporting?.let(::AnnotatedString)
-                            ?: if (showPreview) {
-                                // A note that is all recording isn't one with nothing in it.
-                                val none = if (note.voiceMs > 0) "" else strings.noAdditionalText
-                                AnnotatedString(if (note.underHeadline.isBlank()) none else rowPreview(note.underHeadline, note.tags))
-                            } else {
-                                null
-                            }
-                        if (note.details.locked) {
-                            LockedLine()
-                        } else if (todos != null) {
-                            todos()
-                        } else if (body != null && body.isNotEmpty()) {
-                            Text(
-                                body,
-                                style = MaterialTheme.typography.bodyMedium.ownWay(LocalLayoutDirection.current),
-                                color = colors.onSurfaceVariant,
-                                maxLines = if (tight) 3 else 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (tight) {
-                            NotePicture(notes, note, Modifier.fillMaxWidth().height(72.dp), squares = 2)
-                        }
-                        NoteMeta(note, folderName, strings, time = time, folder = folder, day = day)
-                    }
+                modifier = (if (selecting && selected) Modifier.border(2.dp, accent, PickedShape) else Modifier).semantics {
+                    if (selecting) stateDescription = if (selected) strings.selected else strings.notSelected
                 },
             ) {
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        titleText?.let { withEmoji(note, it) } ?: AnnotatedString(noteName(note, strings)),
-                        style = rowTitleStyle(),
-                        maxLines = if (tight) 1 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (note.pinned) {
+                val ink = if (highlighted) colors.onSecondaryContainer else colors.onSurface
+                val lines = if (tight) 1 else 2
+                val name: @Composable (Modifier) -> Unit = { mod ->
+                    if (titleText != null) {
+                        Text(withEmoji(note, titleText), mod, color = ink, style = rowTitleStyle(), maxLines = lines, overflow = TextOverflow.Ellipsis)
+                    } else {
+                        Text(noteName(note, strings), mod, color = ink, style = rowTitleStyle(), maxLines = lines, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (note.pinned) {
+                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        name(Modifier.weight(1f))
                         Icon(
                             Icons.Rounded.PushPin,
                             contentDescription = strings.pinned,
@@ -345,15 +327,41 @@ internal fun NoteRow(
                             modifier = Modifier.padding(top = 3.dp).size(16.dp),
                         )
                     }
+                } else {
+                    name(Modifier.fillMaxWidth())
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (note.details.locked) {
+                        LockedLine()
+                    } else if (todos != null) {
+                        todos()
+                    } else {
+                        val body = MaterialTheme.typography.bodyMedium.ownWay(direction)
+                        val most = if (tight) 3 else 2
+                        // A note that is all recording isn't one with nothing in it.
+                        val start = supporting ?: when {
+                            !showPreview -> ""
+                            note.underHeadline.isNotBlank() -> rowPreview(note.underHeadline, note.tags)
+                            note.voiceMs > 0 -> ""
+                            else -> strings.noAdditionalText
+                        }
+                        if (previewText != null) {
+                            if (previewText.isNotEmpty()) Text(previewText, style = body, color = colors.onSurfaceVariant, maxLines = most, overflow = TextOverflow.Ellipsis)
+                        } else if (start.isNotEmpty()) {
+                            Text(start, style = body, color = colors.onSurfaceVariant, maxLines = most, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (tight) NotePicture(notes, note, Modifier.fillMaxWidth().height(72.dp), squares = 2)
+                    NoteMeta(note, folderName, strings, time = time, folder = folder, day = day)
+                }
+                note.thumbnail?.takeIf { !tight }?.let { hash ->
+                    if (note.covers.size > 1) NotePicture(notes, note, Modifier.size(86.dp, 56.dp), squares = 2) else NoteThumbnail(notes, hash, 56.dp)
                 }
             }
         }
         PickedBadge(selecting && selected)
     }
 }
-
-/** The outline of a picked row or card: a picked row takes the fully rounded shape of a selected list item. */
-private val PickedShape = RoundedCornerShape(24.dp)
 
 /**
  * A note's title in a list or a card: a clear step above the text under it, by weight as well as size (semibold,

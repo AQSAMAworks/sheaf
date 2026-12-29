@@ -5,7 +5,12 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -15,11 +20,18 @@ import androidx.compose.ui.graphics.Color
  */
 @Composable
 fun SelectedInk(selected: Boolean, content: @Composable () -> Unit) {
+    // Most rows of a list are never selected, and a theme for each of them is much of what a row costs. The first time one is, its
+    // content moves into the theme made for that as it is, and stays there.
+    val now by rememberUpdatedState(content)
+    val kept = remember { movableContentOf { now() } }
+    var themed by remember { mutableStateOf(selected) }
+    if (selected) themed = true
+    if (!themed) return kept()
     val scheme = MaterialTheme.colorScheme
     val extras = SheafTheme.extras
     val tags = if (selected && contrastRatio(extras.tagText, scheme.secondaryContainer) < 4.5) scheme.onSecondaryContainer else extras.tagText
     CompositionLocalProvider(LocalSheafExtras provides remember(extras, tags) { extras.copy(tagText = tags) }) {
-        MaterialTheme(colorScheme = remember(scheme, selected) { if (selected) scheme.inkedForSelection() else scheme }, content = content)
+        MaterialTheme(colorScheme = remember(scheme, selected) { if (selected) scheme.inkedForSelection() else scheme }, content = kept)
     }
 }
 

@@ -28,7 +28,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * can be drawn whole ([hold]), so there is no empty window between the two. Then the very icon that lay on it moves
  * ([leaving]) while its ground opens over a page that is already there, and what is on that page rises as it does ([curtain]).
  *
- * It starts with the first frame that comes on time: the first ones of an app are slow, and a movement would jump over them. Before
+ * It starts with the very first frame it is given. The first ones of an app are slow, so a late frame holds the movement back
+ * by what it was late, and nothing jumps; waiting for a good one would only be a still picture. Before
  * Android 12 there is no such icon, and Sheaf draws its own ([drawsItself]). [begins] is false for an activity made again.
  */
 internal class LaunchScreen(private val activity: ComponentActivity, begins: Boolean, private val quick: Boolean) {
@@ -103,23 +104,17 @@ internal class LaunchScreen(private val activity: ComponentActivity, begins: Boo
         // On time for a screen of 60 is on time enough.
         val screen = 1_000f / (splash.display?.refreshRate ?: 60f)
         val onTime = maxOf(screen, 1_000f / 60f) * 1.5f
-        val handed = System.nanoTime()
         var last = 0L
-        var ms = -1f
+        var ms = 0f
+        lift()
         Choreographer.getInstance().postFrameCallback(
             object : Choreographer.FrameCallback {
                 override fun doFrame(now: Long) {
                     if (remove == null) return
-                    val step = (now - last) / 1_000_000f
-                    val first = last == 0L
+                    val step = if (last == 0L) screen else (now - last) / 1_000_000f
                     last = now
-                    if (ms >= 0f) {
-                        // A late frame holds the movement back rather than having it jump.
-                        ms += minOf(step, onTime) * pace
-                    } else if (!first && (step < onTime || now - handed > STEADY_WITHIN_NANOS)) {
-                        ms = 0f
-                        lift()
-                    }
+                    // A late frame holds the movement back rather than having it jump.
+                    ms += minOf(step, onTime) * pace
                     if (ms >= if (moving != null) LEAVING_MS else FADE_MS) return finish()
                     if (ms > 0f) {
                         val at = moving?.leaving(ms)
@@ -161,8 +156,7 @@ internal class LaunchScreen(private val activity: ComponentActivity, begins: Boo
         /** About how long Sheaf's own opening takes. */
         const val OWN_MS = 700L
         const val ROWS_MS = 250L
-        const val FADE_MS = 200f
-        const val STEADY_WITHIN_NANOS = 50_000_000L
+        const val FADE_MS = 180f
         const val CAMERA = 12f
     }
 }

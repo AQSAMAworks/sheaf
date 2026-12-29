@@ -64,7 +64,7 @@ class Curtain(lowered: Boolean) {
     }
 
     /** Never for long: whatever became of the curtain, the page is there. */
-    internal suspend fun awaitLift() {
+    suspend fun awaitLift() {
         if (lowered) withTimeoutOrNull(CURTAIN_MS) { snapshotFlow { lowered }.first { !it } }
     }
 }
@@ -82,8 +82,10 @@ fun Modifier.arriving(arrival: Arrival, order: Int): Modifier {
     val ink = remember { Animatable(0f) }
     val curtain = LocalCurtain.current
     LaunchedEffect(Unit) {
+        // While the app itself opens, a page that waits for its last row would look like one that is still loading.
+        val each = if (curtain?.lowered == true) EACH_MS / 2 else EACH_MS
         curtain?.awaitLift()
-        delay(order * EACH_MS)
+        delay(order * each)
         launch { ink.animateTo(1f, tween(160, easing = LinearOutSlowInEasing)) }
         place.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 340f))
     }

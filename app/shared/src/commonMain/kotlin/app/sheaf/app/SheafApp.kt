@@ -176,7 +176,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -430,6 +429,13 @@ private fun Shell(
         }
     }
     val stage = remember { PhoneStage(route.detail) }
+    val curtain = LocalCurtain.current
+    // Rows are put together ahead of a finger that hasn't come yet, but not in the frames of the opening.
+    LaunchedEffect(pane) {
+        curtain?.awaitLift()
+        delay(OPENED_MS)
+        pane.lookAhead()
+    }
     val drawer = rememberDrawerState(if (start.drawerOpen) DrawerValue.Open else DrawerValue.Closed)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -468,12 +474,34 @@ private fun Shell(
         // The wait for the map to be drawn under the note; the fingers may be gone before it ends.
         var pinchBegins by remember { mutableStateOf<Job?>(null) }
 
+        // A page asked for from a phone's drawer comes over the drawer as it is, which is shut once nobody can see it: shut
+        // first, it would show the list on the way to something else. Whoever turns back half-way finds it open.
+        fun closeDrawerUnderPage() {
+            scope.launch {
+                if (layout == ShellLayout.Compact && drawer.isOpen) {
+                    snapshotFlow { stage.cards.covered || route.detail == null }.first { it }
+                    if (stage.cards.covered) drawer.snapTo(DrawerValue.Closed)
+                } else {
+                    drawer.close()
+                }
+            }
+        }
+
+        // Another list is put together while the drawer still stands: begun with it, the way back would jump by as long as that takes.
+        fun closeDrawerOverList() {
+            if (!drawer.isOpen && drawer.targetValue == DrawerValue.Closed) return
+            scope.launch {
+                repeat(2) { withFrameNanos { } }
+                drawer.close()
+            }
+        }
+
         fun openMap() {
             map.arrive(route.view.toView(), from = route.openNote)
             route = route.copy(map = true)
             pane.closeSearch()
             pane.clearSelection()
-            scope.launch { drawer.close() }
+            closeDrawerOverList()
         }
 
         fun closeMap() {
@@ -504,21 +532,12 @@ private fun Shell(
             route = route.show(view, layout.twoPane)
             pane.closeSearch()
             pane.reset(arrives = route.view != before)
-            scope.launch { drawer.close() }
+            closeDrawerOverList()
         }
 
         fun open(id: NoteId) {
             route = route.open(id)
             pane.clearSelection()
-        }
-
-        // The drawer goes as the page over it comes. Building that takes longer than a frame, so the drawer waits for it:
-        // begun at once, it would jump by as much.
-        fun closeDrawerUnderPage() {
-            scope.launch {
-                if (layout == ShellLayout.Compact && drawer.isOpen) withTimeoutOrNull(PAGE_WITHIN_MS) { snapshotFlow { stage.phase }.first { it == PhoneStage.Phase.Moving } }
-                drawer.close()
-            }
         }
 
         fun openSettings(page: SettingsPage? = null) {
@@ -532,8 +551,8 @@ private fun Shell(
             val feedback = makers.feedback ?: return
             scope.launch {
                 feedback.begin(picture, about, kind)
-                drawer.close()
                 route = route.writeFeedback()
+                closeDrawerUnderPage()
             }
         }
 
@@ -629,8 +648,8 @@ private fun Shell(
                 }
                 pane.closeSearch()
                 pane.clearSelection()
-                drawer.close()
                 route = if (view == NoteView.Trash) ShellRoute().open(id) else route.open(id)
+                closeDrawerUnderPage()
             }
         }
 
@@ -695,6 +714,7 @@ private fun Shell(
             if (route.map) return map.search()
             pane.clearSelection()
             pane.searching = true
+            closeDrawerOverList()
         }
 
         val handle by rememberUpdatedState { command: AppCommand ->
@@ -707,8 +727,8 @@ private fun Shell(
                 is AppCommand.OpenNote -> scope.launch {
                     // A reminder can outlast its note.
                     if (notes.summary(command.id).first() != null) {
-                        drawer.close()
                         open(command.id)
+                        closeDrawerUnderPage()
                     }
                 }
                 AppCommand.BackUp -> if (backupFiles != null) backups.backUp()
@@ -731,7 +751,9 @@ private fun Shell(
         }
 
         val overMap = route.map && map.busy && (layout.twoPane || route.detail == null)
-        val backStep = backStep(drawer.isOpen, pane.selecting, pane.searching, route, menuOpen = pane.menuOpen, overMap = overMap, chosenOnMap = map.holdsCard)
+        // Under a page the drawer is not where the app is, though it may not be shut yet.
+        val drawerUp = drawer.isOpen && (layout != ShellLayout.Compact || route.detail == null)
+        val backStep = backStep(drawerUp, pane.selecting, pane.searching, route, menuOpen = pane.menuOpen, overMap = overMap, chosenOnMap = map.holdsCard)
         BackHandler(enabled = backStep != BackStep.None) {
             when (backStep) {
                 BackStep.CloseDrawer -> scope.launch { drawer.close() }
@@ -783,7 +805,7 @@ private fun Shell(
 
         val frames = LocalFrameWatch.current
         val place = when {
-            drawer.isOpen || drawer.targetValue == DrawerValue.Open -> FramePlace.Sidebar
+            drawerUp || (drawer.targetValue == DrawerValue.Open && route.detail == null) -> FramePlace.Sidebar
             route.detail is DetailKey.Note -> FramePlace.Note
             route.detail != null -> FramePlace.Settings
             pane.searching -> FramePlace.Search
@@ -857,7 +879,7 @@ private fun Shell(
         fun escape(event: KeyEvent): Boolean {
             if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) return false
             val editing = detailFocus.editing(route.detail?.key)
-            when (escapeStep(drawer.isOpen, editing, pane.searching, pane.selecting, route, layout, menuOpen = pane.menuOpen, overMap = overMap, chosenOnMap = map.chosen != null)) {
+            when (escapeStep(drawerUp, editing, pane.searching, pane.selecting, route, layout, menuOpen = pane.menuOpen, overMap = overMap, chosenOnMap = map.chosen != null)) {
                 EscapeStep.CloseDrawer -> scope.launch { drawer.close() }
                 EscapeStep.CloseMenu -> pane.closeMenu()
                 EscapeStep.LeaveField -> {
@@ -1134,45 +1156,54 @@ private fun Shell(
                 .focusable(),
         ) {
             when (layout) {
-                ShellLayout.Compact -> PushDrawer(
-                    drawer = drawer,
-                    width = modalDrawerWidth(width),
-                    // On the map a finger that moves sideways moves the map.
-                    gesturesEnabled = (route.detail == null && !route.map) || drawer.isOpen,
-                    onClose = { scope.launch { drawer.close() } },
-                    content = { drawerContent(false) },
-                    overPage = { DrawerEdge(drag, drawer, modalDrawerWidth(width)) { open -> scope.launch { if (open) drawer.open() else drawer.close() } } },
-                ) {
-                    PhoneScreens(stage, list = { listPane(Modifier.fillMaxSize()) }) { entry ->
-                        val id = (entry as? DetailKey.Note)?.let { NoteId(it.id) }
-                        // Two fingers coming together on a note lead out of it to the map, as they do on the list.
-                        val pinch = Modifier.pinchOut(
-                            enabled = mapped && id != null && !stage.leaving,
-                            first = false,
-                            onBegin = {
-                                if (route.map) map.bring(id!!) else map.arrive(from = id)
-                                pane.closeSearch()
-                                pane.clearSelection()
-                                mapUnder = true
-                                pinchBegins = scope.launch {
-                                    repeat(3) { withFrameNanos { } }
-                                    notePinch = 0f
-                                }
+                ShellLayout.Compact -> PhoneScreens(
+                    stage,
+                    // The drawer is part of what a page comes over.
+                    list = {
+                        PushDrawer(
+                            drawer = drawer,
+                            width = modalDrawerWidth(width),
+                            // On the map a finger that moves sideways moves the map.
+                            gesturesEnabled = (route.detail == null && !route.map) || drawer.isOpen,
+                            onClose = { scope.launch { drawer.close() } },
+                            awaitCalm = {
+                                curtain?.awaitLift()
+                                delay(OPENED_MS)
+                                snapshotFlow { pane.scrolling || stage.phase != PhoneStage.Phase.Still }.first { !it }
                             },
-                            onMove = { if (notePinch != null) notePinch = it },
-                            onEnd = { enough ->
-                                pinchBegins?.cancel()
-                                if (enough) route = route.copy(map = true, detail = null)
-                                notePinch = null
-                                scope.launch {
-                                    withFrameNanos { }
-                                    snapshotFlow { stage.phase }.first { it == PhoneStage.Phase.Still }
-                                    mapUnder = false
-                                }
-                            },
-                        )
-                        Box(pinch) { focusedDetail(entry) { detail(entry, true) } }
-                    }
+                            content = { drawerContent(false) },
+                            overPage = { DrawerEdge(drag, drawer, modalDrawerWidth(width)) { open -> scope.launch { if (open) drawer.open() else drawer.close() } } },
+                        ) { listPane(Modifier.fillMaxSize()) }
+                    },
+                ) { entry ->
+                    val id = (entry as? DetailKey.Note)?.let { NoteId(it.id) }
+                    // Two fingers coming together on a note lead out of it to the map, as they do on the list.
+                    val pinch = Modifier.pinchOut(
+                        enabled = mapped && id != null && !stage.leaving,
+                        first = false,
+                        onBegin = {
+                            if (route.map) map.bring(id!!) else map.arrive(from = id)
+                            pane.closeSearch()
+                            pane.clearSelection()
+                            mapUnder = true
+                            pinchBegins = scope.launch {
+                                repeat(3) { withFrameNanos { } }
+                                notePinch = 0f
+                            }
+                        },
+                        onMove = { if (notePinch != null) notePinch = it },
+                        onEnd = { enough ->
+                            pinchBegins?.cancel()
+                            if (enough) route = route.copy(map = true, detail = null)
+                            notePinch = null
+                            scope.launch {
+                                withFrameNanos { }
+                                snapshotFlow { stage.phase }.first { it == PhoneStage.Phase.Still }
+                                mapUnder = false
+                            }
+                        },
+                    )
+                    Box(pinch) { focusedDetail(entry) { detail(entry, true) } }
                 }
                 ShellLayout.Medium -> ModalNavigationDrawer(
                     drawerState = drawer,
@@ -1256,8 +1287,8 @@ private fun Shell(
     }
 }
 
-/** The longest the drawer waits for the page that opens from it. */
-private const val PAGE_WITHIN_MS = 500L
+/** After this the first screen has come to rest, and what it didn't need may take a frame. */
+private const val OPENED_MS = 600L
 
 /** How wide the strip at a phone's start edge is that opens the drawer under dragged notes. */
 private val DrawerEdgeWidth = 96.dp

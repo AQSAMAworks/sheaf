@@ -71,6 +71,7 @@ class SmoothTest {
                 settings.update { it.copy(language = AppLanguage.English, theme = ThemeMode.Light) }
                 val words = (1..60).map { "Line number $it has a few words in it." }
                 val tall = "Tall one starts. " + "It goes on for many lines, so that it is taller than the room over a keyboard. ".repeat(5)
+                notes.createFolder("Papers")
                 notes.importMarkdown("# Long one\n\n" + words.joinToString("\n\n"))
                 notes.importMarkdown("# With much\n\n" + (words.take(6) + tall + words.takeLast(20)).joinToString("\n\n"))
                 notes.importMarkdown("# With a table\n\n" + words.take(6).joinToString("\n\n") + "\n\n| Head | Other |\n| --- | --- |\n| Low cell | More |\n\n" + words.takeLast(20).joinToString("\n\n"))
@@ -184,6 +185,57 @@ class SmoothTest {
         neverEmpty("opening a page") { press(hasText(s.appearance)) }
         neverEmpty("going back") { press(hasContentDescription(s.back)) }
         neverEmpty("closing the settings") { press(hasContentDescription(s.back)) }
+    }
+
+    /** The light of every fourth point of the screen. */
+    private fun SkikoComposeUiTest.look(): List<Int> {
+        val picture = captureToImage().asSkiaBitmap()
+        return buildList {
+            for (y in 0 until picture.height step 4) for (x in 0 until picture.width step 4) picture.getColor(x, y).let { add((it shr 16 and 255) + (it shr 8 and 255) + (it and 255)) }
+        }
+    }
+
+    private fun apart(one: List<Int>, other: List<Int>): Double = one.indices.sumOf { abs(one[it] - other[it]) }.toDouble() / one.size
+
+    @Test
+    fun aPageFromTheDrawerComesOverItAndNeverOverTheListAlone() = app {
+        val list = look()
+        for (what in listOf(s.settings, s.manageFolders, s.newNote)) {
+            press(hasContentDescription(s.openMenu))
+            settleUi()
+            val drawer = look()
+            mainClock.autoAdvance = false
+            // The drawer's own, not one on the page beside it.
+            val button = onAllNodes((hasText(what) or hasContentDescription(what)) and hasClickAction()).fetchSemanticsNodes().filter { it.boundsInRoot.width > 0f }.minBy { it.positionInRoot.x }
+            runOnUiThread { checkNotNull(button.config[SemanticsActions.OnClick].action)() }
+            val frames = List(40) { mainClock.advanceTimeByFrame(); look() }
+            mainClock.autoAdvance = true
+            settleUi()
+            val page = look()
+            // Until the page is over it the drawer is there: every frame is some of the drawer and some of the page.
+            val least = minOf(apart(drawer, list), apart(page, list)) * 0.6
+            frames.forEachIndexed { i, frame -> assertTrue(apart(frame, list) > least, "$what: frame $i is ${apart(frame, list)} from the bare list, of $least") }
+            assertTrue(apart(frames.first(), drawer) < apart(drawer, list) * 0.2, "$what: the drawer went at once")
+            press(hasContentDescription(s.back) or hasContentDescription(s.backToNotes))
+            settleUi()
+            assertTrue(onAllNodes(hasContentDescription(s.openMenu) and hasClickAction()).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty(), "$what: no list after Back")
+        }
+    }
+
+    @Test
+    fun theRowsOfOneListAreGoneWithIt() = app {
+        val before = look()
+        mainClock.autoAdvance = false
+        press(hasText(s.todos) or hasContentDescription(s.todos))
+        val frames = List(5) { mainClock.advanceTimeByFrame(); look() }
+        mainClock.autoAdvance = true
+        settleUi()
+        val after = look()
+        // Where only the first list had ink, on its white sheets.
+        val ink = before.indices.filter { before[it] < 400 && after[it] > 600 }
+        assertTrue(ink.size > 20, "too little to go by: ${ink.size}")
+        val left = ink.count { frames.last()[it] < 600 }
+        assertTrue(left < ink.size / 10, "$left of ${ink.size} points still show the list that was left")
     }
 
     private companion object {

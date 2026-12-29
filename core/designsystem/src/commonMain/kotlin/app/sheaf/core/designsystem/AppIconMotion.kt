@@ -2,6 +2,7 @@
 package app.sheaf.core.designsystem
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -316,7 +317,7 @@ class LeavingIcon internal constructor(
 )
 
 /** How long an icon takes from the splash screen into the app, before [pace]. */
-const val LEAVING_MS = 420f
+const val LEAVING_MS = 340f
 
 /**
  * The icon that lies still on the system's splash screen, [ms] into leaving it. It starts and ends as that one icon, so
@@ -344,15 +345,18 @@ fun AppIcon.leaving(ms: Float): LeavingIcon {
         shiftX = pose.artShiftX / 2f,
         shiftY = pose.artShiftY / 2f,
         alpha = 1f - gone,
-        groundAlpha = 1f - FastOutSlowInEasing.transform((ms / OPEN_MS).coerceIn(0f, 1f)),
+        groundAlpha = 1f - Opens.transform((ms / OPEN_MS).coerceIn(0f, 1f)),
     )
 }
 
 /** When it is drawn up, when it has sprung back, when it starts to go, and when the ground is open. */
-private const val WIND_MS = 110f
-private const val SPRUNG_MS = 350f
-private const val GOES_MS = 230f
-private const val OPEN_MS = 270f
+private const val WIND_MS = 80f
+private const val SPRUNG_MS = 320f
+private const val GOES_MS = 155f
+private const val OPEN_MS = 180f
+
+/** Most of the way in the first third: the app is what someone came for. */
+private val Opens = CubicBezierEasing(0.25f, 0.35f, 0.3f, 1f)
 
 /** How far back into its own entrance an icon goes before it leaves. */
 private const val WOUND = 0.5f

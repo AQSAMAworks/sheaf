@@ -62,6 +62,7 @@ import app.sheaf.core.designsystem.motion.PushEasing
 import app.sheaf.core.designsystem.motion.PushPages
 import app.sheaf.core.designsystem.motion.spring
 import app.sheaf.core.designsystem.motion.tween
+import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.NoteId
 import app.sheaf.feature.notes.LocalNoteCards
 import app.sheaf.feature.notes.NoteCard
@@ -69,7 +70,7 @@ import app.sheaf.feature.notes.NoteCards
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * A phone's screens: the list, and at most one page over it. A note grows out of its row or card and shrinks back into
+ * A phone's screens: the list with its drawer, and at most one page over them. A note grows out of its row or card and shrinks back into
  * it; settings and folders slide in from the side.
  *
  * What makes the movement smooth on any phone is that a frame of it has nothing to work out. The page is composed, laid
@@ -245,7 +246,8 @@ internal fun PhoneScreens(stage: PhoneStage, list: @Composable () -> Unit, page:
     LaunchedEffect(stage.leaving) { if (stage.leaving) focus.clearFocus() }
     // From a tap until the way back begins, the list is out of a screen reader's and the keyboard's way.
     val behind = shown != null && !stage.leaving
-    Box(Modifier.fillMaxSize().onPlaced { stage.place = it }) {
+    // The list and the drawer bring their ground with them; where they step back from the edges, and under a page, it is this one.
+    Box((if (shown != null) Modifier.windowGround() else Modifier).fillMaxSize().onPlaced { stage.place = it }) {
         CompositionLocalProvider(LocalNoteCards provides stage.cards) {
             Box(
                 Modifier
