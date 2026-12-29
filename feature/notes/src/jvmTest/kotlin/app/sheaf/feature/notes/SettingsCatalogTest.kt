@@ -145,7 +145,8 @@ class SettingsCatalogTest {
         assertEquals("App lock on", summary(SettingsPage.Privacy, chosen, e))
         assertEquals("3 on", summary(SettingsPage.Experiments, chosen, e))
         assertEquals("3 مفعّلة", summary(SettingsPage.Experiments, chosen, a))
-        assertEquals("All off", summary(SettingsPage.Experiments, AppSettings(), e))
+        assertEquals("1 on", summary(SettingsPage.Experiments, AppSettings(), e), "the map")
+        assertEquals("All off", summary(SettingsPage.Experiments, AppSettings().trying(Experiment.NoteMap, false), e))
         assertEquals("Version 0.1.0", summary(SettingsPage.About, chosen, e))
         assertNull(summary(SettingsPage.Sync, chosen, e))
     }

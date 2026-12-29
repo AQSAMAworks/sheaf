@@ -191,6 +191,8 @@ internal object SettingsCodec {
         val defaults = AppSettings()
         fun flag(key: String, default: Boolean) = stored[key]?.toBooleanStrictOrNull() ?: default
         val trials = stored["experiments"]?.split(' ')
+        // A trial that has ended is no longer a name this version knows.
+        val experiments = trials?.mapNotNullTo(LinkedHashSet()) { name -> Experiment.entries.firstOrNull { it.name == name } } ?: defaults.experiments
         return AppSettings(
             theme = stored.enum("theme", ThemeMode.entries) ?: defaults.theme,
             language = stored.enum("language", AppLanguage.entries) ?: defaults.language,
@@ -221,7 +223,9 @@ internal object SettingsCodec {
             foldedFolders = stored["foldedFolders"]?.split(' ')?.filter { it.isNotEmpty() }?.mapTo(LinkedHashSet(), ::FolderId) ?: defaults.foldedFolders,
             sidebar = stored["sidebar"]?.let(SidebarLayout::parse) ?: defaults.sidebar,
             // The calendar was on trial in the dock before the dock could be changed; whoever had it there keeps it.
-            dock = stored["dock"]?.let(DockLayout::parse) ?: defaults.dock.let { if ("CalendarInDock" in trials.orEmpty()) it.show(DockItem.Calendar, true) else it },
+            dock = stored["dock"]?.let(DockLayout::parse) ?: defaults.dock.let { if ("CalendarInDock" in trials.orEmpty()) it.show(DockItem.Calendar, true) else it }
+                // Whoever chose their trials before the map was on for everyone goes without it, and without its place.
+                .let { if (Experiment.NoteMap in experiments) it else it.show(DockItem.Map, false) },
             haptics = flag("haptics", defaults.haptics),
             fullRate = flag("fullRate", defaults.fullRate),
             motionPace = stored.enum("motionPace", MotionPace.entries) ?: defaults.motionPace,
@@ -242,9 +246,7 @@ internal object SettingsCodec {
             askFileName = flag("askFileName", defaults.askFileName),
             saveFolder = stored["saveFolder"]?.ifEmpty { null },
             appLock = flag("appLock", defaults.appLock),
-            // A trial that has ended is no longer a name this version knows.
-            experiments = trials?.mapNotNullTo(LinkedHashSet()) { name -> Experiment.entries.firstOrNull { it.name == name } }
-                ?: defaults.experiments,
+            experiments = experiments,
             sync = SyncSettings(
                 provider = stored.enum("syncProvider", SyncProvider.entries) ?: defaults.sync.provider,
                 automatic = flag("syncAutomatic", defaults.sync.automatic),

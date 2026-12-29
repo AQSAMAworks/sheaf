@@ -554,7 +554,7 @@ internal fun pageSummary(
         SaveTo.Ask -> s.saveToAsk
     }
     SettingsPage.Privacy -> if (settings.appLock) s.lockOn else s.lockOff
-    SettingsPage.Experiments -> s.experimentsOn(settings.experiments.size + if (settings.dock.show(DockItem.Map, false) != DockLayout.Default) 1 else 0)
+    SettingsPage.Experiments -> s.experimentsOn(settings.experiments.size + if (settings.dock.show(DockItem.Map, false) != DockLayout.Default.show(DockItem.Map, false)) 1 else 0)
     // Mostly measured, not set; the page says it.
     SettingsPage.Developer -> null
     SettingsPage.Feedback -> s.writeFeedbackHint

@@ -53,7 +53,7 @@ jobs:
   build:
     name: Build
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
-    timeout-minutes: 30
+    timeout-minutes: 50 # A release compiles everything anew.
     outputs:
       commit: ${{ steps.what.outputs.commit }}
       version: ${{ steps.build.outputs.version || steps.what.outputs.version }}
@@ -66,10 +66,11 @@ jobs:
       reuse: ${{ steps.reuse.outputs.run }}
       skip: ${{ steps.what.outputs.skip }}
     steps:
-      # CI's disk, still warm from its last build. Nothing is written back, so CI never sees what is built here.
+      # CI's disk, still warm from its last build. Nothing is written back, so CI never sees what is built here. A release
+      # does without: what people install is made from its commit alone, and not from what earlier runs left lying there.
       - name: Mount the warm workspace
         id: disk
-        if: ${{ startsWith(vars.CI_RUNNER || 'blacksmith', 'blacksmith') }}
+        if: ${{ env.PUBLISH != 'true' && startsWith(vars.CI_RUNNER || 'blacksmith', 'blacksmith') }}
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
           key: ${{ github.repository }}-workspace-v1

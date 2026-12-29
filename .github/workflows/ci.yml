@@ -33,7 +33,8 @@ jobs:
     steps:
       - name: Mount the warm workspace
         id: disk
-        if: ${{ !inputs.force && startsWith(vars.CI_RUNNER || 'blacksmith', 'blacksmith') }}
+        # Someone else's pull request starts from nothing and leaves nothing: what it builds is not ours to keep.
+        if: ${{ !inputs.force && !github.event.pull_request.head.repo.fork && startsWith(vars.CI_RUNNER || 'blacksmith', 'blacksmith') }}
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
           key: ${{ github.repository }}-workspace-v1

@@ -49,7 +49,7 @@ they report changes and redraw from the engine. The README has the full picture.
   `NoteRepository.nameFile`, whose number is used up by `countFile` only once the file is there.
 - The phone's dock is `AppSettings.dock` (`DockLayout`): its places, their order and at most five; Notes always stays. A new
   place is an entry of `DockItem` with its words, icon and card in `PhoneChrome.kt`.
-- The map of the notes (`Experiment.NoteMap`, `:feature:notes` `map/`): `NoteMap` is what lies on it, `MapLayout` where (tested with
+- The map of the notes (`Experiment.NoteMap`, the one experiment that is on by default, `:feature:notes` `map/`): `NoteMap` is what lies on it, `MapLayout` where (tested with
   numbers; a note that has a place keeps it), `NoteMapState` how it is looked at, and `MapPicture` draws all of it in one node, so
   no sheet is a composable but the one a page comes out of. What it knows of links and what it suggests comes from `map.rs`. A
   locked note shows its name there and nothing else. Its `islands` are the folders and one land for the notes in none; the

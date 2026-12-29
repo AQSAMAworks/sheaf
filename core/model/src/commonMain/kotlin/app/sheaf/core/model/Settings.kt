@@ -88,7 +88,7 @@ data class AppSettings(
     /** Ask for the device's unlock when the app opens. */
     val appLock: Boolean = false,
     /** Changes on trial, chosen in Settings; see `docs/design/craft.md`. */
-    val experiments: Set<Experiment> = emptySet(),
+    val experiments: Set<Experiment> = setOf(Experiment.NoteMap),
     val sync: SyncSettings = SyncSettings(),
     /** The app's icon on the home screen, or on the desktop window. */
     val appIcon: AppIcon = AppIcon.Sheaf,
@@ -195,7 +195,7 @@ data class BackupPlan(
     val on: Boolean get() = every != BackupRhythm.Off || afterChanges > 0
 }
 
-/** A change being tried beside the present design. Each is one whole idea, off until someone turns it on. */
+/** A change being tried beside the present design. Each is one whole idea, off until someone turns it on; [NoteMap] is on until someone turns it off. */
 enum class Experiment {
     /** A note without a colour takes one from its first picture. */
     ColorFromPicture,

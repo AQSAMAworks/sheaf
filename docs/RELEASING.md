@@ -76,8 +76,7 @@ an older version isn't possible on Android: fix it, and release again.
 The app downloads an update on Wi-Fi, checks its size and SHA-256, and Android checks that the key is the same. From
 Android 12 on it can install without a question, while the app is out of sight.
 
-This needs the repository to be public: until then the files can't be read without signing in, the app finds nothing,
-and builds go to friends by the links on a run's page.
+This needs the repository to stay public: the app reads the files without signing in.
 
 ## The release key
 
@@ -119,6 +118,8 @@ and what a published release was built from after 14 days, its mapping after 90.
 - The workspace, with its build folders, caches and toolchains, lives on a Blacksmith sticky disk. A run starts where
   the last one stopped and compiles what changed. Nothing depends on the disk: without it everything is made anew, which
   `test --force` does on purpose. Blacksmith drops a disk nobody used for a week.
+- A published release and a fork's pull request never touch the disk: no code from outside can reach what people install
+  by way of it. Runs for people outside the organization also wait for *Approve and run*; read the workflows they change first.
 - A run that passes leaves a note named after a fingerprint of the files, without the documentation. Another run on the
   same files, such as the merge of an up-to-date pull request, finds it and stops. Forks cannot leave one.
 - To start over with an empty disk, change `-workspace-v1` to `-workspace-v2` in the workflows.
