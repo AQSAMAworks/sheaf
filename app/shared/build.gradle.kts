@@ -59,9 +59,10 @@ val shotFilter = providers.systemProperty("sheaf.shots").orElse("")
 // `-Dsheaf.speed=<notes>` times the app on a library that size (Speed.kt).
 val speedNotes = providers.systemProperty("sheaf.speed").orElse("")
 // `-Dsheaf.frames=<lines>` times each frame of what moves, over a note that long (Frames.kt); `-Dsheaf.frames.only=<text>` some of it,
-// and `-Dsheaf.frames.names=true` says which composables ran.
+// `-Dsheaf.frames.names=true` says which composables ran, and `-Dsheaf.frames.drawn=true` draws every pixel.
 val frameLines = providers.systemProperty("sheaf.frames").orElse("")
 val framesOnly = providers.systemProperty("sheaf.frames.only").orElse("")
+val framesDrawn = providers.systemProperty("sheaf.frames.drawn").orElse("")
 val frameNames = providers.systemProperty("sheaf.frames.names").orElse("")
 val skipScreenshots = providers.gradleProperty("sheaf.skipScreenshots").map { it.toBoolean() }.orElse(false)
 tasks.withType<Test>().configureEach {
@@ -72,6 +73,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("sheaf.frames", frameLines.get())
     systemProperty("sheaf.frames.only", framesOnly.get())
     systemProperty("sheaf.frames.names", frameNames.get())
+    systemProperty("sheaf.frames.drawn", framesDrawn.get())
     if (speedNotes.get().isNotEmpty() || frameLines.get().isNotEmpty()) testLogging.showStandardStreams = true
     if (skipScreenshots.get()) {
         exclude("**/*Screenshots*.class")

@@ -55,11 +55,13 @@ import kotlin.test.Test
  * For each movement it says the work of its average, slow (one in fifty) and worst frame in milliseconds, how many
  * composables ran in a frame, and for how many of a hundred frames the app asked at all: a page on which nothing happens
  * should ask for none. The times are the main thread's; what a phone's graphics chip does isn't among them, as nearly
- * every pixel is cut away before it is drawn. At 120 frames a second there are 8.3 ms for a frame, and a phone is several
+ * every pixel is cut away before it is drawn; with `-Dsheaf.frames.drawn=true` all are drawn, by the processor, which is
+ * slow but says how much there is to draw in one build and in another. At 120 frames a second there are 8.3 ms for a frame, and a phone is several
  * times slower than a computer: compare two builds on one machine.
  */
 @OptIn(ExperimentalTestApi::class, InternalComposeTracingApi::class, InternalComposeUiApi::class)
 class Frames {
+    private val drawn = System.getProperty("sheaf.frames.drawn").toBoolean()
     private val lines = LinkedHashMap<String, MutableList<DoubleArray>>()
 
     @Test
@@ -76,6 +78,7 @@ class Frames {
             "todos" to { places(store) },
             "settings" to { settings(store) },
             "map" to { map(store) },
+            "glass" to { overLibrary(store, it) { copy(defaultView = LibraryLayout.List).trying(Experiment.LiquidGlass, true) } },
         )
         repeat(ROUNDS) {
             round = it
@@ -200,7 +203,7 @@ class Frames {
                 val settings = SettingsRepository(store, scope, Dispatchers.IO)
                 notes.preload(settings.settings.value.sort)
                 setContent {
-                    Box(Modifier.drawWithContent { clipRect(right = 1f, bottom = 1f) { this@drawWithContent.drawContent() } }) {
+                    Box(if (drawn) Modifier else Modifier.drawWithContent { clipRect(right = 1f, bottom = 1f) { this@drawWithContent.drawContent() } }) {
                         SheafRoot(notes = notes, settings = settings, start = start)
                     }
                 }

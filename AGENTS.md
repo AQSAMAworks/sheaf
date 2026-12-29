@@ -104,7 +104,9 @@ they report changes and redraw from the engine. The README has the full picture.
   until the owner approves otherwise in words: they don't like it yet. Make what floats over a page with `GlassSurface` or
   `Modifier.glass`, bottom sheets with `SheafSheet` and menus with `SheafMenu`, which are plain surfaces while it is off,
   and lay a screen on `Modifier.windowGround()`. The page under the glass is recorded with `glassScene`; never put glass
-  inside the scene it looks through to, on other glass, or on a note.
+  inside the scene it looks through to, on other glass, or on a note. The glass is Sheaf's own: `GlassScene` puts the page
+  out of focus once for every pane over it, one shader (`GlassShaders`) draws a pane in one pass, and `GlassTone` is that
+  shader's sums in Kotlin, for what must stay readable. `GlassPixelsTest` holds the two together: change both or neither.
   Icons are Material icons (`material-icons-extended`, Apache-2.0). The font is the system's until someone chooses one
   of those in `BundledFonts.kt`; the files are unchanged from their makers, so keep them so (OFL), licences beside them. Sheaf matches the
   feature depth of a mature notes app, but never copy another app's look, icons, fonts, names or artwork.

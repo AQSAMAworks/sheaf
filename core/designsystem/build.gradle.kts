@@ -41,11 +41,14 @@ kotlin {
             implementation(libs.compose.components.resources)
             implementation(libs.kotlinx.datetime)
             implementation(libs.materialkolor)
-            implementation(libs.backdrop)
             implementation(libs.compose.ui.tooling.preview)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+        }
+        jvmTest.dependencies {
+            implementation(libs.compose.ui.test)
+            implementation(compose.desktop.currentOs)
         }
     }
 }
