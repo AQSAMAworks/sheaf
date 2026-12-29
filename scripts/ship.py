@@ -419,7 +419,8 @@ def page(place, apks, words, generated, commit, code, notes=""):
     `apks` are names of files under `place`, and `words` what is new by language.
     """
     main = next((n for kind in ("-android-arm64.apk", "-arm64-v8a.apk", ".apk") for n in apks if n.endswith(kind)), None)
-    others = [f"[{n}]({place}/{n})" for n in apks if n != main]
+    alike = len(os.path.commonprefix(apks))
+    others = [f"[{n[alike:].removesuffix('.apk')}]({place}/{n})" for n in apks if n != main]
     said = {language: re.sub(r"^[•*] ", "- ", text, flags=re.MULTILINE) for language, text in words.items() if text}
     return "\n\n".join(part for part in [
         main and f"### [Download for Android]({place}/{main})",

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.app
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.BlockKind
@@ -59,7 +61,10 @@ internal abstract class ReadmeScreenshots(private val arabic: Boolean, private v
         phone("list", ShellStart())
         phone("note", ShellStart(ShellRoute().open(library.trip)))
         phone("media", ShellStart(ShellRoute().open(library.trip))) {
-            onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(11)
+            val page = onAllNodes(hasScrollToIndexAction()).onLast()
+            // From the end back up a little, to the whole of the recording.
+            page.performScrollToIndex(12)
+            page.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -330f) }
             rest()
         }
         phone("work", ShellStart(ShellRoute().open(library.launch)))

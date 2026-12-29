@@ -184,7 +184,7 @@ class Publishing(unittest.TestCase):
         text = ship.page(self.PLACE, ["App-0.2.0-android-arm64.apk", "App-0.2.0-android-universal.apk"],
                          {"en": "• Faster\n• A map", "ar": "• أسرع"}, "## What's Changed\n* Faster (#2)", COMMIT, "261228360")
         self.assertTrue(text.startswith(f"### [Download for Android]({self.PLACE}/App-0.2.0-android-arm64.apk)\n"))
-        order = [text.index(part) for part in ("App-0.2.0-android-universal.apk)", "- Faster\n- A map", '<div dir="rtl">', "- أسرع",
+        order = [text.index(part) for part in ("[universal](", "- Faster\n- A map", '<div dir="rtl">', "- أسرع",
                                                "<details>", "Faster (#2)", "</details>", COMMIT, "<!-- version-code: 261228360 -->")]
         self.assertEqual(sorted(order), order)
 
