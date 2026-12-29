@@ -4,6 +4,9 @@ package app.sheaf.app
 import app.sheaf.core.data.AutoBackupPlace
 import app.sheaf.core.data.BackupFiles
 import app.sheaf.core.designsystem.frames.AppFigures
+import app.sheaf.core.designsystem.frames.FramePlace
+import app.sheaf.core.service.FeedbackPictures
+import app.sheaf.core.service.Makers
 
 /** The parts of the settings that come from the platform. */
 class SettingsSlots(
@@ -19,4 +22,11 @@ class SettingsSlots(
     val backUpNow: (suspend () -> Unit)? = null,
     /** What the platform can say of the app itself, for the Developer page. */
     val figures: AppFigures = AppFigures(),
+    /** What this copy has to do with the people who make it. */
+    val makers: Makers = Makers(),
+    val pictures: FeedbackPictures = FeedbackPictures(),
+    /** Someone new is welcomed. Off, the app opens on its list, as in the tests and the captures. */
+    val welcome: Boolean = false,
+    /** Hears where in the app someone is, and whether that is nobody else's to see (a locked note). */
+    val onPlace: (place: FramePlace, secret: Boolean) -> Unit = { _, _ -> },
 )

@@ -8,8 +8,9 @@ plugins {
 }
 
 /**
- * Writes the ids Google gave this build of Sheaf (docs/google-drive.md) into a Kotlin file. They come from Gradle
- * properties or the environment, never from the repository; without them the app says Google Drive isn't set up.
+ * Writes the ids Google gave the desktop app (docs/google-drive.md) into a Kotlin file. They come from Gradle properties
+ * or the environment, never from the repository; without them the app says Google Drive isn't set up. Android's id
+ * depends on which of its apps is built, so it is in `services.properties`.
  */
 abstract class DriveClientsTask : DefaultTask() {
     @get:Input
@@ -35,7 +36,6 @@ fun fromBuild(property: String, variable: String) =
 
 val driveClients = tasks.register<DriveClientsTask>("driveClients") {
     description = "Writes this build's Google client ids into the source."
-    ids.put("ANDROID_ID", fromBuild("sheaf.google.androidClientId", "SHEAF_GOOGLE_ANDROID_CLIENT_ID"))
     ids.put("DESKTOP_ID", fromBuild("sheaf.google.desktopClientId", "SHEAF_GOOGLE_DESKTOP_CLIENT_ID"))
     ids.put("DESKTOP_SECRET", fromBuild("sheaf.google.desktopClientSecret", "SHEAF_GOOGLE_DESKTOP_CLIENT_SECRET"))
     output.set(layout.buildDirectory.dir("generated/driveClients"))

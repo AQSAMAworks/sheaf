@@ -46,6 +46,8 @@ internal fun SheafStrings.explain(problem: SyncProblem, host: String? = null): P
     SyncProblem.MovedElsewhere -> ProblemText(syncMovedTitle, if (host != null) syncMoved(host) else syncNotWebDav)
     SyncProblem.SignInUnsupported -> ProblemText(syncSignInUnsupportedTitle, syncSignInUnsupported)
     SyncProblem.FolderMissing -> ProblemText(syncFolderMissingTitle, syncFolderMissing)
+    SyncProblem.KeyNeeded -> ProblemText(syncKeyNeededTitle, syncKeyNeeded)
+    SyncProblem.WrongKey -> ProblemText(syncWrongKeyTitle, syncWrongKey)
     SyncProblem.ThisDevice -> ProblemText(syncThisDeviceTitle, syncThisDevice)
 }
 

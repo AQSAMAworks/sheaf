@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.core.sync
 
+import kotlinx.coroutines.delay
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -12,9 +13,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlin.random.Random
 
 /**
  * The hidden folder Google Drive gives each app (`appDataFolder`). It has no folders inside, so a file's name there is
@@ -26,7 +29,12 @@ internal class DriveStorage(
     private val auth: DriveAuth,
     private val refreshToken: String,
     private val hosts: DriveHosts = DriveHosts(),
+    /** How long to wait, in milliseconds, the first time Drive says it was asked too much. */
+    private val patience: Long = 1_000,
 ) : RemoteStorage {
+    // A note is small and Drive takes a while over each, so what a first sync waits for is mostly the answers.
+    override val atOnce get() = 8
+
     /** Older copies of a path, by path, to go when it does. */
     @Volatile private var copies: Map<String, List<String>> = emptyMap()
 
@@ -63,8 +71,8 @@ internal class DriveStorage(
     }
 
     /**
-     * Uploads in one session: first what it is, then the bytes, to an address Drive gives. Returns the
-     * file's tag; null when [id] has gone.
+     * Uploads a small file in one request, and a big one in a session: first what it is, then the bytes, to an address
+     * Drive gives. Returns the file's tag; null when [id] has gone.
      */
     private suspend fun write(id: String?, name: String?, bytes: ByteArray): String? {
         val about = buildJsonObject {
@@ -74,8 +82,15 @@ internal class DriveStorage(
             }
         }
         val url = hosts.api.newBuilder().addPathSegments("upload/drive/v3/files").apply { if (id != null) addPathSegment(id) }
-            .addQueryParameter("uploadType", "resumable").addQueryParameter("fields", "id,md5Checksum").build()
-        val session = send { url(url).method(if (id == null) "POST" else "PATCH", about.toString().toRequestBody(JsonType)) }
+            .addQueryParameter("uploadType", if (bytes.size <= MAX_WHOLE) "multipart" else "resumable").addQueryParameter("fields", "id,md5Checksum").build()
+        val method = if (id == null) "POST" else "PATCH"
+        val head = about.toString().toRequestBody(JsonType)
+        if (bytes.size <= MAX_WHOLE) {
+            val whole = MultipartBody.Builder().setType(Related).addPart(head).addPart(bytes.toRequestBody(Binary)).build()
+            val reply = send { url(url).method(method, whole) }
+            return if (id != null && reply.code == 404) null else read(Entry.serializer(), reply.orThrow()).md5
+        }
+        val session = send { url(url).method(method, head) }
         if (id != null && session.code == 404) return null
         val target = session.orThrow().header("Location")?.let(url::resolve)
         // The notes go only where the question went.
@@ -99,8 +114,23 @@ internal class DriveStorage(
     private fun files(id: String? = null): HttpUrl =
         hosts.api.newBuilder().addPathSegments("drive/v3/files").apply { if (id != null) addPathSegment(id) }.build()
 
-    /** Sends with a token, and once more with a new one if it had run out. */
+    /** Sends, and when Drive says it was asked too much, again after a while, each time a longer one. */
     private suspend fun send(limit: Int = 1024 * 1024, build: Request.Builder.() -> Request.Builder): Reply {
+        var wait = patience
+        repeat(MAX_WAITS) {
+            val reply = sendOnce(limit, build)
+            if (!reply.asksToWait()) return reply
+            // Not all at the same moment again.
+            delay(wait + Random.nextLong(wait / 2 + 1))
+            wait *= 2
+        }
+        return sendOnce(limit, build)
+    }
+
+    private fun Reply.asksToWait() = code == 429 || code == 503 || (code == 403 && reasons().any { it in TooFast })
+
+    /** Sends with a token, and once more with a new one if it had run out. */
+    private suspend fun sendOnce(limit: Int, build: Request.Builder.() -> Request.Builder): Reply {
         val token = auth.token(refreshToken)
         val reply = http.send(Request.Builder().header("Authorization", "Bearer $token").run(build).build(), limit)
         if (reply.code != 401) return reply
@@ -108,10 +138,13 @@ internal class DriveStorage(
         return http.send(Request.Builder().header("Authorization", "Bearer $fresh").run(build).build(), limit)
     }
 
+    /** Drive says why in words: a full Drive and too many requests are both 403. */
+    private fun Reply.reasons(): List<String> =
+        runCatching { json.decodeFromString(Failure.serializer(), text).error.errors.map { it.reason } }.getOrDefault(emptyList())
+
     private fun Reply.orThrow(): Reply {
         if (ok) return this
-        // Drive says why in words: a full Drive and too many requests are both 403.
-        val reasons = runCatching { json.decodeFromString(Failure.serializer(), text).error.errors.map { it.reason } }.getOrDefault(emptyList())
+        val reasons = reasons()
         throw SyncException(
             when {
                 code == 401 -> SyncProblem.SignInNeeded
@@ -159,8 +192,14 @@ internal class DriveStorage(
         const val PREFIX = "$REMOTE_FOLDER/$REMOTE_VERSION/"
         const val MAX_PAGE = 8 * 1024 * 1024
         const val MAX_FILES = 200_000
+
+        /** The most Google wants in one request. */
+        const val MAX_WHOLE = 5 * 1024 * 1024
+        const val MAX_WAITS = 3
+        val TooFast = setOf("rateLimitExceeded", "userRateLimitExceeded")
         val json = Json { ignoreUnknownKeys = true }
         val JsonType = "application/json; charset=utf-8".toMediaType()
         val Binary = "application/octet-stream".toMediaType()
+        val Related = "multipart/related".toMediaType()
     }
 }

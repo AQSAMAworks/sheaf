@@ -98,6 +98,28 @@ interface SyncStrings {
     val syncSignInUnsupported: String
     val syncFolderMissingTitle: String
     val syncFolderMissing: String
+    val syncProtect: String
+    val syncProtectOn: String
+    val syncProtectOff: String
+    val syncProtectTitle: String
+    val syncProtectBody: String
+    val syncProtectLost: String
+    val syncUnlockTitle: String
+    val syncUnlockBody: String
+    val syncNewPasswordBody: String
+    val syncProtectPassword: String
+    val syncProtectAgain: String
+    val syncProtectDiffers: String
+    val syncProtectShort: String
+    val syncProtectSuggest: String
+    val syncProtectDo: String
+    val syncUnlock: String
+    val syncProtectChange: String
+    val syncProtecting: String
+    val syncKeyNeededTitle: String
+    val syncKeyNeeded: String
+    val syncWrongKeyTitle: String
+    val syncWrongKey: String
     val syncThisDeviceTitle: String
     val syncThisDevice: String
 }
@@ -192,6 +214,28 @@ internal object EnglishSyncStrings : SyncStrings {
     override val syncSignInUnsupported = "The server or this device needs a way to sign in that Sheaf doesn’t have."
     override val syncFolderMissingTitle = "The folder isn’t there"
     override val syncFolderMissing = "It may have been moved or renamed, or its drive isn’t connected. Bring it back, or choose the folder again."
+    override val syncProtect = "End-to-end encryption"
+    override val syncProtectOn = "On. Only your devices can read what is there"
+    override val syncProtectOff = "Off. Whoever runs the other place could read your notes"
+    override val syncProtectTitle = "Lock your notes before they leave"
+    override val syncProtectBody = "Notes and pictures are encrypted on this device with a password only you know. The other place keeps them without being able to read them. Your other devices will ask for the password once."
+    override val syncProtectLost = "Nobody can give you this password back. Write it down somewhere safe: with a lost device and a forgotten password, the notes there can’t be opened."
+    override val syncUnlockTitle = "These notes are encrypted"
+    override val syncUnlockBody = "Type the password you chose on your other device. This device remembers it from then on."
+    override val syncNewPasswordBody = "Your devices go on as they are. Only a new one will need the new password."
+    override val syncProtectPassword = "Encryption password"
+    override val syncProtectAgain = "The same password again"
+    override val syncProtectDiffers = "The two aren’t the same"
+    override val syncProtectShort = "At least 10 characters"
+    override val syncProtectSuggest = "Make one for me"
+    override val syncProtectDo = "Encrypt"
+    override val syncUnlock = "Unlock"
+    override val syncProtectChange = "Change password"
+    override val syncProtecting = "Working…"
+    override val syncKeyNeededTitle = "This place is encrypted"
+    override val syncKeyNeeded = "Type its password and this device goes on syncing."
+    override val syncWrongKeyTitle = "That password doesn’t open it"
+    override val syncWrongKey = "Check the letters and try again. It is the encryption password, not the one for the server."
     override val syncThisDeviceTitle = "Something went wrong on this device"
     override val syncThisDevice = "Sheaf couldn’t read or store its own files. Check that there is free space here."
 }
@@ -296,6 +340,28 @@ internal object ArabicSyncStrings : SyncStrings {
     override val syncSignInUnsupported = "يحتاج الخادم أو هذا الجهاز إلى طريقة لتسجيل الدخول لا يدعمها Sheaf."
     override val syncFolderMissingTitle = "المجلد غير موجود"
     override val syncFolderMissing = "ربما نُقل أو تغيّر اسمه، أو أن قرصه غير موصول. أعده إلى مكانه أو اختر المجلد من جديد."
+    override val syncProtect = "التشفير بين أجهزتك"
+    override val syncProtectOn = "مفعّل. لا يقرأ ما هناك إلا أجهزتك"
+    override val syncProtectOff = "متوقف. قد يستطيع من يدير المكان الآخر قراءة ملاحظاتك"
+    override val syncProtectTitle = "أقفل ملاحظاتك قبل أن تغادر"
+    override val syncProtectBody = "تُشفَّر الملاحظات والصور على هذا الجهاز بكلمة مرور لا يعرفها غيرك، ويحفظها المكان الآخر من دون أن يقدر على قراءتها. ستطلب أجهزتك الأخرى كلمة المرور مرة واحدة."
+    override val syncProtectLost = "لا يستطيع أحد أن يعيد إليك كلمة المرور هذه. اكتبها في مكان آمن: إن ضاع الجهاز ونُسيت كلمة المرور فلن تُفتح الملاحظات المحفوظة هناك."
+    override val syncUnlockTitle = "هذه الملاحظات مشفّرة"
+    override val syncUnlockBody = "اكتب كلمة المرور التي اخترتها على جهازك الآخر. يتذكرها هذا الجهاز بعد ذلك."
+    override val syncNewPasswordBody = "تستمر أجهزتك كما هي، ولن يحتاج إلى كلمة المرور الجديدة إلا جهاز جديد."
+    override val syncProtectPassword = "كلمة مرور التشفير"
+    override val syncProtectAgain = "كلمة المرور نفسها مرة أخرى"
+    override val syncProtectDiffers = "الكلمتان غير متطابقتين"
+    override val syncProtectShort = "10 أحرف على الأقل"
+    override val syncProtectSuggest = "اقترح لي واحدة"
+    override val syncProtectDo = "تشفير"
+    override val syncUnlock = "فتح"
+    override val syncProtectChange = "تغيير كلمة المرور"
+    override val syncProtecting = "جارٍ العمل…"
+    override val syncKeyNeededTitle = "هذا المكان مشفّر"
+    override val syncKeyNeeded = "اكتب كلمة مروره لتستمر المزامنة على هذا الجهاز."
+    override val syncWrongKeyTitle = "كلمة المرور لا تفتحه"
+    override val syncWrongKey = "راجع الأحرف وحاول مرة أخرى. المطلوب كلمة مرور التشفير، لا كلمة مرور الخادم."
     override val syncThisDeviceTitle = "حدثت مشكلة في هذا الجهاز"
     override val syncThisDevice = "تعذر على Sheaf قراءة ملفاته أو حفظها. تأكد من وجود مساحة فارغة هنا."
 }

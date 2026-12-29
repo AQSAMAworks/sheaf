@@ -115,7 +115,7 @@ fun BackUpSheet(
 @Composable
 fun RestoreSheet(summary: BackupSummary, progress: Float?, onRestore: () -> Unit, onDismiss: () -> Unit) {
     val strings = SheafTheme.strings
-    BackupSheet(if (summary.markdownOnly) strings.restoreMarkdown else strings.restoreBackup, strings.restoringBackup, progress, onDismiss) {
+    BackupSheet(if (summary.fromKeep) strings.importKeep else if (summary.markdownOnly) strings.restoreMarkdown else strings.restoreBackup, strings.restoringBackup, progress, onDismiss) {
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

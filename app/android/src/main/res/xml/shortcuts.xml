@@ -10,7 +10,7 @@
         <intent
             android:action="app.sheaf.action.NEW_NOTE"
             android:targetClass="app.sheaf.android.MainActivity"
-            android:targetPackage="io.github.aqsama.sheaf" />
+            android:targetPackage="io.github.aqsamaworks.sheaf" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -21,7 +21,7 @@
         <intent
             android:action="app.sheaf.action.NEW_CHECKLIST"
             android:targetClass="app.sheaf.android.MainActivity"
-            android:targetPackage="io.github.aqsama.sheaf" />
+            android:targetPackage="io.github.aqsamaworks.sheaf" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -32,6 +32,6 @@
         <intent
             android:action="app.sheaf.action.SEARCH"
             android:targetClass="app.sheaf.android.MainActivity"
-            android:targetPackage="io.github.aqsama.sheaf" />
+            android:targetPackage="io.github.aqsamaworks.sheaf" />
     </shortcut>
 </shortcuts>

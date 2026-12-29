@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.TextFieldValue
 import app.sheaf.core.data.FileName
+import app.sheaf.core.designsystem.LocalUsage
 import app.sheaf.core.designsystem.motion.animateColorAsState
 import app.sheaf.core.designsystem.motion.animateDpAsState
 import app.sheaf.core.designsystem.motion.animateFloatAsState
@@ -60,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.SheafSheet
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.model.Feature
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.sheaf.core.designsystem.motion.squish
@@ -87,6 +89,7 @@ internal fun ExportSheet(
     onShareText: (() -> Unit)? = null,
 ) {
     val strings = SheafTheme.strings
+    val usage = LocalUsage.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var format by remember { mutableStateOf(lastFormat) }
@@ -109,6 +112,7 @@ internal fun ExportSheet(
                 val made = export(format)
                 val file = name.text.trim().let { if (it.isEmpty()) suggested?.name ?: made.title else it }.let(made::named)
                 val used = suggested?.takeIf { it.name == file.title }
+                usage.did(if (format == ExportFormat.Pdf) Feature.ExportPdf else Feature.ExportPicture)
                 if (share) {
                     delivery.share(file)
                     used?.let { onNamed(it) }

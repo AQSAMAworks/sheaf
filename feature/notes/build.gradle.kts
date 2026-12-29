@@ -31,6 +31,7 @@ kotlin {
         commonMain.dependencies {
             api(projects.core.data)
             api(projects.core.sync)
+            api(projects.core.service)
             implementation(projects.core.designsystem)
             implementation(libs.lifecycle.viewmodel.compose)
             implementation(libs.coil.compose)

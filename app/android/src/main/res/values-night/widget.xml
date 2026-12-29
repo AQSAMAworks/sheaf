@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget at night. -->
+<resources>
+    <color name="widget_ground">#FF1B211E</color>
+    <color name="widget_ink">#FFDEE4DF</color>
+    <color name="widget_ink_soft">#FFBFC9C3</color>
+    <color name="widget_accent">#FF1F4E40</color>
+    <color name="widget_on_accent">#FFBCECD8</color>
+</resources>

@@ -25,6 +25,8 @@ internal class DeviceBackups(
     context: Context,
     private val askForPlace: suspend (String) -> Uri?,
     private val askForFile: suspend () -> Uri?,
+    /** What the folder for Google Keep's archive is called. */
+    private val archive: () -> String,
 ) : BackupFiles {
     private val resolver = context.contentResolver
     private val cache = context.cacheDir
@@ -59,7 +61,7 @@ internal class DeviceBackups(
                 }
             }
         }
-        return notes.openBackup(copy) { copy.delete() }
+        return notes.openBackup(copy, archive()) { copy.delete() }
     }
 
     companion object {

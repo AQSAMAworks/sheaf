@@ -26,5 +26,8 @@ sealed interface AppCommand {
 
     data object ToggleLayout : AppCommand
 
+    /** A message to the makers, with [picture] of the screen (a JPEG) where one may be taken. */
+    class Feedback(val picture: ByteArray? = null) : AppCommand
+
     data class OpenNote(val id: NoteId) : AppCommand
 }

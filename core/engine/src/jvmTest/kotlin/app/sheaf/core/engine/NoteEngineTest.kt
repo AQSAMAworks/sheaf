@@ -166,3 +166,14 @@ class NoteEngineTest {
         }
     }
 }
+
+/** A mistake in the core ends one call, not the app, and says only where it was. */
+class CoreFaultTest {
+    @kotlin.test.Test
+    fun aFaultComesBackAsAnException() {
+        val e = kotlin.test.assertFailsWith<EngineException> { noteEngine().breakOnPurpose() }
+        kotlin.test.assertTrue(e.fault!!.startsWith("crates/sheaf-core/src/fault.rs:"), e.fault)
+        kotlin.test.assertNull(e.cause)
+        noteEngine().newNote().use { }
+    }
+}

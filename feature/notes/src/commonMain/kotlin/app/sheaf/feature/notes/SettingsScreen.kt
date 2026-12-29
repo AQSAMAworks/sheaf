@@ -97,6 +97,10 @@ import app.sheaf.core.designsystem.motion.squish
 import app.sheaf.core.designsystem.frames.AppFigures
 import app.sheaf.core.designsystem.frames.LocalFrameWatch
 import androidx.compose.material.icons.outlined.DeveloperMode
+import androidx.compose.material.icons.outlined.RateReview
+import androidx.compose.runtime.collectAsState
+import app.sheaf.core.service.FeedbackKind
+import app.sheaf.core.service.Makers
 
 /**
  * Settings: a hub with a search over every setting and a row for each page with its present state, and the pages
@@ -112,6 +116,9 @@ import androidx.compose.material.icons.outlined.DeveloperMode
  * export. [pickSaveFolder] asks for a folder to save into and [folderName] says one's name. [syncPage] is the page for
  * syncing, with [syncSummary] on its row; without it the row is hidden. [onBackUp] and [onRestore] start making a backup
  * and taking one back; without them neither is offered. [library] is what the hub's first card says of the notes.
+ *
+ * [makers] is what this copy has to do with the people who make it. [onWrite] opens the page to write to them on, about a
+ * part of the app, and [onThread] what was written before. [onLearn] makes the note that shows the app.
  */
 @Composable
 fun SettingsScreen(
@@ -139,6 +146,11 @@ fun SettingsScreen(
     onShareText: ((title: String, text: String) -> Unit)? = null,
     figures: AppFigures = AppFigures(),
     onRebuildSearch: (suspend () -> Int)? = null,
+    makers: Makers = Makers(),
+    onWrite: ((kind: FeedbackKind?, about: String?) -> Unit)? = null,
+    onThread: (String) -> Unit = {},
+    onLearn: (() -> Unit)? = null,
+    onImportKeep: (() -> Unit)? = null,
 ) {
     val reminders = LocalReminders.current
     // What the system says about notifications can change while the app is away, or from the row that asks.
@@ -169,9 +181,22 @@ fun SettingsScreen(
         space = figures.space != null,
         cache = figures.clearCache != null,
         searchIndex = onRebuildSearch != null,
+        developer = settings.developer || makers.build.trial,
+        breaking = makers.breakIt != null,
+        reports = makers.reports?.offered == true,
+        feedback = makers.feedback != null && onWrite != null,
+        shake = makers.canShake,
+        updates = makers.updates != null,
+        news = makers.news(SheafTheme.strings.language) != null,
+        source = makers.build.sourceUrl.isNotEmpty(),
+        policy = makers.build.privacyUrl.isNotEmpty(),
+        donate = makers.build.donateUrl.isNotEmpty(),
+        works = makers.works != null,
+        learn = onLearn != null,
+        keep = onImportKeep != null,
     )
     var launching by remember { mutableStateOf<AppIcon?>(null) }
-    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, autoBackupPlace, onBackUpNow, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onTestSmoothness, onShareText, figures, onRebuildSearch, onPreviewLaunch = { launching = it })
+    val actions = SettingsActions(onChange, onImport, onExport, onBackUp, onRestore, autoBackupPlace, onBackUpNow, pickSaveFolder, folderName, version, onRemindersAsked = { asked++ }, onTestSmoothness, onShareText, figures, onRebuildSearch, onPreviewLaunch = { launching = it }, makers, onWrite, onThread, onLearn, onImportKeep)
     var query by rememberSaveable { mutableStateOf("") }
     var marked by remember { mutableStateOf<Setting?>(null) }
     // A page saved by a version, or on a device, that had it.
@@ -191,6 +216,7 @@ fun SettingsScreen(
     val hubScroll = rememberScrollState()
     val kept = library?.let { safekeeping(it, settings, offer, SheafTheme.strings, settings.lastBackupIn(SheafTheme.strings)) }
     val summary: (SettingsPage) -> String? = summaryOf(settings, dynamicColorAvailable, version, folderName, syncSummary, kept?.words)
+    val answered = makers.feedback?.threads?.collectAsState()?.value.orEmpty().any { it.unread }
     val hub: @Composable (SettingsPage?, (() -> Unit)?) -> Unit = { current, back ->
         Hub(
             query = query,
@@ -200,7 +226,7 @@ fun SettingsScreen(
             actions = actions,
             summary = summary,
             current = current,
-            wanting = if (kept?.wants == true) setOf(SettingsPage.Saving) else emptySet(),
+            wanting = setOfNotNull(SettingsPage.Saving.takeIf { kept?.wants == true }, SettingsPage.Feedback.takeIf { answered }),
             scroll = hubScroll,
             onBack = back,
             attention = { library?.let { AttentionCard(it, settings, offer, actions) { hit -> show(hit.page, hit.setting) } } },
@@ -308,6 +334,10 @@ private fun HitRow(index: Int, count: Int, hit: SettingHit, settings: AppSetting
             Setting.Import -> actions.onImport
             Setting.Export -> actions.onExport
             Setting.TestSmoothness -> actions.onTestSmoothness
+            Setting.ImportKeep -> actions.onImportKeep
+            Setting.Learn -> actions.onLearn
+            Setting.WriteFeedback -> actions.onWrite?.let { write -> { write(null, null) } }
+            Setting.SendThanks -> actions.onWrite?.let { write -> { write(FeedbackKind.Thanks, null) } }
             else -> null
         } ?: onOpen,
     )
@@ -317,7 +347,7 @@ private fun HitRow(index: Int, count: Int, hit: SettingHit, settings: AppSetting
 private val HubCards = listOf(
     listOf(SettingsPage.Appearance, SettingsPage.Icon, SettingsPage.Sidebar, SettingsPage.Notes, SettingsPage.Time),
     listOf(SettingsPage.Sync, SettingsPage.Saving, SettingsPage.Privacy),
-    listOf(SettingsPage.Experiments, SettingsPage.Developer, SettingsPage.About),
+    listOf(SettingsPage.Experiments, SettingsPage.Developer, SettingsPage.Feedback, SettingsPage.About),
 )
 
 internal val SettingsPage.icon: ImageVector
@@ -332,6 +362,7 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.Privacy -> Icons.Outlined.Shield
         SettingsPage.Experiments -> Icons.Outlined.Science
         SettingsPage.Developer -> Icons.Outlined.DeveloperMode
+        SettingsPage.Feedback -> Icons.Outlined.RateReview
         SettingsPage.About -> Icons.Outlined.Info
     }
 

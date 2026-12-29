@@ -9,8 +9,13 @@ rust() {
   set -e
   python3 -B -m unittest discover -s scripts -p 'test_*.py'
   node --test tools/artifact-store/test/*.mjs
-  # Cargo's own checks are skipped only while no file they read has changed since they passed on this disk.
-  local files stamp=.ci/rust-passed
+  # The feedback server's and Cargo's own checks are skipped only while no file they read has changed since they passed on this disk.
+  local files stamp=.ci/rust-passed server
+  server=$(git ls-tree -r HEAD -- backend | sha256sum)
+  if [ "$(cat .ci/backend-passed 2>/dev/null)" != "$server" ]; then
+    (cd backend && npm ci --no-audit --no-fund && npm run check && npm test)
+    echo "$server" > .ci/backend-passed
+  fi
   files=$(git ls-tree -r HEAD -- crates Cargo.toml Cargo.lock rust-toolchain.toml scripts core/engine/src/jvmShared | sha256sum)
   if [ "$(cat "$stamp" 2>/dev/null)" = "$files" ]; then
     echo "The Rust core passed with these files before."
@@ -29,9 +34,12 @@ rust() {
 (rust) > .ci/rust.log 2>&1 &
 rust=$!
 
+# The preview is what a phone gets from here; the two official builds are compiled, shrunk and linted all the same.
 ./gradlew --continue --stacktrace --profile -Psheaf.androidAbis=arm64-v8a \
-  :app:android:assembleDebug :app:android:lint :app:android:test \
-  :app:android:assembleRelease compileCommonMainKotlinMetadata -x lintVitalRelease \
+  ${VERSION:+-Psheaf.versionName="$VERSION" -Psheaf.versionCode="$CODE" -Psheaf.pull="$PULL"} \
+  :app:android:assemblePreviewDebug :app:android:lint :app:android:test :app:android:assemblePreviewRelease \
+  :app:android:assembleGithubRelease :app:android:assembleFdroidRelease compileCommonMainKotlinMetadata \
+  -x lintVitalPreviewRelease -x lintVitalGithubRelease -x lintVitalFdroidRelease \
   jvmTest allTests :app:desktop:build
 gradle=$?
 

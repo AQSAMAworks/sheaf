@@ -48,6 +48,8 @@ internal class SyncEngine(
     /** Gives this device another name, and keeps it. */
     private val rename: () -> String,
     private val onProgress: (SyncProgress) -> Unit = {},
+    /** Only takes in what is there, and writes nothing. */
+    private val receiveOnly: Boolean = false,
 ) {
     private val ownLibrary get() = RemoteName.Library(device).path
 
@@ -111,6 +113,9 @@ internal class SyncEngine(
         /** This device's own files that are damaged there, to write again. */
         private val broken = ConcurrentHashMap.newKeySet<String>()
 
+        /** Turns for files that take a while and much memory, however many small ones the storage takes at once. */
+        private val big = Semaphore(BIG_AT_ONCE)
+
         /** What is known of the files there, kept up with what this pass writes. */
         private lateinit var seen: MutableMap<String, String>
 
@@ -145,6 +150,10 @@ internal class SyncEngine(
                 }
             }
 
+            if (receiveOnly) {
+                (held ?: trouble)?.let { throw it }
+                return End.Done(SyncReport(received.get(), 0, SkippedFiles(unreadable.get(), newer.get()), heardAll))
+            }
             holding { sendAttachments(files) }
             val announced = sendLibrary(files)
             sendNotes(files)
@@ -184,6 +193,10 @@ internal class SyncEngine(
                     storage.get(file, limit) ?: return@each
                 } catch (e: TooLarge) {
                     strange.set(true)
+                    return@each
+                } catch (e: Damaged) {
+                    // Sealed, and it doesn't open: cut short, since another device's would.
+                    broken += name.path
                     return@each
                 }
                 val print = fingerprint(bytes)
@@ -253,10 +266,12 @@ internal class SyncEngine(
                 try {
                     if (file.size != null && file.size > limit) throw TooLarge()
                     // Deleted since it was listed: the next sync hears why.
-                    val bytes = storage.get(file, limit) ?: return@each
-                    withContext(Dispatchers.Default) { local { merge(name, bytes) } }
-                    if (name.isOwn) mark = OwnMark(listOf(fingerprint(bytes)), file.tag.ifEmpty { UNTOLD }).text
-                    received.incrementAndGet()
+                    inTurn(file.size) {
+                        val bytes = storage.get(file, limit) ?: return@each
+                        withContext(Dispatchers.Default) { local { merge(name, bytes) } }
+                        if (name.isOwn) mark = OwnMark(listOf(fingerprint(bytes)), file.tag.ifEmpty { UNTOLD }).text
+                        received.incrementAndGet()
+                    }
                 } catch (e: NewerFormat) {
                     newer.incrementAndGet()
                     mark = skipMark(NEWER, file.tag)
@@ -284,10 +299,12 @@ internal class SyncEngine(
                     return@each
                 }
                 val file = notes.attachmentPath(attachment.hash)?.let(::File) ?: return@each
-                val bytes = withContext(Dispatchers.IO) { runCatching { file.readBytes() }.getOrNull() } ?: return@each
                 try {
-                    storage.put(name.path, bytes, files[name.path], RemoteName.part(name, device))
-                    sent.incrementAndGet()
+                    inTurn(attachment.size) {
+                        val bytes = withContext(Dispatchers.IO) { runCatching { file.readBytes() }.getOrNull() } ?: return@each
+                        storage.put(name.path, bytes, files[name.path], RemoteName.part(name, device))
+                        sent.incrementAndGet()
+                    }
                 } catch (e: TooLargeThere) {
                     refused.incrementAndGet()
                     note(REFUSED + name.path, name.hash)
@@ -341,16 +358,21 @@ internal class SyncEngine(
             }
         }
 
+        /** Does [work] with a file of [size] bytes, which waits for a turn of its own when it is big or doesn't say. */
+        private suspend inline fun inTurn(size: Long?, work: () -> Unit) {
+            if (size != null && size <= SMALL_BYTES) work() else big.withPermit { work() }
+        }
+
         /**
-         * Does [work] for each of [items], a few at a time. A server that fails for one file and answers for the
-         * next has trouble with that file alone: it is counted and the rest go on. Trouble with several, or with the
-         * last thing asked, is the server's or the connection's, and ends the sync.
+         * Does [work] for each of [items], as many at a time as the storage takes. A server that fails for one
+         * file and answers for the next has trouble with that file alone: it is counted and the rest go on. Trouble with
+         * several, or with the last thing asked, is the server's or the connection's, and ends the sync.
          */
         private suspend fun <T> each(items: List<T>, stage: SyncStage? = null, work: suspend (T) -> Unit) {
             if (items.isEmpty()) return
             val done = AtomicInteger()
             if (stage != null) onProgress(SyncProgress(stage, 0, items.size))
-            val turns = Semaphore(AT_ONCE)
+            val turns = Semaphore(storage.atOnce)
             coroutineScope {
                 for (item in items) {
                     // Waiting for a turn before starting, so thousands of notes don't start thousands of coroutines.
@@ -380,8 +402,9 @@ internal class SyncEngine(
     }
 
     private companion object {
-        /** Files moved at the same time: enough to hide a slow connection's delay, few enough to fit in memory. */
-        const val AT_ONCE = 3
+        /** Big files moved at the same time: few enough to fit in memory. Small ones go by [RemoteStorage.atOnce]. */
+        const val BIG_AT_ONCE = 3
+        const val SMALL_BYTES = 1024 * 1024L
 
         /** Failures taken for single files' own before the server is held to be in trouble. */
         const val TROUBLES_BORNE = 3

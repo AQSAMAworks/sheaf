@@ -732,6 +732,14 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_sheaf_core_checksum_func_raise_fault(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_func_take_fault(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_func_watch_faults(
+    ): Int
+    external fun uniffi_sheaf_core_checksum_func_password_key(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_changes(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_details(
@@ -1256,6 +1264,14 @@ internal object UniffiLib {
     external fun uniffi_sheaf_core_fn_method_notestore_receive_note(`ptr`: Long,`remote`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`bytes`: RustBuffer.ByValue,`createdAt`: Long,`updatedAt`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_sheaf_core_fn_method_notestore_seen_files(`ptr`: Long,`remote`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_func_raise_fault(uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_func_take_fault(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sheaf_core_fn_func_watch_faults(uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sheaf_core_fn_func_password_key(`password`: RustBuffer.ByValue,`salt`: RustBuffer.ByValue,`memoryKib`: Int,`rounds`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sheaf_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -8396,6 +8412,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteArray?> {
+    override fun read(buf: ByteBuffer): kotlin.ByteArray? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterByteArray.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ByteArray?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterByteArray.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ByteArray?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterByteArray.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeCaret: FfiConverterRustBuffer<Caret?> {
     override fun read(buf: ByteBuffer): Caret? {
         if (buf.get().toInt() == 0) {
@@ -9172,4 +9220,59 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         }
     }
 }
+        /**
+         * Breaks on purpose, to try that a fault in the core is caught and reported.
+         */ fun `raiseFault`()
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_func_raise_fault(
+    
+        _status)
+}
+    
+    
+
+        /**
+         * Where the last call from this thread broke, told once.
+         */ fun `takeFault`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_func_take_fault(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Starts noting where the core breaks, and stops it from printing what the panic says.
+         */ fun `watchFaults`()
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_func_watch_faults(
+    
+        _status)
+}
+    
+    
+
+        /**
+         * The 32-byte key [password] gives with [salt], by Argon2id. The costs come from a file on somebody's server, so what
+         * would keep this device busy for ever, or fill its memory, gives none.
+         */ fun `passwordKey`(`password`: kotlin.String, `salt`: kotlin.ByteArray, `memoryKib`: kotlin.UInt, `rounds`: kotlin.UInt): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_func_password_key(
+    
+        
+        FfiConverterString.lower(`password`),
+        FfiConverterByteArray.lower(`salt`),
+        FfiConverterUInt.lower(`memoryKib`),
+        FfiConverterUInt.lower(`rounds`),_status)
+}
+    )
+    }
+    
+
 

@@ -12,6 +12,7 @@ import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.BlockId
 import app.sheaf.core.model.Caret
+import app.sheaf.core.model.Feature
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.core.model.LibraryCounts
@@ -30,7 +31,11 @@ import app.sheaf.core.model.NoteView
 import app.sheaf.core.model.SearchHit
 import app.sheaf.core.model.Tag
 import app.sheaf.core.model.TodoItem
+import app.sheaf.core.model.LearnStep
+import app.sheaf.core.model.Usage
 import app.sheaf.core.model.tickedPlace
+import app.sheaf.core.model.TextStyle
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -93,7 +98,46 @@ class NoteRepository(
     /** How long a note stays open after its last handle lets go, in case a screen opens it again. */
     private val lingerDelay: Duration = 1.seconds,
     private val edits: CoroutineContext = EmptyCoroutineContext,
-) {
+    /** Hears what is done to notes, whichever screen did it. */
+    private val usage: Usage = Usage.None,
+) : Usage {
+    /** The note that shows the app, and the to-dos in it that aren't ticked yet, by what ticks them; null until it is asked for. */
+    private var learning: Pair<NoteId, Map<LearnStep, BlockId>>? = null
+
+    /** Hears what was done, here or on a screen: it is counted, and ticks its line in the note that shows the app. */
+    override fun did(feature: Feature) {
+        usage.did(feature)
+        val step = LearnStep.entries.firstOrNull { it.by == feature } ?: return
+        scope.launch(io) {
+            val (note, steps) = learning ?: readLearning().also { learning = it }
+            val block = steps[step] ?: return@launch
+            if (store.note(note)?.trashed == false) tick(note, block, done = true)
+            learning = (note to steps - step).also { (_, left) -> store.setSetting(LEARN_NOTE, encodeLearning(note, left)) }
+        }
+    }
+
+    private fun readLearning(): Pair<NoteId, Map<LearnStep, BlockId>> {
+        val parts = store.setting(LEARN_NOTE)?.split(' ').orEmpty()
+        val steps = parts.drop(1).mapNotNull { part ->
+            LearnStep.entries.firstOrNull { it.name == part.substringBefore('=') }?.let { it to BlockId(part.substringAfter('=')) }
+        }.toMap()
+        return NoteId(parts.firstOrNull().orEmpty()) to steps
+    }
+
+    private fun encodeLearning(note: NoteId, steps: Map<LearnStep, BlockId>) =
+        (listOf(note.value) + steps.map { (step, block) -> "${step.name}=${block.value}" }).joinToString(" ")
+
+    /** Makes the note that shows the app: [steps], in the order of [LearnStep], are to-dos that tick themselves as they are done. */
+    suspend fun createLearnNote(title: String, intro: String, steps: List<String>, end: String): NoteId {
+        val markdown = "# $title\n\n$intro\n\n" + steps.joinToString("\n") { "- [ ] $it" } + "\n\n$end\n"
+        val id = importMarkdown(markdown)
+        val blocks = todos(id).map { it.block }
+        withContext(io) {
+            learning = (id to LearnStep.entries.zip(blocks).toMap()).also { (note, all) -> store.setSetting(LEARN_NOTE, encodeLearning(note, all)) }
+        }
+        return id
+    }
+
     /** Goes up after every write, so the flows know to query again. */
     private val revision = MutableStateFlow(0L)
 
@@ -211,7 +255,7 @@ class NoteRepository(
      * Makes [listed], the notes of one list as it stands on screen, this device's own order of them, whatever order it
      * was in until now. Returns the order as it was, for [putOrderBack].
      */
-    suspend fun arrangeAs(listed: List<NoteId>): NoteOrder = reorder { order, live, resting -> order.follow(listed, live, resting) }
+    suspend fun arrangeAs(listed: List<NoteId>): NoteOrder = reorder { order, live, resting -> order.follow(listed, live, resting) }.also { did(Feature.Arrange) }
 
     /** Undoes [arrangeAs]. */
     suspend fun putOrderBack(was: NoteOrder) {
@@ -299,8 +343,9 @@ class NoteRepository(
 
     suspend fun knowNoteMap() = withContext(io) { store.setSetting(MAP_KNOWN, "1") }
 
-    suspend fun createNote(): NoteId =
-        withContext(io) { store.createNote() }.also { id -> registry.withLock { createdHere += id }; changed() }
+    /** A new, empty note. One that an import makes isn't [counted] as somebody's writing. */
+    suspend fun createNote(counted: Boolean = true): NoteId =
+        withContext(io) { store.createNote() }.also { id -> registry.withLock { createdHere += id }; changed(); if (counted) did(Feature.NewNote) }
 
     /** A new note made from Markdown, such as text shared into the app. */
     suspend fun importMarkdown(markdown: String): NoteId = withContext(io) { store.importMarkdown(markdown) }.also { changed() }
@@ -315,6 +360,7 @@ class NoteRepository(
     suspend fun open(id: NoteId): NoteSession {
         // Noted before anything waits, so a sweep that starts while this note is still opening leaves it alone.
         askedToOpen.update { it + id }
+        val asked = TimeSource.Monotonic.markNow()
         // Once the note is held, the handle must reach the caller or be let go again, even if the caller left.
         // Work under the registry lock stays off the main thread, so a main thread blocked on [closeAll] (quitting
         // the desktop app) never waits for itself.
@@ -333,6 +379,8 @@ class NoteRepository(
             session.release()
             throw e
         }
+        did(Feature.OpenNote)
+        usage.opened(asked.elapsedNow().inWholeMilliseconds)
         return session
     }
 
@@ -388,12 +436,16 @@ class NoteRepository(
         }
     }
 
-    suspend fun trash(id: NoteId) = write { store.trashNote(id) }
+    suspend fun trash(id: NoteId) {
+        write { store.trashNote(id) }
+        did(Feature.Trash)
+    }
 
     /** Takes a note out of the trash; one an editor is still sending there ([NoteSession.release]) arrives first. */
     suspend fun restore(id: NoteId) {
         trashing.value[id]?.join()
         write { store.restoreNote(id) }
+        did(Feature.Restore)
     }
 
     /** Deletes a note for good; an editor that has it open stops taking edits ([NoteSession.gone]). */
@@ -404,12 +456,12 @@ class NoteRepository(
 
     /** Pins or unpins a note; an open note changes in its editor too, so every screen shows the same pin. */
     suspend fun setPinned(id: NoteId, pinned: Boolean) {
-        if (!editIfOpen(id) { setPinned(pinned) }) write { store.setPinned(id, pinned) }
+        if (!editIfOpen(id) { setPinned(pinned) }) countedAlone(Feature.Pin.takeIf { pinned }) { store.setPinned(id, pinned) }
     }
 
     /** Moves a note into [folder] (null for none); an open note changes in its editor too. */
     suspend fun moveNote(id: NoteId, folder: FolderId?) {
-        if (!editIfOpen(id) { setFolder(folder) }) write { store.moveNote(id, folder) }
+        if (!editIfOpen(id) { setFolder(folder) }) countedAlone(Feature.MoveToFolder.takeIf { folder != null }) { store.moveNote(id, folder) }
     }
 
     /**
@@ -420,6 +472,45 @@ class NoteRepository(
         if (editIfOpen(id) { setDetails(change(details)) }) return
         val now = withContext(io) { store.note(id) } ?: return
         write { store.setDetails(id, change(now.details)) }
+    }
+
+    /** [write], and [feature] counted. An open note counts what was done to it when it closes ([countEdits]). */
+    private suspend fun countedAlone(feature: Feature?, block: () -> Unit) {
+        write(block)
+        feature?.let(::did)
+    }
+
+    /** What was done to a note while it was open, by comparing what it became with what it was. */
+    private fun countEdits(was: NoteContent, now: NoteContent) {
+        if (was == now) return
+        if (was.blocks.sumOf { it.text.length } != now.blocks.sumOf { it.text.length }) did(Feature.Typed)
+        if (now.pinned && !was.pinned) did(Feature.Pin)
+        if (now.folder != null && now.folder != was.folder) did(Feature.MoveToFolder)
+        val before = was.details
+        val after = now.details
+        if (after.locked && !before.locked) did(Feature.LockNote)
+        if (after.remindAt != null && after.remindAt != before.remindAt) did(Feature.Reminder)
+        if (after.covers.size > before.covers.size) did(Feature.Cover)
+        if (after.color != before.color || after.font != before.font || after.paper != before.paper || after.emoji != before.emoji) did(Feature.NoteLook)
+        if (now.blocks.sumOf { it.ink.size } > was.blocks.sumOf { it.ink.size }) did(Feature.Ink)
+        if (now.noteLinks() > was.noteLinks()) did(Feature.NoteLink)
+        val had = was.blocks.groupingBy { it.kind.feature() }.eachCount()
+        now.blocks.groupingBy { it.kind.feature() }.eachCount().forEach { (feature, count) ->
+            if (feature != null && count > (had[feature] ?: 0)) did(feature)
+        }
+    }
+
+    private fun NoteContent.noteLinks(): Int =
+        blocks.sumOf { b -> b.spans.count { s -> s.styles.any { it is TextStyle.Link && it.url.startsWith("sheaf:") } } }
+
+    private fun BlockKind.feature(): Feature? = when (this) {
+        is BlockKind.Todo -> Feature.TickTodo.takeIf { checked }
+        is BlockKind.Image -> Feature.Picture
+        is BlockKind.Audio -> Feature.Recording
+        is BlockKind.Place -> Feature.Place
+        is BlockKind.Drawing -> Feature.Drawing
+        is BlockKind.Table -> Feature.Table
+        else -> null
     }
 
     /**
@@ -434,7 +525,7 @@ class NoteRepository(
     }
 
     suspend fun createFolder(name: String, parent: FolderId? = null): FolderId =
-        withContext(io) { store.createFolder(name, parent) }.also { changed() }
+        withContext(io) { store.createFolder(name, parent) }.also { changed(); did(Feature.NewFolder) }
 
     suspend fun renameFolder(id: FolderId, name: String) = write { store.renameFolder(id, name) }
 
@@ -450,10 +541,16 @@ class NoteRepository(
     suspend fun setFolderLook(id: FolderId, color: String?, icon: String?) = write { store.setFolderLook(id, color, icon) }
 
     /** Moves each of [ids] into [folder] (null for none), as one drop or one pick does. */
-    suspend fun moveNotes(ids: Collection<NoteId>, folder: FolderId?) = ids.forEach { moveNote(it, folder) }
+    suspend fun moveNotes(ids: Collection<NoteId>, folder: FolderId?) {
+        if (ids.size > 1) did(Feature.SelectMany)
+        ids.forEach { moveNote(it, folder) }
+    }
 
     /** Pins or unpins each of [ids]. */
-    suspend fun setPinned(ids: Collection<NoteId>, pinned: Boolean) = ids.forEach { setPinned(it, pinned) }
+    suspend fun setPinned(ids: Collection<NoteId>, pinned: Boolean) {
+        if (ids.size > 1) did(Feature.SelectMany)
+        ids.forEach { setPinned(it, pinned) }
+    }
 
     /** The saved notes [ids] as one Markdown text, each after a blank line, for a note dragged out of the app. */
     suspend fun shareMarkdown(ids: List<NoteId>): String = withContext(io) { ids.joinToString("\n\n") { store.shareMarkdown(it) } }
@@ -462,7 +559,7 @@ class NoteRepository(
     suspend fun deleteFolder(id: FolderId) = write { store.deleteFolder(id) }
 
     /** A copy of the note with the same title, blocks and folder, not pinned. Returns the copy's id. */
-    suspend fun duplicate(id: NoteId): NoteId = withContext(io) { store.duplicateNote(id) }.also { changed() }
+    suspend fun duplicate(id: NoteId): NoteId = withContext(io) { store.duplicateNote(id) }.also { changed(); did(Feature.Duplicate) }
 
     /** Deletes everything in the trash for good. */
     suspend fun emptyTrash() {
@@ -804,6 +901,9 @@ class NoteRepository(
         private val _content = MutableStateFlow(read())
         val content: StateFlow<NoteContent> = _content.asStateFlow()
 
+        /** What it was before anyone here touched it. */
+        private var began = _content.value
+
         fun <R> edit(change: NoteDocument.() -> R): R = apply(change) { read() }
 
         /** [edit] for a change to the text and styles of [block] alone: only that block is read back. */
@@ -866,6 +966,8 @@ class NoteRepository(
                 if (!closed && !_gone.value) {
                     document.import(bytes)
                     _content.value = read()
+                    // What another device did isn't counted here.
+                    began = _content.value
                 }
             } finally {
                 saving.unlock()
@@ -920,6 +1022,7 @@ class NoteRepository(
         suspend fun finish(discard: Boolean) {
             pendingSave?.cancel()
             flush()
+            countEdits(began, _content.value)
             val empty = _content.value.isEmpty()
             val deleted = withContext(io) {
                 saving.withLock {
@@ -1159,6 +1262,7 @@ class NoteRepository(
         /** Where this device's map of the notes is kept, among its settings. */
         const val MAP_PLACES = "map_places"
         const val MAP_KNOWN = "map_known"
+        private const val LEARN_NOTE = "learnNote"
         const val MAP_APART = "map_apart"
 
         /** The oldest go first when there are more; a pair is a few dozen letters. */

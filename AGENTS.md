@@ -16,12 +16,20 @@ that runs over several lines, and `NoteEditor` is its Compose UI; `:feature:note
 calendar, search and trash screens, and `:app:shared`'s `SheafApp` navigates between them; text fields never own text,
 they report changes and redraw from the engine. The README has the full picture.
 
-- Modules: `:core:model`, `:core:engine`, `:core:data`, `:core:sync`, `:core:designsystem`, `:feature:*`, `:app:shared`,
+- Modules: `:core:model`, `:core:engine`, `:core:data`, `:core:sync`, `:core:service`, `:core:designsystem`, `:feature:*`, `:app:shared`,
   `:app:android`, `:app:desktop`. Packages live under `app.sheaf`.
 - Sync (`:core:sync`): the remote is dumb storage. A device writes only files that carry its own id, reads everyone's, and
   marks a file seen or a note sent only after the merge or the upload; `SyncEngine` says why its order matters. What comes
   from the remote is untrusted: names, sizes and rows are checked in `RemoteFormat.kt`. All HTTP goes through
   `syncHttpClient()`, which follows no redirect and keeps plain http inside private networks.
+- Encrypted sync: `SealedStorage` wraps the remote and `SyncEngine` doesn't know. The key is sealed by the person's password
+  in `lock.json`. A device without the key sends nothing (`KeyNeeded`), and never falls back to plain files.
+- What reaches the makers is `:core:service`: crashes (`CrashBox`), usage numbers (`UsageTally`, `ReportSender`), feedback
+  (`FeedbackKeeper`), updates (`Updater`). Nothing of a note may enter it: count a `Feature`, never what was in it, and never
+  report an exception's message. Change `PRIVACY.md` with what is sent. The server for feedback is `backend/` (Convex).
+- Android flavours: `preview` (its own app, public key), `github` (updates itself) and `fdroid` (no updater, reports off until
+  asked). Three starts that fail bring up `RescueActivity`, which must need neither the notes nor Compose to draw.
+- After adding or updating a library run `scripts/licences.py`, which writes the list the About page shows.
 - Backups: `BackupArchive.kt` (`:core:data`, `jvmShared`) writes and reads the ZIP, `backup.rs` restores. Restoring only
   adds; it never deletes or replaces what is here. What is in a ZIP is untrusted: ids and sizes are checked, and no name in
   it is ever used as a path. The platform only picks the file (`BackupFiles`).

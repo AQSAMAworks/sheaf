@@ -1,0 +1,57 @@
+name: Prepare release
+run-name: Prepare a ${{ inputs.version }} release
+
+# Writes the next version, its code and what is new in it, on a branch of its own. Nothing is public until the pull
+# request of that branch is merged; release.yml then builds, signs and publishes it. docs/RELEASING.md explains.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: patch, minor, major, beta, minor-beta, major-beta, or an exact version such as 1.4.0-beta.1
+        default: beta
+      notes:
+        description: What is new, in English, up to 500 characters (empty = the merged pull requests)
+        default: ""
+      notes_ar:
+        description: The same in Arabic (empty = the app shows the English words)
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prepare-release
+
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0 # What was merged since the last release is read from the history.
+
+      - name: Write the version and what is new
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+          NOTES_AR: ${{ inputs.notes_ar }}
+        run: python3 -B scripts/ship.py prepare "$VERSION" --notes "$NOTES" --notes-ar "$NOTES_AR"
+
+      # The pull request is opened by a person, with the link on this run's page: one that a workflow opens starts no CI.
+      - name: Push it
+        env:
+          BRANCH: ${{ steps.prepare.outputs.branch }}
+          TITLE: ${{ steps.prepare.outputs.title }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add version.properties fastlane
+          git commit -m "$TITLE"
+          git push --force origin "$BRANCH"

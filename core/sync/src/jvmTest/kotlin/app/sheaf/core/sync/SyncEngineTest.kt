@@ -3,8 +3,10 @@ package app.sheaf.core.sync
 
 import app.sheaf.core.model.BlockKind
 import app.sheaf.core.model.NoteId
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
@@ -61,6 +63,31 @@ class SyncEngineTest {
         assertEquals(listOf("Home"), phone.store.listFolders().map { it.name })
         assertTrue(remote.files.keys.none { deleted.value in it }, "a deleted note's files go")
         assertTrue(remote.files.keys.any { moved.value in it })
+    }
+
+    @Test
+    fun smallFilesComeAsManyAtOnceAsTheStorageTakesAndBigOnesAFew() = runBlocking {
+        repeat(12) { phone.notes.importMarkdown("# Note $it") }
+        phone.sync()
+        for ((name, size, most) in listOf(Triple("tablet", 100L, 6), Triple("watch", 2L * 1024 * 1024, 3))) {
+            val now = AtomicInteger()
+            val seen = AtomicInteger()
+            val storage = object : RemoteStorage by remote {
+                override val atOnce = 6
+
+                override suspend fun list() = remote.list().map { it.copy(size = size) }
+
+                override suspend fun get(file: RemoteFile, limit: Int): ByteArray? {
+                    seen.accumulateAndGet(now.incrementAndGet()) { a, b -> maxOf(a, b) }
+                    delay(50)
+                    return remote.get(file, limit).also { now.decrementAndGet() }
+                }
+            }
+            val device = Device(name, storage)
+            device.sync()
+            assertEquals(12, device.store.listNotes().size)
+            assertEquals(most, seen.get(), "$size bytes each")
+        }
     }
 
     @Test

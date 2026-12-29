@@ -1,0 +1,22 @@
+Sheaf keeps your notes on your phone, in an open format, and opens before you have finished thinking.
+
+<b>Write anything</b>
+• Headings, lists, to-dos, quotes, tables and code
+• Pictures, covers, voice recordings and places on a map
+• Draw on a canvas, or write by hand over anything in a note
+• Sums that work themselves out: type 12 × 4 =
+• Links between notes, and a list of the notes that link back
+
+<b>Find it again</b>
+• Search that understands Arabic spelling and diacritics
+• Folders inside folders, #tags, pins, a calendar, and to-dos from every note in one place
+
+<b>Make it yours</b>
+• Light, dark and true black, colours from your wallpaper, forty app icons, and fonts for Arabic and Latin letters
+• A whole interface in Arabic, right to left
+
+<b>It stays yours</b>
+• Everything works offline, without an account
+• Optional sync through a place you already have: Google Drive, WebDAV (Nextcloud) or a folder, end-to-end encrypted if you like
+• Backups by themselves, and export to Markdown, PDF or a picture at any time
+• Free software (GPL-3.0-or-later), with no ads

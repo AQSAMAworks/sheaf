@@ -99,6 +99,24 @@ data class AppSettings(
     /** When everything was last backed up into a file, in milliseconds since the Unix epoch. */
     val lastBackup: Long? = null,
     val backups: BackupPlan = BackupPlan(),
+    val sharing: Sharing = Sharing(),
+    val updates: UpdatePlan = UpdatePlan(),
+    /** Shaking the phone starts a message to the makers; null for as this build does ([AppBuild.trial]). */
+    val shake: Boolean? = null,
+    /** The Developer page was asked for, by tapping the version. */
+    val developer: Boolean = false,
+    /** The first screen was read, or passed over. */
+    val welcomed: Boolean = false,
+    /** Hints that were shown, by name; each is shown once. */
+    val hints: Set<String> = emptySet(),
+    /** When the last hint was shown, so that they come at most once a day. */
+    val lastHint: Long? = null,
+    /** When Sheaf was first opened here. */
+    val since: Long? = null,
+    /** Asked once whether they would like to support Sheaf. Never again. */
+    val supportAsked: Boolean = false,
+    /** The version whose news was last shown, by its code. */
+    val newsSeen: Long = 0,
 ) {
     /** With [experiment] on or off. The map is reached from the dock, so its place there comes and goes with it. */
     fun trying(experiment: Experiment, on: Boolean): AppSettings = copy(
@@ -216,6 +234,8 @@ data class SyncSettings(
     val folder: String? = null,
     /** The account Google Drive is linked to, to show whose it is. */
     val driveAccount: String? = null,
+    /** Whether what goes there is encrypted, with a key only this person's devices have. */
+    val encrypted: Boolean = false,
     /** When a sync last finished, or null before the first. */
     val lastSync: Long? = null,
 )

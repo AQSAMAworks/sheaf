@@ -28,6 +28,7 @@ import app.sheaf.core.designsystem.DeviceLock
 import app.sheaf.core.designsystem.LocalDeviceLock
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
+import app.sheaf.core.model.Feature
 import app.sheaf.core.model.Folder
 import app.sheaf.core.model.FolderId
 import app.sheaf.feature.notes.BackUpSheet
@@ -74,6 +75,7 @@ internal class Backups(private val notes: NoteRepository, private val settings: 
             val now = Clock.System.now().toEpochMilliseconds()
             val written = files.save(notes, backupName(folder?.name, now), BackupRequest(folder?.id, lock.available, strings.untitled)) { progress = it } ?: return@run
             if (folder == null) settings.update { it.copy(lastBackup = now) }
+            notes.did(Feature.Backup)
             failed = false
             said = { it.backedUp(written.notes) }
         } catch (e: CancellationException) {
@@ -85,15 +87,15 @@ internal class Backups(private val notes: NoteRepository, private val settings: 
         choosing = null
     }
 
-    /** Asks for a backup, and says what is in it before anything is taken back. */
-    fun restore(files: BackupFiles) = run {
+    /** Asks for a backup, or with [fromKeep] for what Google Takeout made, and says what is in it before anything is taken back. */
+    fun restore(files: BackupFiles, fromKeep: Boolean = false) = run {
         try {
             opened = files.open(notes)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             failed = true
-            said = { if ((e as? BackupException)?.problem == BackupProblem.Newer) it.newerBackup else it.notABackup }
+            said = { if ((e as? BackupException)?.problem == BackupProblem.Newer) it.newerBackup else if (fromKeep) it.notFromKeep else it.notABackup }
         }
     }
 
@@ -101,6 +103,7 @@ internal class Backups(private val notes: NoteRepository, private val settings: 
         progress = 0f
         try {
             val outcome = backup.restore { progress = it }
+            notes.did(if (backup.summary.fromKeep) Feature.ImportKeep else Feature.RestoreBackup)
             failed = false
             said = { it.restored(outcome.back, outcome.merged, outcome.failed) }
         } catch (e: CancellationException) {
