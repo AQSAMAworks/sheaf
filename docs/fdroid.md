@@ -64,7 +64,7 @@ Builds:
       - rustup@<version>
     ndk: <the version AGP asks for, see `ndkVersion`>
 
-AllowedAPKSigningKeys: <the SHA-256 of the release certificate, in lower case>
+AllowedAPKSigningKeys: 1d061f9d500fb083f295b05392a8c529d87f84c006ba36d38d2984c608c3d590
 
 AutoUpdateMode: Version
 # Stable versions only: v0.2.0, not v0.2.0-beta.3.
