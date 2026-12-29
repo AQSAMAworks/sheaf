@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.sheaf.core.designsystem.motion.tween
@@ -171,7 +173,12 @@ internal fun Modifier.underMap(map: PhoneMap, opens: Boolean, view: NoteView, ca
 }
 
 /** What lies over the list only gives way with it. */
-internal fun Modifier.mapFades(map: PhoneMap?): Modifier = if (map == null) this else graphicsLayer { alpha = 1f - step(0f, 0.3f, map.state.door.value) }
+internal fun Modifier.mapFades(map: PhoneMap?): Modifier = if (map == null) this else graphicsLayer { alpha = 1f - step(0.1f, 0.6f, map.state.door.value) }
+
+/** Seen, but neither touched nor read out. */
+internal fun Modifier.outOfReach(): Modifier = clearAndSetSemantics { }.pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+}
 
 /** How far a whole Back gesture winds the map back; the rest runs once the finger lets go. */
 private const val BACK_REACH = 0.4f

@@ -288,7 +288,7 @@ fun NoteMapPane(
         }
         CompositionLocalProvider(LocalGlassScene provides scene) {
             // They come with the map and go with it, so they aren't left over the list.
-            Box(Modifier.matchParentSize().graphicsLayer { alpha = step(0.45f, 1f, state.door.value) }.then(if (open) Modifier else Modifier.clearAndSetSemantics { })) {
+            Box(Modifier.matchParentSize().graphicsLayer { alpha = step(0.3f, 0.8f, state.door.value) }.then(if (open) Modifier else Modifier.clearAndSetSemantics { })) {
                 if (open || state.inSight) Controls(state, look, scope, latest, choose, openSheet, { moving = it }, bottom, side, peek = if (enters) 22.dp else 0.dp, searches = searches)
             }
         }

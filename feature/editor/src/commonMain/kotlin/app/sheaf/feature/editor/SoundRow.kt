@@ -7,7 +7,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +81,7 @@ import app.sheaf.core.designsystem.tick
 import app.sheaf.core.designsystem.toggle
 import app.sheaf.core.model.Block
 import app.sheaf.core.model.BlockKind
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What plays a note's recordings; null where nothing can. */
@@ -105,7 +106,10 @@ internal fun SoundRow(block: Block, kind: BlockKind.Audio, controller: EditorCon
         if (player == null || playing == null) return@LaunchedEffect
         at = player.positionMs().coerceAtMost(kind.durationMs)
         while (playing.playing) {
-            withInfiniteAnimationFrameMillis { at = player.positionMs().coerceAtMost(kind.durationMs) }
+            // Not with every frame: over a few minutes most of them wouldn't move it by a pixel, and the screen would have to
+            // be drawn at full speed for as long as it plays.
+            delay((kind.durationMs / PLAYED_STEPS).coerceIn(16L, 100L))
+            at = player.positionMs().coerceAtMost(kind.durationMs)
         }
     }
     fun part() = held ?: if (kind.durationMs > 0) (at.toFloat() / kind.durationMs).coerceIn(0f, 1f) else 0f
@@ -201,9 +205,11 @@ internal fun SoundRow(block: Block, kind: BlockKind.Audio, controller: EditorCon
 
 @Composable
 private fun SoundClock(at: () -> Long?, length: Long) {
-    val now = at()
+    val current by rememberUpdatedState(at)
+    // Changes once a second, however often the place does.
+    val words by remember(length) { derivedStateOf { "\u2066" + (current()?.let { "${clock(it)} / ${clock(length)}" } ?: clock(length)) + "\u2069" } }
     Text(
-        "\u2066" + (if (now == null) clock(length) else "${clock(now)} / ${clock(length)}") + "\u2069",
+        words,
         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -224,6 +230,9 @@ private fun SpeedChip(speed: Float, onClick: () -> Unit) {
 }
 
 private val SpeedHeight = 44.dp
+
+/** In how many steps a recording is played along its row, about a pixel each. */
+private const val PLAYED_STEPS = 1_000
 
 /** Takes a tap or a sideways drag along the sound; an upright one still scrolls the note. */
 private fun Modifier.scrubbed(haptics: HapticFeedback, onHold: (Float) -> Unit, onLetGo: (Float) -> Unit): Modifier = this then Modifier.pointerInput(Unit) {
@@ -330,11 +339,11 @@ internal fun RecordingBar(recorder: VoiceRecorder, onFinish: () -> Unit, modifie
 @Composable
 private fun RecordDot(paused: Boolean, modifier: Modifier) {
     val breath = if (paused) {
-        1f
+        null
     } else {
         // It breathes, for as long as the recording goes on: nobody waits for it, so it keeps its own time.
-        rememberInfiniteTransition().animateFloat(1f, .35f, infiniteRepeatable(tween((900 * PACE).toInt(), easing = LinearEasing), RepeatMode.Reverse)).value
+        rememberInfiniteTransition().animateFloat(1f, .35f, infiniteRepeatable(tween((900 * PACE).toInt(), easing = LinearEasing), RepeatMode.Reverse))
     }
     val color = if (paused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error
-    Canvas(modifier.size(10.dp).graphicsLayer { alpha = breath }) { drawCircle(color) }
+    Canvas(modifier.size(10.dp).graphicsLayer { alpha = breath?.value ?: 1f }) { drawCircle(color) }
 }

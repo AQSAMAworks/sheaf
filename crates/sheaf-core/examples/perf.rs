@@ -139,6 +139,19 @@ fn main() {
         note.can_undo();
         note.can_redo();
     });
+    note.changes();
+    let mut checked = false;
+    show("box ticked in long note", 50, &mut || {
+        checked = !checked;
+        note.tick(middle.clone(), checked, 1).unwrap();
+        note.changes();
+    });
+    show("line moved in long note", 50, &mut || {
+        note.move_block(middle.clone(), None, 700).unwrap();
+        note.changes();
+        note.move_block(middle.clone(), None, 710).unwrap();
+        note.changes();
+    });
     show("save keystroke, long note", 60, &mut || {
         note.insert_text(middle.clone(), 0, "x".into()).unwrap();
         store.save_note(long.clone(), note.clone()).unwrap();
@@ -168,7 +181,7 @@ fn fill(store: &Arc<NoteStore>, count: usize) -> String {
         note.set_title(title).unwrap();
         // Most notes are a screen or two; one in fifty runs to a few hundred lines.
         let lines = if i == count / 2 {
-            1_500
+            6_000
         } else if i % 50 == 0 {
             200
         } else {

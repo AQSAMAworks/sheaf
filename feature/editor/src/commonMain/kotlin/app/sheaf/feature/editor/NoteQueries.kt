@@ -60,6 +60,7 @@ fun visibleBlocks(blocks: List<Block>, collapsed: Set<BlockId>): List<Block> {
 
 /** The collapsed toggles that hide [id], so finding text inside one can open it. */
 fun togglesHiding(blocks: List<Block>, id: BlockId, collapsed: Set<BlockId>): Set<BlockId> {
+    if (collapsed.isEmpty()) return emptySet()
     val byId = blocks.associateBy { it.id }
     val hiding = HashSet<BlockId>()
     var parent = byId[id]?.parent

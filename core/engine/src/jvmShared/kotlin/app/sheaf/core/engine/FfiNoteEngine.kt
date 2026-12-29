@@ -19,6 +19,7 @@ import app.sheaf.core.engine.ffi.InternalException
 import app.sheaf.core.engine.ffi.LibraryCounts as FfiCounts
 import app.sheaf.core.engine.ffi.LibraryState as FfiLibraryState
 import app.sheaf.core.engine.ffi.NoteDetails as FfiDetails
+import app.sheaf.core.engine.ffi.NoteChanges
 import app.sheaf.core.engine.ffi.NoteDoc
 import app.sheaf.core.engine.ffi.NoteSort as FfiSort
 import app.sheaf.core.engine.ffi.NoteState as FfiNoteState
@@ -309,7 +310,28 @@ private class FfiNoteDocument(val doc: NoteDoc) : NoteDocument {
 
     override fun tags(): List<String> = ffi { doc.tags() }
 
-    override fun blocks(): List<Block> = ffi { doc.blocks().map { it.toModel() } }
+    /** The blocks as they last were; the engine says what is different since then. */
+    private var known: List<Block> = emptyList()
+
+    /** Only what changed since the last call is read, and what didn't is the same [Block] as before. */
+    @Synchronized
+    override fun blocks(): List<Block> = ffi {
+        val changes = doc.changes()
+        if (changes.blocks.isNotEmpty() || changes.lines.isNotEmpty() || changes.gone > 0u) known = known.with(changes)
+        known
+    }
+
+    private fun List<Block>.with(changes: NoteChanges): List<Block> {
+        val fresh = changes.blocks.associateTo(HashMap()) { BlockId(it.id) to it.toModel() }
+        val from = changes.from.toInt()
+        val to = from + changes.gone.toInt()
+        val stood = subList(from, to).associateBy { it.id }
+        val now = ArrayList<Block>(size - (to - from) + changes.lines.size)
+        for (i in 0 until from) this[i].let { now += fresh[it.id] ?: it }
+        for (line in changes.lines) BlockId(line).let { now += fresh[it] ?: stood.getValue(it) }
+        for (i in to until size) this[i].let { now += fresh[it.id] ?: it }
+        return now
+    }
 
     override fun block(id: BlockId): Block = ffi { doc.block(id.value).toModel() }
 

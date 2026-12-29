@@ -112,6 +112,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -228,6 +229,7 @@ import app.sheaf.feature.notes.map.NoteMapPane
 import app.sheaf.feature.notes.map.PhoneMap
 import app.sheaf.feature.notes.map.mapCardHeight
 import app.sheaf.feature.notes.map.mapFades
+import app.sheaf.feature.notes.map.outOfReach
 import app.sheaf.feature.notes.map.underMap
 
 /**
@@ -400,6 +402,13 @@ fun NotesPane(
         if (state.selection.any { it !in ids }) state.select(state.selection.filter { it in ids })
     }
     LaunchedEffect(docked) { if (!docked) state.dock.dismiss() }
+    // Once the list has been shown, whatever comes later is simply there.
+    LaunchedEffect(view, list == null) {
+        if (list == null) return@LaunchedEffect
+        withFrameNanos { }
+        withFrameNanos { }
+        state.arrival.end()
+    }
 
     fun trashNotes(ids: Set<NoteId>) {
         onTrashed(ids)
@@ -883,75 +892,78 @@ fun NotesPane(
                 }
                 val saying = news.takeIf { view == NoteView.All && list != null && !state.selecting && !state.searching && !arranging }
                 val cardWidth = 156.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                if (gallery) {
-                    LazyVerticalStaggeredGrid(
-                        columns = if (singleColumnGallery) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(cardWidth),
-                        state = state.gridState,
-                        contentPadding = PaddingValues(start = Gutter, end = Gutter, top = top, bottom = bottom),
-                        verticalItemSpacing = 12.dp,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.elastic().fillMaxSize(),
-                    ) {
-                        fullLine("header") { Box(Modifier.bleed(Gutter)) { header(Gutter) } }
-                        if (chips != null) fullLine("chips") { Box(Modifier.bleed(Gutter)) { chips() } }
-                        if (saying != null) fullLine("news") { saying(Modifier) }
-                        if (leadIn != null) fullLine("lead-in") { Box(Modifier.bleed(Gutter)) { leadIn() } }
-                        if (empty) fullLine("empty") { emptyContent() }
-                        state.arrangement.arranged(shownSections).forEach { section ->
-                            section.title?.let { title -> fullLine("title:${section.key}") { sectionHeading(section, title, 0.dp) } }
-                            if (arranging || !section.folded(state)) {
-                                items(section.notes, key = { it.id.value }) { note -> rowFor(note, 0, 1, movingItem(), Modifier.arriving(state.arrival, orderOf[note.id] ?: 0)) }
+                // A list of its own for each view: in one that went on, the rows of the last would fade out among the new ones.
+                key(view) {
+                    if (gallery) {
+                        LazyVerticalStaggeredGrid(
+                            columns = if (singleColumnGallery) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(cardWidth),
+                            state = state.gridState,
+                            contentPadding = PaddingValues(start = Gutter, end = Gutter, top = top, bottom = bottom),
+                            verticalItemSpacing = 12.dp,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.elastic().fillMaxSize(),
+                        ) {
+                            fullLine("header") { Box(Modifier.bleed(Gutter)) { header(Gutter) } }
+                            if (chips != null) fullLine("chips") { Box(Modifier.bleed(Gutter)) { chips() } }
+                            if (saying != null) fullLine("news") { saying(Modifier) }
+                            if (leadIn != null) fullLine("lead-in") { Box(Modifier.bleed(Gutter)) { leadIn() } }
+                            if (empty) fullLine("empty") { emptyContent() }
+                            state.arrangement.arranged(shownSections).forEach { section ->
+                                section.title?.let { title -> fullLine("title:${section.key}") { sectionHeading(section, title, 0.dp) } }
+                                if (arranging || !section.folded(state)) {
+                                    items(section.notes, key = { it.id.value }) { note -> rowFor(note, 0, 1, movingItem(), Modifier.arriving(state.arrival, orderOf[note.id] ?: 0)) }
+                                }
                             }
                         }
-                    }
-                } else {
-                    LazyColumn(
-                        state = state.listState,
-                        contentPadding = PaddingValues(top = top, bottom = bottom),
-                        modifier = Modifier.elastic().fillMaxSize(),
-                    ) {
-                        item(key = "header", contentType = "header") { header(Gutter) }
-                        if (chips != null) item(key = "chips", contentType = "chips") { chips() }
-                        if (saying != null) item(key = "news", contentType = "news") { saying(movingItem().padding(horizontal = Gutter)) }
-                        if (leadIn != null) item(key = "lead-in", contentType = "lead-in") { leadIn() }
-                        if (trash && !empty) {
-                            item(key = "retention") {
-                                TrashBanner(settings.trashDays, strings, onEmpty = {
-                                    if (settings.confirmDelete) state.confirmingEmptyTrash = true else emptyTrashNow()
-                                })
+                    } else {
+                        LazyColumn(
+                            state = state.listState,
+                            contentPadding = PaddingValues(top = top, bottom = bottom),
+                            modifier = Modifier.elastic().fillMaxSize(),
+                        ) {
+                            item(key = "header", contentType = "header") { header(Gutter) }
+                            if (chips != null) item(key = "chips", contentType = "chips") { chips() }
+                            if (saying != null) item(key = "news", contentType = "news") { saying(movingItem().padding(horizontal = Gutter)) }
+                            if (leadIn != null) item(key = "lead-in", contentType = "lead-in") { leadIn() }
+                            if (trash && !empty) {
+                                item(key = "retention") {
+                                    TrashBanner(settings.trashDays, strings, onEmpty = {
+                                        if (settings.confirmDelete) state.confirmingEmptyTrash = true else emptyTrashNow()
+                                    })
+                                }
                             }
-                        }
-                        if (empty) item(key = "empty") { emptyContent() }
-                        if (todos) todoCards(ticks) { note ->
-                            TodoCard(
-                                note = note,
-                                notes = notes,
-                                ticks = ticks,
-                                folder = note.folder?.let(folderMap::get),
-                                selecting = state.selecting,
-                                selected = note.id in state.selection,
-                                active = note.id == openNote && !state.selecting,
-                                onOpen = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) },
-                                onLongClick = { state.hold(note.id) },
-                                onPaint = if (Experiment.PaintTicks in settings.experiments) ({ items, done -> actions.paint(note.id, items, done, ticks) }) else null,
-                                dates = settings.doneDates,
-                                modifier = movingItem().arriving(state.arrival, ticks.shown.indexOfFirst { it.id == note.id }).padding(horizontal = Gutter).padding(top = 12.dp).then(carry(note)),
-                            )
-                        } else state.arrangement.arranged(shownSections).forEach { section ->
-                            section.title?.let { title ->
-                                item(key = "title:${section.key}", contentType = "section") { sectionHeading(section, title, Gutter) }
-                            }
-                            if (arranging || !section.folded(state)) noteItems(section.notes) { note, index, count ->
-                                rowFor(
-                                    note,
-                                    index,
-                                    count,
-                                    movingItem(),
-                                    Modifier
-                                        .arriving(state.arrival, orderOf[note.id] ?: 0)
-                                        .padding(horizontal = Gutter)
-                                        .padding(bottom = if (index < count - 1) SegmentGap else 0.dp),
+                            if (empty) item(key = "empty") { emptyContent() }
+                            if (todos) todoCards(ticks) { note ->
+                                TodoCard(
+                                    note = note,
+                                    notes = notes,
+                                    ticks = ticks,
+                                    folder = note.folder?.let(folderMap::get),
+                                    selecting = state.selecting,
+                                    selected = note.id in state.selection,
+                                    active = note.id == openNote && !state.selecting,
+                                    onOpen = { if (state.selecting) state.toggle(note.id) else onOpen(note.id) },
+                                    onLongClick = { state.hold(note.id) },
+                                    onPaint = if (Experiment.PaintTicks in settings.experiments) ({ items, done -> actions.paint(note.id, items, done, ticks) }) else null,
+                                    dates = settings.doneDates,
+                                    modifier = movingItem().arriving(state.arrival, ticks.shown.indexOfFirst { it.id == note.id }).padding(horizontal = Gutter).padding(top = 12.dp).then(carry(note)),
                                 )
+                            } else state.arrangement.arranged(shownSections).forEach { section ->
+                                section.title?.let { title ->
+                                    item(key = "title:${section.key}", contentType = "section") { sectionHeading(section, title, Gutter) }
+                                }
+                                if (arranging || !section.folded(state)) noteItems(section.notes) { note, index, count ->
+                                    rowFor(
+                                        note,
+                                        index,
+                                        count,
+                                        movingItem(),
+                                        Modifier
+                                            .arriving(state.arrival, orderOf[note.id] ?: 0)
+                                            .padding(horizontal = Gutter)
+                                            .padding(bottom = if (index < count - 1) SegmentGap else 0.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -980,8 +992,11 @@ fun NotesPane(
         if (phone) CompositionLocalProvider(LocalGlassScene provides page) {
             val folder = (view as? NoteView.InFolder)?.let { folderMap[it.id] }
             val title = viewTitle(view, folderMap, strings)
-            // The map has buttons of its own in this place, and the list's fades aren't laid over it.
-            if (!mapOpen) PhoneTopBar(
+            // The map has buttons of its own in this place, and the list's fades aren't laid over it. They give way to each
+            // other as the map comes and goes; while it is where the app is, only its own answer.
+            val overList by remember(map?.state) { derivedStateOf { map == null || map.state.door.value < 1f } }
+            if (!mapOpen || overList) PhoneTopBar(
+                modifier = Modifier.mapFades(map).then(if (mapOpen) Modifier.outOfReach() else Modifier),
                 title = if (calendar) pickedDay?.let { dayName(it, today, strings) } ?: monthTitle(month, strings) else title,
                 titleIcon = if (view == NoteView.All) null else ({ Icon(viewIcon(view, folder, selected = true), contentDescription = null, tint = folderTint(folder), modifier = Modifier.size(20.dp)) }),
                 showTitle = titleGone,
@@ -991,7 +1006,7 @@ fun NotesPane(
                 onClear = state::clearSelection,
                 onSelectAll = { state.select(ordered.map { it.id }) },
             ) { ViewOptionsButton(settings, onSettingsChange, trash, round = true, ordered = !calendar, onArrange = startArranging.takeIf { !todos }) }
-            if (!mapOpen) DockFade(Modifier.align(Alignment.BottomCenter).mapFades(map))
+            if (!mapOpen || overList) DockFade(Modifier.align(Alignment.BottomCenter).mapFades(map))
             ArrangeDock(arranging, onDone = { state.arranging = false }, modifier = Modifier.align(Alignment.BottomCenter))
             SelectionDock(
                 visible = state.selecting,

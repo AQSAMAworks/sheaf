@@ -44,12 +44,23 @@ class NoteRepositoryTest {
     private fun TestScope.repository(store: NoteStore = this@NoteRepositoryTest.store, now: () -> Long = System::currentTimeMillis) =
         NoteRepository(store, scope = backgroundScope, io = StandardTestDispatcher(testScheduler), saveDelay = 400.milliseconds, now = now)
 
-    /** Counts folder queries and attachment clean-ups, to see how often the repository asks the store. */
+    /** Counts queries and attachment clean-ups, to see how often the repository asks the store. */
     private class CountingStore(private val inner: NoteStore) : NoteStore by inner {
         var folderQueries = 0
         var cleanUps = 0
 
+        /** How often it was asked for the whole library: its notes, a view of them, its tags or its counts. */
+        var listings = 0
+
         override fun listFolders(): List<Folder> = inner.listFolders().also { folderQueries++ }
+
+        override fun listNotes(trashed: Boolean) = inner.listNotes(trashed).also { listings++ }
+
+        override fun listView(view: NoteView, sort: NoteSort) = inner.listView(view, sort).also { listings++ }
+
+        override fun listTags() = inner.listTags().also { listings++ }
+
+        override fun libraryCounts() = inner.libraryCounts().also { listings++ }
 
         override fun removeUnusedAttachments(): Int = inner.removeUnusedAttachments().also { cleanUps++ }
     }
@@ -69,6 +80,66 @@ class NoteRepositoryTest {
         advanceUntilIdle()
         assertEquals("Draft", notes.notes.first().single().title)
         assertEquals(id, notes.search("first").first().single().id)
+        session.close()
+    }
+
+    @Test
+    fun writingAsksTheStoreForNothingButTheNote() = runTest {
+        val counting = CountingStore(store)
+        val notes = repository(counting)
+        val folder = notes.createFolder("Work")
+        val other = notes.importMarkdown("# Other\n\n#home")
+        val id = notes.importMarkdown("# Plan\n\nfirst")
+        val session = notes.open(id)
+        val block = session.content.value.blocks.single().id
+
+        // What a library shows, collected as a screen does.
+        val views = listOf(NoteView.All to NoteSort.Edited, NoteView.All to NoteSort.Created, NoteView.InFolder(folder) to NoteSort.Edited, NoteView.Pinned to NoteSort.Edited, NoteView.Todos to NoteSort.Edited)
+        val shown = HashMap<Any, Any>()
+        for ((view, sort) in views) backgroundScope.launch { notes.view(view, sort).collect { shown[view to sort] = it } }
+        backgroundScope.launch { notes.notes.collect { shown["notes"] = it } }
+        backgroundScope.launch { notes.trash.collect { shown["trash"] = it } }
+        backgroundScope.launch { notes.tags.collect { shown["tags"] = it } }
+        backgroundScope.launch { notes.counts.collect { shown["counts"] = it } }
+        backgroundScope.launch { notes.folders.collect { shown["folders"] = it } }
+        runCurrent()
+
+        fun shownAsStored(what: String) {
+            for ((view, sort) in views) assertEquals(store.listView(view, sort), shown[view to sort], "$what: $view by $sort")
+            assertEquals(store.listNotes(trashed = false), shown["notes"], what)
+            assertEquals(store.listNotes(trashed = true), shown["trash"], what)
+            assertEquals(store.listTags(), shown["tags"], what)
+            assertEquals(store.libraryCounts(), shown["counts"], what)
+            assertEquals(store.listFolders(), shown["folders"], what)
+        }
+        suspend fun change(what: String, change: suspend () -> Unit): Int {
+            val before = counting.listings + counting.folderQueries
+            // The store's clock tells milliseconds, and two notes written in the same one stand in any order.
+            Thread.sleep(2)
+            change()
+            // Past the save; the collectors above are in the background, which nothing waits for.
+            advanceTimeBy(500.milliseconds)
+            runCurrent()
+            shownAsStored(what)
+            return counting.listings + counting.folderQueries - before
+        }
+
+        change("the first letter") { session.editText(block) { insertText(block, 0, "a") } }
+        repeat(3) { assertEquals(0, change("a letter") { session.editText(block) { insertText(block, 0, "b") } }) }
+        assertEquals(0, change("a line") { session.split(block, 2) })
+        assertEquals(0, change("the title") { session.edit { setTitle("A new plan") } })
+
+        // What puts the note elsewhere shows everywhere.
+        change("a tag") { session.editText(block) { insertText(block, 0, "#idea ") } }
+        assertTrue(store.listTags().any { it.label == "idea" })
+        change("a to-do") { session.edit { setKind(block, BlockKind.Todo(false)) } }
+        assertEquals(1, store.libraryCounts().todos)
+        change("a folder") { session.edit { setFolder(folder) } }
+        change("a pin") { session.edit { setPinned(true) } }
+        assertEquals(1, store.libraryCounts().pinned)
+        change("another note's tag") { notes.setPinned(other, true) }
+        change("a letter, after another note changed") { session.editText(block) { insertText(block, 0, "c") } }
+        change("the trash") { notes.trash(id) }
         session.close()
     }
 

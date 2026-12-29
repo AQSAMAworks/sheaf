@@ -141,20 +141,26 @@ class NoteRepository(
     /** Goes up after every write, so the flows know to query again. */
     private val revision = MutableStateFlow(0L)
 
+    /**
+     * Goes up with [revision], but not for a save that only changed what a note says: which folders, tags and counts there
+     * are is asked again when one of them can have changed, and not at every pause in someone's writing.
+     */
+    private val organized = MutableStateFlow(0L)
+
     /** Every note outside the trash, most recently changed first. */
     val notes: Flow<List<NoteSummary>> = shared { seeing(NoteView.All, NoteSort.Edited) { store.listNotes(trashed = false) } }
 
     /** The trash, most recently trashed first. */
-    val trash: Flow<List<NoteSummary>> = shared { store.listNotes(trashed = true) }
+    val trash: Flow<List<NoteSummary>> = shared(organized) { store.listNotes(trashed = true) }
 
     /** Every folder, in its placed order among the folders beside it, with note counts. */
-    val folders: Flow<List<Folder>> = shared { store.listFolders().also { lastFolders = it } }
+    val folders: Flow<List<Folder>> = shared(organized) { store.listFolders().also { lastFolders = it } }
 
     /** Hashtags in use, most used first. */
-    val tags: Flow<List<Tag>> = shared { store.listTags() }
+    val tags: Flow<List<Tag>> = shared(organized) { store.listTags() }
 
     /** How many notes each smart view holds. */
-    val counts: Flow<LibraryCounts> = shared { store.libraryCounts() }
+    val counts: Flow<LibraryCounts> = shared(organized) { store.libraryCounts() }
 
     /**
      * One note's summary (times, words, folder, tags, whether it is in the trash), fresh after every save; null
@@ -175,16 +181,20 @@ class NoteRepository(
 
     private fun isEveryNote(view: NoteView, sort: NoteSort) = sort == NoteSort.Edited && (view == NoteView.All || view == NoteView.Calendar)
 
-    /** A list as it was read at [revision]: the notes [view] shows in [sort] order. */
-    private class Seen(val view: NoteView, val sort: NoteSort, val revision: Long, val notes: List<NoteSummary>)
+    /**
+     * A list as it was read at [revision]: the notes [view] shows in [sort] order. It is [exact] when the store would answer
+     * the same, and otherwise close enough to show until it has.
+     */
+    private class Seen(val view: NoteView, val sort: NoteSort, val revision: Long, val notes: List<NoteSummary>, val exact: Boolean = true)
 
     /** The last lists read, newest first. One is only good for the revision it was read at. */
     private val seen = MutableStateFlow<List<Seen>>(emptyList())
 
-    /** Runs [query] and keeps what it gives for [lastSeen]. */
+    /** Runs [query] and keeps what it gives for [lastSeen]. A list that is known already isn't read again. */
     private inline fun seeing(view: NoteView, sort: NoteSort, query: () -> List<NoteSummary>): List<NoteSummary> {
         // Taken first: if something changes while the query runs, what it read counts as old.
         val at = revision.value
+        seen.value.firstOrNull { it.exact && it.revision == at && it.view == view && it.sort == sort }?.let { return it.notes }
         return query().also { notes ->
             seen.update { was -> (listOf(Seen(view, sort, at, notes)) + was.filterNot { it.view == view && it.sort == sort }).take(LISTS_SEEN) }
         }
@@ -356,7 +366,7 @@ class NoteRepository(
         // the desktop app) never waits for itself.
         val session = withContext(NonCancellable + io) {
             registry.withLock {
-                val note = live[id] ?: LiveNote(id, withContext(io) { store.openNote(id) }).also { live[id] = it }
+                val note = live[id] ?: withContext(io) { LiveNote(id, store.openNote(id)) }.also { live[id] = it }
                 note.lingering?.cancel()
                 note.lingering = null
                 note.holders++
@@ -747,26 +757,68 @@ class NoteRepository(
         changed()
     }
 
-    private fun changed() = revision.update { it + 1 }
+    private fun changed() {
+        organized.update { it + 1 }
+        revision.update { it + 1 }
+    }
 
-    /** [changed], where all that changed is what note [id] says or that it went to the trash. Runs on [io]. */
-    private fun noteChanged(id: NoteId) {
-        val now = store.note(id)?.takeUnless { it.trashed }
+    /** A note as the store had it when [organized] was [at]. */
+    private class Known(val note: NoteSummary?, val at: Long)
+
+    private fun stored(id: NoteId): Known {
+        // Taken first, as in [seeing].
+        val at = organized.value
+        return Known(store.note(id)?.takeUnless { it.trashed }, at)
+    }
+
+    /**
+     * [changed], where all that changed is note [id], which was as [before] says. Returns what it is now. As long as it is in
+     * the same place, with the same tags, nothing is asked of the store again but the lists it can have moved in. Runs on [io].
+     */
+    private fun noteChanged(id: NoteId, before: Known): Known {
+        val after = stored(id)
+        val now = after.note
+        val stays = now != null && before.at == after.at && before.note?.isListedAs(now) == true
         seen.update { lists ->
-            lists.filter { it.view != NoteView.Trash && it.notes.any { note -> note.id == id } }.map { was ->
-                val others = was.notes.filterNot { it.id == id }
-                val notes = when {
-                    now == null -> others
-                    // The note written in last comes first in that order.
-                    was.sort == NoteSort.Edited -> listOf(now) + others
-                    else -> was.notes.map { if (it.id == id) now else it }
-                }
+            lists.mapNotNull { was ->
+                val at = was.notes.indexOfFirst { it.id == id }
                 // Good for the revision this change makes, and for no other: what else happened meanwhile isn't in it.
-                Seen(was.view, was.sort, was.revision + 1, notes)
+                fun next(notes: List<NoteSummary>, exact: Boolean) = Seen(was.view, was.sort, was.revision + 1, notes, was.exact && stays && exact)
+                when {
+                    at < 0 -> if (stays) next(was.notes, exact = true) else null
+                    was.view == NoteView.Trash -> null
+                    now == null -> next(was.notes.filterIndexed { i, _ -> i != at }, exact = false)
+                    // The note written in last comes first in that order.
+                    was.sort == NoteSort.Edited -> next(
+                        ArrayList<NoteSummary>(was.notes.size).apply {
+                            add(now)
+                            was.notes.forEachIndexed { i, note -> if (i != at) add(note) }
+                        },
+                        // Unless one that came from a device whose clock runs ahead is before it.
+                        exact = was.notes.getOrNull(if (at == 0) 1 else 0)?.let { it.updatedAt < now.updatedAt } != false,
+                    )
+                    else -> next(
+                        was.notes.toMutableList().also { it[at] = now },
+                        exact = was.sort == NoteSort.Created || was.sort == NoteSort.Title && was.notes[at].title == now.title,
+                    )
+                }
             }
         }
+        if (stays) {
+            revision.update { it + 1 }
+            return after
+        }
         changed()
+        // Someone else's change since then isn't known here.
+        return if (organized.value == after.at + 1) Known(now, after.at + 1) else after
     }
+
+    /** Whether [now] is in every view and count this note is in, and in no other. A locked note doesn't say what it has. */
+    private fun NoteSummary.isListedAs(now: NoteSummary): Boolean =
+        !details.locked && !now.details.locked && folder == now.folder && pinned == now.pinned && tags == now.tags && trashed == now.trashed &&
+            openTodos > 0 == now.openTodos > 0 && isMedia == now.isMedia
+
+    private val NoteSummary.isMedia: Boolean get() = thumbnail != null || voiceMs > 0
 
     /** [query] after every change, off the main thread, without repeats; a slow collector gets the newest. */
     private fun <T> live(query: () -> T): Flow<T> =
@@ -774,16 +826,16 @@ class NoteRepository(
 
     /**
      * [live], shared by every collector. A collector never sees a result older than its own start, so a read
-     * right after a write reflects it. Failures reach the collectors, as with [live], and the sharing goes on.
+     * right after a write reflects it. It runs again when [by] goes up. Failures reach the collectors, as with [live], and the sharing goes on.
      */
-    private fun <T> shared(query: () -> T): Flow<T> {
-        val results = revision
+    private fun <T> shared(by: StateFlow<Long> = revision, query: () -> T): Flow<T> {
+        val results = by
             .map { it to runCatching(query) }
             .flowOn(io)
             .conflate()
             .shareIn(scope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
         return flow {
-            val since = revision.value
+            val since = by.value
             emitAll(results.dropWhile { (at, _) -> at < since })
         }.map { (_, result) -> result.getOrThrow() }.distinctUntilChanged()
     }
@@ -821,6 +873,9 @@ class NoteRepository(
     internal inner class LiveNote(val id: NoteId, private val document: NoteDocument) {
         private val saving = Mutex()
         private var pendingSave: Job? = null
+
+        /** The note as the lists have it. Set under [saving]. */
+        private var known = stored(id)
 
         /** Closed for good: the document is gone, and edits are refused. */
         var closed = false
@@ -937,25 +992,26 @@ class NoteRepository(
 
         /** Saves now. A note deleted meanwhile counts as closed: nothing is saved, and nothing fails. */
         suspend fun flush() = withContext(io) {
-            val saved = saving.withLock {
-                if (closed || _gone.value) return@withLock false
+            saving.withLock {
+                if (closed || _gone.value) return@withLock
                 try {
-                    store.saveNote(id, document)
+                    store.saveNote(id, document).also { if (it) known = noteChanged(id, known) }
                 } catch (e: EngineException) {
                     if (store.note(id) != null) throw e
                     _gone.value = true
-                    false
                 }
             }
-            if (saved) noteChanged(id)
         }
 
         /** Saves, then moves the note to the trash, unless it was deleted meanwhile. */
         suspend fun trash() {
             flush()
             withContext(io) {
-                val trashed = saving.withLock { !_gone.value && store.note(id) != null && run { store.trashNote(id); true } }
-                if (trashed) noteChanged(id)
+                saving.withLock {
+                    if (_gone.value || store.note(id) == null) return@withLock
+                    store.trashNote(id)
+                    known = noteChanged(id, known)
+                }
             }
         }
 
@@ -1213,7 +1269,7 @@ class NoteRepository(
         const val APART_MOST = 2_000
 
         /** How many lists [lastSeen] keeps: the one a person is in and those they are likely to go back to. */
-        const val LISTS_SEEN = 4
+        const val LISTS_SEEN = 6
 
         /** How old an empty note must be before housekeeping removes it; a newer one may be about to be written in. */
         val EmptyNoteAge = 1.minutes

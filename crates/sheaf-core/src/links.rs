@@ -125,8 +125,9 @@ pub(crate) fn note_url(id: &str) -> String {
 }
 
 /// One note's first link to another note.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct NoteLink {
-    target: String,
+    pub(crate) target: String,
     snippet: String,
     link: Highlight,
 }

@@ -740,6 +740,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sheaf_core_checksum_func_password_key(
     ): Int
+    external fun uniffi_sheaf_core_checksum_method_notedoc_changes(
+    ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_details(
     ): Int
     external fun uniffi_sheaf_core_checksum_method_notedoc_set_details(
@@ -1013,6 +1015,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sheaf_core_fn_constructor_notedoc_open(`peer`: Long,`snapshot`: RustBuffer.ByValue,`updates`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sheaf_core_fn_method_notedoc_changes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_details(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sheaf_core_fn_method_notedoc_set_details(`ptr`: Long,`details`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1916,6 +1920,12 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
  */
 public interface NoteDocInterface {
     
+    /**
+     * What changed in the blocks since this was last called, by an edit, an undo or an import; the first time that is all of them.
+     * For one caller only: what it was told once it isn't told again.
+     */
+    fun `changes`(): NoteChanges
+    
     fun `details`(): NoteDetails
     
     /**
@@ -2314,6 +2324,23 @@ open class NoteDoc: Disposable, AutoCloseable, NoteDocInterface
             }
         }
     }
+
+    
+    /**
+     * What changed in the blocks since this was last called, by an edit, an undo or an import; the first time that is all of them.
+     * For one caller only: what it was told once it isn't told again.
+     */override fun `changes`(): NoteChanges {
+            return FfiConverterTypeNoteChanges.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sheaf_core_fn_method_notedoc_changes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
 
     override fun `details`(): NoteDetails {
             return FfiConverterTypeNoteDetails.lift(
@@ -5991,6 +6018,69 @@ public object FfiConverterTypeMapLink: FfiConverterRustBuffer<MapLink> {
             FfiConverterString.write(value.`to`, buf)
             FfiConverterString.write(value.`snippet`, buf)
             FfiConverterTypeHighlight.write(value.`link`, buf)
+    }
+}
+
+
+
+/**
+ * What is different in a note's blocks, see [`NoteDoc::changes`].
+ */
+data class NoteChanges (
+    /**
+     * Where in reading order lines came, went or moved: from this one on...
+     */
+    var `from`: kotlin.UInt
+    , 
+    /**
+     * ...so many of the lines there were...
+     */
+    var `gone`: kotlin.UInt
+    , 
+    /**
+     * ...gave way to the blocks with these ids.
+     */
+    var `lines`: List<kotlin.String>
+    , 
+    /**
+     * The blocks that are new, say or are something else, or stand under another block than before. All others are as they were.
+     */
+    var `blocks`: List<Block>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNoteChanges: FfiConverterRustBuffer<NoteChanges> {
+    override fun read(buf: ByteBuffer): NoteChanges {
+        return NoteChanges(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeBlock.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NoteChanges) = (
+            FfiConverterUInt.allocationSize(value.`from`) +
+            FfiConverterUInt.allocationSize(value.`gone`) +
+            FfiConverterSequenceString.allocationSize(value.`lines`) +
+            FfiConverterSequenceTypeBlock.allocationSize(value.`blocks`)
+    )
+
+    override fun write(value: NoteChanges, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`from`, buf)
+            FfiConverterUInt.write(value.`gone`, buf)
+            FfiConverterSequenceString.write(value.`lines`, buf)
+            FfiConverterSequenceTypeBlock.write(value.`blocks`, buf)
     }
 }
 

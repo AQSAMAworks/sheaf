@@ -543,6 +543,10 @@ private val HandleReach = 72.dp
 internal fun Modifier.carriedAbout(note: NoteId, room: ArrangeRoom, still: Modifier): Modifier {
     val arranging = room.arranging
     val carried by remember(arranging, note) { derivedStateOf { arranging.carried == note } }
+    // Hardly any row is ever carried; one that was keeps what sets it down.
+    var ever by remember(note) { mutableStateOf(false) }
+    if (carried) ever = true
+    if (!ever) return still
     val rise by animateFloatAsState(if (carried && arranging.held) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "lift")
     val corners = MaterialTheme.shapes.largeIncreased
     // Several go as a stack over the page, and this one keeps the place they will take.

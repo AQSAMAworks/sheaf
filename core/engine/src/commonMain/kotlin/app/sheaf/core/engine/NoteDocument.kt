@@ -63,7 +63,7 @@ interface NoteDocument : AutoCloseable {
     /** Hashtags written in the title and text (not in code), each once, as first written, without the `#`. */
     fun tags(): List<String>
 
-    /** Every block in reading order. */
+    /** Every block in reading order. Asking again costs what changed since, and a block that didn't is the same instance. */
     fun blocks(): List<Block>
 
     fun block(id: BlockId): Block

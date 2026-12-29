@@ -61,16 +61,15 @@ internal fun LayoutDirection.asText(): TextDirection = if (this == LayoutDirecti
  * Which way a note reads, for its lines that don't say: those with no words yet. An item of a list goes with the list, and
  * any other line as most of the note does; a note with nothing in it goes as the [page], which is the language of the device.
  */
-internal class NoteDirection(title: String, private val blocks: List<Block>, private val page: LayoutDirection) {
-    private val own: Map<BlockId, LayoutDirection> = buildMap {
-        for (block in blocks) if (block.kind.hasText && block.kind !is BlockKind.Code) directionOf(block.text)?.let { put(block.id, it.asLayout()) }
-    }
+internal class NoteDirection(title: String, private val blocks: List<Block>, private val page: LayoutDirection, known: LineDirections = LineDirections()) {
+    /** The way of each of [blocks] by its own words, null where it says none. */
+    private val own: List<LayoutDirection?> = known.of(blocks)
 
     /** The way most of its lines read. */
     val most: LayoutDirection = run {
-        val all = own.values + listOfNotNull(directionOf(title)?.asLayout())
-        val rtl = all.count { it == LayoutDirection.Rtl }
-        val ltr = all.size - rtl
+        val called = directionOf(title)?.asLayout()
+        val rtl = own.count { it == LayoutDirection.Rtl } + if (called == LayoutDirection.Rtl) 1 else 0
+        val ltr = own.count { it == LayoutDirection.Ltr } + if (called == LayoutDirection.Ltr) 1 else 0
         when {
             rtl > ltr -> LayoutDirection.Rtl
             ltr > rtl -> LayoutDirection.Ltr
@@ -78,10 +77,12 @@ internal class NoteDirection(title: String, private val blocks: List<Block>, pri
         }
     }
 
-    private val silent: Map<BlockId, LayoutDirection> = buildMap {
+    private val silent: Map<BlockId, LayoutDirection> = if (blocks.indices.none { own[it] == null && blocks[it].kind.isItem }) emptyMap() else buildMap {
+        val own = HashMap<BlockId, LayoutDirection>()
+        blocks.forEachIndexed { at, block -> this@NoteDirection.own[at]?.let { own[block.id] = it } }
         for (level in blocks.groupBy { it.parent }.values) {
             level.forEachIndexed { at, block ->
-                if (block.kind.hasText && block.id !in own && block.kind.isItem) {
+                if (block.id !in own && block.kind.isItem) {
                     val list = { i: Int -> level.getOrNull(i)?.takeIf { it.kind.isItem } }
                     val above = generateSequence(at - 1) { it - 1 }.map(list).takeWhile { it != null }.firstNotNullOfOrNull { own[it!!.id] }
                     val under = { generateSequence(at + 1) { it + 1 }.map(list).takeWhile { it != null }.firstNotNullOfOrNull { own[it!!.id] } }
@@ -93,6 +94,39 @@ internal class NoteDirection(title: String, private val blocks: List<Block>, pri
 
     /** The way the line [id] reads while it says nothing. */
     fun of(id: BlockId): LayoutDirection = silent[id] ?: most
+}
+
+/** The ways the lines of a note read by their own words. It keeps them, so that a line added to a long note has only that line read. */
+internal class LineDirections {
+    private var before: List<Block> = emptyList()
+    private var ways: List<LayoutDirection?> = emptyList()
+
+    /**
+     * The way of each of [blocks], null for one that says none. An edit leaves the lines above and below it as they were, and
+     * those aren't read again; nor are lines between them that only moved.
+     */
+    fun of(blocks: List<Block>): List<LayoutDirection?> {
+        val most = minOf(blocks.size, before.size)
+        var above = 0
+        while (above < most && blocks[above] === before[above]) above++
+        var below = 0
+        while (below < most - above && blocks[blocks.size - 1 - below] === before[before.size - 1 - below]) below++
+        val was = HashMap<BlockId, Int>()
+        for (at in above until before.size - below) was[before[at].id] = at
+        val now = ArrayList<LayoutDirection?>(blocks.size)
+        for (at in 0 until above) now += ways[at]
+        for (at in above until blocks.size - below) {
+            val block = blocks[at]
+            val known = was[block.id]?.takeIf { before[it] === block }
+            now += if (known != null) ways[known] else read(block)
+        }
+        for (at in ways.size - below until ways.size) now += ways[at]
+        before = blocks
+        ways = now
+        return now
+    }
+
+    private fun read(block: Block) = if (!block.kind.hasText || block.kind is BlockKind.Code) null else directionOf(block.text)?.asLayout()
 }
 
 private val BlockKind.isItem: Boolean get() = this == BlockKind.Bullet || this is BlockKind.Numbered || this is BlockKind.Todo || this == BlockKind.Toggle

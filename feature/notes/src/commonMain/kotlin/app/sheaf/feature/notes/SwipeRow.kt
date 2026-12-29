@@ -95,8 +95,7 @@ internal fun SwipeActionsRow(
     val progress = { if (width == 0) 0f else (offset / width).coerceIn(-1f, 1f) }
     val side by remember { derivedStateOf { sign(offset).toInt() } }
     val armed by remember { derivedStateOf { abs(progress()) >= SWIPE_THRESHOLD } }
-    LaunchedEffect(armed) { if (armed && preview == null) haptics.threshold() }
-    LaunchedEffect(preview, width) { if (preview != null && width > 0) offset = preview * width }
+    if (preview != null) LaunchedEffect(preview, width) { if (width > 0) offset = preview * width }
 
     /** Moves the row to [to] by itself, then does [then]. A finger that takes the row again ends it. */
     fun settle(to: Float, spec: AnimationSpec<Float>, then: () -> Unit = {}) {
@@ -125,11 +124,13 @@ internal fun SwipeActionsRow(
         offset += if (past) delta * PAST_THRESHOLD else delta
     }
     // Notes began to be picked, say, in the middle of a swipe: nothing will let go of the row any more.
-    LaunchedEffect(enabled) { if (!enabled && preview == null && offset != 0f) settle(0f, spring(stiffness = Spring.StiffnessMedium)) }
+    if (side != 0 && !enabled && preview == null) LaunchedEffect(Unit) { settle(0f, spring(stiffness = Spring.StiffnessMedium)) }
 
     // The row slides within its own slot, so it never paints over the gutter or the pane's edge.
     Box(modifier.onSizeChanged { width = it.width }.then(if (side != 0) Modifier.clip(shape) else Modifier)) {
+        // Nothing of this is there, nor waits to be, before a finger draws the row aside.
         if (side != 0) {
+            LaunchedEffect(armed) { if (armed && preview == null) haptics.threshold() }
             val colors = MaterialTheme.colorScheme
             val pin = side > 0
             // Once letting go would act, the icon pops and the ground behind the row takes the full colour.

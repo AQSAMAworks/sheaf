@@ -62,18 +62,25 @@ they report changes and redraw from the engine. The README has the full picture.
 - A setting is one entry of `Setting` (`SettingsCatalog.kt`); its switch or value (`SettingsValues.kt`) serves its page, the
   search and the page's reset.
 - Speed: a letter typed redraws only its line (`TypingRedrawTest`). `NoteEditor` reads the note's lines without their text,
-  each row reads its own block, and what isn't drawn from the whole note takes its part with `collectPart` or
+  each row (`NoteLine`) reads its own block and is handed what else it shows as a `LineLook`, so a tick or a new line redraws
+  that line; what isn't drawn from the whole note takes its part with `collectPart` or
   `derivedStateOf`. Compose compares the model's classes by contents (`compose-stability.conf`), so keep them immutable.
-  The benchmarks are in the README.
+  After an edit the core says which lines changed (`NoteDoc.changes`), and the rest stay the same `Block` instances; a save
+  reads only those too (`digest.rs`). Don't walk the whole note for each letter or line, nor ask the store for the library's lists
+  for a save that only changed words (`NoteRepository.noteChanged`). The benchmarks are in the README.
   On a phone, `FrameWatch` (`:core:designsystem`, `frames`) counts frames for the Developer page's test and its gauge, from the
   platform's `FrameSource`. To see a movement frame by frame, use `FilmStrips.kt`.
   A frame of a movement places pictures and composes nothing: `PhoneStage` keeps the list composed under a note, waits for
   the note to be drawn once, then moves both as `GraphicsLayer`s. What is slow in a page (keyboard, toolbars) waits for
-  `LocalPageMoment`'s `arrived`. On Android the notes open with the process (`SheafApplication`); whatever the first screen
+  `LocalPageMoment`'s `arrived`. A page that takes another's place comes with `PushPages`, never by two fades, and one opened from the drawer
+  comes over it: set the route, then `closeDrawerUnderPage()`. A row of the list is a `NoteSheet`, not Material's list item, and is made ahead (`RowsAhead`). The
+  keyboard moves nothing by composition or padding: `PageCover` counts it, what stands on it reads that as it is placed, and
+  `KeyboardRide` alone carries the note's page. The opening is one movement of the splash screen's own icon (`LaunchScreen`). On Android the notes open with the process (`SheafApplication`); whatever the first screen
   doesn't show waits for `Notes.Open.shown`.
 - Versions are in `gradle/libs.versions.toml`. Add a library there, never inline in a build file.
 - Build and test everything: `./gradlew build`. CI runs `scripts/ci.sh`, one Gradle run on one machine, so a new
-  module's tests need `jvmTest` to run there. The Rust core alone:
+  module's tests need `jvmTest` to run there. Tests of a screen take `androidx.compose.ui.test.v2.runDesktopComposeUiTest`:
+  the one without `v2` goes on with a screen's coroutines on background threads, and fails now and then. The Rust core alone:
   `cargo test --workspace`. After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh`.
 - CI keeps its whole workspace on a Blacksmith sticky disk, and skips files that already passed. Test, build and release
   with `scripts/ship.py` (`docs/RELEASING.md`). It, `scripts/test_ship.py` and `.github/actions/setup` are the same files

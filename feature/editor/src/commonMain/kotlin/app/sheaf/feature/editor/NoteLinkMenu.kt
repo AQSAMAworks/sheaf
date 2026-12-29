@@ -183,7 +183,7 @@ internal fun NoteLinkBar(target: NoteId, links: NoteLinks) {
  * Ctrl+click (Cmd+click on a Mac) on one of [links] opens it straight away, the way the link bar would; any other
  * press goes on to the text.
  */
-internal fun Modifier.opensLinks(links: List<FoundLink>, layout: () -> TextLayoutResult?): Modifier = composed {
+internal fun Modifier.opensLinks(links: List<FoundLink>, layout: () -> TextLayoutResult?): Modifier = if (links.isEmpty()) this else composed {
     val uri = LocalUriHandler.current
     val notes = LocalNoteLinks.current
     val open by rememberUpdatedState { link: FoundLink ->
@@ -193,7 +193,6 @@ internal fun Modifier.opensLinks(links: List<FoundLink>, layout: () -> TextLayou
             link.opens -> runCatching { uri.openUri(link.target) }
         }
     }
-    if (links.isEmpty()) return@composed this
     pointerInput(links) {
         awaitEachGesture {
             val event = awaitPointerEvent(PointerEventPass.Initial)

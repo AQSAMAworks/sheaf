@@ -2,8 +2,8 @@
 //!
 //! One SQLite database holds every note as a snapshot plus the updates saved after it (the op log). Saving a
 //! note appends only what changed since the last save, so a keystroke costs a few bytes. After
-//! [`COMPACT_AFTER`] updates the log is folded into a new snapshot. A trigram FTS5 index of folded text (see
-//! [`crate::search`]) lets search find substrings in Arabic and English alike. Indexing a long note takes longer
+//! [`COMPACT_AFTER`] updates, or one of [`COMPACT_AT`] bytes, the log is folded into a new snapshot. A trigram FTS5
+//! index of folded text (see [`crate::search`]) lets search find substrings in Arabic and English alike. Indexing a long note takes longer
 //! than all the rest of a save, so an editor's save only notes that the index is behind (`search_pending`), and the
 //! next search catches it up first: typing never waits for it, and a search never misses anything.
 //!
@@ -39,6 +39,10 @@ use crate::{BlockKind, NoteDetails, NoteDoc, SheafError, Stroke};
 
 /// Updates kept in the log before they are folded into a snapshot.
 pub const COMPACT_AFTER: i64 = 32;
+
+/// An update this large, in bytes, folds at once: a long note that was imported, pasted or synced in one piece opens several
+/// times faster from a snapshot than from the edits that made it.
+const COMPACT_AT: usize = 16 * 1024;
 
 /// The database version this code writes, and brings older ones up to.
 const SCHEMA: i64 = 11;
@@ -228,23 +232,17 @@ impl NoteStore {
 
     /// A note as Markdown.
     pub fn export_markdown(&self, id: String) -> Result<String, SheafError> {
-        let db = self.db()?;
-        let rowid = rowid(&db, &id)?;
-        Ok(load(&db, rowid, random_peer()?)?.to_markdown())
+        Ok(self.read_note(&id, random_peer()?)?.to_markdown())
     }
 
     /// A note as Markdown for reading in another app: see [`NoteDoc::to_shared_markdown`].
     pub fn share_markdown(&self, id: String) -> Result<String, SheafError> {
-        let db = self.db()?;
-        let rowid = rowid(&db, &id)?;
-        Ok(load(&db, rowid, random_peer()?)?.to_shared_markdown())
+        Ok(self.read_note(&id, random_peer()?)?.to_shared_markdown())
     }
 
     /// Loads a note for editing. `peer` must be unique to this device and session.
     pub fn load_note(&self, id: String, peer: u64) -> Result<Arc<NoteDoc>, SheafError> {
-        let db = self.db()?;
-        let rowid = rowid(&db, &id)?;
-        let note = load(&db, rowid, peer)?;
+        let note = self.read_note(&id, peer)?;
         note.track_undo()?;
         Ok(Arc::new(note))
     }
@@ -955,6 +953,17 @@ impl NoteStore {
         attachment_file(&self.attachments, hash)
     }
 
+    /// Loads a note. The store is held only while its rows are read: putting a long note together takes far longer, and
+    /// whatever else asks meanwhile, such as the list on the screen, needn't wait for it.
+    fn read_note(&self, id: &str, peer: u64) -> Result<NoteDoc, SheafError> {
+        let stored = {
+            let db = self.db()?;
+            let rowid = rowid(&db, id)?;
+            stored(&db, rowid)?
+        };
+        stored.note(peer)
+    }
+
     /// Loads a note with a fresh peer id, applies `change` and saves, all in one transaction.
     fn change_note(
         &self,
@@ -1459,22 +1468,38 @@ fn index_pending(db: &mut Connection) -> Result<u32, SheafError> {
 }
 
 pub(crate) fn load(db: &Connection, rowid: i64, peer: u64) -> Result<NoteDoc, SheafError> {
-    let snapshot: Option<Vec<u8>> = db
+    stored(db, rowid)?.note(peer)
+}
+
+/// A note as the store keeps it.
+struct Stored {
+    snapshot: Option<Vec<u8>>,
+    updates: Vec<Vec<u8>>,
+}
+
+fn stored(db: &Connection, rowid: i64) -> Result<Stored, SheafError> {
+    let snapshot = db
         .prepare_cached("SELECT data FROM note_snapshots WHERE note = ?1")?
         .query_row([rowid], |r| r.get(0))
         .optional()?;
-    let mut stmt = db.prepare_cached("SELECT data FROM updates WHERE note = ?1 ORDER BY seq")?;
-    let updates: Vec<Vec<u8>> = stmt
+    let updates = db
+        .prepare_cached("SELECT data FROM updates WHERE note = ?1 ORDER BY seq")?
         .query_map([rowid], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
-    let note = NoteDoc::empty(peer)?;
-    if let Some(snapshot) = snapshot {
-        note.loro().import(&snapshot)?;
+    Ok(Stored { snapshot, updates })
+}
+
+impl Stored {
+    fn note(self, peer: u64) -> Result<NoteDoc, SheafError> {
+        let note = NoteDoc::empty(peer)?;
+        if let Some(snapshot) = self.snapshot {
+            note.loro().import(&snapshot)?;
+        }
+        if !self.updates.is_empty() {
+            note.loro().import_batch(&self.updates)?;
+        }
+        Ok(note)
     }
-    if !updates.is_empty() {
-        note.loro().import_batch(&updates)?;
-    }
-    Ok(note)
 }
 
 /// When a save brings the search index up to the note.
@@ -1517,6 +1542,7 @@ fn save_changes(
     }
 
     let update = note.export_updates(stored)?;
+    let large = update.len() >= COMPACT_AT;
     tx.prepare_cached("INSERT INTO updates (note, data) VALUES (?1, ?2)")?
         .execute(params![rowid, update])?;
     let mut merged = stored_vv.clone();
@@ -1532,7 +1558,7 @@ fn save_changes(
     };
     let digest = Digest::of(current);
     // Everything stored for the note is in `current`, so once in a while the log folds into a snapshot of it.
-    let snapshot = if pending + 1 >= COMPACT_AFTER {
+    let snapshot = if large || pending + 1 >= COMPACT_AFTER {
         Some(current.export_snapshot()?)
     } else {
         None
@@ -1611,7 +1637,7 @@ fn save_changes(
 fn keep_drawing_pictures(
     tx: &Transaction,
     attachments: &Path,
-    drawings: &[Vec<Stroke>],
+    drawings: &[Arc<Vec<Stroke>>],
 ) -> Result<(), SheafError> {
     for strokes in drawings {
         let (hash, rendered) = drawing::preview(strokes);

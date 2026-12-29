@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
-    <!-- Window background near the Material surface of Sheaf's own seed, so cold start shows no flash. -->
     <style name="Theme.Sheaf" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#FFF5FBF7</item>
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/light</item>
     </style>
 </resources>

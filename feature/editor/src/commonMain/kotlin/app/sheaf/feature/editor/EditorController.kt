@@ -653,6 +653,7 @@ class EditorController(
                 val target = if (toBottom) blocks.tickedPlace(block, checked) else null
                 tick(block.id, checked, now)
                 if (target != null) moveBlock(block.id, block.parent, target)
+                if (block === chosen.last()) break
                 // The next one finds its place among the others as they are now.
                 val (siblings, rest) = blocks.partition { it.parent == block.parent }
                 val others = siblings.filter { it.id != block.id }

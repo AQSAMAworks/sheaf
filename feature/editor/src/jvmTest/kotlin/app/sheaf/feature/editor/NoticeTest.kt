@@ -22,7 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
 import app.sheaf.core.designsystem.ArabicStrings
@@ -53,7 +53,7 @@ class NoticeTest {
             SheafTheme { SheafSnackbarHost(state) }
         }
         fun say(text: String) = scope.launch { answers += text to state.say(text, action = "Undo") }
-        runOnIdle { say("one"); say("two"); say("three") }
+        for (word in listOf("one", "two", "three")) runOnIdle { say(word) }
         mainClock.advanceTimeBy(600)
         onNodeWithText("three").assertExists()
         onNodeWithText("one").assertDoesNotExist()

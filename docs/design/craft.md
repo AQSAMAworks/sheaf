@@ -2,7 +2,7 @@
 
 The app's brief for the `app-craft` skill. Correct it when the code or the owner says otherwise.
 
-Updated 27 December 2026 for the frame rate, the opening and the bar someone can change; see Smooth at 120. Before that, 24 December 2026, when the owner found the app fast but lifeless; see Life and feel. Before that, 23 December 2026 after the owner's first days with PR #22 on their phone. PR #19 rebuilt the phone's structure on top of PR #15, and #22 added sync, the calendar, a note's own look and ink over it. Notes app, Compose Multiplatform for Android and desktop.
+Updated 29 December 2026 after the owner found the app quick but its movements broken; see One movement, one owner. Before that, 27 December 2026 for the frame rate, the opening and the bar someone can change; see Smooth at 120. Before that, 24 December 2026, when the owner found the app fast but lifeless; see Life and feel. Before that, 23 December 2026 after the owner's first days with PR #22 on their phone. PR #19 rebuilt the phone's structure on top of PR #15, and #22 added sync, the calendar, a note's own look and ink over it. Notes app, Compose Multiplatform for Android and desktop.
 
 **Job:** catch a thought in seconds, find it again without filing it.
 
@@ -239,6 +239,23 @@ On 25 December 2026 the owner sent a second recording: "find what causes these p
 
 *To ask on the phone:* what does the smoothness test on the Developer page say now, with glass and without? Is 5 the right most for the bar?
 
+### One movement, one owner
+
+On 29 December 2026 the owner tried the quicker app on their phone: "Did you remove the animations when I said make it faster? Animations are a feature, not a flaw." The keyboard came up in jerks, the opening looked bad although it was quick, the settings flashed, and so did the list on the way back from the map. Filmed frame by frame, each was two or three things moving one place at the same time. None of it is settled until they have felt it on the phone.
+
+| Asked | Decision | Why | Instead of |
+| --- | --- | --- | --- |
+| "The keyboard's animation is bad and broken" | The page keeps its size. The keyboard only covers more of it, the tools stand on the keyboard, and the page is carried up as a picture by as much as the line being written needs (`KeyboardRide`). Once all rests, the same way is scrolled for good, unseen | The page was laid out again at every step (260 to 590 composables a frame), and three things moved it: the padding, the text field's own scroll and ours. Android gives the keyboard's height after composition and before layout, so what is composed or scrolled for it comes a frame late | A scroll that chases the keyboard |
+| "Flashes when opening the settings or moving in them" | A page pushes the one before it aside, whole and opaque, and gives it back the same way (`PushPages`); the back gesture drags it. The new page is composed and drawn once before anything moves | With one page fading out as the other fades in, two frames in the middle showed nearly nothing | A shorter fade |
+| "A strange flash, like a refresh, back from the map" | The map draws its cards until the list has taken their place, and their words cross over on the way | The last frame of the map had no cards and the list wasn't there yet | |
+| "Even the opening animation is bad now" | One icon, one movement. Android's splash stays until the first page can be drawn whole; then the very icon on it draws back and springs off with its own character while the ground opens and the list rises, both from the first moment (`LaunchScreen`, `AppIcon.leaving`). It starts with the first frame it is given, and a late frame holds it back. With the opening animation off, in battery saver or from another app it is a plain fade, never a cut. What Android draws first has the app's own ground | Android's splash gave way to an empty window, then to a second splash with another icon in another place on another colour, which was cut off in the middle | No opening at all; a longer splash |
+| "The side bar goes back before the settings page opens" | A page out of the drawer comes over the drawer, which stays open and whole under it and is put away once nobody sees it. A view, which is the list itself, is shown first and the drawer closes over it | The drawer was shut first, so the bare list stood there for two or three frames | A quicker drawer |
+| "Opening isn't the best compared with the others" | The movement starts at once instead of waiting for a steady frame, the ground is open in 180 ms instead of 270, the icon is gone after 340 instead of 420 and the rows follow twice as close. What the first screen doesn't show (the drawer, the rows ahead) is made after it. The APK carries its profile for Android 15 and later, which compiles it as it is installed | Beside two other apps in the owner's recording, the notes were there a tenth of a second later | No movement |
+| "Scrolling the notes as well" | A row (`NoteSheet`) is one layer that takes its colour, shape and lift from one place, and asks for no frame while nothing about it changes; Material's list item brought eight animations for each. Rows are made ahead of the finger in the time the frames leave over, and kept for the way back | All of a row was made in the very frame its edge came in | Fewer things on a row |
+| Rows of the notes showed through as To-dos came in | Each view has a list of its own | One list went on through all views, so the old rows faded out among the new | |
+
+*To ask on the phone:* does the line stay with the keyboard? Is the opening too much, or too little? Does a long throw through the notes stay even?
+
 ### Pace
 
 The owner asked for everything (opening, writing, search, animations) to be at least five times faster, 23 December 2026. A day later they found the movements too fast (see Life and feel), so the number below changed; the rest stands.
@@ -247,7 +264,7 @@ The owner asked for everything (opening, writing, search, animations) to be at l
 | --- | --- | --- |
 | One number, `PACE` in `:core:designsystem`'s `motion` package, sets how much quicker than Material's own times every movement is: 5 at first, 1.2 since 24 December 2026. Code goes on writing Material's times and springs, and imports `tween`, `spring`, `fadeIn` and the rest from that package; `PaceTest` checks | Each movement keeps its shape and its place among the others, and the pace can be tuned once, on a phone | Shorter times written at each of a hundred places |
 | What is timed for a person rather than moved is left alone: the hold before a gesture, a message's stay, the moment a ticked to-do waits before it goes, the mark on a setting that was searched for | Those are there to be read or to be taken back | One pace for every number in the app |
-| The opening reveal is short, and a touch goes through it to the notes under it | An app that is ready shouldn't make anyone watch it open | The two thirds of a second it held the screen |
+| The opening is short, and a touch goes through it to the notes under it | An app that is ready shouldn't make anyone watch it open | The two thirds of a second it held the screen |
 | Search answers each letter as it is typed; the count and the results always belong to the words they name | The index answers in a few milliseconds, less than the wait that used to spare it | A pause before each search |
 | A list starts from what it last showed (`NoteRepository.lastSeen`) and is brought up to date a moment later | Coming back from a note shouldn't begin with an empty page | Reading the notes again first |
 
