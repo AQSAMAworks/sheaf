@@ -190,14 +190,10 @@ private class GlassPaneNode(private var pane: GlassPaneElement) : LookingNode(pa
         }
         if (!wanted.contentEquals(cast)) {
             cast = wanted
-            val program = GlassShaders.shadow
-            program.outline(now.first, "")
-            program.outline(now.second, "2")
-            program.set("fuse", now.fuse)
-            program.set("fall", soft, soft * 0.62f, cut.shadowDark * formed, cut.shadowDark * 0.5f * formed)
             val whole = Size(size.width + 2 * out, size.height + 2 * out)
+            val draw = shadowOf(now, soft, cut.shadowDark * formed, Offset(-out, -out), whole)
             into.record(IntSize(ceil(whole.width / by).toInt(), ceil(whole.height / by).toInt())) {
-                scale(1f / by, Offset.Zero) { translate(out, out) { drawRect(ShaderBrush(program.shader()), Offset(-out, -out), whole) } }
+                scale(1f / by, Offset.Zero) { translate(out, out) { draw() } }
             }
         }
         translate(-out, -out) { scale(by, Offset.Zero) { drawLayer(into) } }
@@ -230,14 +226,28 @@ private class GlassPaneNode(private var pane: GlassPaneElement) : LookingNode(pa
 
     private fun GlassOutline.numbers() = place() + floatArrayOf(tone.pane.red, tone.pane.green, tone.pane.blue, tone.cover, tone.room, tone.vivid)
 
-    private fun GlassProgram.outline(of: GlassOutline?, which: String) {
-        if (of == null) return set("box$which", 0f, 0f, 0f, 0f)
-        set("box$which", of.at.center.x, of.at.center.y, of.at.width / 2f, of.at.height / 2f)
-        set("radii$which", of.corners[0], of.corners[1], of.corners[2], of.corners[3])
-    }
-
     private fun GlassProgram.tone(of: GlassTone, which: String) {
         set("tint$which", of.pane.red * of.pane.red, of.pane.green * of.pane.green, of.pane.blue * of.pane.blue, of.cover)
         set("curve$which", of.room, if (of.lifts) 1f else 0f, of.vivid, 0f)
     }
+}
+
+/**
+ * Draws the shadow of [now] over [whole] from [from]. Android throws away what a layer has recorded while the app is out
+ * of sight, and runs this again when it is back, long after other panes have used the same program: so it gives the
+ * program all of its numbers itself, each time.
+ */
+internal fun shadowOf(now: GlassMoment, soft: Float, dark: Float, from: Offset, whole: Size): DrawScope.() -> Unit = {
+    val program = GlassShaders.shadow
+    program.outline(now.first, "")
+    program.outline(now.second, "2")
+    program.set("fuse", now.fuse)
+    program.set("fall", soft, soft * 0.62f, dark, dark * 0.5f)
+    drawRect(ShaderBrush(program.shader()), from, whole)
+}
+
+private fun GlassProgram.outline(of: GlassOutline?, which: String) {
+    if (of == null) return set("box$which", 0f, 0f, 0f, 0f)
+    set("box$which", of.at.center.x, of.at.center.y, of.at.width / 2f, of.at.height / 2f)
+    set("radii$which", of.corners[0], of.corners[1], of.corners[2], of.corners[3])
 }
