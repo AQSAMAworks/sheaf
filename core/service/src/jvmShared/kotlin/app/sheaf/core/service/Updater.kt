@@ -2,6 +2,7 @@
 package app.sheaf.core.service
 
 import app.sheaf.core.model.AppBuild
+import app.sheaf.core.model.BuildSource
 import app.sheaf.core.model.UpdatePlan
 import app.sheaf.core.sync.SyncException
 import app.sheaf.core.sync.send
@@ -79,7 +80,13 @@ class Updater internal constructor(
     override val state: StateFlow<UpdateState> = current.asStateFlow()
     private var found: Pair<UpdateOffer, AnnouncedFile>? = null
 
-    private val betas: Boolean get() = plan().betas ?: build.trial
+    /** Where the versions for this copy are announced. A preview, whatever it was made of, is followed by the next nightly. */
+    private val channel: String
+        get() = when {
+            build.source == BuildSource.Preview -> "nightly.json"
+            plan().betas ?: build.trial -> "beta.json"
+            else -> "stable.json"
+        }
 
     /** Looks when a day has passed, if that is wanted. For each time the app comes to the front. */
     suspend fun lookIfDue() {
@@ -104,7 +111,7 @@ class Updater internal constructor(
         if (asked) current.value = UpdateState.Checking
         val told = withContext(Dispatchers.IO) {
             try {
-                val url = place.newBuilder().addPathSegment(if (betas) "beta.json" else "stable.json").build()
+                val url = place.newBuilder().addPathSegment(channel).build()
                 val reply = http.send(Request.Builder().url(url).header("User-Agent", "Sheaf").build(), limit = 256 * 1024)
                 when {
                     reply.ok -> json.decodeFromString(Announced.serializer(), reply.text).also {
@@ -225,8 +232,12 @@ class Updater internal constructor(
         current.value = if (byThePerson) UpdateState.Ready(offer) else UpdateState.Failed(UpdateProblem.Refused, offer)
     }
 
-    /** Installs what is ready while the app is out of sight, where nobody is asked and that is wanted. */
+    /**
+     * Installs what is ready while the app is out of sight, where nobody is asked and that is wanted. Never in the place of a
+     * pull request's build: someone put it there to try it.
+     */
     suspend fun installQuietly() {
+        if (build.source == BuildSource.Preview && !build.nightly) return
         if (plan().byItself && installer.silent && current.value is UpdateState.Ready) install()
     }
 

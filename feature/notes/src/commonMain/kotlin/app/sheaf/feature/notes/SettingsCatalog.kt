@@ -377,6 +377,8 @@ internal data class SettingsOffer(
     val shake: Boolean = false,
     /** This copy can update itself. */
     val updates: Boolean = false,
+    /** There are betas to choose. A preview only ever takes nightlies. */
+    val betas: Boolean = true,
     /** It is known what is new in it. */
     val news: Boolean = false,
     val source: Boolean = false,
@@ -409,7 +411,8 @@ internal data class SettingsOffer(
         Setting.ShareUsage, Setting.ShareCrashes, Setting.WhatWasSent -> reports
         Setting.WriteFeedback, Setting.SendThanks -> feedback
         Setting.Shake -> feedback && shake
-        Setting.UpdateNow, Setting.CheckUpdates, Setting.UpdateByItself, Setting.TryBetas -> updates
+        Setting.UpdateNow, Setting.CheckUpdates, Setting.UpdateByItself -> updates
+        Setting.TryBetas -> updates && betas
         Setting.WhatsNew -> news
         Setting.SourceCode, Setting.Star -> source
         Setting.PrivacyPolicy -> policy

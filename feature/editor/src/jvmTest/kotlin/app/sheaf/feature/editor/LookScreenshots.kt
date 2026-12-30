@@ -102,6 +102,7 @@ class LookScreenshots : EditorHarness() {
 
     @Test
     fun inkOverTheNote() {
+        if (!asked("ink-en-writing") || !asked("ink-en-saved")) return
         val seeded = seed(EnglishStrings)
         val saves = Saves()
         shoot("ink-en-writing", dark = false, strings = EnglishStrings, act = {
@@ -131,6 +132,7 @@ class LookScreenshots : EditorHarness() {
 
     @Test
     fun aDrawingIsSavedAlone() {
+        if (!asked("save-drawing-done")) return
         val seeded = seed(EnglishStrings)
         val saves = Saves()
         shoot("save-drawing", dark = false, strings = EnglishStrings, act = {

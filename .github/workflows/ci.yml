@@ -1,9 +1,10 @@
 name: CI
 
 # One warm machine instead of five cold ones. The whole workspace lives on a Blacksmith sticky disk: Gradle's
-# caches, every module's build folder, Cargo's target and the toolchains. A push compiles, tests and shrinks only
-# what it changed. Files that already passed, such as a merge of a pull request that was up to date, are not
-# built again. `scripts/ship.py test` starts this by hand; docs/RELEASING.md has the rest.
+# caches, every module's build folder, Cargo's target and the toolchains. A push compiles and tests only what it
+# changed, and makes no APK: nightly.yml does, and apk.yml for a pull request with the label `apk`. Files that already
+# passed, such as a merge of a pull request that was up to date, are not built again. `scripts/ship.py test` starts this
+# by hand; docs/RELEASING.md has the rest.
 
 on:
   push:
@@ -63,44 +64,13 @@ jobs:
           sdk: platforms;android-37.2
           fonts: true
 
-      - name: Name the build
-        if: steps.plan.outputs.check == 'true'
-        id: name
-        env:
-          PR: ${{ github.event.pull_request.number }}
-        run: python3 -B scripts/ship.py name --pull "$PR"
-
       - name: Build, lint and test
         if: steps.plan.outputs.check == 'true'
-        env:
-          VERSION: ${{ steps.name.outputs.version }}
-          CODE: ${{ steps.name.outputs.code }}
-          PULL: ${{ steps.name.outputs.pull }}
         run: scripts/ci.sh
 
       - name: Report
         if: ${{ !cancelled() && steps.plan.outputs.check == 'true' }}
         run: python3 -B scripts/ci_report.py
-
-      - name: Name the APK
-        if: steps.plan.outputs.check == 'true'
-        id: apk
-        env:
-          VERSION: ${{ steps.name.outputs.version }}
-        run: |
-          name="Sheaf-$VERSION-android-arm64.apk"
-          rm -rf out && mkdir out
-          cp app/android/build/outputs/apk/preview/release/*.apk "out/$name"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-
-      - name: Link the APK
-        if: steps.plan.outputs.check == 'true'
-        continue-on-error: true # What was built and tested is no worse for it.
-        env:
-          APK: ${{ steps.apk.outputs.name }}
-        run: |
-          python3 -B scripts/artifacts.py put apk "out/$APK"
-          echo "Sheaf Preview, for arm64. It installs over earlier previews and keeps their notes; the official Sheaf beside it is another app, with notes of its own." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the reports of what failed
         if: failure() && steps.plan.outputs.check == 'true'

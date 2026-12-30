@@ -45,7 +45,7 @@ search for. Nothing is asked of them before you have agreed.
 
 ## Updates
 
-The app from GitHub looks there about once a day for a new version. GitHub sees your internet address, as for any page.
+The app from GitHub, and Sheaf Preview, look there about once a day for a new version. GitHub sees your internet address, as for any page.
 You can turn this off.
 
 ## Changes and questions

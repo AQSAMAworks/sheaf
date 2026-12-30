@@ -54,6 +54,9 @@ abstract class EditorHarness {
     internal val out = File("build/hillclimb").apply { mkdirs() }
     private val filter = System.getProperty("sheaf.shots").orEmpty().trim()
 
+    /** Whether [name] is among the captures asked for. A test that goes on from what a capture did ends early without it. */
+    internal fun asked(name: String) = filter.isEmpty() || filter in name
+
     /**
      * Off while a screen settles. Every frame of that would otherwise be drawn at full size in software, which took
      * most of the harness's time, and nobody sees them; only the final frame before capture is drawn.
@@ -121,7 +124,7 @@ abstract class EditorHarness {
         act: ComposeUiTest.() -> Unit = {},
         content: @Composable () -> Unit,
     ) {
-        if (filter.isNotEmpty() && filter !in name) return
+        if (!asked(name)) return
         // Menus and sheets have windows of their own, which [drawn] doesn't reach. A frame of glass takes a second to draw
         // in software, so nothing moves under glass: it is where it is going at once, as on a phone with animations off.
         // So it is with [still], for what is as slow to draw, as a map flying across the world.

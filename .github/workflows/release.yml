@@ -3,7 +3,7 @@ run-name: >-
   ${{ (inputs.publish || github.event_name == 'push') && 'Release' || format('Build {0}', inputs.source || 'main') }}
 
 # Builds, signs and, when asked, publishes the app. Merging the pull request of "Prepare release" starts it; so do
-# `scripts/ship.py build` and the Actions tab. docs/RELEASING.md explains.
+# `scripts/ship.py build` and the Actions tab; nightly.yml and apk.yml use it for their builds. docs/RELEASING.md explains.
 
 on:
   # The version changed on main: that is a release. One that is out already is passed over.
@@ -36,6 +36,26 @@ on:
       notes:
         description: A few words above the generated release notes
         default: ""
+  # A build that is never published, for another workflow.
+  workflow_call:
+    inputs:
+      source:
+        description: What to build - a commit or a pull request number
+        type: string
+        required: true
+      name:
+        description: The version to call it, in full (empty = after its day and its pull request)
+        type: string
+        default: ""
+    outputs:
+      version:
+        value: ${{ jobs.build.outputs.version }}
+      code:
+        value: ${{ jobs.build.outputs.code }}
+      commit:
+        value: ${{ jobs.build.outputs.commit }}
+      name:
+        value: ${{ jobs.build.outputs.name }}
 
 permissions:
   contents: read
@@ -93,6 +113,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SOURCE: ${{ github.event_name == 'push' && github.sha || inputs.source || 'main' }}
           VERSION: ${{ inputs.version }}
+          CALLED: ${{ inputs.name }}
           ABIS: ${{ inputs.abis }}
           BUNDLE: ${{ inputs.bundle }}
         run: |
@@ -101,10 +122,11 @@ jobs:
           cp -R .github/actions .ci/tools/.github/
           publish=(); [ "$PUBLISH" = true ] && publish=(--publish)
           [[ "$ABIS" =~ ^[a-z0-9_,-]*$ ]] || { echo "::error::abis must look like arm64-v8a,x86_64"; exit 1; }
-          python3 -B .ci/tools/scripts/ship.py resolve --source "$SOURCE" --version "$VERSION" "${publish[@]}"
+          python3 -B .ci/tools/scripts/ship.py resolve --source "$SOURCE" --version "$VERSION" --name "$CALLED" "${publish[@]}"
           pull="$(sed -n 's/^pull=//p' "$GITHUB_OUTPUT")"
           abis="${ABIS:-usual}"; [ "$BUNDLE" = true ] && abis="$abis-bundle"
-          echo "marker=release-${pull:-main}-${abis//,/_}" >> "$GITHUB_OUTPUT"
+          # Its name is inside it, so one that was given a name is only ever itself.
+          echo "marker=release-${CALLED:-${pull:-main}}-${abis//,/_}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

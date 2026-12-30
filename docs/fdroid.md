@@ -9,8 +9,8 @@ users, so keep it that way.
 
 - **The version** is in `version.properties`, with its code, at every tag. F-Droid reads both.
 - **The texts and pictures** are in `fastlane/metadata/android/{en-US,ar}`: the names, the descriptions and
-  `changelogs/<code>.txt`, at most 500 characters each. Pictures go in `images/phoneScreenshots/1.png` and so on, and
-  `images/icon.png`; there are none yet.
+  `changelogs/<code>.txt`, at most 500 characters each. The pictures are in
+  `images/phoneScreenshots/`, made by `docs/pictures/frame.py`, and `images/icon.png`.
 - **The build** needs no secret, no Google library and no property: `./gradlew :app:android:assembleFdroidRelease`.
   It comes out unsigned.
 - **The same APK**, signed with the release key, is on every releases page as `Sheaf-<version>-fdroid.apk`.

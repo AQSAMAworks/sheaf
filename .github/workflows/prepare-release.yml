@@ -16,6 +16,10 @@ on:
       notes_ar:
         description: The same in Arabic (empty = the app shows the English words)
         default: ""
+      untried:
+        description: Go on although main has changes that no nightly had
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -33,6 +37,11 @@ jobs:
         with:
           ref: main
           fetch-depth: 0 # What was merged since the last release is read from the history.
+
+      - name: Was it tried in a nightly?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/previews.py tried ${{ inputs.untried && '--anyway' || '' }}
 
       - name: Write the version and what is new
         id: prepare
@@ -52,6 +61,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
-          git add version.properties fastlane
+          git add version.properties fastlane README.md
           git commit -m "$TITLE"
           git push --force origin "$BRANCH"
