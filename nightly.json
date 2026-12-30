@@ -1,18 +1,18 @@
 {
   "format": 1,
-  "version": "0.1.0-nightly.20261230.3",
-  "code": 261230052,
-  "published": "2026-12-30T01:47:22Z",
+  "version": "0.1.0-nightly.20261230.4",
+  "code": 261230061,
+  "published": "2026-12-30T02:05:07Z",
   "rollout": 100,
   "paused": false,
   "notes": {
-    "en": "- Settings that are easier to understand, and show what they do"
+    "en": "- Fix the black boxes beside glass buttons after coming back to the app"
   },
   "files": {
     "arm64": {
-      "url": "https://github.com/AQSAMAworks/sheaf/releases/download/nightly-20261230.3/Sheaf-Preview-0.1.0-nightly.20261230.3-android-arm64.apk",
+      "url": "https://github.com/AQSAMAworks/sheaf/releases/download/nightly-20261230.4/Sheaf-Preview-0.1.0-nightly.20261230.4-android-arm64.apk",
       "size": 19205366,
-      "sha256": "20697a0fa0c41e7a218b9406d54060ce355c5fc7e7d45b99d8a7d44c88f42277"
+      "sha256": "be632d59790876c84093e4c3111b11a0426b94be040d49cb4029b091afe49eb5"
     }
   }
 }
