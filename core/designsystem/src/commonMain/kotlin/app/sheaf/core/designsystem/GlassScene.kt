@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,10 +16,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -31,17 +33,26 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import app.sheaf.core.model.GlassLook
 import kotlin.math.abs
-import com.kyant.backdrop.Backdrop
+import kotlin.math.ceil
+import kotlin.math.sqrt
+
+/** How far out of focus a pane shows the page: the page itself, as a small pane does, or as one full of words does. */
+internal enum class Haze { None, Soft, Deep }
 
 /**
  * What a pane of glass looks through to: a recording of everything drawn under it. Put it on the page with
  * [glassScene] and give it to the controls that float over the page through [LocalGlassScene]. Those controls must not
  * be inside what is recorded, or the glass would be looking at itself.
+ *
+ * The page is put out of focus once, small, for every pane over it: a blur keeps nothing that a quarter of the points
+ * don't show, and seven panes that each drew and blurred the page for themselves were most of what glass cost.
  */
 @Stable
-class GlassScene internal constructor(internal val layer: GraphicsLayer, always: Boolean = true) {
+class GlassScene internal constructor(internal val layer: GraphicsLayer, private val soft: GraphicsLayer, private val deep: GraphicsLayer, private val clear: Boolean, always: Boolean, private val sharp: Boolean) {
     /** How many look through to it now; with none, and unless it is always looked through, nothing is recorded. */
     internal var watched by mutableIntStateOf(if (always) 1 else 0)
 
@@ -51,17 +62,61 @@ class GlassScene internal constructor(internal val layer: GraphicsLayer, always:
             views.forEach(GlassView::look)
         }
     internal val views = LinkedHashSet<GlassView>()
+
+    /** By how much the small pictures are smaller than the page. */
+    private var softBy = 1f
+    private var deepBy = 1f
+
+    /** Points the small pictures at the page just recorded. They are drawn only if a pane shows them. */
+    internal fun soften(page: DrawScope): Unit = with(page) {
+        if (sharp) return
+        val slight = (if (clear) SoftClear else SoftFrosted).toPx()
+        val much = (if (clear) DeepClear else DeepFrosted).toPx()
+        softBy = (slight / Grain).coerceIn(1f, MostSmaller)
+        deepBy = (much / Grain).coerceIn(softBy, softBy * MostSmaller)
+        blurred(soft, softBy, slight) { drawLayer(layer) }
+        // Out of the small picture and not out of the page: smaller by steps, or its letters would flicker as they pass.
+        blurred(deep, deepBy, sqrt(much * much - slight * slight)) { small(soft, softBy) }
+    }
+
+    private fun DrawScope.blurred(into: GraphicsLayer, by: Float, sigma: Float, draw: DrawScope.() -> Unit) {
+        val radius = (sigma / by - 0.5f) / SigmaPerRadius
+        into.renderEffect = effects.getOrPut(radius) { BlurEffect(radius, radius, TileMode.Clamp) }
+        into.record(IntSize(ceil(size.width / by).toInt().coerceAtLeast(1), ceil(size.height / by).toInt().coerceAtLeast(1))) { scale(1f / by, Offset.Zero) { draw() } }
+    }
+
+    private val effects = HashMap<Float, BlurEffect>()
+
+    private fun DrawScope.small(layer: GraphicsLayer, by: Float) = scale(by, Offset.Zero) { drawLayer(layer) }
+
+    /** The page, from its own corner. */
+    internal fun DrawScope.show(haze: Haze) = when (haze) {
+        Haze.None -> drawLayer(layer)
+        Haze.Soft -> small(soft, softBy)
+        Haze.Deep -> small(deep, deepBy)
+    }
+
+    private companion object {
+        val SoftClear = 3.2.dp
+        val SoftFrosted = 8.dp
+        val DeepClear = 11.dp
+        val DeepFrosted = 18.dp
+
+        /** How many points of a small picture its blur spreads over: with fewer the points themselves would show. */
+        const val Grain = 2.4f
+        const val MostSmaller = 4f
+
+        /** What Android and Skia make of a blur's radius. */
+        const val SigmaPerRadius = 0.57735f
+    }
 }
 
 /**
  * [scene] as one pane sees it. The pane is drawn again when what lies under it changes or when it moves over the page,
- * and not when both move together, as they do when a drawer pushes the whole screen aside: a blur, a lens and a rim for
- * every pane in every frame was what made that heavy.
+ * and not when both move together, as they do when a drawer pushes the whole screen aside.
  */
 @Stable
-internal class GlassView(val scene: GlassScene) : Backdrop {
-    override val isCoordinatesDependent: Boolean get() = false
-
+internal class GlassView(val scene: GlassScene) {
     var pane: LayoutCoordinates? = null
         set(value) {
             field = value
@@ -97,9 +152,10 @@ internal class GlassView(val scene: GlassScene) : Backdrop {
         return true
     }
 
-    override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?, layerBlock: (GraphicsLayerScope.() -> Unit)?) {
+    /** What lies under the pane, in the pane's own coordinates. */
+    fun DrawScope.show(haze: Haze) {
         val at = from ?: return
-        withTransform({ transform(Matrix(at)) }) { drawLayer(scene.layer) }
+        withTransform({ transform(Matrix(at)) }) { with(scene) { show(haze) } }
     }
 
     private companion object {
@@ -108,45 +164,9 @@ internal class GlassView(val scene: GlassScene) : Backdrop {
     }
 }
 
-/** What a pane at this modifier's place sees of [scene], and the modifier that keeps it told where the pane is. */
+/** What a pane sees of [scene], as far out of focus as [haze]. */
 @Composable
-internal fun rememberGlassView(scene: GlassScene): GlassView = remember(scene) { GlassView(scene) }
-
-internal fun Modifier.glassView(view: GlassView): Modifier = this then GlassViewElement(view)
-
-private data class GlassViewElement(val view: GlassView) : ModifierNodeElement<GlassViewNode>() {
-    override fun create() = GlassViewNode(view)
-
-    override fun update(node: GlassViewNode) = node.see(view)
-
-    override fun InspectorInfo.inspectableProperties() {
-        name = "glassView"
-    }
-}
-
-private class GlassViewNode(private var view: GlassView) : Modifier.Node(), GlobalPositionAwareModifierNode {
-    override fun onAttach() {
-        view.scene.views += view
-    }
-
-    override fun onDetach() {
-        view.scene.views -= view
-        view.pane = null
-    }
-
-    fun see(now: GlassView) {
-        if (now === view) return
-        val at = view.pane
-        onDetach()
-        view = now
-        onAttach()
-        now.pane = at
-    }
-
-    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        view.pane = coordinates
-    }
-}
+internal fun rememberSights(scene: GlassScene, haze: Haze): List<GlassSight> = remember(scene, haze) { listOf(GlassSight(GlassView(scene), haze)) }
 
 /** The page under what floats over it, or null where there is none: glass is a plain surface then. */
 val LocalGlassScene = compositionLocalOf<GlassScene?> { null }
@@ -189,10 +209,14 @@ fun OverWindow(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalGlassScene provides window, content = content)
 }
 
+/** A scene to look through to: [always], or only while something says so with [LookThrough]. One that is only ever seen in focus is [sharp]. */
 @Composable
-fun rememberGlassScene(always: Boolean = true): GlassScene {
+fun rememberGlassScene(always: Boolean = true, sharp: Boolean = false): GlassScene {
     val layer = rememberGraphicsLayer()
-    return remember(layer, always) { GlassScene(layer, always) }
+    val soft = rememberGraphicsLayer()
+    val deep = rememberGraphicsLayer()
+    val clear = LocalGlassLook.current != GlassLook.Frosted
+    return remember(layer, soft, deep, clear, always, sharp) { GlassScene(layer, soft, deep, clear, always, sharp) }
 }
 
 /** Records what this modifier's content draws as [scene], for the glass over it. */
@@ -217,6 +241,7 @@ private class GlassSceneNode(var scene: GlassScene) : Modifier.Node(), DrawModif
         val page = this
         scene.layer.record { page.drawContent() }
         drawLayer(scene.layer)
+        scene.soften(this)
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {

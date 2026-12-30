@@ -65,7 +65,7 @@ Folders fold, nest, take a colour and an icon, and are put in order by dragging;
 trash, and rows and gallery cards swipe to pin or delete. Search as you type with scope chips and marked matches; trash
 with restore and undo; settings as a hub of pages that says whether the notes are backed up, with a search over all of
 them that changes them on the spot. Forty app icons to choose from, each with an opening animation and a layer for
-Android's themed icons. As an experiment, what floats over the notes can be liquid glass (Android 12 and later, and
+Android's themed icons. As an experiment, what floats over the notes can be liquid glass (Android 13 and later, and
 desktop). Right to left ready
 
 ## Editor
@@ -186,7 +186,7 @@ for the last how many lines its long notes have:
 ```sh
 cargo run --release --example perf -p sheaf-core -- 2000                                             # the store
 ./gradlew :app:shared:jvmTest --tests '*Speed' -Dsheaf.speed=600 -Psheaf.rustRelease=true   # the app: opening, search, writing
-./gradlew :app:shared:jvmTest --tests '*Frames' -Dsheaf.frames=1500 -Psheaf.rustRelease=true  # every frame of each screen: still, flung, written in
+./gradlew :app:shared:jvmTest --tests '*Frames' -Dsheaf.frames=1500 -Psheaf.rustRelease=true  # every frame of each screen: still, flung, written in; -Dsheaf.frames.drawn=true draws them too
 ```
 
 After changing what `crates/sheaf-core` exports, run `scripts/generate-bindings.sh` to refresh the Kotlin bindings.

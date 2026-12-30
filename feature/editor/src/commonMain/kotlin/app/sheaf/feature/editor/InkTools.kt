@@ -84,6 +84,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import app.sheaf.core.designsystem.GlassDepth
 import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.designsystem.SheafTheme
@@ -176,7 +177,7 @@ internal fun InkTools(modifier: Modifier, board: InkBoard? = null) {
         if (chosen.isNotEmpty()) board?.restyle(stroke)
     }
     val color = writing?.color ?: chosen.firstOrNull()?.color ?: InkChoice.color
-    GlassSurface(MaterialTheme.shapes.extraLarge, MaterialTheme.colorScheme.surfaceContainerHighest, modifier.widthIn(max = 560.dp)) {
+    GlassSurface(MaterialTheme.shapes.extraLarge, MaterialTheme.colorScheme.surfaceContainerHighest, modifier.widthIn(max = 560.dp), GlassDepth.Card) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             AnimatedVisibility(InkChoice.styles, enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom), exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

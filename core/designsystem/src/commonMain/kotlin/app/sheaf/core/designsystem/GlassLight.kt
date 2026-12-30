@@ -10,8 +10,8 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 
-/** Where the light on the glass comes from when nothing moves it, in degrees: over the left shoulder. */
-internal const val RestingLight = 45f
+/** Where the light on the glass comes from when nothing moves it, in degrees: from above, a little to the left. */
+internal const val RestingLight = 66f
 
 /** The direction of the light on every pane of glass, in degrees. One light for the whole app, so all of it glints together. */
 internal val LocalGlassLight = compositionLocalOf<State<Float>> { mutableFloatStateOf(RestingLight) }

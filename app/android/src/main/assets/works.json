@@ -508,13 +508,6 @@
    "version": "3.7.0"
   },
   {
-   "licence": "Apache-2.0",
-   "name": "io.github.kyant0",
-   "text": "283ea6cc2997",
-   "url": "https://github.com/Kyant0/AndroidLiquidGlass",
-   "version": ""
-  },
-  {
    "licence": "LGPL-2.1-or-later or Apache-2.0",
    "name": "net.java.dev.jna",
    "text": "283ea6cc2997",

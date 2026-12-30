@@ -118,9 +118,8 @@ And the libraries it could not be without:
   Google's [Jetpack Compose](https://developer.android.com/compose) and Material 3
 - [UniFFI](https://github.com/mozilla/uniffi-rs), between Kotlin and Rust
 - [SQLite](https://sqlite.org) through [rusqlite](https://github.com/rusqlite/rusqlite), where the notes are kept
-- [Coil](https://github.com/coil-kt/coil), [OkHttp](https://github.com/lysine-dev/okhttp),
-  [MaterialKolor](https://github.com/jordond/materialkolor) and
-  [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass)
+- [Coil](https://github.com/coil-kt/coil), [OkHttp](https://github.com/lysine-dev/okhttp) and
+  [MaterialKolor](https://github.com/jordond/materialkolor)
 - [tiny-skia](https://github.com/linebender/tiny-skia), which draws, and
   [Symphonia](https://github.com/pdeljanov/Symphonia), which listens
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) and its volunteers, for the maps
