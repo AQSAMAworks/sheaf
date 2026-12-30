@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "version": "0.1.0-nightly.20261230",
+  "code": 261230038,
+  "published": "2026-12-30T01:18:37Z",
+  "rollout": 100,
+  "paused": false,
+  "notes": {
+    "en": "- Sheaf Preview every night, a release page people can read, and a README with pictures\n- Release Sheaf 0.1.0-beta.1, with the map on from the start\n- Open sooner, move smoothly, and keep long notes as fast as short ones\n- Get Sheaf ready for other people: releases, updates, feedback, crashes, encrypted sync\n- A first hold carries a note over the map, and pictures stay put as you write next to them"
+  },
+  "files": {
+    "arm64": {
+      "url": "https://github.com/AQSAMAworks/sheaf/releases/download/nightly-20261230/Sheaf-Preview-0.1.0-nightly.20261230-android-arm64.apk",
+      "size": 19205366,
+      "sha256": "625df48471ab460d5cf385d5732a09fcaa6d5139f15d19eec96884b25c75cf96"
+    }
+  }
+}
