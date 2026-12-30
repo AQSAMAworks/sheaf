@@ -5,9 +5,9 @@ The one list of it. Tick a line when it was seen to work, with the date; delete 
 
 ## 1. The owner's, by hand
 
-- [ ] Two copies of `sheaf-release.p12` off the computer it was made on, on different media, and its password apart from
-      them. Open one copy with the `keytool -list` command in [RELEASING.md](RELEASING.md), then delete `~/sheaf-key`.
-      Doppler (`sheaf/dev`) has a copy too, but whoever loses that account must not lose the key.
+- [x] A copy of `sheaf-release.p12` off the computer it was made on (30 December). `~/sheaf-key` stays too, by the owner's
+      wish: don't delete it. Doppler (`sheaf/dev`) has another, but whoever loses that account must not lose the key.
+- [ ] Open the copy once with the `keytool -list` command in [RELEASING.md](RELEASING.md): it is whole, and the password is right.
 - [x] PostHog tells of a new crash by an issue in the private `sheaf-crashes` (29 December, tried with its test).
 - [ ] Optional: a GitHub Sponsors address in `donate.url`.
 
@@ -28,11 +28,12 @@ The one list of it. Tick a line when it was seen to work, with the date; delete 
 ## 3. The first beta
 
 - [x] Merge #42 (29 December).
-- [ ] Copy `scripts/ship.py`, `scripts/test_ship.py` and `.github/actions/setup` to curiosity and FAndroidTerminal: they
-      changed in #42 and must be the same in all three.
-- [ ] *Actions > Prepare release > beta*, read its notes over in both languages, merge its pull request. The release
-      workflows have never run: watch the first one to its end.
-- [ ] Check that the crash reports' names were given back: *Error tracking > Symbol sets* in PostHog has the mapping.
+- [x] `scripts/ship.py`, `scripts/test_ship.py` and `.github/actions/setup` are the same in curiosity and FAndroidTerminal
+      (30 December).
+- [ ] They are again after the nightlies' pull request, which changed the first two.
+- [x] `0.1.0-beta.1` is out, from the first run of the release workflows (30 December). Its files were downloaded again and
+      their checksums, key and names were right; the run sent the mappings to PostHog.
+- [ ] The first nightly: *Actions > Nightly > Run workflow*, then see Sheaf Preview find the one after it by itself.
 - [ ] Move the notes from Sheaf Preview: a backup there, a restore in Sheaf.
 - [ ] Install a second beta over the first by hand: the key is right.
 
@@ -42,7 +43,7 @@ The one list of it. Tick a line when it was seen to work, with the date; delete 
 - [x] Scan for secrets: every commit of every branch and pull request, their texts, and the logs of every run (30 December, gitleaks and TruffleHog; nothing found).
 - [x] Make the repository public (30 December). Workflows of people outside the organization wait for approval.
 - [ ] An update from one version to the next inside the app, also by itself on Android 12 and later.
-- [ ] Store pictures.
+- [x] Store pictures, in English and Arabic (30 December).
 - [ ] Release `0.1.0`, then the merge request to F-Droid ([fdroid.md](fdroid.md)).
 
 ## Known, and can wait

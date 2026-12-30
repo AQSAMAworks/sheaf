@@ -31,6 +31,7 @@ import time
 import tomllib
 import urllib.parse
 import urllib.request
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -206,20 +207,6 @@ def build_name(base, pull, merged, commit, now):
     return f"{core}-pr{pull}.{day}" if pull else f"{core}-dev.{day}.{f'pr{merged}' if merged else f'g{commit[:7]}'}"
 
 
-def command_name(args):
-    """Names and numbers what CI builds from the files that are checked out."""
-    settings = config()
-    kept = settings["release"].get("version_file")
-    found = prepared((ROOT / kept).read_text(encoding="utf-8")) if kept else None
-    title = output("git", "log", "-1", "--format=%s", cwd=ROOT)
-    merged = re.search(r"\(#(\d+)\)$|^Merge pull request #(\d+)", title)
-    merged = "" if args.pull or not merged else merged[1] or merged[2]
-    commit = output("git", "rev-parse", "HEAD", cwd=ROOT).strip()
-    now = time.time()
-    version = build_name(found[0] if found else settings["release"]["first_version"], args.pull, merged, commit, now)
-    emit(version=version, code=version_code(now), pull=args.pull or merged)
-
-
 def command_resolve(args):
     """Turns what was asked for into a commit, a version and a version code."""
     repo, settings = os.environ["GITHUB_REPOSITORY"], config()
@@ -267,7 +254,9 @@ def command_resolve(args):
             found = prepared(file_at(repo, kept, commit) or "name=0.0.0\ncode=0")
             base = found and found[0]
         merged = "" if pull else merged_as(repo, commit)
-        version = build_name(base or release["first_version"], pull, merged, commit, time.time())
+        version = args.name or build_name(base or release["first_version"], pull, merged, commit, time.time())
+        if not VERSION.fullmatch(version):
+            fail(f"{version!r} is not a name like 1.4.0-nightly.20261228")
         # An app of its own for whatever is no release: it lives beside the real one and never touches its data.
         preview = preview or "preview_package" in release
     emit(commit=commit, version=version, code=code, tag=f"v{version}", pull=pull, merged=merged, preview=preview,
@@ -291,6 +280,12 @@ def bullets(titles, limit=490):
         lines.append(line)
         length += len(line) + 1
     return "\n".join(lines)
+
+
+def relink(text, repo, version):
+    """Turns links to a release's page to `version`. One that leads to a stable version stays when this is a beta."""
+    link = re.compile(rf"(?<=github\.com/{re.escape(repo)}/releases/tag/v){VERSION.pattern}(?![\w.-])")
+    return link.sub(lambda old: old[0] if "-" in version and not old[4] else version, text)
 
 
 def command_prepare(args):
@@ -327,6 +322,8 @@ def command_prepare(args):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text + "\n", encoding="utf-8")
         changed.append(file)
+    if (readme := ROOT / "README.md").exists():
+        readme.write_text(relink(readme.read_text(encoding="utf-8"), repo, version), encoding="utf-8")
     branch, title = f"release/v{version}", f"Release {settings['name']} {version}"
     body = "\n".join([
         f"Merging this publishes **{version}** (code `{code}`): it is built, signed with the release key, put on the "
@@ -409,13 +406,44 @@ def verify(folder, package, version, code, certificate=None):
         sums.append(f"{digest}  {file.name}\n")
         rows.append(f"| `{file.name}` | {file.stat().st_size / 1048576:.1f} MB | `{digest}` |")
     (folder / "SHA256SUMS").write_text("".join(sums), encoding="utf-8")
-    table = "\n".join(["| File | Size | SHA-256 |", "|---|---:|---|", *rows])
-    (folder / "TABLE.md").write_text(table + "\n", encoding="utf-8")
-    summary(table)
+    summary("\n".join(["| File | Size | SHA-256 |", "|---|---:|---|", *rows]))
 
 
 def command_verify(args):
     verify(Path(args.folder), args.package, args.version, args.code, config()["release"].get("certificate"))
+
+
+def page(place, apks, words, generated, commit, code, notes=""):
+    """The text of a release: first the file nearly everyone wants, then what is new, and last what few ask for.
+
+    `apks` are names of files under `place`, and `words` what is new by language.
+    """
+    main = next((n for kind in ("-android-arm64.apk", "-arm64-v8a.apk", ".apk") for n in apks if n.endswith(kind)), None)
+    alike = len(os.path.commonprefix(apks))
+    others = [f"[{n[alike:].removesuffix('.apk')}]({place}/{n})" for n in apks if n != main]
+    said = {language: re.sub(r"^[•*] ", "- ", text, flags=re.MULTILINE) for language, text in words.items() if text}
+    return "\n\n".join(part for part in [
+        main and f"### [Download for Android]({place}/{main})",
+        main and "The right one for nearly every phone." + (f" Others: {', '.join(others)}." if others else ""),
+        notes,
+        said.get("en") and f"## What’s new\n\n{said['en']}",
+        said.get("ar") and f'<div dir="rtl">\n\n## الجديد\n\n{said["ar"]}\n\n</div>',
+        generated and f"<details>\n<summary>Every change</summary>\n\n{generated.strip()}\n\n</details>",
+        f"<sub>Built from {commit}, version code {code}. The files’ checksums are in "
+        f"<a href=\"{place}/SHA256SUMS\">SHA256SUMS</a>.</sub>",
+        f"<!-- version-code: {code} -->"] if part) + "\n"
+
+
+def pack(folder, name, out):
+    """The files that only turn crash reports back into names, as one ZIP. None when there are none."""
+    files = sorted(Path(folder).glob("*.gz"))
+    if not files:
+        return None
+    target = Path(out) / f"{name}-for-developers.zip"
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as archive:  # They are compressed as they are.
+        for file in files:
+            archive.write(file, file.name)
+    return target
 
 
 def command_publish(args):
@@ -435,17 +463,20 @@ def command_publish(args):
     if before:
         request += ["-f", f"previous_tag_name={before}"]
     generated = api(f"repos/{repo}/releases/generate-notes", *request, allow_failure=True) or {}
-    words = announced_words(ROOT, settings["release"].get("changelogs", "."), args.code, "en-US")
-    notes = "\n\n".join(part for part in [
-        args.notes, words and f"## What's new\n\n{words}", generated.get("body"), (folder / "TABLE.md").read_text(encoding="utf-8"),
-        f"Built from `{args.commit}` with version code `{args.code}`.\n\n<!-- version-code: {args.code} -->"] if part)
-    files = [p for p in sorted(folder.iterdir()) if p.suffix in {".apk", ".aab", ".gz"} or p.name == "SHA256SUMS"]
-    with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8") as file:
-        file.write(notes)
-        file.flush()
+    words = {name: announced_words(ROOT, settings["release"].get("changelogs", "."), args.code, language)
+             for name, language in (("en", "en-US"), ("ar", "ar"))}
+    files = [p for p in sorted(folder.iterdir()) if p.suffix in {".apk", ".aab"} or p.name == "SHA256SUMS"]
+    notes = page(f"https://github.com/{repo}/releases/download/{args.tag}", [p.name for p in files if p.suffix == ".apk"],
+                 words, generated.get("body"), args.commit, args.code, args.notes)
+    title = f"{settings['name']} {args.tag.removeprefix('v')}"
+    with tempfile.TemporaryDirectory() as directory:
+        text = Path(directory) / "notes.md"
+        text.write_text(notes, encoding="utf-8")
+        if extra := pack(folder, title.replace(" ", "-"), directory):
+            files.append(extra)
         flags = ["--prerelease"] if prerelease else []
         gh("release", "create", args.tag, *files, "--repo", repo, "--target", args.commit, "--draft",
-           "--title", f"{settings['name']} {args.tag.removeprefix('v')}", "--notes-file", file.name, *flags)
+           "--title", title, "--notes-file", text, *flags)
     if args.draft:
         summary(f"### Draft of {args.tag} is ready\n\nPublish it on the releases page.")
     else:
@@ -453,10 +484,11 @@ def command_publish(args):
         summary(f"### [{args.tag}](https://github.com/{repo}/releases/tag/{args.tag}) is out")
 
 
-def update_of(release, words, rollout, paused=False):
+def update_of(release, words, rollout, paused=False, version=None, code=None):
     """What installed copies are told of a release: the same facts GitHub has, in the few lines the app reads."""
-    version = release["tag_name"].removeprefix("v")
-    code = re.search(r"<!-- version-code: (\d+) -->", release["body"] or "")
+    version = version or release["tag_name"].removeprefix("v")
+    if found := re.search(r"<!-- version-code: (\d+) -->", release["body"] or ""):
+        code = code or int(found[1])
     if not code:
         fail(f"{release['tag_name']} doesn't say its version code, so it can't be offered")
     files = {}
@@ -467,28 +499,13 @@ def update_of(release, words, rollout, paused=False):
             files[kind[1]] = {"url": asset["browser_download_url"], "size": asset["size"], "sha256": digest}
     if not files:
         fail(f"{release['tag_name']} has no APK that can be offered")
-    return {"format": 1, "version": version, "code": int(code[1]), "published": release["published_at"],
+    return {"format": 1, "version": version, "code": int(code), "published": release["published_at"],
             "rollout": rollout, "paused": paused, "notes": {k: v for k, v in words.items() if v}, "files": files}
 
 
-def command_announce(args):
-    """Tells installed copies of a published release, or stops telling them. They read a branch that holds only this."""
-    repo, settings = os.environ["GITHUB_REPOSITORY"], config()
-    branch = settings["release"].get("updates_branch")
-    if not branch:
-        fail("ship.toml names no updates_branch")
-    if not 0 <= args.rollout <= 100:
-        fail("The rollout is a share of a hundred")
-    past = [r for r in api(f"repos/{repo}/releases?per_page=100") or [] if not r["draft"]]
-    wanted = [r for r in past if r["tag_name"] == args.tag] if args.tag else past
-    if not wanted:
-        fail(f"{args.tag or 'Nothing'} is not published, so it can't be offered")
-    release = max(wanted, key=lambda r: precedence(VERSION.fullmatch(r["tag_name"].removeprefix("v"))))
-    code = re.search(r"<!-- version-code: (\d+) -->", release["body"] or "")
-    words = {name: (file_at(repo, f"{settings['release']['changelogs']}/{folder}/changelogs/{code[1]}.txt",
-                            release["tag_name"]) or "").strip() if code else ""
-             for name, folder in (("en", "en-US"), ("ar", "ar"))}
-    text = json.dumps(update_of(release, words, args.rollout, args.paused), ensure_ascii=False, indent=2) + "\n"
+def offer(repo, branch, channels, told, message):
+    """Writes what installed copies are told into the files they read, on a branch that holds only this."""
+    text = json.dumps(told, ensure_ascii=False, indent=2) + "\n"
     if api(f"repos/{repo}/git/ref/heads/{branch}", allow_failure=True) is None:
         # A branch of its own, with no history of the app in it.
         tree = api(f"repos/{repo}/git/trees", "-X", "POST", "-f", "tree[][path]=README.md", "-f", "tree[][mode]=100644",
@@ -497,16 +514,37 @@ def command_announce(args):
         first = api(f"repos/{repo}/git/commits", "-X", "POST", "-f", "message=Tell installed copies of updates",
                     "-f", f"tree={tree}")["sha"]
         api(f"repos/{repo}/git/refs", "-X", "POST", "-f", f"ref=refs/heads/{branch}", "-f", f"sha={first}")
-    # Whoever tries betas is offered the stable version too, once it is the newest.
-    channels = ["beta.json"] if release["prerelease"] else ["stable.json", "beta.json"]
     for name in channels:
         old = api(f"repos/{repo}/contents/{name}?ref={branch}", allow_failure=True)
-        if old and json.loads(base64.b64decode(old["content"]))["code"] > int(code[1]):
+        if old and json.loads(base64.b64decode(old["content"]))["code"] > told["code"]:
             print(f"{name} offers a newer version already")
             continue
-        api(f"repos/{repo}/contents/{name}", "-X", "PUT", "-f", f"message={release['tag_name']}: {args.rollout}%"
-            + (", paused" if args.paused else ""), "-f", f"branch={branch}",
+        api(f"repos/{repo}/contents/{name}", "-X", "PUT", "-f", f"message={message}", "-f", f"branch={branch}",
             "-f", f"content={base64.b64encode(text.encode()).decode()}", *(["-f", f"sha={old['sha']}"] if old else []))
+
+
+def command_announce(args):
+    """Tells installed copies of a published release, or stops telling them."""
+    repo, settings = os.environ["GITHUB_REPOSITORY"], config()
+    branch = settings["release"].get("updates_branch")
+    if not branch:
+        fail("ship.toml names no updates_branch")
+    if not 0 <= args.rollout <= 100:
+        fail("The rollout is a share of a hundred")
+    past = [r for r in api(f"repos/{repo}/releases?per_page=100") or []
+            if not r["draft"] and VERSION.fullmatch(r["tag_name"].removeprefix("v"))]
+    wanted = [r for r in past if r["tag_name"] == args.tag] if args.tag else past
+    if not wanted:
+        fail(f"{args.tag or 'Nothing'} is not published, so it can't be offered")
+    release = max(wanted, key=lambda r: precedence(VERSION.fullmatch(r["tag_name"].removeprefix("v"))))
+    code = re.search(r"<!-- version-code: (\d+) -->", release["body"] or "")
+    words = {name: (file_at(repo, f"{settings['release']['changelogs']}/{folder}/changelogs/{code[1]}.txt",
+                            release["tag_name"]) or "").strip() if code else ""
+             for name, folder in (("en", "en-US"), ("ar", "ar"))}
+    # Whoever tries betas is offered the stable version too, once it is the newest.
+    channels = ["beta.json"] if release["prerelease"] else ["stable.json", "beta.json"]
+    offer(repo, branch, channels, update_of(release, words, args.rollout, args.paused),
+          f"{release['tag_name']}: {args.rollout}%" + (", paused" if args.paused else ""))
     summary(f"### {release['tag_name']} is {'held back' if args.paused else f'offered to {args.rollout}% of installed copies'}"
             f"\n\nIn {' and '.join(channels)} on `{branch}`. A copy asks about once a day.")
 
@@ -706,6 +744,7 @@ def main():
     resolve = command("resolve", "(in CI) settle the commit and the version", fleet=False)
     resolve.add_argument("--source", default="main")
     resolve.add_argument("--version", default="")
+    resolve.add_argument("--name", default="", help="what to call a build that is no release, in full")
     resolve.add_argument("--publish", action="store_true")
     for name, text in (("sign", "(in CI) sign and check a folder"), ("verify", "(in CI) check a signed folder")):
         added = command(name, text, fleet=False)
@@ -715,8 +754,6 @@ def main():
         if name == "sign":
             added.add_argument("--out", required=True)
             added.add_argument("--preview", action="store_true", help="use the preview key of ship.toml")
-    name = command("name", "(in CI) name and number a build of this checkout", fleet=False)
-    name.add_argument("--pull", default="", help="the pull request it is of")
     prepare = command("prepare", "write the next version, and what is new in it, into this checkout", fleet=False)
     prepare.add_argument("version", help=f"{', '.join(KINDS)}, or an exact version such as 1.4.0")
     prepare.add_argument("--notes", default="", help="what is new; the merged pull requests if left out")

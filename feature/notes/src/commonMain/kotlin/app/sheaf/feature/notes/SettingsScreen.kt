@@ -91,6 +91,7 @@ import app.sheaf.core.designsystem.windowGround
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BackupRhythm
+import app.sheaf.core.model.BuildSource
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.SaveTo
 import app.sheaf.core.designsystem.motion.squish
@@ -187,6 +188,7 @@ fun SettingsScreen(
         feedback = makers.feedback != null && onWrite != null,
         shake = makers.canShake,
         updates = makers.updates != null,
+        betas = makers.build.source != BuildSource.Preview,
         news = makers.news(SheafTheme.strings.language) != null,
         source = makers.build.sourceUrl.isNotEmpty(),
         policy = makers.build.privacyUrl.isNotEmpty(),

@@ -47,8 +47,8 @@ class UpdaterTest {
     @AfterTest
     fun close() = server.close()
 
-    private fun updater(code: Long = 100, version: String = "0.2.0-beta.1") = Updater(
-        folder, AppBuild(BuildSource.GitHub, version, code), "${server.address}/updates".toHttpUrl(), listOf("arm64-v8a"),
+    private fun updater(code: Long = 100, version: String = "0.2.0-beta.1", from: BuildSource = BuildSource.GitHub) = Updater(
+        folder, AppBuild(from, version, code), "${server.address}/updates".toHttpUrl(), listOf("arm64-v8a"),
         object : UpdateInstaller {
             override val silent get() = this@UpdaterTest.silent
             override suspend fun install(file: File) = takes.also { installed += file }
@@ -108,6 +108,19 @@ class UpdaterTest {
         updater(version = "0.2.0").also { it.look() }.let { assertEquals(UpdateState.Newest, it.state.value) }
         plan = UpdatePlan(betas = true)
         updater(version = "0.2.0").also { it.look() }.let { assertIs<UpdateState.Ready>(it.state.value) }
+    }
+
+    @Test
+    fun aPreviewTakesTheNextNightlyButNeverQuietlyInPlaceOfAPullRequest() = runTest {
+        updater(version = "0.2.0-nightly.20261230", from = BuildSource.Preview).also { it.look() }.let { assertEquals(UpdateState.Newest, it.state.value) }
+        told = mapOf("nightly" to 200L)
+        for ((version, count) in listOf("0.2.0-pr42.20261230" to 0, "0.2.0-nightly.20261230" to 1)) {
+            val updater = updater(version = version, from = BuildSource.Preview)
+            updater.look()
+            assertIs<UpdateState.Ready>(updater.state.value)
+            updater.installQuietly()
+            assertEquals(count, installed.size)
+        }
     }
 
     @Test

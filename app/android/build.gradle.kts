@@ -83,8 +83,9 @@ android {
     // One app from three places. Only what a place asks for differs, in src/<name>.
     flavorDimensions += "from"
     productFlavors {
-        // What is built from pull requests, from main and on a developer's machine. It is an app of its own, beside the
-        // official one, so that trying something out never touches anyone's notes. It had this id before there was another.
+        // What is built every night from main, from pull requests and on a developer's machine. It is an app of its own,
+        // beside the official one, so that trying something out never touches anyone's notes. It had this id before there
+        // was another. It updates itself to the newest nightly.
         create("preview") {
             applicationId = "io.github.aqsama.sheaf"
             signingConfig = signingConfigs.getByName("preview")
@@ -120,8 +121,13 @@ android {
         buildConfig = true
     }
 
-    // What a copy that doesn't update itself has in the place of src/github's updater.
-    listOf("preview", "fdroid").forEach { sourceSets.named(it) { kotlin.directories.add("src/others/kotlin") } }
+    // The copies that update themselves, and the right they ask for. What F-Droid's has in its place is in src/fdroid.
+    listOf("preview", "github").forEach {
+        sourceSets.named(it) {
+            kotlin.directories.add("src/updates/kotlin")
+            manifest.srcFile("src/updates/AndroidManifest.xml")
+        }
+    }
 
     // The app icons are drawn once, where settings and the desktop window read them too.
     sourceSets.named("main") {

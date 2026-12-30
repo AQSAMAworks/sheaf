@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -56,7 +57,7 @@ class Resolving(unittest.TestCase):
     """`resolve`, with GitHub's answers made up."""
 
     def resolve(self, source="main", version="patch", publish=False, tags=(), status="identical", head="me/app",
-                kept=None, release=None):
+                kept=None, release=None, name=""):
         answers = {
             "repos/me/app/pulls/12": {"head": {"sha": COMMIT, "repo": {"full_name": head}}},
             f"repos/me/app/commits/{source}": {"sha": COMMIT},
@@ -68,6 +69,7 @@ class Resolving(unittest.TestCase):
         }
         given = {}
         arguments = mock.Mock(source=source, version=version, publish=publish)
+        arguments.name = name  # Mock keeps a name of its own.
         settings = {"name": "App", "release": {"first_version": "0.1.0", **(release or {})}}
         with mock.patch.dict("os.environ", {"GITHUB_REPOSITORY": "me/app"}), \
                 mock.patch.object(ship, "api", lambda path, *_, **__: answers[path]), \
@@ -112,6 +114,11 @@ class Resolving(unittest.TestCase):
         self.assertEqual("0.2.0-dev.20261228.pr40", self.resolve(kept="name=0.2.0-beta.3\ncode=261228000", **kept)["version"])
         self.assertEqual("0.1.0-dev.20261228.pr40", self.resolve(kept="name=0.0.0\ncode=0", **kept)["version"])
 
+    def test_a_build_can_be_given_its_name(self):
+        self.assertEqual("0.2.0-nightly.20261228", self.resolve(name="0.2.0-nightly.20261228")["version"])
+        with self.assertRaises(SystemExit):
+            self.resolve(name="tonight")
+
     def test_a_kept_version_is_released_once_and_as_it_was_prepared(self):
         kept = {"publish": True, "release": {"version_file": "version.properties"}}
         given = self.resolve(kept="# why\nname=0.2.0-beta.3\ncode=261227001\n", tags=["v0.2.0-beta.2"], **kept)
@@ -148,10 +155,54 @@ class Announcing(unittest.TestCase):
             with self.subTest(wrong=wrong), self.assertRaises(SystemExit):
                 ship.update_of({**self.RELEASE, **wrong}, {}, 100)
 
+    def test_offers_what_is_said_to_be_its_version(self):
+        nightly = {**self.RELEASE, "tag_name": "nightly-20261228", "body": "", "assets": [
+            {**self.RELEASE["assets"][0], "name": "App-Preview-0.3.0-nightly.20261228-android-arm64.apk"}]}
+        told = ship.update_of(nightly, {}, 100, version="0.3.0-nightly.20261228", code=261228002)
+        self.assertEqual(("0.3.0-nightly.20261228", 261228002, {"arm64"}), (told["version"], told["code"], set(told["files"])))
+
+    def test_only_versions_are_announced(self):
+        releases = [{"tag_name": "nightly-20261229", "draft": False}, {**self.RELEASE, "draft": False, "prerelease": False}]
+        settings = {"name": "App", "release": {"updates_branch": "updates", "changelogs": "words"}}
+        with mock.patch.object(ship, "config", lambda: settings), mock.patch.object(ship, "file_at", lambda *_: "Faster"), \
+                mock.patch.object(ship, "api", lambda *_, **__: releases), mock.patch.object(ship, "summary"), \
+                mock.patch.object(ship, "offer") as offer, mock.patch.dict("os.environ", {"GITHUB_REPOSITORY": "me/app"}):
+            ship.command_announce(mock.Mock(tag="", rollout=20, paused=False))
+        _, _, channels, told, _ = offer.call_args[0]
+        self.assertEqual((["stable.json", "beta.json"], "0.2.0", 20), (channels, told["version"], told["rollout"]))
+
     def test_what_is_new_fits_a_store(self):
         text = ship.bullets([f"Change number {i} of many" for i in range(60)])
         self.assertLessEqual(len(text), 500)
         self.assertTrue(text.startswith("- Change number 0 of many\n- "))
+
+
+class Publishing(unittest.TestCase):
+    PLACE = "https://github.com/me/app/releases/download/v0.2.0"
+
+    def test_the_file_people_want_comes_first(self):
+        text = ship.page(self.PLACE, ["App-0.2.0-android-arm64.apk", "App-0.2.0-android-universal.apk"],
+                         {"en": "• Faster\n• A map", "ar": "• أسرع"}, "## What's Changed\n* Faster (#2)", COMMIT, "261228360")
+        self.assertTrue(text.startswith(f"### [Download for Android]({self.PLACE}/App-0.2.0-android-arm64.apk)\n"))
+        order = [text.index(part) for part in ("[universal](", "- Faster\n- A map", '<div dir="rtl">', "- أسرع",
+                                               "<details>", "Faster (#2)", "</details>", COMMIT, "<!-- version-code: 261228360 -->")]
+        self.assertEqual(sorted(order), order)
+
+    def test_leaves_out_what_there_is_not(self):
+        text = ship.page(self.PLACE, ["App-0.2.0.apk"], {"en": "", "ar": ""}, None, COMMIT, 5)
+        for part in ("What’s new", "rtl", "<details>", "Others"):
+            self.assertNotIn(part, text)
+        self.assertIn("/App-0.2.0.apk)", text)
+
+    def test_what_developers_need_is_one_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertIsNone(ship.pack(folder, "App-0.2.0", folder))
+            for name in ("App-mapping.txt.gz", "App-symbols.so.gz", "App.apk"):
+                (Path(folder) / name).write_bytes(b"x")
+            packed = ship.pack(folder, "App-0.2.0", folder)
+            self.assertEqual("App-0.2.0-for-developers.zip", packed.name)
+            with zipfile.ZipFile(packed) as archive:
+                self.assertEqual(["App-mapping.txt.gz", "App-symbols.so.gz"], archive.namelist())
 
 
 class Preparing(unittest.TestCase):
@@ -172,6 +223,15 @@ class Preparing(unittest.TestCase):
             self.assertEqual("- Add a map\n- Fix a crash\n", (root / "words/en-US/changelogs/261228360.txt").read_text())
             self.assertEqual("خريطة\n", (root / "words/ar/changelogs/261228360.txt").read_text())
             self.assertIn("compare/main...release/v0.1.0-beta.1?quick_pull=1", said.call_args[0][0])
+
+
+    def test_the_readme_leads_to_the_newest_but_never_from_a_stable_version_to_a_beta(self):
+        link = "[Get it](https://github.com/me/app/releases/tag/v{})."
+        for before, version, after in [("0.1.0-beta.1", "0.1.0-beta.2", "0.1.0-beta.2"), ("0.1.0-beta.2", "0.1.0", "0.1.0"),
+                                       ("0.1.0", "0.1.1-beta.1", "0.1.0"), ("0.1.0", "0.2.0", "0.2.0")]:
+            with self.subTest(before=before, version=version):
+                self.assertEqual(link.format(after), ship.relink(link.format(before), "me/app", version))
+        self.assertEqual(link.format("1.0.0"), ship.relink(link.format("1.0.0"), "you/app", "2.0.0"))
 
 
 class Passing(unittest.TestCase):
