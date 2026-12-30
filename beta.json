@@ -1,24 +1,24 @@
 {
   "format": 1,
-  "version": "0.1.0-beta.1",
-  "code": 261229683,
-  "published": "2026-12-29T22:59:48Z",
+  "version": "0.1.0-beta.2",
+  "code": 261230062,
+  "published": "2026-12-30T02:37:35Z",
   "rollout": 100,
   "paused": false,
   "notes": {
-    "en": "The first Sheaf for everyone. It is a beta, so keep a backup.\n\n• Notes that open at once: to-dos, tables, drawings, pictures, voice and places\n• A map of your notes, each on the island of its folder. Pinch the list to see it\n• Sync through your own Google Drive, WebDAV or a folder, encrypted if you like\n• Backups by themselves, and Google Keep import\n• English and Arabic\n\nSomething wrong? Shake the phone and write to us.",
-    "ar": "أول نسخة من Sheaf للجميع. هي نسخة تجريبية، فاحتفظ بنسخة احتياطية.\n\n• ملاحظات تُفتح فورًا: مهام وجداول ورسم وصور وصوت وأماكن\n• خريطة لملاحظاتك، كل ملاحظة على جزيرة مجلدها. ضمّ إصبعين على القائمة لتراها\n• مزامنة عبر Google Drive أو WebDAV أو مجلد تملكه، مشفّرة إن أردت\n• نسخ احتياطي تلقائي، واستيراد من Google Keep\n• بالعربية والإنجليزية\n\nشيء لا يعمل؟ هزّ الهاتف واكتب لنا."
+    "en": "• Settings are easier to understand: grouped by what you want to change, with samples that show each change as you make it\n• The backup page says first how things stand, and turns automatic backups on with one switch\n• The bottom bar, sidebar and writing toolbar are set on one page\n• Liquid glass, still an experiment, is made anew: clearer and lighter. It now needs Android 13\n\nIt is a beta, so keep a backup.",
+    "ar": "• إعدادات أسهل فهمًا: مرتبة حسب ما تريد تغييره، مع معاينة تُظهر كل تغيير فورًا\n• صفحة النسخ الاحتياطي تخبرك أولًا بحال نسخك، وتشغّل النسخ التلقائي بمفتاح واحد\n• الشريط السفلي والجانبي وشريط الكتابة في صفحة واحدة\n• الزجاج السائل، وما زال تجربة، صُنع من جديد: أوضح وأخف. يحتاج الآن Android 13\n\nهذه نسخة تجريبية، فاحتفظ بنسخة احتياطية."
   },
   "files": {
     "arm64": {
-      "url": "https://github.com/AQSAMAworks/sheaf/releases/download/v0.1.0-beta.1/Sheaf-0.1.0-beta.1-android-arm64.apk",
+      "url": "https://github.com/AQSAMAworks/sheaf/releases/download/v0.1.0-beta.2/Sheaf-0.1.0-beta.2-android-arm64.apk",
       "size": 19074131,
-      "sha256": "6eb790d23912fdc4451341e818e38006d4679638596cb5ec208ba72b65b3b834"
+      "sha256": "6c1829a5be66d750446f0d00cd45a44ac658d7408993abd394bcecadff6d9bbd"
     },
     "universal": {
-      "url": "https://github.com/AQSAMAworks/sheaf/releases/download/v0.1.0-beta.1/Sheaf-0.1.0-beta.1-android-universal.apk",
+      "url": "https://github.com/AQSAMAworks/sheaf/releases/download/v0.1.0-beta.2/Sheaf-0.1.0-beta.2-android-universal.apk",
       "size": 30223675,
-      "sha256": "c6df3046876b04a731b3727a8d66c582d369f655518b34381acb9cedfed57408"
+      "sha256": "e21c9b7abb72d629999c0823c29c3cd166d3a8a953fc9c313edc8086de7c617f"
     }
   }
 }
