@@ -15,6 +15,7 @@ import app.sheaf.core.model.NoteFont
 import app.sheaf.core.model.NoteSort
 import app.sheaf.core.model.SaveTo
 import app.sheaf.core.model.ThemeMode
+import app.sheaf.core.model.TextSize
 import app.sheaf.core.model.TimeFormat
 import app.sheaf.core.model.WeekStart
 import kotlin.test.Test
@@ -58,7 +59,7 @@ class SettingsCatalogTest {
         assertFinds(Setting.BackUp, "backup", e)
         assertFinds(Setting.Restore, "recover", e)
         assertFinds(Setting.BackUp, "zip", e)
-        assertFinds(Setting.BackupEvery, "automatic backup", e)
+        assertFinds(Setting.AutoBackup, "automatic backup", e)
         assertFinds(Setting.BackupEvery, "schedule", e)
         assertFinds(Setting.DockParts, "bottom navigation", e)
         assertFinds(Setting.MotionPace, "animation speed", e)
@@ -90,7 +91,7 @@ class SettingsCatalogTest {
         assertFinds(Setting.Accent, "لون", a)
         assertFinds(Setting.BackUp, "نسخ احتياطي", a)
         assertFinds(Setting.BackUp, "مضغوط", a)
-        assertFinds(Setting.BackupEvery, "تلقائي", a)
+        assertFinds(Setting.AutoBackup, "تلقائي", a)
         assertFinds(Setting.BackupAt, "وقت", a)
         assertFinds(Setting.LiquidGlass, "زجاج", a)
         assertFinds(Setting.Restore, "استرجاع", a)
@@ -106,6 +107,16 @@ class SettingsCatalogTest {
         assertTrue(searchSettings("dark giraffe", EnglishStrings, everything).isEmpty())
         assertTrue(searchSettings("  ", EnglishStrings, everything).isEmpty())
         assertTrue(searchSettings("؟!", ArabicStrings, everything).isEmpty())
+    }
+
+    /** What is only offered once automatic backups are on is still what someone looks for to turn them on. */
+    @Test
+    fun aScheduleIsFoundBeforeThereIsOne() {
+        val off = SettingsOffer(backups = true, autoBackups = true)
+        for (word in listOf("schedule", "weekly", "daily")) assertEquals(Setting.AutoBackup, searchSettings(word, EnglishStrings, off).first().setting, word)
+        for (word in listOf("جدولة", "أسبوعي", "يومي")) assertEquals(Setting.AutoBackup, searchSettings(word, ArabicStrings, off).first().setting, word)
+        // Notes that come from elsewhere in one file.
+        assertTrue(searchSettings("obsidian", EnglishStrings, off).any { it.setting == Setting.ImportZip })
     }
 
     @Test
@@ -130,21 +141,22 @@ class SettingsCatalogTest {
             defaultView = LibraryLayout.Gallery, sort = NoteSort.Title, saveTo = SaveTo.Folder, saveFolder = "/home/sara/Papers/",
             appLock = true, experiments = setOf(Experiment.PaintTicks, Experiment.LiquidGlass), dock = DockLayout.Default.show(DockItem.Calendar, true), font = NoteFont.Serif,
         )
-        assertEquals("Dark, Verdigris, Serif", summary(SettingsPage.Appearance, chosen, e))
-        assertEquals("داكنة، زنجاري، نسخي", summary(SettingsPage.Appearance, chosen, a))
+        assertEquals("Dark, Verdigris", summary(SettingsPage.Appearance, chosen, e))
+        assertEquals("داكن، زنجاري", summary(SettingsPage.Appearance, chosen, a))
         assertEquals("System, Wallpaper colours", summary(SettingsPage.Appearance, AppSettings(), e, wallpaper = true))
         // The switch means nothing where there is no wallpaper to read.
         assertEquals("System, Verdigris", summary(SettingsPage.Appearance, AppSettings(), e))
-        assertEquals("Gallery, by title", summary(SettingsPage.Notes, chosen, e))
+        assertEquals("Serif", summary(SettingsPage.Text, chosen, e))
+        assertEquals("System font, Large", summary(SettingsPage.Text, AppSettings(textSize = TextSize.Large), e))
+        assertEquals("Gallery, by title", summary(SettingsPage.Lists, chosen, e))
         assertEquals("English, week from Monday, 24-hour", summary(SettingsPage.Time, chosen, e))
         assertEquals("System, week from Saturday", summary(SettingsPage.Time, AppSettings(), e))
-        assertEquals("Papers", summary(SettingsPage.Saving, chosen, e))
-        assertEquals("Downloads", summary(SettingsPage.Saving, AppSettings(), e))
-        // Whether the notes are kept anywhere but here matters more than where a picture goes.
+        // Whether the notes are kept anywhere but here comes before what the page is for.
+        assertEquals(e.backUpSummary, summary(SettingsPage.Saving, chosen, e))
         assertEquals("No backup yet", pageSummary(SettingsPage.Saving, chosen, e, false, 6, "0.1.0", ::lastFolder, null, kept = "No backup yet"))
         assertEquals("App lock on", summary(SettingsPage.Privacy, chosen, e))
-        assertEquals("3 on", summary(SettingsPage.Experiments, chosen, e))
-        assertEquals("3 مفعّلة", summary(SettingsPage.Experiments, chosen, a))
+        assertEquals("2 on", summary(SettingsPage.Experiments, chosen, e))
+        assertEquals("اثنتان مفعّلتان", summary(SettingsPage.Experiments, chosen, a))
         assertEquals("1 on", summary(SettingsPage.Experiments, AppSettings(), e), "the map")
         assertEquals("All off", summary(SettingsPage.Experiments, AppSettings().trying(Experiment.NoteMap, false), e))
         assertEquals("Version 0.1.0", summary(SettingsPage.About, chosen, e))

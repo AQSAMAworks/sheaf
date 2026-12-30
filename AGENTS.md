@@ -62,6 +62,8 @@ they report changes and redraw from the engine. `docs/architecture.md` has the f
   setting of the store, never part of a note.
 - A setting is one entry of `Setting` (`SettingsCatalog.kt`); its switch or value (`SettingsValues.kt`) serves its page, the
   search and the page's reset.
+  Its row is drawn in `SettingsPages.kt` out of the rows of `SettingsRows.kt`, which have no icons and say what a tap does with
+  `RowEnd`. A page about how something looks names its `SamplePart`; where a choice can be shown, use a `TileRow` and not words.
 - Speed: a letter typed redraws only its line (`TypingRedrawTest`). `NoteEditor` reads the note's lines without their text,
   each row (`NoteLine`) reads its own block and is handed what else it shows as a `LineLook`, so a tick or a new line redraws
   that line; what isn't drawn from the whole note takes its part with `collectPart` or

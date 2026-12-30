@@ -18,8 +18,6 @@ interface ArrangeStrings {
 
     /** What is on one part's line besides its name, where there is something to say. */
     fun sidebarItemHint(item: SidebarItem): String?
-    fun hiddenParts(count: Int): String
-    val nothingHidden: String
 
     /** Closes the day opened in the drawer's week. */
     val foldDay: String
@@ -45,16 +43,14 @@ interface ArrangeStrings {
 internal object EnglishArrangeStrings : ArrangeStrings {
     override val editSidebar = "Edit sidebar"
     override val sidebar = "Sidebar"
-    override val sidebarHint = "Drag to reorder, and turn off what you don’t need. Nothing is deleted. Settings and Trash stay at the bottom."
+    override val sidebarHint = "Drag to reorder, and turn off what you don’t need. Nothing is deleted."
     override val alwaysShown = "Always shown"
     override val putBack = "Back to the original"
     override fun sidebarItemHint(item: SidebarItem) = when (item) {
         SidebarItem.Folders -> "Hold one to move it"
-        SidebarItem.Pictures -> "With the first picture"
+        SidebarItem.Pictures -> "Shows once a note has a picture"
         else -> null
     }
-    override fun hiddenParts(count: Int) = "$count hidden"
-    override val nothingHidden = "Everything shown"
     override val foldDay = "Fold the day away"
 
     override val sortManual = "My order"
@@ -71,7 +67,7 @@ internal object EnglishArrangeStrings : ArrangeStrings {
 internal object ArabicArrangeStrings : ArrangeStrings {
     override val editSidebar = "تعديل الشريط الجانبي"
     override val sidebar = "الشريط الجانبي"
-    override val sidebarHint = "اسحب لتغيير الترتيب، وأوقف ما لا تحتاجه. لا يُحذف شيء. تبقى الإعدادات والمحذوفات في الأسفل."
+    override val sidebarHint = "اسحب لتغيير الترتيب، وأوقف ما لا تحتاجه. لا يُحذف شيء."
     override val alwaysShown = "ظاهر دائمًا"
     override val putBack = "إعادة الترتيب الأصلي"
     override fun sidebarItemHint(item: SidebarItem) = when (item) {
@@ -79,14 +75,6 @@ internal object ArabicArrangeStrings : ArrangeStrings {
         SidebarItem.Pictures -> "تظهر مع أول صورة"
         else -> null
     }
-    override fun hiddenParts(count: Int) = when (arabicPlural(count.toLong())) {
-        ArabicPlural.Zero -> nothingHidden
-        ArabicPlural.One -> "عنصر واحد مخفي"
-        ArabicPlural.Two -> "عنصران مخفيان"
-        ArabicPlural.Few -> "$count عناصر مخفية"
-        else -> "$count عنصرًا مخفيًا"
-    }
-    override val nothingHidden = "كل العناصر ظاهرة"
     override val foldDay = "طي اليوم"
 
     override val sortManual = "ترتيبي"

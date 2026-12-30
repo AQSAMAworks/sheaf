@@ -47,12 +47,12 @@ class SettingsLookTest {
     }
 
     @Test
-    fun theSampleFoldsAwayAndOpensWhenAsked() = AppHarness().run(start = at(SettingsPage.Appearance)) {
+    fun theSampleFoldsAwayAndOpensWhenAsked() = AppHarness().run(height = 600, start = at(SettingsPage.Text)) {
         val whole = sample().height
-        drag(-300f)
+        drag(-200f)
         val small = sample()
         assertTrue(small.height < whole / 3, "$whole then ${small.height}")
-        assertTrue(small.bottom < 844f / 5, "it leaves the screen to the settings: $small")
+        assertTrue(small.bottom < 600f / 4, "it leaves the screen to the settings: $small")
 
         onNodeWithTag("look-sample").performClick()
         settleUi()
@@ -66,7 +66,7 @@ class SettingsLookTest {
     }
 
     @Test
-    fun aWholeSampleAtTheTopCanBeFoldedByHand() = AppHarness().run(start = at(SettingsPage.Appearance)) {
+    fun aWholeSampleAtTheTopCanBeFoldedByHand() = AppHarness().run(height = 600, start = at(SettingsPage.Text)) {
         val whole = sample().height
         onNodeWithTag("look-sample").performClick()
         settleUi()
@@ -80,7 +80,7 @@ class SettingsLookTest {
     fun theBottomBarIsPutTogetherByHand() {
         val app = AppHarness()
         fun shown() = runBlocking { app.settings.settings.first() }.dock.shown
-        app.run(start = at(SettingsPage.Experiments)) {
+        app.run(start = at(SettingsPage.Sidebar)) {
             // The first of it, held by its handle, goes under the one below.
             onNode(hasContentDescription(s.dragToMove) and hasAnyAncestor(hasTestTag("dock-item:Notes")), useUnmergedTree = true).performTouchInput {
                 down(center)

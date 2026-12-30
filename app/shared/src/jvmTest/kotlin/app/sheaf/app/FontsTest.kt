@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class FontsTest {
     private val folder = "composeResources/app.sheaf.core.designsystem.resources/files/fonts"
-    private val page = ShellStart(route = ShellRoute(detail = DetailKey.Settings, settingsPage = SettingsPage.Appearance.name))
+    private val page = ShellStart(route = ShellRoute(detail = DetailKey.Settings, settingsPage = SettingsPage.Text.name))
 
     private fun bytes(name: String) = assertNotNull(javaClass.classLoader.getResourceAsStream("$folder/$name"), name).use { it.readBytes() }
 

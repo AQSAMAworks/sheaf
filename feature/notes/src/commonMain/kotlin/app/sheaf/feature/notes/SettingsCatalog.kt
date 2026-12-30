@@ -9,7 +9,6 @@ import app.sheaf.core.designsystem.SheafStrings
 import app.sheaf.core.model.AppLanguage
 import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.DockItem
-import app.sheaf.core.model.DockLayout
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.LibraryLayout
 import app.sheaf.core.model.NoteFont
@@ -24,12 +23,17 @@ import app.sheaf.core.designsystem.mixesFonts
 /** A page of settings behind one row of the hub, in the hub's order. [synonyms] are other words people search it by. */
 enum class SettingsPage(internal val synonyms: String) {
     Appearance("look style display customise personalize شكل مظهر عرض تخصيص"),
+    Text("font letters reading size typography خط خطوط حروف قراءة حجم كتابة"),
     Icon("launcher home screen logo customise personalize شعار الشاشة الرئيسية تخصيص"),
-    Sidebar("drawer menu navigation customise personalize hide reorder order قائمة جانبية درج تخصيص إخفاء ترتيب"),
-    Notes("write library كتابة محرر مكتبة"),
-    Time("region locale general منطقة بلد عام"),
+
+    /** The bar at the foot of a phone and the writing bar too; the sidebar was here first, and a page keeps the name it is stored by. */
+    Sidebar("drawer menu navigation toolbar customise personalize hide reorder order قائمة جانبية درج شريط أدوات تخصيص إخفاء ترتيب"),
+    Notes("write editor note كتابة محرر ملاحظة"),
+    Lists("library view home مكتبة قوائم عرض الرئيسية"),
+    Time("region locale language time منطقة بلد لغة وقت"),
     Sync("cloud backup devices webdav nextcloud google drive syncthing account سحابة نسخ احتياطي أجهزة حساب درايف"),
-    Saving("backup data files transfer نسخ احتياطي بيانات ملفات نقل"),
+    Saving("copy data restore safe نسخ نسخة احتياطية بيانات استعادة أمان"),
+    Files("saving import export transfer download حفظ استيراد تصدير نقل تنزيل"),
     Privacy("security protect safe أمان حماية"),
     Experiments("beta labs try new features trial تجريبي جديد ميزات مختبر"),
     Developer("smoothness developer options advanced storage memory cache battery power diagnostics log خيارات المطور متقدم تخزين ذاكرة بطارية طاقة تشخيص performance speed fps frames jank lag stutter debug refresh rate hertz 120 أداء سرعة إطارات تقطيع بطء تعليق سلاسة هرتز معدل التحديث"),
@@ -39,12 +43,15 @@ enum class SettingsPage(internal val synonyms: String) {
 
     internal fun title(s: SheafStrings): String = when (this) {
         Appearance -> s.appearance
+        Text -> s.pageText
         Icon -> s.appIcon
-        Sidebar -> s.sidebar
+        Sidebar -> s.pageBars
         Notes -> s.pageNotes
+        Lists -> s.pageLists
         Time -> s.pageTime
         Sync -> s.pageSync
         Saving -> s.pageSaving
+        Files -> s.pageFiles
         Privacy -> s.pagePrivacy
         Experiments -> s.pageExperiments
         Developer -> s.pageDeveloper
@@ -60,85 +67,91 @@ enum class SettingsPage(internal val synonyms: String) {
  */
 internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     Theme(SettingsPage.Appearance, "dark light night day mode black white داكن فاتح ليلي نهاري وضع غامق مظلم"),
+    PureBlack(SettingsPage.Appearance, "amoled oled dark battery color داكن بطارية لون"),
     DynamicColor(SettingsPage.Appearance, "wallpaper material you monet خلفية لون"),
     Accent(SettingsPage.Appearance, "color seed tint primary green blue red لون أخضر أزرق أحمر"),
-    PureBlack(SettingsPage.Appearance, "amoled oled dark battery color داكن بطارية لون"),
-    Font(SettingsPage.Appearance, "font letters handwriting monospace naskh خطوط حرف كتابة نسخ"),
-    ArabicFont(SettingsPage.Appearance, "font typeface letters naskh kufi خط خطوط حرف نسخ كوفي عربي"),
-    LatinFont(SettingsPage.Appearance, "latin font typeface letters sans serif خط خطوط حرف لاتيني انجليزي"),
-    FontEverywhere(SettingsPage.Appearance, "font interface ui menus خط خطوط واجهة قوائم"),
-    TextSize(SettingsPage.Appearance, "font big bigger small zoom scale accessibility reading خط كبير صغير تكبير تصغير قراءة"),
-    Paper(SettingsPage.Appearance, "background ruled lined squares dots خلفية سطور خطوط مسطر"),
-    Haptics(SettingsPage.Appearance, "haptic feedback vibration buzz touch اهتزاز رجاج لمس"),
-    FullRate(SettingsPage.Appearance, "refresh rate hertz 60 90 120 144 display screen fast smooth battery معدل التحديث هرتز شاشة سريع سلس بطارية"),
-    LighterEffects(SettingsPage.Appearance, "battery power saver blur glass reduce transparency performance energy بطارية طاقة توفير ضبابي شفافية تقليل أداء"),
+
+    TextSize(SettingsPage.Text, "font big bigger small zoom scale accessibility reading خط كبير صغير تكبير تصغير قراءة"),
+    Font(SettingsPage.Text, "font letters handwriting monospace naskh خطوط حرف كتابة نسخ"),
+    ArabicFont(SettingsPage.Text, "font typeface letters naskh kufi خط خطوط حرف نسخ كوفي عربي"),
+    LatinFont(SettingsPage.Text, "latin font typeface letters sans serif خط خطوط حرف لاتيني انجليزي"),
+    FontEverywhere(SettingsPage.Text, "font interface ui menus خط خطوط واجهة قوائم"),
+    Paper(SettingsPage.Text, "background ruled lined squares dots خلفية سطور خطوط مسطر"),
 
     AppIcon(SettingsPage.Icon, "launcher logo shape themed squircle circle شعار شكل"),
     LaunchAnimation(SettingsPage.Icon, "splash motion open start animation حركة بداية فتح"),
 
+    DockParts(SettingsPage.Sidebar, "dock bottom navigation tab customise personalize edit add remove hide reorder order calendar pinned شريط سفلي تنقل تخصيص تعديل إضافة إزالة ترتيب تقويم مثبتة"),
     SidebarParts(SettingsPage.Sidebar, "week calendar folders tags pinned hide show move أسبوع تقويم مجلدات وسوم مثبتة إظهار نقل"),
+    WritingBar(SettingsPage.Sidebar, "toolbar tools buttons customise personalize editor keyboard reorder undo bold شريط أدوات أزرار تخصيص محرر لوحة المفاتيح ترتيب تراجع"),
 
-    DefaultView(SettingsPage.Notes, "layout grid cards list gallery شبكة بطاقات قائمة تخطيط"),
-    Sort(SettingsPage.Notes, "order arrange newest oldest title فرز رتب الأحدث الأقدم عنوان"),
-    GroupByDate(SettingsPage.Notes, "sections headings today أقسام مجموعات اليوم"),
-    Previews(SettingsPage.Notes, "snippet summary first lines compact مقتطف ملخص سطور"),
+    RemindersOff(SettingsPage.Notes, "notification alert alarm remind إشعار تنبيه منبه ذكرني"),
     NewNote(SettingsPage.Notes, "create begin first line heading إنشاء بداية سطر أول"),
     NoteDate(SettingsPage.Notes, "date day folder tags info metadata تاريخ يوم مجلد وسوم معلومات"),
-    WritingBar(SettingsPage.Notes, "toolbar tools buttons customise personalize editor keyboard reorder undo bold شريط أدوات أزرار تخصيص محرر لوحة المفاتيح ترتيب تراجع"),
-    GripSide(SettingsPage.Notes, "handle grip drag move line side left right مقبض سحب تحريك جهة يمين يسار"),
-    HideBars(SettingsPage.Notes, "bars toolbar scroll hide full screen reading شريط أدوات تمرير إخفاء قراءة شاشة كاملة"),
     CheckedToBottom(SettingsPage.Notes, "checklist todo to-do done completed checkbox مهام قائمة منجز مكتمل مربع"),
-    TodosInLists(SettingsPage.Notes, "checklist todo to-do tick check card list مهام قائمة إنجاز بطاقة علامة صح"),
     DoneDates(SettingsPage.Notes, "checklist todo to-do completed date when تاريخ مهام منجز"),
+    HideBars(SettingsPage.Notes, "bars toolbar scroll hide full screen reading شريط أدوات تمرير إخفاء قراءة شاشة كاملة"),
     Sums(SettingsPage.Notes, "calculator math calculate equals حاسبة حساب رياضيات جمع يساوي"),
-    TrashDays(SettingsPage.Notes, "trash bin recycle deleted retention empty سلة مهملات محذوفات حذف تفريغ"),
-    ConfirmDelete(SettingsPage.Notes, "trash warning confirm delete forever سلة تأكيد تحذير حذف نهائي"),
-    RemindersOff(SettingsPage.Notes, "notification alert alarm remind إشعار تنبيه منبه ذكرني"),
+    GripSide(SettingsPage.Notes, "handle grip drag move line side left right مقبض سحب تحريك جهة يمين يسار"),
+
+    DefaultView(SettingsPage.Lists, "layout grid cards list gallery شبكة بطاقات قائمة تخطيط"),
+    Sort(SettingsPage.Lists, "order arrange newest oldest title فرز رتب الأحدث الأقدم عنوان"),
+    GroupByDate(SettingsPage.Lists, "sections headings today أقسام مجموعات اليوم"),
+    Previews(SettingsPage.Lists, "snippet summary first lines compact مقتطف ملخص سطور"),
+    TodosInLists(SettingsPage.Lists, "checklist todo to-do tick check card list مهام قائمة إنجاز بطاقة علامة صح"),
+    TrashDays(SettingsPage.Lists, "trash bin recycle deleted retention empty سلة مهملات محذوفات حذف تفريغ"),
+    ConfirmDelete(SettingsPage.Lists, "trash warning confirm delete forever سلة تأكيد تحذير حذف نهائي"),
 
     Language(SettingsPage.Time, "arabic english translation locale عربي انجليزي ترجمة لغات"),
     WeekStart(SettingsPage.Time, "calendar first day saturday sunday monday تقويم أول يوم السبت الأحد الاثنين"),
     TimeFormat(SettingsPage.Time, "time hour am pm 12 24 hours military وقت ساعات صباح مساء توقيت"),
+    Haptics(SettingsPage.Appearance, "haptic feedback vibration buzz touch اهتزاز رجاج لمس"),
+    FullRate(SettingsPage.Appearance, "refresh rate hertz 60 90 120 144 display screen fast smooth battery معدل التحديث هرتز شاشة سريع سلس بطارية"),
+    LighterEffects(SettingsPage.Appearance, "battery power saver blur glass reduce transparency performance energy بطارية طاقة توفير ضبابي شفافية تقليل أداء"),
 
-    SaveTo(SettingsPage.Saving, "location download path storage where pdf image folder مسار تنزيل تخزين أين مجلد"),
-    SaveFolder(SettingsPage.Saving, "directory location path مسار دليل"),
-    FileNaming(SettingsPage.Saving, "name title date number rename pdf image picture export اسم تسمية عنوان رقم تاريخ ملف صورة تسلسل"),
-    AskFileName(SettingsPage.Saving, "rename name title ask prompt اسم تسمية سؤال"),
     BackUp(SettingsPage.Saving, "backup zip archive export copy save everything all folder نسخة احتياطية نسخ تصدير ملف مضغوط أرشيف حفظ مجلد"),
     Restore(SettingsPage.Saving, "backup zip archive import bring back recover استرجاع استرداد استيراد نسخة احتياطية ملف مضغوط"),
+    AutoBackup(SettingsPage.Saving, "auto automatic backup by itself schedule daily weekly monthly تلقائي نسخ احتياطي نسخة وحده جدولة يومي أسبوعي شهري"),
     BackupEvery(SettingsPage.Saving, "auto automatic backup schedule daily weekly monthly timer تلقائي نسخ احتياطي جدولة يومي أسبوعي شهري موعد توقيت"),
     BackupAt(SettingsPage.Saving, "backup schedule hour clock when موعد وقت ساعة نسخ احتياطي"),
     BackupAfter(SettingsPage.Saving, "auto automatic backup count limit changes number edited تلقائي عدد حد تغييرات نسخ احتياطي"),
     BackupFolder(SettingsPage.Saving, "backup location path directory مكان مسار مجلد نسخ احتياطي"),
     BackupKeep(SettingsPage.Saving, "backup retention old delete how many عدد القديمة حذف نسخ احتياطي"),
-    Import(SettingsPage.Saving, "md files bring move ملفات جلب نقل"),
-    Export(SettingsPage.Saving, "zip md download all ملف مضغوط تنزيل"),
-    ImportKeep(SettingsPage.Saving, "google keep takeout import move bring notes جوجل كيب استيراد نقل جلب"),
-    SpaceUsed(SettingsPage.Saving, "storage size disk memory ram database تخزين حجم مساحة ذاكرة قرص"),
-    ClearCache(SettingsPage.Saving, "cache free space delete temp storage map ذاكرة مؤقتة تفريغ مساحة حذف خريطة"),
+
+    SaveTo(SettingsPage.Files, "location download path storage where pdf image folder مسار تنزيل تخزين أين مجلد"),
+    SaveFolder(SettingsPage.Files, "directory location path مسار دليل"),
+    FileNaming(SettingsPage.Files, "name title date number rename pdf image picture export اسم تسمية عنوان رقم تاريخ ملف صورة تسلسل"),
+    AskFileName(SettingsPage.Files, "rename name title ask prompt اسم تسمية سؤال"),
+    Import(SettingsPage.Files, "import markdown md files bring move استيراد ماركداون ملفات جلب نقل"),
+    ImportZip(SettingsPage.Files, "import zip markdown md files archive folder obsidian notion apple samsung evernote onenote bring move restore استيراد ملف مضغوط ملفات جلب نقل أوبسيديان نوشن"),
+    ImportKeep(SettingsPage.Files, "google keep takeout import move bring notes جوجل كيب استيراد نقل جلب"),
+    Export(SettingsPage.Files, "zip md download all ملف مضغوط تنزيل"),
+    SpaceUsed(SettingsPage.Files, "storage size disk memory ram database تخزين حجم مساحة ذاكرة قرص"),
+    ClearCache(SettingsPage.Files, "cache free space delete temp storage map ذاكرة مؤقتة تفريغ مساحة حذف خريطة"),
 
     AppLock(SettingsPage.Privacy, "fingerprint face biometric pin password security hide protect بصمة وجه رمز كلمة مرور سر حماية إخفاء أمان"),
     ShareUsage(SettingsPage.Privacy, "analytics statistics telemetry tracking data collect إحصائيات تحليلات تتبع بيانات جمع"),
     ShareCrashes(SettingsPage.Privacy, "crash bug report diagnostics telemetry عطل انهيار تقرير خلل تشخيص"),
     WhatWasSent(SettingsPage.Privacy, "log history transparency data analytics سجل شفافية بيانات إحصائيات"),
 
-    DockParts(SettingsPage.Experiments, "dock bottom navigation tab customise personalize edit add remove hide reorder order calendar pinned شريط سفلي تنقل تخصيص تعديل إضافة إزالة ترتيب تقويم مثبتة"),
     LiquidGlass(SettingsPage.Experiments, "glass transparent translucent blur material shine light experiment زجاج شفاف شفافية ضبابي لمعان تجربة"),
     GlassKind(SettingsPage.Experiments, "glass transparent blur opacity زجاج شفافية ضبابي"),
+    NoteMap(SettingsPage.Experiments, "graph links connections network mind zoom overview island رسم بياني روابط شبكة علاقات خريطة ذهنية جزر"),
     ColorFromPicture(SettingsPage.Experiments, "image photo cover palette صورة غلاف ألوان"),
     PaintTicks(SettingsPage.Experiments, "swipe checklist todo several gesture قائمة مهام عدة إيماءة تحديد"),
-    NoteMap(SettingsPage.Experiments, "graph links connections network mind zoom overview island رسم بياني روابط شبكة علاقات خريطة ذهنية جزر"),
 
     MotionPace(SettingsPage.Developer, "animation speed duration scale transitions slow fast off reduce motion حركة رسوم متحركة انتقالات سرعة بطيء تقليل"),
     TestSmoothness(SettingsPage.Developer, "performance benchmark fps frames jank lag stutter slow report debug أداء قياس إطارات تقطيع بطء تقرير"),
     FrameMeter(SettingsPage.Developer, "fps frames counter overlay performance jank debug عداد إطارات أداء تقطيع"),
     OpeningTime(SettingsPage.Developer, "startup start launch cold open time slow speed بدء تشغيل إقلاع وقت سرعة"),
-    RebuildSearch(SettingsPage.Developer, "search index repair fix missing results بحث إصلاح نتائج ناقصة"),
     LastHold(SettingsPage.Developer, "touch gesture long press drag carry debug لمس ضغط مطول سحب نقل إيماءة"),
     CopyDetails(SettingsPage.Developer, "diagnostics report bug log support device info تشخيص تقرير خطأ دعم جهاز معلومات"),
+    RebuildSearch(SettingsPage.Developer, "search index repair fix missing results بحث إصلاح نتائج ناقصة"),
     BreakIt(SettingsPage.Developer, "crash test exception تجربة عطل انهيار"),
 
     WriteFeedback(SettingsPage.Feedback, "message contact bug problem idea suggestion support رسالة تواصل خلل مشكلة فكرة اقتراح دعم"),
     Shake(SettingsPage.Feedback, "shake gesture screenshot report bug هز إيماءة لقطة شاشة بلاغ"),
+    Learn(SettingsPage.Feedback, "tour guide help how to intro tutorial جولة دليل مساعدة شرح كيف"),
 
     Version(SettingsPage.About, "version update release number إصدار تحديث رقم"),
     UpdateNow(SettingsPage.About, "upgrade new version download install ترقية إصدار جديد تنزيل تثبيت"),
@@ -149,7 +162,6 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
     Star(SettingsPage.About, "github star repository like نجمة إعجاب مستودع"),
     Donate(SettingsPage.About, "sponsor money pay coffee support تبرع مال دعم رعاية"),
     WhatsNew(SettingsPage.About, "changelog release notes changes سجل تغييرات إصدار جديد"),
-    Learn(SettingsPage.About, "tour guide help how to intro tutorial جولة دليل مساعدة شرح كيف"),
     SourceCode(SettingsPage.About, "github repository open source مستودع مفتوح المصدر كود"),
     PrivacyPolicy(SettingsPage.About, "gdpr data policy legal بيانات سياسة قانوني"),
     Works(SettingsPage.About, "third party open source licenses credits fonts attributions خطوط مكتبات رخص شكر"),
@@ -196,12 +208,13 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         AskFileName -> s.askFileName
         BackUp -> s.backUpEllipsis
         Restore -> s.restoreBackupEllipsis
+        AutoBackup -> s.autoBackup
         BackupEvery -> s.backupEvery
         BackupAt -> s.backupAt
         BackupAfter -> s.backupAfter
         BackupFolder -> s.backupFolder
         BackupKeep -> s.backupKeep
-        Import -> s.importMarkdownEllipsis
+        Import -> s.importFiles
         Export -> s.exportAllEllipsis
         AppLock -> s.appLock
         LiquidGlass -> s.liquidGlass
@@ -221,6 +234,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         CopyDetails -> s.copyDetails
         TestSmoothness -> s.testSmoothness
         FrameMeter -> s.frameMeter
+        ImportZip -> s.importZip
         ImportKeep -> s.importKeep
         ShareUsage -> s.shareUsage
         ShareCrashes -> s.shareCrashes
@@ -267,6 +281,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         ConfirmDelete -> s.confirmDeleteHint
         RemindersOff -> s.remindersOffHint
         Restore -> s.restoreBackupHint
+        AutoBackup -> s.autoBackupHint
         Import -> s.importHint
         Export -> s.exportHint
         AppLock -> s.appLockHint
@@ -283,6 +298,7 @@ internal enum class Setting(val page: SettingsPage, val synonyms: String) {
         CopyDetails -> s.copyDetailsHint
         TestSmoothness -> s.testSmoothnessHint
         FrameMeter -> s.frameMeterHint
+        ImportZip -> s.importZipHint
         ImportKeep -> s.importKeepHint
         ShareUsage -> s.shareUsageHint
         ShareCrashes -> s.shareCrashesHint
@@ -340,7 +356,7 @@ internal data class SettingsOffer(
     val backups: Boolean = true,
     /** Sheaf can make backups by itself here. */
     val autoBackups: Boolean = false,
-    /** It does, so where they go and how many stay are worth asking. */
+    /** It does, so when, where they go and how many stay are worth asking. */
     val autoBackupsOn: Boolean = false,
     /** It does by the clock, which has a time of day. */
     val backupClock: Boolean = false,
@@ -392,9 +408,9 @@ internal data class SettingsOffer(
         Setting.DynamicColor -> dynamicColor
         Setting.AppLock -> lock
         Setting.Export -> export
-        Setting.BackUp, Setting.Restore -> backups
-        Setting.BackupEvery, Setting.BackupAfter -> autoBackups
-        Setting.BackupFolder, Setting.BackupKeep -> autoBackups && autoBackupsOn
+        Setting.BackUp, Setting.Restore, Setting.ImportZip -> backups
+        Setting.AutoBackup -> autoBackups
+        Setting.BackupEvery, Setting.BackupAfter, Setting.BackupFolder, Setting.BackupKeep -> autoBackups && autoBackupsOn
         Setting.BackupAt -> autoBackups && backupClock
         Setting.SaveFolder -> saveFolder
         Setting.RemindersOff -> remindersOff
@@ -443,7 +459,12 @@ internal fun searchSettings(query: String, s: SheafStrings, offer: SettingsOffer
     if (asked.isEmpty()) return emptyList()
     val both = listOf(EnglishStrings, ArabicStrings)
 
-    fun score(places: List<List<String>>): Int? = asked.sumOf { word -> places.indexOfFirst { place -> place.any { wordMatches(word, it) } }.also { if (it < 0) return null } }
+    fun score(places: List<List<String>>): Int? = asked.sumOf { word ->
+        val at = places.indexOfFirst { place -> place.any { wordMatches(word, it) } }
+        if (at < 0) return null
+        // A word that begins so comes before one that only has it inside: "paper" is the paper before it is wallpaper.
+        2 * at + if (places[at].any { wordBegins(word, it) }) 0 else 1
+    }
 
     val pages = SettingsPage.entries.filter(offer::has).mapNotNull { page ->
         score(listOf(searchWords(page.title(s)), both.flatMap { searchWords(page.title(it)) }, searchWords(page.synonyms)))
@@ -458,7 +479,7 @@ internal fun searchSettings(query: String, s: SheafStrings, offer: SettingsOffer
                 both.flatMap { searchWords(setting.hint(it).orEmpty()) },
                 both.flatMap { searchWords(setting.page.title(it)) },
             ),
-        )?.let { SettingHit(setting.page, setting) to it }
+        )?.let { SettingHit(setting.page, setting) to if (searchWords(setting.title(s)) == asked) -1 else it }
     }
     // A page before its own settings when both fit equally well; the sort keeps the pages' order otherwise.
     return (pages + settings).sortedBy { it.second }.map { it.first }
@@ -492,10 +513,23 @@ private fun foldForSearch(text: String): String = buildString(text.length) {
 
 /** Whether a typed word finds [word]: at its start, or anywhere inside once it is long enough to mean something. */
 private fun wordMatches(asked: String, word: String): Boolean =
-    forms(asked).any { a -> forms(word).any { it.startsWith(a) || (a.length >= 3 && a in it) } }
+    wordBegins(asked, word) || forms(asked).any { a -> a.length >= 3 && a in word }
+
+private fun wordBegins(asked: String, word: String): Boolean = forms(asked).any { a -> forms(word).any { it.startsWith(a) } }
 
 /** An Arabic word with and without its "the", so either finds the other. */
 private fun forms(word: String): List<String> = if (word.startsWith("ال") && word.length >= 4) listOf(word, word.drop(2)) else listOf(word)
+
+/** "List, by last edit": how the notes are shown and in what order. */
+internal fun listInWords(settings: AppSettings, s: SheafStrings): List<String> = listOf(
+    if (settings.defaultView == LibraryLayout.List) s.layoutList else s.layoutGallery,
+    when (settings.sort) {
+        NoteSort.Edited -> s.byEdited
+        NoteSort.Created -> s.byCreated
+        NoteSort.Title -> s.byTitle
+        NoteSort.Manual -> s.byHand
+    },
+)
 
 /** A page's state in a few words, for its row in the hub; null when there is nothing to say. */
 internal fun pageSummary(
@@ -507,8 +541,10 @@ internal fun pageSummary(
     version: String,
     folderName: (String) -> String,
     syncSummary: String?,
-    /** Whether the notes are kept anywhere but here; where files go is said only when there is nothing to say of that. */
+    /** Whether the notes are kept anywhere but here. */
     kept: String? = null,
+    /** Someone can write to the makers from here. */
+    feedback: Boolean = true,
 ): String? = when (page) {
     SettingsPage.Appearance -> s.listed(
         listOfNotNull(
@@ -518,23 +554,19 @@ internal fun pageSummary(
                 ThemeMode.Dark -> s.themeDark
             },
             if (dynamicColorAvailable && settings.dynamicColor) s.wallpaperColors else s.accentNames[settings.accent.ordinal],
-            // Only a typeface someone chose is news.
-            s.fontSettingNames[settings.font.ordinal].takeIf { settings.font != NoteFont.Default },
+        ),
+    )
+    // The font the notes are written in, and their size where someone chose one.
+    SettingsPage.Text -> s.listed(
+        listOfNotNull(
+            if (settings.font != NoteFont.Default) s.fontSettingNames[settings.font.ordinal] else (if (s.rightToLeft) settings.arabicFont?.title else settings.latinFont?.title) ?: s.systemFont,
+            s.textSizeNames[settings.textSize.ordinal].takeIf { settings.textSize != AppSettings().textSize },
         ),
     )
     SettingsPage.Icon -> s.appIconNames[settings.appIcon.ordinal]
-    SettingsPage.Sidebar -> settings.sidebar.entries.count { !it.shown }.let { if (it == 0) s.nothingHidden else s.hiddenParts(it) }
-    SettingsPage.Notes -> s.listed(
-        listOf(
-            if (settings.defaultView == LibraryLayout.List) s.layoutList else s.layoutGallery,
-            when (settings.sort) {
-                NoteSort.Edited -> s.byEdited
-                NoteSort.Created -> s.byCreated
-                NoteSort.Title -> s.byTitle
-                NoteSort.Manual -> s.byHand
-            },
-        ),
-    )
+    SettingsPage.Sidebar -> s.barsSummary
+    SettingsPage.Notes -> s.writingSummary
+    SettingsPage.Lists -> s.listed(listInWords(settings, s))
     SettingsPage.Time -> s.listed(
         listOfNotNull(
             when (settings.language) {
@@ -551,16 +583,13 @@ internal fun pageSummary(
         ),
     )
     SettingsPage.Sync -> syncSummary
-    SettingsPage.Saving -> kept ?: when (settings.saveTo) {
-        SaveTo.Downloads -> s.saveToDownloads
-        SaveTo.Folder -> settings.saveFolder?.let(folderName) ?: s.saveToFolder
-        SaveTo.Ask -> s.saveToAsk
-    }
+    SettingsPage.Saving -> kept ?: s.backUpSummary
+    SettingsPage.Files -> s.filesSummary
     SettingsPage.Privacy -> if (settings.appLock) s.lockOn else s.lockOff
-    SettingsPage.Experiments -> s.experimentsOn(settings.experiments.size + if (settings.dock.show(DockItem.Map, false) != DockLayout.Default.show(DockItem.Map, false)) 1 else 0)
+    SettingsPage.Experiments -> s.experimentsOn(settings.experiments.size)
     // Mostly measured, not set; the page says it.
     SettingsPage.Developer -> null
-    SettingsPage.Feedback -> s.writeFeedbackHint
+    SettingsPage.Feedback -> if (feedback) s.writeFeedbackHint else s.learnAgainHint
     SettingsPage.About -> if (version.isBlank()) null else s.version(version)
 }
 

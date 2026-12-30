@@ -18,9 +18,9 @@ import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -150,8 +150,8 @@ internal fun UpdateRow(updates: Updates) {
     val now = state
     val words = now.words(s)
     val problem = now is UpdateState.Failed
-    WideRow(Icons.Outlined.SystemUpdate, s.updateNow, words) {
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    WideRow(s.updateNow, words) {
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (now is UpdateState.Coming) LinearProgressIndicator(progress = { now.share }, modifier = Modifier.fillMaxWidth())
             when (now) {
                 is UpdateState.Ready -> {
@@ -164,7 +164,7 @@ internal fun UpdateRow(updates: Updates) {
                 }
                 is UpdateState.Coming, UpdateState.Checking, is UpdateState.Installing -> Unit
                 UpdateState.Unknown, UpdateState.Newest, is UpdateState.Failed ->
-                    TextButton(onClick = { scope.launch { if (problem && (now as UpdateState.Failed).offer != null) updates.fetch() else updates.look() } }) { Text(if (problem) s.tryAgain else s.updateCheck) }
+                    FilledTonalButton(onClick = { scope.launch { if (problem && (now as UpdateState.Failed).offer != null) updates.fetch() else updates.look() } }) { Text(if (problem) s.tryAgain else s.updateCheck) }
             }
         }
     }

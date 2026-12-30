@@ -3,22 +3,36 @@ package app.sheaf.core.designsystem
 
 /** Backing notes up into a file, and taking them back. Part of [SheafStrings]. */
 interface BackupStrings {
-    val groupBackup: String
     val backUpEllipsis: String
     val restoreBackupEllipsis: String
     val restoreBackupHint: String
     val backUpFolderEllipsis: String
 
-    /** When everything was last backed up; [time] is a date or a time of day, or null when it never was. */
-    fun lastBackup(time: String?): String
+    /** When everything was last backed up; [time] is a date or a time of day. */
+    fun lastBackup(time: String): String
+    fun todayAt(time: String): String
 
     // On the row of the page that has the backups, in the settings' list of pages
     val noBackupYet: String
+    val noBackupYetHint: String
+    val backedUpAll: String
+
+    /** The same where some notes are locked: a copy made with nobody there leaves them out. */
+    val lockedMayBeOut: String
     fun changedSince(count: Int): String
     val autoBackupFailed: String
 
     // Backups that Sheaf makes by itself
     val groupAutoBackup: String
+    val autoBackup: String
+    val autoBackupHint: String
+
+    /** After it: where the copies go, said before they are turned on. */
+    val backupWhereHere: String
+    val backupWhereChosen: String
+
+    /** Under its switch once it is on: [often] is how often, such as "Every week". */
+    fun autoBackupSays(often: String): String
     val backupEvery: String
     val backupNever: String
     val backupDaily: String
@@ -28,21 +42,36 @@ interface BackupStrings {
 
     /** Also after so many changes, whatever the clock says. */
     val backupAfter: String
+
+    /** The same where nothing else starts one. */
+    val backupWhenChanged: String
     val backupAfterOff: String
     fun backupAfterCount(count: Int): String
     val backupFolder: String
 
     /** The device's own place for them. */
     val backupOwnFolder: String
+
+    /** Under that place: a copy there goes with the device. */
+    val backupOnDevice: String
+
+    /** Under a folder someone chose, which may be anywhere. */
+    val backupInFolder: String
     val backupKeep: String
     val backupKeepAll: String
     fun backupKeepCount(count: Int): String
-    val autoBackupAbout: String
 
     /** What is in the open: the files aren't encrypted. */
     val autoBackupOpen: String
     fun autoBackupLocked(count: Int): String
-    val autoBackupFailedHint: String
+    fun autoBackupFailedHint(place: String): String
+    val chooseOtherFolder: String
+
+    /** Moves the automatic copies off this device's own folder. */
+    val keepElsewhere: String
+
+    /** Beside a failed automatic one: a backup made by hand, wherever someone saves it. */
+    val backUpByHand: String
 
     /** When the next one is due, if there is anything new by then. */
     fun nextBackup(day: String, time: String): String
@@ -92,37 +121,50 @@ internal fun size(bytes: Long, kilo: String, mega: String): String {
 }
 
 internal object EnglishBackupStrings : BackupStrings {
-    override val groupBackup = "Backup"
     override val backUpEllipsis = "Back up…"
     override val restoreBackupEllipsis = "Restore…"
-    override val restoreBackupHint = "From a Sheaf backup, or a ZIP of Markdown files"
+    override val restoreBackupHint = "From a backup Sheaf made. It only adds what is missing; nothing here is replaced."
     override val backUpFolderEllipsis = "Back up folder…"
-    override fun lastBackup(time: String?) = if (time == null) "Everything or one folder, as a ZIP you can restore" else "Last backup: $time"
+    override fun lastBackup(time: String) = "Last backup: $time"
+    override fun todayAt(time: String) = "today at $time"
 
     override val noBackupYet = "No backup yet"
+    override val noBackupYetHint = "Make a copy and keep it somewhere other than this device. Then your notes come back even if you lose it."
+    override val backedUpAll = "Your notes are backed up"
+    override val lockedMayBeOut = "Your notes are backed up. Locked ones may not be in the copy."
     override fun changedSince(count: Int) = if (count == 1) "1 note changed since the last backup" else "$count notes changed since the last backup"
     override val autoBackupFailed = "The last automatic backup didn’t work"
 
     override val groupAutoBackup = "Automatic backup"
-    override val backupEvery = "On a schedule"
-    override val backupNever = "Off"
+    override val autoBackup = "Back up automatically"
+    override val autoBackupHint = "Every week, if something changed."
+    override val backupWhereHere = "Copies stay on this device until you choose another place."
+    override val backupWhereChosen = "Copies go to a folder you choose."
+    override fun autoBackupSays(often: String) = "$often, if something changed"
+    override val backupEvery = "How often"
+    override val backupNever = "Only when notes change"
     override val backupDaily = "Every day"
     override val backupWeekly = "Every week"
     override val backupMonthly = "Every month"
     override val backupAt = "Time"
-    override val backupAfter = "After changes"
+    override val backupAfter = "Also when notes change"
+    override val backupWhenChanged = "When notes change"
     override val backupAfterOff = "Off"
     override fun backupAfterCount(count: Int) = if (count == 1) "Once 1 note has changed" else "Once $count notes have changed"
-    override val backupFolder = "Where copies go"
+    override val backupFolder = "Save copies in"
     override val backupOwnFolder = "Downloads, in Sheaf/Backups"
+    override val backupOnDevice = "Automatic copies are only on this device. If you lose it, you lose them too."
+    override val backupInFolder = "If this folder is only on this device, its copies are lost with it."
     override val backupKeep = "Copies to keep"
     override val backupKeepAll = "Every backup"
     override fun backupKeepCount(count: Int) = if (count == 1) "The newest one" else "The newest $count"
-    override val autoBackupAbout = "Sheaf can back up by itself: at a set time, once enough notes have changed, or whichever comes first."
-    override val autoBackupOpen = "A backup is made only when something is new. The files aren’t encrypted, so anyone who can open them can read your notes."
+    override val autoBackupOpen = "The files aren’t encrypted, so anyone who can open them can read your notes."
     override fun autoBackupLocked(count: Int) =
         if (count == 1) "1 locked note stays out, since nobody is there to unlock it." else "$count locked notes stay out, since nobody is there to unlock them."
-    override val autoBackupFailedHint = "The last automatic backup couldn’t be saved. Check that the folder is still there and has room; Sheaf tries again by itself."
+    override fun autoBackupFailedHint(place: String) = "Sheaf couldn’t write to “$place”. Check that it is still there and has room, or choose another folder."
+    override val chooseOtherFolder = "Choose another folder"
+    override val keepElsewhere = "Keep them elsewhere…"
+    override val backUpByHand = "Save a backup yourself…"
     override fun nextBackup(day: String, time: String) = "Next backup: $day, $time."
     override val backUpNow = "Try again now"
 
@@ -197,29 +239,40 @@ internal object ArabicBackupStrings : BackupStrings {
         else -> "$count ملاحظة مقفلة"
     }
 
-    override val groupBackup = "النسخ الاحتياطي"
     override val backUpEllipsis = "إنشاء نسخة احتياطية…"
     override val restoreBackupEllipsis = "استعادة نسخة…"
-    override val restoreBackupHint = "من نسخة احتياطية أنشأها Sheaf، أو من ملف ZIP يحتوي على ملفات Markdown"
+    override val restoreBackupHint = "من نسخة أنشأها Sheaf. تضيف ما ينقص فقط ولا تستبدل شيئًا هنا."
     override val backUpFolderEllipsis = "نسخة احتياطية للمجلد…"
-    override fun lastBackup(time: String?) = if (time == null) "كل شيء أو مجلد واحد، في ملف ZIP يمكن استعادته" else "آخر نسخة: $time"
+    override fun lastBackup(time: String) = "آخر نسخة: $time"
+    override fun todayAt(time: String) = "اليوم $time"
 
     override val noBackupYet = "لا نسخة احتياطية بعد"
+    override val noBackupYetHint = "أنشئ نسخة واحفظها خارج هذا الجهاز، فتعود ملاحظاتك حتى لو فقدته."
+    override val backedUpAll = "ملاحظاتك محفوظة في نسخة"
+    override val lockedMayBeOut = "ملاحظاتك محفوظة في نسخة، وقد لا تشمل المقفلة منها."
     override fun changedSince(count: Int) = "تغيّرت ${notes(count)} منذ آخر نسخة"
     override val autoBackupFailed = "لم تُحفظ آخر نسخة تلقائية"
 
     override val groupAutoBackup = "النسخ التلقائي"
-    override val backupEvery = "في موعد محدد"
-    override val backupNever = "متوقف"
+    override val autoBackup = "نسخ احتياطي تلقائي"
+    override val autoBackupHint = "كل أسبوع إن تغيّر شيء."
+    override val backupWhereHere = "تبقى النسخ على هذا الجهاز حتى تختار مكانًا آخر."
+    override val backupWhereChosen = "تُحفظ النسخ في مجلد تختاره."
+    override fun autoBackupSays(often: String) = "$often، إن تغيّر شيء"
+    override val backupEvery = "كل كم"
+    override val backupNever = "عند تغيّر الملاحظات فقط"
     override val backupDaily = "كل يوم"
     override val backupWeekly = "كل أسبوع"
     override val backupMonthly = "كل شهر"
     override val backupAt = "الوقت"
-    override val backupAfter = "عند كثرة التغييرات"
+    override val backupAfter = "وعند تغيّر الملاحظات"
+    override val backupWhenChanged = "عند تغيّر الملاحظات"
     override val backupAfterOff = "متوقف"
     override fun backupAfterCount(count: Int) = "بعد تغيّر ${ofNotes(count)}"
     override val backupFolder = "مكان النسخ"
     override val backupOwnFolder = "التنزيلات، في Sheaf/Backups"
+    override val backupOnDevice = "النسخ التلقائية على هذا الجهاز وحده، فإن فقدته فقدتها معه."
+    override val backupInFolder = "إن كان هذا المجلد على جهازك وحده، ضاعت النسخ معه."
     override val backupKeep = "عدد النسخ المحفوظة"
     override val backupKeepAll = "كل النسخ"
     override fun backupKeepCount(count: Int) = when (arabicPlural(count.toLong())) {
@@ -228,11 +281,13 @@ internal object ArabicBackupStrings : BackupStrings {
         ArabicPlural.Few -> "أحدث $count نسخ"
         else -> "أحدث $count نسخة"
     }
-    override val autoBackupAbout = "ينشئ Sheaf النسخ الاحتياطية تلقائيًا: في موعد تحدده، أو بعد أن يتغير عدد من الملاحظات، أيهما أسبق."
-    override val autoBackupOpen = "لا تُنشأ نسخة إلا إذا استجدّ شيء. الملفات غير مشفّرة، فمن يستطيع فتحها يستطيع قراءة ملاحظاتك."
+    override val autoBackupOpen = "الملفات غير مشفّرة، فمن يستطيع فتحها يستطيع قراءة ملاحظاتك."
     override fun autoBackupLocked(count: Int) =
         "لا تشمل ${if (arabicPlural(count.toLong()) == ArabicPlural.Two) "ملاحظتين مقفلتين" else locked(count)}، إذ لا أحد حاضر لفتح القفل."
-    override val autoBackupFailedHint = "تعذّر حفظ آخر نسخة تلقائية. تأكد أن المجلد موجود وفيه متسع، وسيعيد Sheaf المحاولة وحده."
+    override fun autoBackupFailedHint(place: String) = "تعذّرت الكتابة في «$place». تأكد أنه موجود وفيه متسع، أو اختر مجلدًا آخر."
+    override val chooseOtherFolder = "اختيار مجلد آخر"
+    override val keepElsewhere = "حفظها في مكان آخر…"
+    override val backUpByHand = "حفظ نسخة بنفسك…"
     override fun nextBackup(day: String, time: String) = "النسخة القادمة: $day، $time."
     override val backUpNow = "حاول الآن"
 

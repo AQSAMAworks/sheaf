@@ -11,7 +11,7 @@ are. None of it is in the usage numbers or the crash reports.
 
 They help find out what is used and what breaks. In the app from GitHub they are on, and the welcome screen says so, with
 a switch; nothing is sent before you leave that screen. In the app from F-Droid they are off until you turn them on.
-**Settings > Privacy** turns each off at any time and shows what was sent.
+**Settings > Privacy and lock** turns each off at any time and shows what was sent.
 
 - **How the app is used:** how long a visit lasted, which features were used and how often, how smoothly pages moved, how
   long opening took, roughly how many notes, folders and tags there are, which settings and experiments are on.

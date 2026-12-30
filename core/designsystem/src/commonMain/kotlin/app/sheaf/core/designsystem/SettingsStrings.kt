@@ -14,10 +14,32 @@ interface SettingsStrings {
     val noSettingFoundHint: String
     val pageNotes: String
     val pageTime: String
+    val pageText: String
+    val pageBars: String
+    val pageLists: String
+    val pageFiles: String
     val pageSaving: String
     val pageSync: String
     val pagePrivacy: String
     val pageExperiments: String
+
+    /** What the rows of the hub are about, group by group. */
+    val hubEveryday: String
+    val hubData: String
+    val hubMore: String
+    val barsSummary: String
+
+    /** How many places the bottom bar has now. */
+    fun placesInBar(count: Int): String
+    val writingSummary: String
+    val filesSummary: String
+    val backUpSummary: String
+
+    /** The three bars, in a word each: at the foot of a phone, at the side, and the one with the tools for writing. */
+    val barTabs: List<String>
+
+    /** The same in a word, for a narrow window. */
+    val barTabsShort: List<String>
 
     /** A page's present state in a few words, one after another: "Dark, Verdigris". */
     fun listed(parts: List<String>): String
@@ -33,17 +55,27 @@ interface SettingsStrings {
 
     // The end of a page
     val resetPage: String
+
+    /** Under it: what it leaves alone. */
+    val resetPageHint: String
     val pageWasReset: String
+
+    /** What a switch is set to, where it is said in words. */
+    val settingOn: String
+    val settingOff: String
+
+    /** Why the switch rests while the theme is light. */
+    val pureBlackNeedsDark: String
 
     // Groups on the pages
     val groupColors: String
     val groupPage: String
     val groupTouch: String
-    val groupLists: String
+    val groupEachNote: String
     val groupWriting: String
     val groupCalendar: String
     val groupSaveFiles: String
-    val groupAllNotes: String
+    val groupImport: String
 
     // Appearance
     /** What the small sample page is, for a screen reader. */
@@ -54,6 +86,12 @@ interface SettingsStrings {
     val sampleDone: String
     val sampleFolder: String
     val sampleTag: String
+
+    /** A line of a note with its sum worked out. */
+    val sampleSum: String
+
+    /** The notes of a sample list: the title of each and how it begins. */
+    val sampleNotes: List<Pair<String, String>>
     val showSample: String
     val foldSample: String
     val fontSetting: String
@@ -61,6 +99,9 @@ interface SettingsStrings {
     val arabicFont: String
     val latinFont: String
     val latinFontHint: String
+
+    /** Under the two fonts while a style other than the default is chosen, which they are no part of. */
+    val fontRests: String
 
     /** Neither of the fonts that come with the app. */
     val systemFont: String
@@ -117,16 +158,30 @@ interface SettingsStrings {
     val saveFolder: String
     val chooseFolder: String
     val importHint: String
+    /** Every note written in files of Markdown, picked one by one. */
+    val importFiles: String
+    val importZip: String
+    val importZipHint: String
     val exportHint: String
 
     // The app's lock
     val appLock: String
     val appLockHint: String
 
+    /** The head of the privacy page. */
+    val notesStayHere: String
+
+    /** The same while they are synced. */
+    val notesGoToSync: String
+    val onlyWhereYouSync: String
+    val appLockAbout: String
+
     /** The device has no PIN, pattern, fingerprint or face to ask for. */
     val appLockNeedsScreenLock: String
 
     /** What the lock does and what it doesn't. */
+    /** What a lock could be taken for and isn't, always in sight under its switch. */
+    val appLockLimit: String
     val appLockFacts: List<String>
     val appLocked: String
     val unlockApp: String
@@ -159,9 +214,7 @@ interface SettingsStrings {
     fun dockItemHint(item: DockItem): String
 
     // Experiments
-    val groupTrials: String
     val experimentsIntro: String
-    val experimentsBack: String
 
     /** Before where to try an experiment. */
     val experimentTry: String
@@ -179,13 +232,27 @@ interface SettingsStrings {
 internal object EnglishSettingsStrings : SettingsStrings {
     override val searchSettings = "Search settings"
     override fun noSettingFound(query: String) = "No setting for “$query”"
-    override val noSettingFoundHint = "Try another word, such as colour, clock or trash."
-    override val pageNotes = "Notes and editor"
+    override val noSettingFoundHint = "Try another word, or one of these."
+    override val pageNotes = "Writing"
     override val pageTime = "Language and time"
-    override val pageSaving = "Saving and backup"
+    override val pageText = "Text and paper"
+    override val pageBars = "Bars and tools"
+    override val pageLists = "Notes list"
+    override val pageFiles = "Import and files"
+    override val pageSaving = "Backup"
     override val pageSync = "Sync"
-    override val pagePrivacy = "Privacy"
+    override val pagePrivacy = "Privacy and lock"
     override val pageExperiments = "Experimental"
+    override val hubEveryday = "Everyday use"
+    override val hubData = "Your notes and data"
+    override val hubMore = "More"
+    override val barsSummary = "Bottom bar, sidebar, writing toolbar"
+    override fun placesInBar(count: Int) = if (count == 1) "1 place in the bar" else "$count places in the bar"
+    override val writingSummary = "New notes, to-dos, reading"
+    override val filesSummary = "From other apps, export, space used"
+    override val backUpSummary = "Copy everything, or bring it back"
+    override val barTabs = listOf("Bottom bar", "Sidebar", "Writing toolbar")
+    override val barTabsShort = listOf("Bottom", "Side", "Writing")
     override fun listed(parts: List<String>) = parts.joinToString(", ")
     override val wallpaperColors = "Wallpaper colours"
     override val byEdited = "by last edit"
@@ -195,16 +262,20 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val lockOn = "App lock on"
     override val lockOff = "App lock off"
 
-    override val resetPage = "Reset this page"
+    override val resetPage = "Put these settings back"
+    override val resetPageHint = "As they were when Sheaf was new. Your notes and files stay."
     override val pageWasReset = "This page is back to its original settings"
-    override val groupColors = "Colours"
-    override val groupPage = "The page"
-    override val groupTouch = "Touch"
-    override val groupLists = "Lists"
-    override val groupWriting = "Writing"
+    override val settingOn = "On"
+    override val settingOff = "Off"
+    override val pureBlackNeedsDark = "Only with the dark theme"
+    override val groupColors = "Colour"
+    override val groupPage = "Font"
+    override val groupTouch = "Touch and motion"
+    override val groupEachNote = "On each note"
+    override val groupWriting = "While reading and writing"
     override val groupCalendar = "Calendar and clock"
-    override val groupSaveFiles = "From inside a note"
-    override val groupAllNotes = "To and from other apps"
+    override val groupSaveFiles = "Pictures and files you save"
+    override val groupImport = "Import notes"
 
     override val samplePage = "A sample note in your chosen look"
     override val sampleTitle = "At the book market"
@@ -213,27 +284,35 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val sampleDone = "Ask about the atlas"
     override val sampleFolder = "Reading"
     override val sampleTag = "books"
+    override val sampleSum = "Two tickets: 2 × 14 = 28"
+    override val sampleNotes = listOf(
+        "At the book market" to "The poet’s corner opens at nine.",
+        "Weekend by the sea" to "Pack light, and leave early.",
+        "Lentil soup" to "Onions first, then the cumin.",
+        "Gift ideas" to "A lamp, or something for the garden.",
+    )
     override val showSample = "Show the whole sample"
     override val foldSample = "Make the sample small"
-    override val fontSetting = "Typeface"
+    override val fontSetting = "Font style"
     override val arabicFont = "Arabic font"
     override val latinFont = "English font"
-    override val latinFontHint = "For English and every other Latin alphabet"
-    override val systemFont = "The system’s own"
+    override val latinFontHint = "And every other Latin alphabet"
+    override val fontRests = "Only in the Default style. Choosing one goes back to it."
+    override val systemFont = "System font"
     override val oneFontHint = "Here a note has one font: an Arabic font you choose writes English too"
-    override val fontEverywhere = "Use them in the whole app"
-    override val fontEverywhereHint = "Lists, menus and settings too, not only your notes"
-    override val fontSettingHint = "For notes that don’t choose their own. Default is written in the two fonts below."
+    override val fontEverywhere = "Use in the whole app"
+    override val fontEverywhereHint = "In lists, menus and settings too"
+    override val fontSettingHint = "For notes that don’t have a font of their own"
     override val fontSettingNames = listOf("Default", "Serif", "Mono", "Hand")
 
-    override val showPreviewsHint = "The first lines of each note under its title"
-    override val groupByDateHint = "Today, yesterday, last week and so on"
+    override val showPreviewsHint = "The first lines of the note under its title"
+    override val groupByDateHint = "Under headings such as Today and Yesterday"
     override val groupByDateUnused = "Shows once notes are sorted by date"
     override val checkedToBottomHint = "What is left stays at the top"
-    override val showNoteDate = "Details under the title"
-    override val showNoteDateHint = "A note’s day, folder and tags"
-    override val hideBars = "Hide the bars while scrolling"
-    override val hideBarsHint = "As you read on, and the top one as you write. Scroll back or tap where it was, and it returns"
+    override val showNoteDate = "Show date, folder and tags"
+    override val showNoteDateHint = "In a small line under the title"
+    override val hideBars = "Hide the bars while reading"
+    override val hideBarsHint = "They slide away as you scroll down, and the top one as you write. Scroll back to see them."
 
     override val weekStart = "Week starts on"
     override fun systemIs(day: String) = "System ($day)"
@@ -248,7 +327,7 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val saveToDownloads = "Downloads"
     override val saveToDownloadsHint = "In a Sheaf folder, without asking"
     override val saveToFolder = "A folder you choose"
-    override val saveToFolderHint = "Without asking"
+    override val saveToFolderHint = "Files go there without asking you"
     override val saveToAsk = "Ask every time"
     override val saveToAskHint = "Pick the place and the name for each file"
     override val fileName = "File name"
@@ -264,13 +343,21 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val saveFolder = "Folder"
     override val chooseFolder = "Choose a folder"
     override val importHint = "Each file becomes a note"
+    override val importFiles = "From Markdown files…"
+    override val importZip = "From another app…"
+    override val importZipHint = "Export your notes there as Markdown, then choose the ZIP here. Nothing you have is replaced."
     override val exportHint = "One Markdown file for each note"
 
     override val appLock = "App lock"
-    override val appLockHint = "Ask for your fingerprint, face or PIN when Sheaf opens, and when you come back after a minute away"
+    override val appLockHint = "Fingerprint, face or PIN to open Sheaf"
+    override val notesStayHere = "Your notes stay on this device"
+    override val notesGoToSync = "Your notes are here and where you sync"
+    override val onlyWhereYouSync = "They go to the storage you connected, and to nobody else unless you share them."
+    override val appLockAbout = "What the lock does and doesn’t do"
     override val appLockNeedsScreenLock = "Set up a screen lock on this device first"
+    override val appLockLimit = "It keeps others out of Sheaf. It doesn’t encrypt the notes on this device."
     override val appLockFacts = listOf(
-        "It locks the screen. It doesn’t encrypt your notes on the device.",
+        "It asks when Sheaf opens, and when you come back after a minute away.",
         "Sheaf’s picture in recent apps is hidden too. On Android 12 and earlier, that also turns off screenshots of Sheaf.",
         "A reminder still shows its note’s title. Lock the note itself to hide that.",
     )
@@ -288,13 +375,13 @@ internal object EnglishSettingsStrings : SettingsStrings {
     override val reminderOpen = "Open"
 
     override val dockBar = "Bottom bar"
-    override fun dockHint(most: Int) = "This is the bar at the bottom of a phone. Drag to put it in your own order, take out what you don’t use, and add what you do: up to $most places. Holding a place looks inside it without leaving the list."
+    override fun dockHint(most: Int) = "The bar at the foot of a phone, with up to $most places. Drag them into your order. While using Sheaf, press and hold one for a quick look at its page."
     override val addToDock = "Add to the bar"
     override fun dockIsFull(most: Int) = "The bar holds $most. Take one out to add another."
     override fun removeFromDock(place: String) = "Take $place out of the bar"
     override fun dockItemHint(item: DockItem) = when (item) {
         DockItem.Notes -> "Your way back, so it always stays"
-        DockItem.Todos -> "What is left to do in every note"
+        DockItem.Todos -> "What is left to do"
         DockItem.Calendar -> "Your notes by day"
         DockItem.Pinned -> "The notes you keep at hand"
         DockItem.Pictures -> "Notes with pictures and recordings"
@@ -303,9 +390,7 @@ internal object EnglishSettingsStrings : SettingsStrings {
         DockItem.Map -> "Your notes and what links them"
     }
 
-    override val groupTrials = "On trial"
-    override val experimentsIntro = "Parts of Sheaf you can change, and changes we are trying out. They may change or go away."
-    override val experimentsBack = "To go back from a trial, turn it off. It takes effect at once, and your notes stay as they are."
+    override val experimentsIntro = "Changes we are trying out. They may change or go away. Turn one off and everything is as it was; your notes stay as they are."
     override val experimentTry = "Try it"
     override val experimentColor = ExperimentWords(
         "Colour from a picture",
@@ -333,13 +418,32 @@ internal object EnglishSettingsStrings : SettingsStrings {
 internal object ArabicSettingsStrings : SettingsStrings {
     override val searchSettings = "ابحث في الإعدادات"
     override fun noSettingFound(query: String) = "لا يوجد إعداد لـ«$query»"
-    override val noSettingFoundHint = "جرّب كلمة أخرى، مثل لون أو ساعة أو محذوفات."
-    override val pageNotes = "الملاحظات والكتابة"
+    override val noSettingFoundHint = "جرّب كلمة أخرى، أو أحد هذه."
+    override val pageNotes = "الكتابة"
     override val pageTime = "اللغة والوقت"
-    override val pageSaving = "الحفظ والنسخ الاحتياطي"
+    override val pageText = "الخط والورق"
+    override val pageBars = "الأشرطة والأدوات"
+    override val pageLists = "قائمة الملاحظات"
+    override val pageFiles = "الاستيراد والملفات"
+    override val pageSaving = "النسخ الاحتياطي"
     override val pageSync = "المزامنة"
-    override val pagePrivacy = "الخصوصية"
+    override val pagePrivacy = "الخصوصية والقفل"
     override val pageExperiments = "تجريبي"
+    override val hubEveryday = "الاستخدام اليومي"
+    override val hubData = "ملاحظاتك وبياناتك"
+    override val hubMore = "المزيد"
+    override val barsSummary = "الشريط السفلي والجانبي وأدوات الكتابة"
+    override fun placesInBar(count: Int) = when (arabicPlural(count.toLong())) {
+        ArabicPlural.One -> "مكان واحد في الشريط"
+        ArabicPlural.Two -> "مكانان في الشريط"
+        ArabicPlural.Few -> "$count أماكن في الشريط"
+        else -> "$count مكانًا في الشريط"
+    }
+    override val writingSummary = "الملاحظات الجديدة والمهام والقراءة"
+    override val filesSummary = "من تطبيقات أخرى، والتصدير، والمساحة"
+    override val backUpSummary = "نسخ كل شيء أو استعادته"
+    override val barTabs = listOf("الشريط السفلي", "الشريط الجانبي", "أدوات الكتابة")
+    override val barTabsShort = listOf("بالأسفل", "بالجانب", "للكتابة")
     override fun listed(parts: List<String>) = parts.joinToString("، ")
     override val wallpaperColors = "ألوان الخلفية"
     override val byEdited = "حسب آخر تعديل"
@@ -354,16 +458,20 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val lockOn = "قفل التطبيق مفعّل"
     override val lockOff = "قفل التطبيق متوقف"
 
-    override val resetPage = "إعادة ضبط هذه الصفحة"
+    override val resetPage = "إعادة هذه الإعدادات إلى أصلها"
+    override val resetPageHint = "كما كانت أول مرة. ملاحظاتك وملفاتك تبقى كما هي."
     override val pageWasReset = "عادت الصفحة إلى إعداداتها الأصلية"
-    override val groupColors = "الألوان"
-    override val groupPage = "الصفحة"
-    override val groupTouch = "اللمس"
-    override val groupLists = "القوائم"
-    override val groupWriting = "الكتابة"
+    override val settingOn = "مفعّل"
+    override val settingOff = "متوقف"
+    override val pureBlackNeedsDark = "مع الوضع الداكن فقط"
+    override val groupColors = "اللون"
+    override val groupPage = "الخط"
+    override val groupTouch = "اللمس والحركة"
+    override val groupEachNote = "في كل ملاحظة"
+    override val groupWriting = "أثناء القراءة والكتابة"
     override val groupCalendar = "التقويم والساعة"
-    override val groupSaveFiles = "من داخل الملاحظة"
-    override val groupAllNotes = "من التطبيقات الأخرى وإليها"
+    override val groupSaveFiles = "الصور والملفات التي تحفظها"
+    override val groupImport = "استيراد الملاحظات"
 
     override val samplePage = "ملاحظة نموذجية بالشكل الذي اخترته"
     override val sampleTitle = "صباح في شارع المتنبي"
@@ -372,27 +480,35 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val sampleDone = "السؤال عن الأطلس"
     override val sampleFolder = "قراءة"
     override val sampleTag = "كتب"
+    override val sampleSum = "ثمن تذكرتين: \u20662 × 14 = 28\u2069"
+    override val sampleNotes = listOf(
+        "صباح في شارع المتنبي" to "تفتح المكتبات أبوابها عند التاسعة.",
+        "عطلة عند البحر" to "حقيبة خفيفة، وانطلاق مبكر.",
+        "شوربة العدس" to "البصل أولًا، ثم الكمّون.",
+        "أفكار للهدية" to "مصباح، أو شيء للحديقة.",
+    )
     override val showSample = "إظهار النموذج كاملًا"
     override val foldSample = "تصغير النموذج"
-    override val fontSetting = "الخط"
+    override val fontSetting = "نمط الخط"
     override val arabicFont = "الخط العربي"
     override val latinFont = "الخط الإنجليزي"
-    override val latinFontHint = "للإنجليزية وكل لغة بحروف لاتينية"
+    override val latinFontHint = "ولكل لغة بحروف لاتينية"
+    override val fontRests = "للنمط الافتراضي وحده، واختيار خط هنا يعيدك إليه."
     override val systemFont = "خط النظام"
     override val oneFontHint = "للملاحظة هنا خط واحد: الخط العربي الذي تختاره يكتب الإنجليزية أيضًا"
-    override val fontEverywhere = "استخدامهما في التطبيق كله"
-    override val fontEverywhereHint = "في القوائم والإعدادات أيضًا، لا في ملاحظاتك فقط"
-    override val fontSettingHint = "للملاحظات التي لم تختر لها خطًا. يُكتب «الافتراضي» بالخطين أدناه."
+    override val fontEverywhere = "في التطبيق كله"
+    override val fontEverywhereHint = "في القوائم والإعدادات أيضًا"
+    override val fontSettingHint = "للملاحظات التي لم تختر لها خطًا بنفسها"
     override val fontSettingNames = listOf("الافتراضي", "نسخي", "متساوٍ", "يدوي")
 
-    override val showPreviewsHint = "السطور الأولى من كل ملاحظة تحت عنوانها"
-    override val groupByDateHint = "اليوم وأمس والأسبوع الماضي وهكذا"
+    override val showPreviewsHint = "السطور الأولى من الملاحظة تحت عنوانها"
+    override val groupByDateHint = "تحت عناوين مثل «اليوم» و«أمس»"
     override val groupByDateUnused = "يظهر حين تُرتَّب الملاحظات حسب التاريخ"
-    override val checkedToBottomHint = "يبقى ما لم يُنجز في الأعلى"
-    override val showNoteDate = "التفاصيل تحت العنوان"
-    override val showNoteDateHint = "يوم الملاحظة ومجلدها ووسومها"
-    override val hideBars = "إخفاء الأشرطة أثناء التمرير"
-    override val hideBarsHint = "وأثناء الكتابة يختفي العلوي. مرّر للخلف أو اضغط أعلى الشاشة لإظهاره"
+    override val checkedToBottomHint = "ويبقى ما لم يُنجز في الأعلى"
+    override val showNoteDate = "إظهار التاريخ والمجلد والوسوم"
+    override val showNoteDateHint = "في سطر صغير تحت العنوان"
+    override val hideBars = "إخفاء الأشرطة أثناء القراءة"
+    override val hideBarsHint = "تختفي عند التمرير للأسفل، ويختفي العلوي أثناء الكتابة. مرّر للخلف لتعود."
 
     override val weekStart = "يبدأ الأسبوع يوم"
     override fun systemIs(day: String) = "حسب النظام ($day)"
@@ -407,7 +523,7 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val saveToDownloads = "التنزيلات"
     override val saveToDownloadsHint = "في مجلد Sheaf، دون سؤال"
     override val saveToFolder = "مجلد تختاره"
-    override val saveToFolderHint = "دون سؤال"
+    override val saveToFolderHint = "تُحفظ فيه الملفات دون سؤالك"
     override val saveToAsk = "السؤال كل مرة"
     override val saveToAskHint = "تختار المكان والاسم لكل ملف"
     override val fileName = "اسم الملف"
@@ -423,13 +539,21 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val saveFolder = "المجلد"
     override val chooseFolder = "اختيار مجلد"
     override val importHint = "يصبح كل ملف ملاحظة"
+    override val importFiles = "من ملفات Markdown…"
+    override val importZip = "من تطبيق آخر…"
+    override val importZipHint = "صدّر ملاحظاتك هناك بصيغة Markdown، ثم اختر ملف ZIP هنا. لا يُستبدل شيء مما عندك."
     override val exportHint = "ملف Markdown لكل ملاحظة"
 
     override val appLock = "قفل التطبيق"
-    override val appLockHint = "طلب البصمة أو الوجه أو رمز PIN عند فتح Sheaf، وعند العودة إليه بعد دقيقة"
+    override val appLockHint = "بصمة أو وجه أو رمز PIN لفتح Sheaf"
+    override val notesStayHere = "ملاحظاتك تبقى على هذا الجهاز"
+    override val notesGoToSync = "ملاحظاتك هنا وحيث تزامنها"
+    override val onlyWhereYouSync = "تذهب إلى التخزين الذي ربطته، ولا تصل إلى غيره إلا إذا شاركتها."
+    override val appLockAbout = "ما يفعله القفل وما لا يفعله"
     override val appLockNeedsScreenLock = "فعّل قفل الشاشة على هذا الجهاز أولًا"
+    override val appLockLimit = "يمنع غيرك من فتح Sheaf، لكنه لا يشفّر الملاحظات على هذا الجهاز."
     override val appLockFacts = listOf(
-        "يقفل الشاشة فقط، ولا يشفّر ملاحظاتك على الجهاز.",
+        "يسألك عند فتح Sheaf، وعند العودة إليه بعد دقيقة.",
         "تُخفى صورة Sheaf في التطبيقات الأخيرة أيضًا. في Android 12 وما قبله يمنع ذلك تصوير الشاشة داخل Sheaf.",
         "يبقى عنوان الملاحظة ظاهرًا في التذكير. اقفل الملاحظة نفسها لإخفائه.",
     )
@@ -447,13 +571,13 @@ internal object ArabicSettingsStrings : SettingsStrings {
     override val reminderOpen = "فتح"
 
     override val dockBar = "الشريط السفلي"
-    override fun dockHint(most: Int) = "هذا هو الشريط أسفل الشاشة في الهاتف. اسحب لترتيبه كما تريد، وأزل ما لا تستخدمه وأضف ما تحتاجه، حتى $most أماكن. والضغط المطوّل على أي مكان يريك ما فيه من دون مغادرة القائمة."
+    override fun dockHint(most: Int) = "الشريط أسفل شاشة الهاتف، ويتسع لـ $most أماكن. اسحبها لترتيبها. وأثناء استخدام التطبيق اضغط مطولًا على أحدها لتلقي نظرة على صفحته."
     override val addToDock = "إضافة إلى الشريط"
     override fun dockIsFull(most: Int) = "يتسع الشريط لـ $most أماكن. أزل واحدًا لتضيف غيره."
     override fun removeFromDock(place: String) = "إزالة $place من الشريط"
     override fun dockItemHint(item: DockItem) = when (item) {
         DockItem.Notes -> "طريق عودتك، لذلك يبقى دائمًا"
-        DockItem.Todos -> "ما بقي من مهام في كل الملاحظات"
+        DockItem.Todos -> "ما بقي عليك من مهام"
         DockItem.Calendar -> "ملاحظاتك بحسب الأيام"
         DockItem.Pinned -> "ملاحظاتك التي تريدها قريبة"
         DockItem.Pictures -> "ملاحظات فيها صور وتسجيلات"
@@ -462,9 +586,7 @@ internal object ArabicSettingsStrings : SettingsStrings {
         DockItem.Map -> "ملاحظاتك وما يربط بينها"
     }
 
-    override val groupTrials = "قيد التجربة"
-    override val experimentsIntro = "أجزاء من التطبيق يمكنك تغييرها، وتغييرات نجرّبها. قد تتغير أو تُزال."
-    override val experimentsBack = "للرجوع أوقف التجربة. يعود كل شيء فورًا، وتبقى ملاحظاتك كما هي."
+    override val experimentsIntro = "تغييرات نجرّبها، وقد تتبدّل أو تُزال. أوقف أيًا منها ليعود كل شيء كما كان، وتبقى ملاحظاتك كما هي."
     override val experimentTry = "أين تجرّبها"
     override val experimentColor = ExperimentWords(
         "لون من الصورة",

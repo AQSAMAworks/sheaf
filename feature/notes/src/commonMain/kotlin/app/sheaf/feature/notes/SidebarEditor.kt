@@ -87,7 +87,7 @@ internal fun SidebarEditor(layout: SidebarLayout, onChange: (SidebarLayout) -> U
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth()) {
-        Text(strings.sidebarHint, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 12.dp))
+        Text(strings.sidebarHint, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 12.dp))
         val row = 64.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         ReorderRows(layout.entries.map { it.item }, row, onOrder = { onChange(layout.inOrder(it)) }) { item, lifted, handle ->
             val shown = layout.entries.first { it.item == item }.shown

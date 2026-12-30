@@ -56,6 +56,9 @@ internal val Setting.onOff: OnOff?
         else -> experiment?.let { trial -> OnOff({ trial in it.experiments }) { on -> trying(trial, on) } }
     }
 
+/** Why a switch does nothing as things are; null while it does. */
+internal fun Setting.rests(settings: AppSettings, s: SheafStrings): String? = s.pureBlackNeedsDark.takeIf { this == Setting.PureBlack && settings.theme == ThemeMode.Light }
+
 /** What a setting with choices is set to, in words; null for the others. */
 internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekStart: Int, folderName: (String) -> String): String? = when (this) {
     Setting.Theme -> themeOptions(s).nameOf(settings.theme)
@@ -80,6 +83,7 @@ internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekSta
     }
     Setting.SaveFolder -> settings.saveFolder?.let(folderName)
     Setting.FileNaming -> s.fileNamings[settings.fileNaming.ordinal].first
+    Setting.AutoBackup -> if (settings.backups.on) s.settingOn else s.settingOff
     Setting.BackupEvery -> rhythmOptions(s).nameOf(settings.backups.every)
     Setting.BackupAt -> timeOfDay(settings.backups.at, s)
     Setting.BackupAfter -> backupAfterName(settings.backups.afterChanges, s)
@@ -94,7 +98,7 @@ internal fun Setting.value(settings: AppSettings, s: SheafStrings, systemWeekSta
     else -> null
 }
 
-private fun <T> List<Pair<T, String>>.nameOf(value: T): String? = firstOrNull { it.first == value }?.second
+internal fun <T> List<Pair<T, String>>.nameOf(value: T): String? = firstOrNull { it.first == value }?.second
 
 internal fun themeOptions(s: SheafStrings) = listOf(ThemeMode.System to s.themeSystem, ThemeMode.Light to s.themeLight, ThemeMode.Dark to s.themeDark)
 
@@ -118,6 +122,14 @@ internal fun rhythmOptions(s: SheafStrings) =
 internal fun backupAfterName(count: Int, s: SheafStrings) = if (count == 0) s.backupAfterOff else s.backupAfterCount(count)
 
 internal fun backupKeepName(count: Int, s: SheafStrings) = if (count == 0) s.backupKeepAll else s.backupKeepCount(count)
+
+/** What [setting] is set to in words, a switch included; null for what only does something. */
+internal fun Setting.said(settings: AppSettings, s: SheafStrings, systemWeekStart: Int, folderName: (String) -> String): String? =
+    onOff?.let { if (it.isOn(settings)) s.settingOn else s.settingOff } ?: value(settings, s, systemWeekStart, folderName)
+
+/** The setting of [page] that is another in [after] than in [before], if one is. */
+internal fun changedOn(page: SettingsPage, before: AppSettings, after: AppSettings): Setting? =
+    if (before == after) null else Setting.entries.firstOrNull { it.page == page && it.taken(from = after, into = before) != before }
 
 /** A time of day as the clock's setting writes it. */
 internal fun timeOfDay(minutes: Int, s: SheafStrings) = s.stamp(Stamp.Time(minutes / 60, minutes % 60))

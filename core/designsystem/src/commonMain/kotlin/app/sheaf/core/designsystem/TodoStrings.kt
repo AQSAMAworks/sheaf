@@ -37,10 +37,10 @@ internal object EnglishTodoStrings : TodoStrings {
     override val anotherDate = "Another date…"
     override val noDoneDate = "No date"
     override fun doneCount(count: Int) = "$count done"
-    override val todosInLists = "Tick to-dos in the list"
-    override val todosInListsHint = "A note’s next to-dos show under its title, ready to tick"
+    override val todosInLists = "Tick to-dos from the list"
+    override val todosInListsHint = "The next unfinished ones, under the note’s title"
     override val doneDates = "Show when a to-do was done"
-    override val doneDatesHint = "The date stands under it. Tap it to choose another"
+    override val doneDatesHint = "In a small line under it. Tap the date to change it"
 }
 
 internal object ArabicTodoStrings : TodoStrings {
@@ -59,7 +59,7 @@ internal object ArabicTodoStrings : TodoStrings {
         else -> "$count مهمة منجزة"
     }
     override val todosInLists = "إنجاز المهام من القائمة"
-    override val todosInListsHint = "تظهر المهام التالية تحت عنوان الملاحظة جاهزة للإنجاز"
-    override val doneDates = "إظهار تاريخ إنجاز المهمة"
-    override val doneDatesHint = "يظهر التاريخ تحتها، والضغط عليه يتيح اختيار غيره"
+    override val todosInListsHint = "أول ما لم يُنجز منها، تحت عنوان الملاحظة"
+    override val doneDates = "إظهار وقت إنجاز المهمة"
+    override val doneDatesHint = "في سطر صغير تحتها. اضغط على التاريخ لتغييره"
 }
