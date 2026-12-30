@@ -1,0 +1,6 @@
+• Settings are easier to understand: grouped by what you want to change, with samples that show each change as you make it
+• The backup page says first how things stand, and turns automatic backups on with one switch
+• The bottom bar, sidebar and writing toolbar are set on one page
+• Liquid glass, still an experiment, is made anew: clearer and lighter. It now needs Android 13
+
+It is a beta, so keep a backup.
