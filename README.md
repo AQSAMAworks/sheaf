@@ -8,11 +8,11 @@
 
 For Android, in English and Arabic. Free, open source, and without an account.
 
-[![Beta](https://img.shields.io/github/v/release/AQSAMAworks/sheaf?include_prereleases&filter=v*&label=beta&color=1b6b55)](https://github.com/AQSAMAworks/sheaf/releases/tag/v0.1.0-beta.1)
+[![Beta](https://img.shields.io/github/v/release/AQSAMAworks/sheaf?include_prereleases&filter=v*&label=beta&color=1b6b55)](https://github.com/AQSAMAworks/sheaf/releases/tag/v0.1.0-beta.2)
 [![Checks](https://img.shields.io/github/actions/workflow/status/AQSAMAworks/sheaf/ci.yml?branch=main&label=checks)](https://github.com/AQSAMAworks/sheaf/actions/workflows/ci.yml)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-4f8a75)](LICENSE)
 
-### [Download for Android](https://github.com/AQSAMAworks/sheaf/releases/tag/v0.1.0-beta.1)
+### [Download for Android](https://github.com/AQSAMAworks/sheaf/releases/tag/v0.1.0-beta.2)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/hero-dark.webp">
@@ -73,7 +73,7 @@ there too.
 
 | | What it is | Where |
 |---|---|---|
-| **Beta** | The first version, nearly done. It updates itself. | [Download](https://github.com/AQSAMAworks/sheaf/releases/tag/v0.1.0-beta.1) |
+| **Beta** | The first version, nearly done. It updates itself. | [Download](https://github.com/AQSAMAworks/sheaf/releases/tag/v0.1.0-beta.2) |
 | **Nightly** | Last night’s work, for the curious. It is an app of its own, *Sheaf Preview*, beside Sheaf and with notes of its own. | [Releases](https://github.com/AQSAMAworks/sheaf/releases) |
 | **Stable** and **F-Droid** | After the beta. | |
 
