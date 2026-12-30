@@ -19,8 +19,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
@@ -29,11 +32,14 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.model.GlassLook
 import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -174,6 +180,21 @@ class GlassPixelsTest {
             fuse = 0
             assertEquals(Color.White, pixels()[150, 150], "and lets go")
         }
+    }
+
+    /** What Android does to a layer when the app comes back: what it holds is drawn by running its block once more. */
+    @Test
+    fun aShadowDrawnAgainIsStillItsOwn() {
+        fun draw(shadow: DrawScope.() -> Unit) = ImageBitmap(200, 100).also {
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(it), Size(200f, 100f), shadow)
+        }.toPixelMap()
+        val tone = glassTone(GlassLook.Clear, Color.Black, Color.White)
+        fun shadow(wide: Float) = shadowOf(GlassMoment(GlassOutline(Rect(20f, 30f, 20f + wide, 70f), FloatArray(4) { 20f }, tone)), 6f, 0.4f, Offset.Zero, Size(200f, 100f))
+        val button = shadow(40f)
+        val first = draw(button)
+        assertTrue(first[40, 50].alpha > 0.3f && first[120, 50].alpha < 0.01f, "round the button and no further")
+        draw(shadow(160f))
+        assertContentEquals(first.buffer, draw(button).buffer, "after a wider pane has used the program")
     }
 
     @Test
