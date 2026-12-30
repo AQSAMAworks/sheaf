@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedContent
 import app.sheaf.core.designsystem.motion.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -10,48 +11,19 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.luminance
 import app.sheaf.core.designsystem.motion.PushPages
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.DashboardCustomize
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.SaveAlt
-import androidx.compose.material.icons.outlined.Science
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SearchBarDefaults
-import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,31 +31,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.sheaf.core.data.AutoBackupPlace
 import app.sheaf.core.designsystem.AppIconLaunchSplash
-import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.LocalDeviceLock
 import app.sheaf.core.designsystem.LocalReminders
 import app.sheaf.core.designsystem.NoDeviceLock
-import app.sheaf.core.designsystem.SelectedInk
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.designsystem.glassAvailable
 import app.sheaf.core.designsystem.systemWeekStart
@@ -93,11 +57,8 @@ import app.sheaf.core.model.AppSettings
 import app.sheaf.core.model.BackupRhythm
 import app.sheaf.core.model.Experiment
 import app.sheaf.core.model.SaveTo
-import app.sheaf.core.designsystem.motion.squish
 import app.sheaf.core.designsystem.frames.AppFigures
 import app.sheaf.core.designsystem.frames.LocalFrameWatch
-import androidx.compose.material.icons.outlined.DeveloperMode
-import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.runtime.collectAsState
 import app.sheaf.core.service.FeedbackKind
 import app.sheaf.core.service.Makers
@@ -137,6 +98,8 @@ fun SettingsScreen(
     folderName: (String) -> String = ::lastFolder,
     syncPage: (@Composable (onBack: (() -> Unit)?) -> Unit)? = null,
     syncSummary: String? = null,
+    /** Sync waits for the person to mend something, which is said at the top. */
+    syncStuck: Boolean = false,
     onBackUp: (() -> Unit)? = null,
     onRestore: (() -> Unit)? = null,
     library: LibraryGlance? = null,
@@ -215,10 +178,10 @@ fun SettingsScreen(
     // Kept here, so the hub is where it was after a visit to a page.
     val hubScroll = rememberScrollState()
     val kept = library?.let { safekeeping(it, settings, offer, SheafTheme.strings, settings.lastBackupIn(SheafTheme.strings)) }
-    val summary: (SettingsPage) -> String? = summaryOf(settings, dynamicColorAvailable, version, folderName, syncSummary, kept?.words)
+    val summary: (SettingsPage) -> String? = summaryOf(settings, dynamicColorAvailable, version, folderName, syncSummary, kept?.words, offer.feedback)
     val answered = makers.feedback?.threads?.collectAsState()?.value.orEmpty().any { it.unread }
     val hub: @Composable (SettingsPage?, (() -> Unit)?) -> Unit = { current, back ->
-        Hub(
+        SettingsHub(
             query = query,
             onQuery = { query = it },
             offer = offer,
@@ -229,11 +192,11 @@ fun SettingsScreen(
             wanting = setOfNotNull(SettingsPage.Saving.takeIf { kept?.wants == true }, SettingsPage.Feedback.takeIf { answered }),
             scroll = hubScroll,
             onBack = back,
-            attention = { library?.let { AttentionCard(it, settings, offer, actions) { hit -> show(hit.page, hit.setting) } } },
+            attention = { library?.let { AttentionCard(it, settings, offer, actions, syncSummary.takeIf { syncStuck }) { hit -> show(hit.page, hit.setting) } } },
         ) { hit -> show(hit.page, hit.setting) }
     }
     val pageOf: @Composable (SettingsPage, (() -> Unit)?) -> Unit = { shown, back ->
-        if (shown == SettingsPage.Sync) syncPage?.invoke(back) else Page(shown, settings, offer, actions, library, marked, { marked = null }, back)
+        if (shown == SettingsPage.Sync) syncPage?.invoke(back) else Page(shown, settings, offer, actions, library, marked, { marked = null }, { show(it.page, it) }, back)
     }
 
     var sideBySide by remember { mutableStateOf(false) }
@@ -297,207 +260,37 @@ private fun summaryOf(
     folderName: (String) -> String,
     syncSummary: String?,
     kept: String?,
+    feedback: Boolean,
 ): (SettingsPage) -> String? {
     val strings = SheafTheme.strings
     val week = systemWeekStart()
-    return { page -> pageSummary(page, settings, strings, dynamicColorAvailable, week, version, folderName, syncSummary, kept) }
+    return { page -> pageSummary(page, settings, strings, dynamicColorAvailable, week, version, folderName, syncSummary, kept, feedback) }
 }
 
-/**
- * One answer of the search: where it is and what it is set to now. What is only on or off is changed here, and what
- * starts something (it asks before doing anything) starts here; the rest opens its page.
- */
+/** The setting of [page] that was changed last while it is open; null until one is. */
 @Composable
-private fun HitRow(index: Int, count: Int, hit: SettingHit, settings: AppSettings, actions: SettingsActions, summary: (SettingsPage) -> String?, onOpen: () -> Unit) {
-    val strings = SheafTheme.strings
-    val setting = hit.setting ?: return HubRow(index, count, hit.page.icon, hit.page.title(strings), summary(hit.page), onClick = onOpen)
-    val title = setting.title(strings)
-    val onOff = setting.onOff
-    HubRow(
-        index,
-        count,
-        hit.page.icon,
-        title,
-        listOfNotNull(hit.page.title(strings), setting.value(settings, strings, systemWeekStart(), actions.folderName)).joinToString(" · "),
-        trailing = onOff?.let {
-            {
-                Switch(
-                    checked = it.isOn(settings),
-                    onCheckedChange = { on -> actions.onChange { now -> it.turn(now, on) } },
-                    modifier = Modifier.semantics { contentDescription = title },
-                )
-            }
-        },
-        onClick = when (setting) {
-            Setting.BackUp -> actions.onBackUp
-            Setting.Restore -> actions.onRestore
-            Setting.Import -> actions.onImport
-            Setting.Export -> actions.onExport
-            Setting.TestSmoothness -> actions.onTestSmoothness
-            Setting.ImportKeep -> actions.onImportKeep
-            Setting.Learn -> actions.onLearn
-            Setting.WriteFeedback -> actions.onWrite?.let { write -> { write(null, null) } }
-            Setting.SendThanks -> actions.onWrite?.let { write -> { write(FeedbackKind.Thanks, null) } }
-            else -> null
-        } ?: onOpen,
-    )
-}
-
-/** The hub's cards: how the app looks and writes, where the notes go, and the rest. */
-private val HubCards = listOf(
-    listOf(SettingsPage.Appearance, SettingsPage.Icon, SettingsPage.Sidebar, SettingsPage.Notes, SettingsPage.Time),
-    listOf(SettingsPage.Sync, SettingsPage.Saving, SettingsPage.Privacy),
-    listOf(SettingsPage.Experiments, SettingsPage.Developer, SettingsPage.Feedback, SettingsPage.About),
-)
-
-internal val SettingsPage.icon: ImageVector
-    get() = when (this) {
-        SettingsPage.Appearance -> Icons.Outlined.Palette
-        SettingsPage.Icon -> Icons.Outlined.Apps
-        SettingsPage.Sidebar -> Icons.Outlined.DashboardCustomize
-        SettingsPage.Notes -> Icons.Outlined.EditNote
-        SettingsPage.Time -> Icons.Outlined.Public
-        SettingsPage.Sync -> Icons.Outlined.Sync
-        SettingsPage.Saving -> Icons.Outlined.SaveAlt
-        SettingsPage.Privacy -> Icons.Outlined.Shield
-        SettingsPage.Experiments -> Icons.Outlined.Science
-        SettingsPage.Developer -> Icons.Outlined.DeveloperMode
-        SettingsPage.Feedback -> Icons.Outlined.RateReview
-        SettingsPage.About -> Icons.Outlined.Info
+private fun lastTouched(page: SettingsPage, settings: AppSettings): Setting? {
+    var touched by remember(page) { mutableStateOf<Setting?>(null) }
+    var before by remember(page) { mutableStateOf(settings) }
+    LaunchedEffect(page, settings) {
+        changedOn(page, before, settings)?.let { touched = it }
+        before = settings
     }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Hub(
-    query: String,
-    onQuery: (String) -> Unit,
-    offer: SettingsOffer,
-    settings: AppSettings,
-    actions: SettingsActions,
-    summary: (SettingsPage) -> String?,
-    current: SettingsPage?,
-    /** Pages with something in them that could do with the person's attention. */
-    wanting: Set<SettingsPage>,
-    scroll: ScrollState,
-    onBack: (() -> Unit)?,
-    attention: @Composable () -> Unit,
-    onHit: (SettingHit) -> Unit,
-) {
-    val strings = SheafTheme.strings
-    val hits = remember(query, strings, offer) { searchSettings(query, strings, offer) }
-    BarredPage(
-        strings.settings,
-        onBack,
-        position = scroll,
-        above = {
-            GlassSurface(CircleShape, SheafTheme.extras.searchBar, Modifier.fillMaxWidth(), elevation = 0.dp) {
-                SearchBarDefaults.InputField(
-                    query = query,
-                    onQueryChange = onQuery,
-                    onSearch = { hits.firstOrNull()?.let(onHit) },
-                    expanded = false,
-                    onExpandedChange = {},
-                    placeholder = { Text(strings.searchSettings, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    // Large text on a small phone needs the room for the hint while there is nothing to clear.
-                    trailingIcon = if (query.isEmpty()) null else ({
-                        IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, contentDescription = strings.clear) }
-                    }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-    ) {
-        when {
-            query.isBlank() -> {
-                attention()
-                HubCards.map { it.filter(offer::has) }.filter { it.isNotEmpty() }.forEach { card ->
-                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
-                        card.forEachIndexed { i, page ->
-                            HubRow(
-                                i,
-                                card.size,
-                                page.icon,
-                                page.title(strings),
-                                summary(page),
-                                selected = page == current,
-                                trailing = if (page in wanting) ({ WantsDot() }) else null,
-                            ) { onHit(SettingHit(page, null)) }
-                        }
-                    }
-                }
-            }
-            hits.isEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(strings.noSettingFound(query.trim()), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                Text(
-                    strings.noSettingFoundHint,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-            else -> Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
-                hits.forEachIndexed { i, hit -> HitRow(i, hits.size, hit, settings, actions, summary) { onHit(hit) } }
-            }
-        }
-    }
+    return touched
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun HubRow(
-    index: Int,
-    count: Int,
-    icon: ImageVector,
-    title: String,
-    supporting: String?,
-    selected: Boolean = false,
-    /** It could do with the person's attention. */
-    wants: Boolean = false,
-    trailing: (@Composable () -> Unit)? = null,
-    onClick: () -> Unit,
-) {
-    SelectedInk(selected) {
-        SegmentedListItem(
-            selected = selected,
-            onClick = onClick,
-            shapes = paneShapes(index, count),
-            colors = paneColors(),
-            modifier = Modifier.squish().paneRim(index, count),
-            leadingContent = {
-                val colors = MaterialTheme.colorScheme
-                Surface(
-                    Modifier.size(40.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    color = if (selected) colors.primary else if (wants) colors.tertiaryContainer else colors.secondaryContainer,
-                    contentColor = if (selected) colors.onPrimary else if (wants) colors.onTertiaryContainer else colors.onSecondaryContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp)) }
-                }
-            },
-            supportingContent = supporting?.let { { Text(it, maxLines = 3, overflow = TextOverflow.Ellipsis) } },
-            trailingContent = trailing,
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-        }
-    }
-}
-
-/** A small mark at the end of a row whose words say what it is about. */
-@Composable
-private fun WantsDot() = Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
-
-@Composable
-private fun Page(page: SettingsPage, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, library: LibraryGlance?, marked: Setting?, onMarkShown: () -> Unit, onBack: (() -> Unit)?) {
-    val content: @Composable ColumnScope.() -> Unit = { SettingsPageContent(page, settings, offer, actions, library, marked, onMarkShown) }
+private fun Page(page: SettingsPage, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, library: LibraryGlance?, marked: Setting?, onMarkShown: () -> Unit, onGo: (Setting) -> Unit, onBack: (() -> Unit)?) {
+    if (page == SettingsPage.Sidebar) return BarsPage(page, settings, actions, marked, onMarkShown, onBack)
+    val content: @Composable ColumnScope.() -> Unit = { SettingsPageContent(page, settings, offer, actions, library, marked, onMarkShown, onGo) }
     val title = page.title(SheafTheme.strings)
-    if (page != SettingsPage.Appearance) return BarredPage(title, onBack, icon = page.icon, content = content)
+    val part = page.sample ?: return BarredPage(title, onBack, icon = page.icon, badge = page.tones, content = content)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The sample stays in sight, small, while the settings under it are changed; a short window can't spare even that.
         val stays = maxHeight >= 420.dp * LocalDensity.current.fontScale
-        val look = SampleLook(settings, wallpaper = offer.dynamicColor && settings.dynamicColor)
-        BarredPage(title, onBack, icon = page.icon, sample = look.takeIf { stays }) {
+        val touched = lastTouched(page, settings)
+        val look = SampleLook(settings, wallpaper = offer.dynamicColor && settings.dynamicColor, part, touched)
+        BarredPage(title, onBack, icon = page.icon, badge = page.tones, sample = look.takeIf { stays }) {
             if (!stays) Box(Modifier.fillMaxWidth().height(SampleHeight)) { LookSample(look) }
             content()
         }

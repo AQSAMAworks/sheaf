@@ -70,6 +70,10 @@ fun syncSummary(controls: SyncControls): String {
     }
 }
 
+/** Whether sync stands still until the person does something about it. */
+@Composable
+fun syncStuck(controls: SyncControls): Boolean = controls.state.collectAsState().value.let { it is SyncState.Failed && !it.problem.passes }
+
 /** "Last synced 5 min ago", kept true while it is on screen. */
 @Composable
 internal fun lastSynced(at: Long): String {

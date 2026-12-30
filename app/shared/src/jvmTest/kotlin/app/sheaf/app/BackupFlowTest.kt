@@ -127,7 +127,7 @@ class BackupFlowTest {
         runBlocking { app.notes.moveNote(app.note("# Plan"), app.notes.createFolder("Work")) }
         app.note("# Loose")
         app.run(start = saving) {
-            onNodeWithText(s.lastBackup(null)).assertIsDisplayed()
+            onNodeWithText(s.noBackupYet).assertIsDisplayed()
             onNodeWithText(s.backUpEllipsis).performClick()
             waitForText(s.backupHolds(2, 1, 0))
             onAllNodes(hasText("Work") and isSelectable()).onLast().performClick()
@@ -136,7 +136,7 @@ class BackupFlowTest {
             waitForText(s.backupHolds(2, 1, 0))
             onNodeWithText(s.saveBackup).performClick()
             waitForText(s.backedUp(2))
-            onNodeWithText(s.lastBackup(null)).assertDoesNotExist()
+            onNodeWithText(s.noBackupYet).assertDoesNotExist()
         }
         assertNotNull(app.settings.settings.value.lastBackup)
     }

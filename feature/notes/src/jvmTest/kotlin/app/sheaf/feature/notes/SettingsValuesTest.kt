@@ -60,10 +60,12 @@ class SettingsValuesTest {
     fun aPagePutBackIsAsItStartedAndTouchesNoOtherPage() {
         val back = SettingsPage.entries.associateWith { pageTaken(it, AppSettings(), changed, everything) }
         val start = AppSettings()
-        assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, font = start.font, arabicFont = null, latinFont = null, fontEverywhere = false, textSize = start.textSize, paper = start.paper, haptics = start.haptics, fullRate = start.fullRate, lighterEffects = false), back[SettingsPage.Appearance])
-        assertEquals(changed.copy(experiments = start.experiments, glass = start.glass, dock = start.dock), back[SettingsPage.Experiments])
+        assertEquals(changed.copy(theme = start.theme, dynamicColor = start.dynamicColor, accent = start.accent, pureBlack = start.pureBlack, haptics = start.haptics, fullRate = start.fullRate, lighterEffects = false), back[SettingsPage.Appearance])
+        assertEquals(changed.copy(font = start.font, arabicFont = null, latinFont = null, fontEverywhere = false, textSize = start.textSize, paper = start.paper), back[SettingsPage.Text])
+        assertEquals(changed.copy(experiments = start.experiments, glass = start.glass), back[SettingsPage.Experiments])
         // The language someone reads, and a lock or backups someone set, are not swept along.
-        assertEquals(changed.copy(saveTo = start.saveTo), back[SettingsPage.Saving])
+        assertEquals(changed, back[SettingsPage.Saving])
+        assertEquals(changed.copy(saveTo = start.saveTo), back[SettingsPage.Files])
         assertEquals(changed.copy(weekStart = start.weekStart, timeFormat = start.timeFormat), back[SettingsPage.Time])
         // Nor is what someone answered about what may be sent.
         assertEquals(changed, back[SettingsPage.Privacy])
@@ -114,8 +116,8 @@ class SettingsValuesTest {
 
     @Test
     fun eachSettingIsASwitchOrSaysItsValueOrDoesSomething() {
-        val does = setOf(Setting.SidebarParts, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.TestSmoothness, Setting.OpeningTime, Setting.SpaceUsed, Setting.RebuildSearch, Setting.ClearCache, Setting.LastHold, Setting.CopyDetails, Setting.Version, Setting.Licence,
-            Setting.ImportKeep, Setting.WhatWasSent, Setting.BreakIt, Setting.WriteFeedback, Setting.Shake, Setting.UpdateNow, Setting.TryBetas, Setting.SendThanks, Setting.Star, Setting.Donate,
+        val does = setOf(Setting.SidebarParts, Setting.AutoBackup, Setting.RemindersOff, Setting.BackUp, Setting.Restore, Setting.Import, Setting.Export, Setting.TestSmoothness, Setting.OpeningTime, Setting.SpaceUsed, Setting.RebuildSearch, Setting.ClearCache, Setting.LastHold, Setting.CopyDetails, Setting.Version, Setting.Licence,
+            Setting.ImportKeep, Setting.ImportZip, Setting.WhatWasSent, Setting.BreakIt, Setting.WriteFeedback, Setting.Shake, Setting.UpdateNow, Setting.TryBetas, Setting.SendThanks, Setting.Star, Setting.Donate,
             Setting.WhatsNew, Setting.Learn, Setting.SourceCode, Setting.PrivacyPolicy, Setting.Works)
         val settings = changed.copy(saveFolder = "/home/sara/Papers/")
         for (s in listOf(EnglishStrings, ArabicStrings)) {
@@ -146,5 +148,24 @@ class SettingsValuesTest {
         assertNull(said(notes = 0))
         assertNull(said(provider = SyncProvider.WebDav))
         assertNull(said(offer = everything.copy(backups = false)))
+    }
+
+    /** A small sample says the setting in hand. */
+    @Test
+    fun thePageKnowsWhichOfItsSettingsWasChanged() {
+        val before = AppSettings()
+        assertNull(changedOn(SettingsPage.Notes, before, before))
+        val after = before.copy(hideBars = !before.hideBars)
+        assertEquals(Setting.HideBars, changedOn(SettingsPage.Notes, before, after))
+        assertNull(changedOn(SettingsPage.Lists, before, after), "it is on another page")
+        assertEquals("Off", Setting.HideBars.said(before.copy(hideBars = false), EnglishStrings, 1) { it })
+        assertEquals("By title".lowercase(), Setting.Sort.said(before.copy(sort = NoteSort.Title), EnglishStrings, 1) { it }?.let { "by " + it.lowercase() })
+    }
+
+    @Test
+    fun aSwitchThatDoesNothingNowSaysWhy() {
+        assertEquals(EnglishStrings.pureBlackNeedsDark, Setting.PureBlack.rests(AppSettings(theme = ThemeMode.Light), EnglishStrings))
+        assertEquals(null, Setting.PureBlack.rests(AppSettings(theme = ThemeMode.System), EnglishStrings))
+        assertEquals(null, Setting.Haptics.rests(AppSettings(theme = ThemeMode.Light), EnglishStrings))
     }
 }

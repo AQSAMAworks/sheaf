@@ -154,14 +154,15 @@ fun EditorBarSheet(layout: EditorBarLayout, onChange: (EditorBarLayout) -> Unit,
     }
 }
 
+/** The tools of the writing bar, under each other in a column: what the sheet over a note and the page of the settings both show. The page shows the bar as it will be by itself, and asks for no [sample]. */
 @Composable
-private fun EditorBarParts(layout: EditorBarLayout, onChange: (EditorBarLayout) -> Unit) {
+fun EditorBarParts(layout: EditorBarLayout, onChange: (EditorBarLayout) -> Unit, sample: Boolean = true) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val tall = 52.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-    EditorBarSample(layout)
+    if (sample) EditorBarSample(layout)
     Text(strings.writingBarHint, style = type.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp))
     ReorderRows(layout.shown, tall, onOrder = { onChange(layout.inOrder(it)) }) { tool, lifted, handle ->
         val fill by animateColorAsState(if (lifted) colors.surfaceContainerHighest else SheafTheme.extras.listContainer, label = "row colour")
@@ -218,7 +219,7 @@ private fun EditorBarParts(layout: EditorBarLayout, onChange: (EditorBarLayout) 
 
 /** The bar as it will be, as a picture. */
 @Composable
-private fun EditorBarSample(layout: EditorBarLayout) {
+fun EditorBarSample(layout: EditorBarLayout) {
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(SheafTheme.extras.ground).background(colors.surfaceContainerHighest.copy(alpha = 0.5f)).padding(12.dp).clearAndSetSemantics { },

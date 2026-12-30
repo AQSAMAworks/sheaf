@@ -36,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -77,18 +76,13 @@ internal const val LATIN_SAMPLE = "Write it down 123"
  * sheet stays, so several can be tried one after the other.
  */
 @Composable
-internal fun <T> FontRow(icon: ImageVector, title: String, hint: String?, choices: List<FontChoice<T>>, current: T?, sample: String, rightToLeft: Boolean, onPick: (T?) -> Unit) {
+internal fun <T> FontRow(title: String, hint: String?, choices: List<FontChoice<T>>, current: T?, sample: String, rightToLeft: Boolean, rests: Boolean = false, onPick: (T?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val now = choices.firstOrNull { it.value == current } ?: choices.first()
     SettingRow(
-        icon,
         title,
-        supporting = {
-            Column {
-                Text(now.name)
-                if (hint != null) Text(hint)
-            }
-        },
+        value = now.name.takeUnless { rests },
+        supporting = hint?.let { { Text(it) } },
         trailing = { Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         onClick = { open = true },
     )

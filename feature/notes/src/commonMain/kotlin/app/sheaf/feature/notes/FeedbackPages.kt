@@ -106,18 +106,12 @@ internal fun FeedbackList(feedback: Feedback, onWrite: () -> Unit, onOpen: (Stri
     val threads by feedback.threads.collectAsState()
     val draft by feedback.draft.collectAsState()
     LaunchedEffect(feedback) { feedback.look() }
-    Text(s.feedbackIntro, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
+    Text(s.feedbackIntro, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 20.dp))
+    Box(Modifier.padding(top = 8.dp)) {
         val waiting = draft?.takeUnless { it.empty }
-        HubRow(0, 1, SettingsPage.Feedback.icon, if (waiting == null) s.writeFeedback else s.draftWaits, waiting?.text?.takeIf { it.isNotBlank() } ?: s.writeFeedbackHint, wants = waiting != null, onClick = onWrite)
+        ActionRow(if (waiting == null) s.writeFeedback else s.draftWaits, waiting?.text?.takeIf { it.isNotBlank() } ?: s.writeFeedbackHint, RowEnd.Opens, onClick = onWrite)
     }
-    if (threads.isEmpty()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(s.noFeedbackYet, style = MaterialTheme.typography.titleMedium)
-            Text(s.noFeedbackYetHint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        return
-    }
+    if (threads.isEmpty()) return
     Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
         threads.forEachIndexed { i, thread ->
             HubRow(

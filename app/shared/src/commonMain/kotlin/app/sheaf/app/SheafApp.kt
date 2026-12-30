@@ -148,6 +148,7 @@ import app.sheaf.feature.notes.TemplateSheet
 import app.sheaf.feature.notes.noteDropTarget
 import app.sheaf.feature.notes.noteTemplate
 import app.sheaf.feature.notes.rememberNotesPaneState
+import app.sheaf.feature.notes.syncStuck
 import app.sheaf.feature.notes.syncSummary
 import kotlin.time.Clock
 import kotlinx.coroutines.delay
@@ -1042,6 +1043,7 @@ private fun Shell(
                             }
                         },
                         syncSummary = sync?.let { syncSummary(it) },
+                        syncStuck = sync?.let { syncStuck(it) } ?: false,
                         library = library,
                         autoBackupPlace = slots.autoBackups,
                         onBackUpNow = slots.backUpNow,

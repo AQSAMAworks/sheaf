@@ -107,8 +107,6 @@ interface MakerStrings {
     val messageSent: String
     val messageWaits: String
     val throwMessageAway: String
-    val noFeedbackYet: String
-    val noFeedbackYetHint: String
     val yourMessage: String
     val fromSheaf: String
     val writeMore: String
@@ -215,8 +213,8 @@ internal object EnglishMakerStrings : MakerStrings {
     override val checkUpdatesHint = "About once a day, downloaded over Wi-Fi"
     override val tryBetas = "Get betas"
     override val tryBetasHint = "New versions sooner, with a few rough edges"
-    override val updateByItself = "Install by itself"
-    override val updateByItselfHint = "While Sheaf is out of sight, where Android allows it"
+    override val updateByItself = "Install updates automatically"
+    override val updateByItselfHint = "While you aren’t using Sheaf, where Android allows it"
     override val whatsNew = "What’s new"
     override fun updatedTo(version: String) = "Sheaf is now $version"
 
@@ -224,11 +222,11 @@ internal object EnglishMakerStrings : MakerStrings {
     override val shareUsage = "Anonymous usage numbers"
     override val shareUsageHint = "What is used, how often and how fast. Never your notes, their titles, tags or pictures."
     override val shareCrashes = "Crash reports"
-    override val shareCrashesHint = "Where Sheaf broke, so that it can be mended"
+    override val shareCrashesHint = "Where in the app it failed, so that it can be fixed"
     override val whatWasSent = "What was sent"
     override val whatWasSentHint = "Everything this device sent, word for word"
     override val nothingSent = "Nothing was sent from here yet."
-    override val nothingLeaves = "Your notes leave this device only when you share them or turn on sync."
+    override val nothingLeaves = "They leave it only when you share them or turn on sync."
     override val crashedTitle = "Sheaf closed by itself"
     override val crashedText = "A report of where it broke would help. It holds nothing from your notes."
     override val seeReport = "See it"
@@ -237,7 +235,7 @@ internal object EnglishMakerStrings : MakerStrings {
     override val reportSent = "Sent. Thank you."
     override val reportWaits = "Couldn’t be sent now"
 
-    override val pageFeedback = "Feedback"
+    override val pageFeedback = "Help and feedback"
     override val feedbackIntro = "Whatever you write here reaches the people who make Sheaf, and their answer comes back here."
     override val writeFeedback = "Write to us"
     override val writeFeedbackHint = "A problem, a wish or a thought"
@@ -262,8 +260,6 @@ internal object EnglishMakerStrings : MakerStrings {
     override val messageSent = "Sent. The answer will come here."
     override val messageWaits = "Kept. It goes as soon as there is a connection."
     override val throwMessageAway = "Throw it away"
-    override val noFeedbackYet = "Nothing written yet"
-    override val noFeedbackYetHint = "What you write stays here, with the answers to it."
     override val yourMessage = "You"
     override val fromSheaf = "Sheaf"
     override val writeMore = "Say something more"
@@ -293,7 +289,7 @@ internal object EnglishMakerStrings : MakerStrings {
         "Find a note by a word in it",
         "Put a note into a folder",
     )
-    override val learnEnd = "Done? Delete it, or keep it. You will find it again in the settings under About."
+    override val learnEnd = "Done? Delete it, or keep it. You will find it again in the settings under Help and feedback."
     override val learnAgainHint = "A note that shows what Sheaf can do, by doing it"
     override val breakIt = "Break the app"
     override val breakItHint = "It closes at once, and the report shows whether crashes arrive"
@@ -379,8 +375,8 @@ internal object ArabicMakerStrings : MakerStrings {
     override val checkUpdatesHint = "مرة في اليوم تقريبًا، والتنزيل عبر Wi-Fi"
     override val tryBetas = "النسخ التجريبية"
     override val tryBetasHint = "إصدارات جديدة أبكر، وفيها بعض النواقص"
-    override val updateByItself = "التثبيت تلقائيًا"
-    override val updateByItselfHint = "حين لا يكون Sheaf أمامك، وحيث يسمح أندرويد"
+    override val updateByItself = "تثبيت التحديثات تلقائيًا"
+    override val updateByItselfHint = "حين لا تستخدم Sheaf، إن سمح أندرويد بذلك"
     override val whatsNew = "ما الجديد"
     override fun updatedTo(version: String) = "صار Sheaf بالإصدار \u2066$version\u2069"
 
@@ -392,7 +388,7 @@ internal object ArabicMakerStrings : MakerStrings {
     override val whatWasSent = "ما أُرسل"
     override val whatWasSentHint = "كل ما أرسله هذا الجهاز حرفيًا"
     override val nothingSent = "لم يُرسل شيء من هنا بعد."
-    override val nothingLeaves = "لا تغادر ملاحظاتك هذا الجهاز إلا إذا شاركتها أو فعّلت المزامنة."
+    override val nothingLeaves = "لا تغادره إلا إذا شاركتها أو فعّلت المزامنة."
     override val crashedTitle = "أُغلق Sheaf من تلقاء نفسه"
     override val crashedText = "يفيدنا تقرير عن موضع العطل، وليس فيه شيء من ملاحظاتك."
     override val seeReport = "اعرضه"
@@ -401,7 +397,7 @@ internal object ArabicMakerStrings : MakerStrings {
     override val reportSent = "أُرسل. شكرًا لك."
     override val reportWaits = "تعذّر الإرسال الآن"
 
-    override val pageFeedback = "الملاحظات والآراء"
+    override val pageFeedback = "المساعدة والتواصل"
     override val feedbackIntro = "ما تكتبه هنا يصل إلى من يصنعون Sheaf، ويعود ردهم إليك هنا."
     override val writeFeedback = "اكتب لنا"
     override val writeFeedbackHint = "مشكلة أو طلب أو رأي"
@@ -426,8 +422,6 @@ internal object ArabicMakerStrings : MakerStrings {
     override val messageSent = "أُرسلت. سيصل الرد إلى هنا."
     override val messageWaits = "حُفظت، وستُرسل عند توفر اتصال."
     override val throwMessageAway = "تخلّص منها"
-    override val noFeedbackYet = "لم تكتب شيئًا بعد"
-    override val noFeedbackYetHint = "يبقى ما تكتبه هنا مع الردود عليه."
     override val yourMessage = "أنت"
     override val fromSheaf = "Sheaf"
     override val writeMore = "أضف شيئًا"
@@ -457,7 +451,7 @@ internal object ArabicMakerStrings : MakerStrings {
         "جِد ملاحظة بكلمة فيها",
         "ضع ملاحظة في مجلد",
     )
-    override val learnEnd = "انتهيت؟ احذفها أو أبقها. تجدها مجددًا في الإعدادات ضمن «حول التطبيق»."
+    override val learnEnd = "انتهيت؟ احذفها أو أبقها. تجدها مجددًا في الإعدادات ضمن «المساعدة والتواصل»."
     override val learnAgainHint = "ملاحظة تريك ما يفعله Sheaf، بأن تفعله"
     override val breakIt = "عطّل التطبيق"
     override val breakItHint = "يُغلق فورًا، ويُعرف من التقرير إن كانت الأعطال تصل"

@@ -17,6 +17,10 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import app.sheaf.core.model.LibraryLayout
+import app.sheaf.core.model.AppBuild
+import app.sheaf.core.model.AppIcon
+import app.sheaf.core.model.BuildSource
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -55,6 +59,15 @@ import app.sheaf.core.model.PaperStyle
 import app.sheaf.core.model.SaveTo
 import app.sheaf.core.model.TextSize
 import app.sheaf.core.model.ThemeMode
+import app.sheaf.core.service.Feedback
+import app.sheaf.core.service.FeedbackDraft
+import app.sheaf.core.service.FeedbackKind
+import app.sheaf.core.service.FeedbackThread
+import app.sheaf.core.service.Makers
+import app.sheaf.core.service.SentReport
+import app.sheaf.core.service.SharedReports
+import app.sheaf.core.service.UpdateState
+import app.sheaf.core.service.Updates
 import app.sheaf.core.sync.ConnectResult
 import app.sheaf.core.sync.SyncControls
 import app.sheaf.core.sync.SyncState
@@ -86,10 +99,14 @@ abstract class SettingsShots(private val shard: Int) {
         val query: String? = null,
         /** The answer to tap; the shot is taken as its row glows. */
         val tap: String? = null,
+        /** Which of the bars is open, on their page. */
+        val tab: Int = 0,
         /** How far down the page is, in dp. */
         val down: Int = 0,
         /** The sample, small by then, is opened again over the page. */
         val opened: Boolean = false,
+        /** A switch to turn once the page is where it should be. */
+        val turn: String? = null,
         val change: AppSettings.() -> AppSettings = { this },
     )
 
@@ -111,14 +128,26 @@ abstract class SettingsShots(private val shard: Int) {
             add(Shot("wide-appearance-$lang", SettingsPage.Appearance, width = 1720, height = 960, arabic = arabic, dark = !arabic))
             val glass: AppSettings.() -> AppSettings = { copy(experiments = experiments + Experiment.LiquidGlass) }
             for (down in listOf(90, 420)) {
-                add(Shot("down$down-appearance-$lang", SettingsPage.Appearance, arabic = arabic, dark = arabic, down = down))
-                add(Shot("down$down-appearance-$lang-glass", SettingsPage.Appearance, arabic = arabic, dark = !arabic, down = down, change = glass))
+                add(Shot("down$down-text-$lang", SettingsPage.Text, arabic = arabic, dark = arabic, down = down))
+                add(Shot("down$down-text-$lang-glass", SettingsPage.Text, arabic = arabic, dark = !arabic, down = down, change = glass))
             }
-            add(Shot("down420-appearance-$lang-opened", SettingsPage.Appearance, arabic = arabic, down = 420, opened = true, change = glass))
-            add(Shot("down300-notes-$lang", SettingsPage.Notes, arabic = arabic, down = 300))
-            add(Shot("down300-notes-$lang-glass", SettingsPage.Notes, arabic = arabic, dark = arabic, down = 300, change = glass))
+            add(Shot("down420-text-$lang-opened", SettingsPage.Text, arabic = arabic, down = 420, opened = true, change = glass))
+            for (page in listOf(SettingsPage.Text, SettingsPage.Notes, SettingsPage.Lists, SettingsPage.Files)) {
+                val name = page.name.lowercase()
+                if (page != SettingsPage.Text) add(Shot("down400-$name-$lang", page, arabic = arabic, dark = arabic, down = 400))
+                add(Shot("$name-$lang-glass", page, arabic = arabic, dark = !arabic, change = glass))
+            }
+            val words = if (arabic) ArabicStrings else EnglishStrings
+            add(Shot("changed-notes-$lang", SettingsPage.Notes, arabic = arabic, dark = arabic, down = 400, turn = words.showNoteDate))
+            add(Shot("small-text-large-$lang", SettingsPage.Text, width = 320, height = 700, arabic = arabic, font = 1.6f) { copy(textSize = TextSize.ExtraLarge) })
+            for (page in listOf(null, SettingsPage.Sidebar)) add(Shot("down400-${page?.name?.lowercase() ?: "hub"}-$lang", page, arabic = arabic, down = 400))
+            add(Shot("bars-side-$lang", SettingsPage.Sidebar, arabic = arabic, tab = 1))
+            add(Shot("bars-writing-$lang", SettingsPage.Sidebar, arabic = arabic, dark = true, tab = 2))
+            add(Shot("lists-gallery-$lang", SettingsPage.Lists, arabic = arabic) { copy(defaultView = LibraryLayout.Gallery, todosInLists = true) })
+            add(Shot("saving-$lang-auto", SettingsPage.Saving, height = 1100, arabic = arabic, dark = arabic) { copy(lastBackup = System.currentTimeMillis() - 60_000, backups = BackupPlan(BackupRhythm.Weekly, afterChanges = 25)) })
+            add(Shot("tablet-hub-$lang", null, width = 700, height = 1100, arabic = arabic))
             add(Shot("down300-developer-$lang", SettingsPage.Developer, arabic = arabic, dark = arabic, down = 300, change = glass))
-            add(Shot("full-bar-$lang", SettingsPage.Experiments, height = 1300, arabic = arabic, dark = arabic) { copy(dock = DockLayout.Default.show(DockItem.Calendar, true)) })
+            add(Shot("full-bar-$lang", SettingsPage.Sidebar, height = 1300, arabic = arabic, dark = arabic) { copy(dock = DockLayout.Default.show(DockItem.Calendar, true)) })
             for (dark in listOf(false, true)) {
                 val tone = "$lang-glass-${if (dark) "dark" else "light"}"
                 add(Shot("hub-$tone", null, arabic = arabic, dark = dark, change = glass))
@@ -129,10 +158,11 @@ abstract class SettingsShots(private val shard: Int) {
             add(Shot("saving-$lang-failed", SettingsPage.Saving, height = 1300, arabic = arabic, dark = arabic) { copy(backups = BackupPlan(BackupRhythm.Daily, failed = true)) })
             add(Shot("desktop-hub-$lang-glass", null, width = 1280, height = 800, arabic = arabic, dark = arabic, change = glass))
             add(
-                Shot("look-$lang", SettingsPage.Appearance, arabic = arabic, dark = !arabic) {
+                Shot("look-$lang", SettingsPage.Text, arabic = arabic, dark = !arabic) {
                     copy(accent = AccentSeed.Clay, font = NoteFont.Serif, textSize = TextSize.ExtraLarge, paper = PaperStyle.Lines, pureBlack = true)
                 },
             )
+            add(Shot("look-hub-$lang", null, arabic = arabic, dark = arabic) { copy(accent = AccentSeed.Plum, font = NoteFont.Serif, paper = PaperStyle.Grid, appIcon = AppIcon.entries.last(), dock = DockLayout.Default.show(DockItem.Calendar, true)) })
         }
     }
 
@@ -167,9 +197,9 @@ abstract class SettingsShots(private val shard: Int) {
                         language = if (shot.arabic) AppLanguage.Arabic else AppLanguage.English,
                         saveTo = SaveTo.Folder,
                         saveFolder = "/home/sara/Papers",
-                        experiments = setOf(Experiment.PaintTicks),
+                        experiments = AppSettings().experiments + Experiment.PaintTicks,
                         appLock = true,
-                    ).run(shot.change)
+                    ).run(shot.change).let { if (shot.page == SettingsPage.Developer) it.copy(developer = true) else it }
                 }
             }
             val lock = AppLock({ 0 }).apply { if (!shot.locked) pass() }
@@ -186,7 +216,7 @@ abstract class SettingsShots(private val shard: Int) {
                                 saveExport = { true },
                                 version = "0.1.0",
                                 start = ShellStart(ShellRoute(detail = DetailKey.Settings, settingsPage = shot.page?.name)),
-                                slots = SettingsSlots(pickSaveFolder = { null }, backups = NoBackups, autoBackups = AutoBackupPlace.Downloads, backUpNow = {}, figures = ShotFigures),
+                                slots = SettingsSlots(pickSaveFolder = { null }, backups = NoBackups, autoBackups = AutoBackupPlace.Downloads, backUpNow = {}, figures = ShotFigures, makers = ShotMakers),
                                 sync = ShotSync,
                                 lock = lock,
                             )
@@ -202,6 +232,12 @@ abstract class SettingsShots(private val shard: Int) {
                     onNode(hasText(shot.tap) and hasClickAction()).performClick()
                     mainClock.advanceTimeBy(700)
                 }
+                if (shot.tab > 0) {
+                    val words = if (shot.arabic) ArabicStrings else EnglishStrings
+                    // Whichever of its names fits.
+                    onNode(hasText(words.barTabs[shot.tab]) or hasText(words.barTabsShort[shot.tab])).performClick()
+                    settle()
+                }
                 if (shot.down > 0) {
                     onAllNodes(isRoot()).onFirst().performTouchInput {
                         down(Offset(width / 2f, height * 0.8f))
@@ -216,6 +252,10 @@ abstract class SettingsShots(private val shard: Int) {
                 }
                 if (shot.opened) {
                     onNodeWithTag("look-sample").performClick()
+                    settle()
+                }
+                if (shot.turn != null) {
+                    onNode(hasText(shot.turn) and hasClickAction()).performClick()
                     settle()
                 }
                 drawn = true
@@ -241,6 +281,41 @@ class SettingsShotsB : SettingsShots(1)
 class SettingsShotsC : SettingsShots(2)
 
 private val ShotFigures = AppFigures(opening = { OpeningTimes(notes = 212, screen = 418) }, space = { AppSpace(3_400_000, 48_200_000, 6_100_000, 71_000_000, 512_000_000) }, clearCache = { 0 })
+
+/** Ways to the people who make it, as in the build most people have, with nobody at the other end. */
+private val ShotMakers = Makers(
+    build = AppBuild(BuildSource.GitHub, "0.1.0", sourceUrl = "https://example.org/source", privacyUrl = "https://example.org/privacy", donateUrl = "https://example.org/donate"),
+    updates = object : Updates {
+        override val state = MutableStateFlow<UpdateState>(UpdateState.Newest)
+        override suspend fun look() = Unit
+        override suspend fun fetch() = Unit
+        override suspend fun install() = Unit
+    },
+    feedback = object : Feedback {
+        override val threads = MutableStateFlow(emptyList<FeedbackThread>())
+        override val draft = MutableStateFlow<FeedbackDraft?>(null)
+        override val alongside = emptyList<Pair<String, String>>()
+        override suspend fun begin(picture: ByteArray?, about: String?, kind: FeedbackKind?) = Unit
+        override suspend fun write(change: (FeedbackDraft) -> FeedbackDraft) = Unit
+        override suspend fun picture(picture: ByteArray?) = Unit
+        override suspend fun throwAway() = Unit
+        override suspend fun send() = true
+        override suspend fun answer(id: String, text: String) = true
+        override suspend fun look() = Unit
+        override suspend fun seen(id: String) = Unit
+        override suspend fun delete(id: String) = true
+    },
+    reports = object : SharedReports {
+        override val sent = MutableStateFlow(emptyList<SentReport>())
+        override val offered = true
+        override val crash = MutableStateFlow<String?>(null)
+        override suspend fun sendCrash() = true
+        override suspend fun dropCrash() = Unit
+    },
+    news = { "New" },
+    works = { emptyList() },
+    canShake = true,
+)
 
 private object ShotFrames : FrameSource {
     override val rate = 120f

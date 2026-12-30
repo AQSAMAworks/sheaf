@@ -27,7 +27,7 @@ class TallSheetTest {
     private val s = EnglishStrings
 
     @Test
-    fun theFontsPullUpToTheTop() = pullsUp(ShellStart(route = ShellRoute(detail = DetailKey.Settings, settingsPage = SettingsPage.Appearance.name)), "fonts", s.arabicFont) {
+    fun theFontsPullUpToTheTop() = pullsUp(ShellStart(route = ShellRoute(detail = DetailKey.Settings, settingsPage = SettingsPage.Text.name)), "fonts", s.arabicFont) {
         onAllNodes(hasText(s.arabicFont)).onFirst().performScrollTo().performClick()
     }
 

@@ -88,7 +88,7 @@ adds to APKs is off (`dependenciesInfo`), and every version is pinned.
 ## What F-Droid may ask about
 
 - **Usage numbers and crash reports**: off until asked for in this flavour (`AppBuild.asksFirst`), sent to PostHog in the EU,
-  listed in the app (Settings > Privacy). See [services.md](services.md).
+  listed in the app (Settings > Privacy and lock). See [services.md](services.md).
 - **Google Drive** is a choice among others (*NonFreeNet* at most); it uses no Google library.
 - **OpenStreetMap** is asked only after the person has read whose map it is.
 - **The preview keystore** in the repository signs previews only.

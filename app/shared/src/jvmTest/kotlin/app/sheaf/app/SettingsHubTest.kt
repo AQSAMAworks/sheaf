@@ -30,6 +30,7 @@ import app.sheaf.core.model.BackupPlan
 import app.sheaf.core.model.BackupRhythm
 import app.sheaf.core.model.NoteDetails
 import app.sheaf.core.model.NoteSort
+import app.sheaf.core.model.SyncProvider
 import app.sheaf.core.model.TextSize
 import app.sheaf.core.model.ThemeMode
 import kotlin.test.Test
@@ -40,6 +41,12 @@ import kotlinx.coroutines.runBlocking
 
 /** The settings' first screen: what it says about the notes, what its search can do, and putting a page back. */
 @OptIn(ExperimentalTestApi::class)
+/** A device with a lock of its own, which lets everyone through. */
+private object AnyoneMayPass : DeviceLock {
+    override val available = true
+    override suspend fun unlock(reason: String) = true
+}
+
 class SettingsHubTest {
     private val s = EnglishStrings
     private val hub = ShellStart(ShellRoute(detail = DetailKey.Settings))
@@ -102,13 +109,10 @@ class SettingsHubTest {
         app.note("# One")
         app.run(height = 1600, start = page("Saving")) {
             // What only means something once they are made is not asked before.
-            onNodeWithText(s.autoBackupAbout).assertExists()
-            onNodeWithText(s.backupKeep).assertDoesNotExist()
-            onNodeWithText(s.backupEvery).performClick()
+            for (later in listOf(s.backupEvery, s.backupAt, s.backupAfter, s.backupKeep)) onNodeWithText(later).assertDoesNotExist()
+            onNodeWithText(s.autoBackup).performClick()
             settleUi()
-            onNodeWithText(s.backupWeekly).performClick()
-            settleUi()
-            assertEquals(BackupRhythm.Weekly, app.settings.settings.value.backups.every)
+            assertEquals(BackupPlan(BackupRhythm.Weekly), app.settings.settings.value.backups)
             onNodeWithText(s.backupKeep).assertExists()
             onNodeWithText(s.backupOwnFolder).assertExists()
             onNodeWithText(s.backupAt).performClick()
@@ -120,6 +124,59 @@ class SettingsHubTest {
             onNodeWithText(s.backupAfterCount(25)).performClick()
             settleUi()
             assertEquals(BackupPlan(BackupRhythm.Weekly, afterChanges = 25), app.settings.settings.value.backups)
+            // One switch takes both answers back.
+            onNodeWithText(s.autoBackup).performClick()
+            settleUi()
+            assertEquals(BackupPlan(), app.settings.settings.value.backups)
+            onNodeWithText(s.backupEvery).assertDoesNotExist()
+        }
+    }
+
+    /** Giving up the clock leaves backups made as notes change, not a switch that is on and does nothing. */
+    @Test
+    fun withoutAClockTheyAreMadeAsNotesChange() {
+        val app = AppHarness(Files, autoBackups = AutoBackupPlace.Downloads) { copy(backups = BackupPlan(BackupRhythm.Daily)) }
+        app.run(height = 1600, start = page("Saving")) {
+            onNodeWithText(s.backupEvery).performClick()
+            settleUi()
+            onNodeWithText(s.backupNever).performClick()
+            settleUi()
+            val plan = app.settings.settings.value.backups
+            assertEquals(BackupRhythm.Off, plan.every)
+            assertTrue(plan.on && plan.afterChanges > 0)
+            onNodeWithText(s.backupAt).assertDoesNotExist()
+            onNodeWithText(s.backupWhenChanged).performClick()
+            settleUi()
+            onNodeWithText(s.backupAfterOff).assertDoesNotExist()
+        }
+    }
+
+    /** What a page promises is only as much as is so. */
+    @Test
+    fun thePrivacyPageSaysWhereSyncedNotesGo() {
+        AppHarness(Files, AnyoneMayPass).run(start = page("Privacy")) { onNodeWithText(s.notesStayHere).assertExists() }
+        AppHarness(Files, AnyoneMayPass, change = { copy(sync = sync.copy(provider = SyncProvider.WebDav)) }).run(start = page("Privacy")) {
+            onNodeWithText(s.notesStayHere).assertDoesNotExist()
+            onNodeWithText(s.notesGoToSync).assertExists()
+        }
+    }
+
+    @Test
+    fun copiesOnThisDeviceAloneAreNotTickedOff() {
+        val picked = "/usb/Copies"
+        val beside = AppHarness(Files, autoBackups = AutoBackupPlace.Downloads) { copy(backups = BackupPlan(BackupRhythm.Weekly), lastBackup = System.currentTimeMillis()) }
+        beside.run(height = 1600, start = page("Saving")) { onNodeWithText(s.backupOnDevice).assertExists() }
+        val elsewhere = AppHarness(Files, autoBackups = AutoBackupPlace.Downloads) { copy(backups = BackupPlan(BackupRhythm.Weekly, folder = picked), lastBackup = System.currentTimeMillis()) }
+        elsewhere.run(height = 1600, start = page("Saving")) { onNodeWithText(s.backupOnDevice).assertDoesNotExist() }
+    }
+
+    @Test
+    fun aBackupDoesNotVouchForLockedNotes() {
+        for (locked in listOf(false, true)) {
+            val app = AppHarness(Files, change = { copy(lastBackup = System.currentTimeMillis() + 60_000) })
+            val note = app.note("# One")
+            if (locked) runBlocking { app.notes.changeDetails(note) { it.copy(locked = true) } }
+            app.run(start = page("Saving")) { onNodeWithText(if (locked) s.lockedMayBeOut else s.backedUpAll).assertExists() }
         }
     }
 
@@ -133,11 +190,13 @@ class SettingsHubTest {
         }) { copy(backups = BackupPlan(BackupRhythm.Weekly, failed = true)) }
         app.note("# One")
         app.run(height = 1600, start = page("Saving")) {
-            onNodeWithText(s.autoBackupFailedHint).assertExists()
+            // The folder's name is kept in one piece.
+            val couldNot = s.autoBackupFailedHint(s.backupOwnFolder.replace("/", "\u2060/\u2060"))
+            onNodeWithText(couldNot).assertExists()
             onNodeWithText(s.backUpNow).performClick()
             settleUi()
             assertEquals(1, tried)
-            onNodeWithText(s.autoBackupFailedHint).assertDoesNotExist()
+            onNodeWithText(couldNot).assertDoesNotExist()
             onNodeWithText(s.nextBackup("", "").substringBefore(' '), substring = true).assertExists()
         }
     }
@@ -147,18 +206,16 @@ class SettingsHubTest {
     fun aDeviceWithoutAPlaceForThemAsksForOneFirst() {
         var picked: String? = null
         val app = AppHarness(Files, autoBackups = AutoBackupPlace.ChosenOnly, pickFolder = { picked })
-        fun ComposeUiTest.daily() {
-            onNodeWithText(s.backupEvery).performClick()
-            settleUi()
-            onNodeWithText(s.backupDaily).performClick()
+        fun ComposeUiTest.turnOn() {
+            onNodeWithText(s.autoBackup).performClick()
             settleUi()
         }
         app.run(height = 1600, start = page("Saving")) {
-            daily()
+            turnOn()
             assertFalse(app.settings.settings.value.backups.on)
             picked = "/home/sara/Copies"
-            daily()
-            assertEquals(BackupPlan(BackupRhythm.Daily, folder = "/home/sara/Copies"), app.settings.settings.value.backups)
+            turnOn()
+            assertEquals(BackupPlan(BackupRhythm.Weekly, folder = "/home/sara/Copies"), app.settings.settings.value.backups)
         }
     }
 
@@ -198,7 +255,7 @@ class SettingsHubTest {
             onNodeWithContentDescription(s.clear).performClick()
             settleUi()
             search("text size")
-            onNodeWithText("${s.appearance} · ${s.textSizeNames[TextSize.Large.ordinal]}").assertIsDisplayed()
+            onNodeWithText("${s.pageText} · ${s.textSizeNames[TextSize.Large.ordinal]}").assertIsDisplayed()
             onNodeWithContentDescription(s.clear).performClick()
             settleUi()
             search("zip")
@@ -212,7 +269,7 @@ class SettingsHubTest {
     fun aPageGoesBackToHowItCameAndReturns() {
         val mine: AppSettings.() -> AppSettings = { copy(sort = NoteSort.Title, showPreviews = false, theme = ThemeMode.Dark) }
         val app = AppHarness(Files, change = mine)
-        app.run(start = page("Notes")) {
+        app.run(start = page("Lists")) {
             onNodeWithText(s.groupByDateUnused).assertExists()
             onNodeWithText(s.resetPage).performScrollTo().performClick()
             settleUi()
@@ -231,7 +288,7 @@ class SettingsHubTest {
             onNodeWithText(s.resetPage).assertExists()
         }
         // Nothing to put back, nothing offered.
-        AppHarness(Files).run(start = page("Notes")) { onNodeWithText(s.resetPage).assertDoesNotExist() }
+        AppHarness(Files).run(start = page("Lists")) { onNodeWithText(s.resetPage).assertDoesNotExist() }
     }
 
     @Test
@@ -252,7 +309,7 @@ class SettingsHubTest {
             app.run(density = 2f, start = hub) { keepShot("hub-needs-$tag") }
             runBlocking { app.settings.update { it.copy(lastBackup = System.currentTimeMillis() + 1, appLock = false) } }
             app.run(density = 2f, start = hub) { keepShot("hub-kept-$tag") }
-            app.run(density = 2f, start = page("Notes")) {
+            app.run(density = 2f, start = page("Lists")) {
                 onNode(hasText(strings.resetPage)).performScrollTo()
                 settleUi()
                 keepShot("hub-reset-$tag")

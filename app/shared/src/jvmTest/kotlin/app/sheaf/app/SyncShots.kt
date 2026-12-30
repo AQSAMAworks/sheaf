@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -121,7 +123,7 @@ class SyncShots {
             onNodeWithText(strings.syncConnect).performScrollTo().performClick()
             waitForIdle()
             assertEquals(listOf("cloud.example.com", "sara", "secret"), controls.asked)
-            onNodeWithText(strings.syncWrongPasswordTitle).assertIsDisplayed()
+            onAllNodesWithText(strings.syncWrongPasswordTitle).onFirst().assertIsDisplayed()
             File(out, "sync-form-refused.png").writeBytes(Image.makeFromBitmap(captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
     }
@@ -153,10 +155,10 @@ class SyncShots {
             }
             val atSettings = ShellStart(ShellRoute(detail = DetailKey.Settings))
             app("settings-row", refused, atSettings) {
-                onNodeWithText(strings.syncWrongPasswordTitle).assertIsDisplayed()
+                onAllNodesWithText(strings.syncWrongPasswordTitle).onFirst().assertIsDisplayed()
             }
             app("from-settings", refused, atSettings) {
-                onNodeWithText(strings.sync).performClick()
+                onAllNodesWithText(strings.syncWrongPasswordTitle).onFirst().performClick()
                 waitForIdle()
                 onNodeWithText(strings.syncSignInAgain).assertIsDisplayed()
             }

@@ -259,21 +259,11 @@ interface SheafStrings :
     val appIconNames: List<String>
     /** The idea behind each icon in a few words, in the same order. */
     val appIconIdeas: List<String>
-    /** Names of the opening animation styles, in the order of `AppIconAnimation`. */
-    val appIconAnimationNames: List<String>
-    val appIconAll: String
-    val appIconClassic: String
-    val appIconSignature: String
-    val appIconStudio: String
-    val appIconReplay: String
+
+    /** On the button that shows the chosen icon opening over the whole screen. */
     val appIconLaunchPreview: String
-    val appIconShapeSquircle: String
-    val appIconShapeCircle: String
-    val appIconShapeRounded: String
-    val appIconShapeMono: String
     val appIconLaunchAnimation: String
     val appIconLaunchAnimationHint: String
-    fun appIconCraftedWith(skill: String): String
     val textSize: String
     /** Names of the text sizes, smallest first: small, default, large, extra large. */
     val textSizeNames: List<String>
@@ -901,13 +891,13 @@ object EnglishStrings :
     override val themeSystem = "System"
     override val themeLight = "Light"
     override val themeDark = "Dark"
-    override val dynamicColor = "Dynamic colour"
-    override val dynamicColorHint = "Colours from your wallpaper"
-    override val accentColor = "Accent colour"
-    override val accentColorHint = "Used when dynamic colour is off"
+    override val dynamicColor = "Match my wallpaper"
+    override val dynamicColorHint = "Sheaf wears the colours of your wallpaper"
+    override val accentColor = "Colour"
+    override val accentColorHint = "Pick one to use it instead of your wallpaper’s"
     override val accentNames = listOf("Verdigris", "Ink", "Plum", "Clay", "Saffron", "Slate")
     override val pureBlack = "Pure black"
-    override val pureBlackHint = "A black background in the dark theme"
+    override val pureBlackHint = "A black background when dark"
     override val appIcon = "App icon"
     override val appIconNames = listOf(
         // Classic (10)
@@ -966,31 +956,9 @@ object EnglishStrings :
         "A chunky paper rocket blasting upward on a golden plume",
         "A cheerful ruled-paper ghost floating with starry eyes",
     )
-    override val appIconAnimationNames = listOf(
-        "Fan bloom",
-        "Ink ripple",
-        "Wax stamp",
-        "Origami unfold",
-        "Lantern glow",
-        "Prism sweep",
-        "Compass spin",
-        "Mascot bounce",
-        "Key punch",
-        "Card fan",
-    )
-    override val appIconAll = "All"
-    override val appIconClassic = "Classic"
-    override val appIconSignature = "Pure creativity"
-    override val appIconStudio = "Skill studio"
-    override val appIconReplay = "Replay motion"
-    override val appIconLaunchPreview = "Preview launch"
-    override val appIconShapeSquircle = "Squircle"
-    override val appIconShapeCircle = "Circle"
-    override val appIconShapeRounded = "Square"
-    override val appIconShapeMono = "Themed"
+    override val appIconLaunchPreview = "Watch it open"
     override val appIconLaunchAnimation = "Opening animation"
     override val appIconLaunchAnimationHint = "Play your chosen icon’s animation when Sheaf opens"
-    override fun appIconCraftedWith(skill: String) = "Skill: $skill"
     override val textSize = "Text size"
     override val textSizeNames = listOf("Small", "Default", "Large", "Extra large")
     override val textSample = "Your notes live on this device, and they are yours."
@@ -1000,12 +968,12 @@ object EnglishStrings :
     override val paperGrid = "Grid"
     override val languageSetting = "Language"
     override val languageSystem = "System"
-    override val newNotesStartWith = "New notes start with"
+    override val newNotesStartWith = "A new note starts with"
     override val startWithTitle = "Title"
     override val startWithHeading = "Heading"
     override val startWithBody = "Body"
-    override val defaultView = "Default view"
-    override val checkedToBottom = "Move ticked to-dos to the bottom"
+    override val defaultView = "Show notes as"
+    override val checkedToBottom = "Finished to-dos go to the bottom"
     override val deletedNotes = "Deleted notes"
     override val keepDeletedFor = "Keep deleted notes for"
     override fun keepDays(days: Int) = if (days == 1) "1 day" else "$days days"
@@ -1194,7 +1162,7 @@ object EnglishStrings :
     override val duplicateLine = "Duplicate line"
     override val deleteLine = "Delete line"
     override val haptics = "Vibrations"
-    override val hapticsHint = "A small tick as you slide, hold and swipe"
+    override val hapticsHint = "A light tick as you slide, hold and swipe"
     override fun pinnedCount(count: Int) = if (count == 1) "Note pinned" else "$count notes pinned"
     override val picturesView = "Media"
     override val emptyPictures = "Notes with a picture, a drawing, a recording or a place show up here."
@@ -1234,8 +1202,8 @@ object EnglishStrings :
     override val linkedNoteGone = "The linked note is no longer here"
     override val linkedFrom = "Linked from"
     override fun insertResult(result: String) = "Insert the result, $result"
-    override val workOutSums = "Work out sums as you type"
-    override val workOutSumsHint = "Type = after a sum to see its result"
+    override val workOutSums = "Work out sums"
+    override val workOutSumsHint = "Type 12 × 3 = and the answer appears"
     // Tables
     override val table = "Table"
     override val insertTable = "Add a table"
@@ -1550,17 +1518,17 @@ object ArabicStrings :
     override fun todoProgress(done: Int, total: Int) = "\u2066$done/$total\u2069"
     override val settings = "الإعدادات"
     override val appearance = "المظهر"
-    override val theme = "السمة"
+    override val theme = "الوضع"
     override val themeSystem = "النظام"
-    override val themeLight = "فاتحة"
-    override val themeDark = "داكنة"
-    override val dynamicColor = "ألوان ديناميكية"
-    override val dynamicColorHint = "ألوان مأخوذة من خلفية الشاشة"
-    override val accentColor = "لون التمييز"
-    override val accentColorHint = "يُستعمل حين تكون الألوان الديناميكية متوقفة"
+    override val themeLight = "فاتح"
+    override val themeDark = "داكن"
+    override val dynamicColor = "ألوان خلفية الشاشة"
+    override val dynamicColorHint = "يأخذ التطبيق ألوانه من خلفية جهازك"
+    override val accentColor = "اللون"
+    override val accentColorHint = "اختر لونًا ليحلّ محلّ ألوان الخلفية"
     override val accentNames = listOf("زنجاري", "حبري", "برقوقي", "طيني", "زعفراني", "أردوازي")
     override val pureBlack = "أسود خالص"
-    override val pureBlackHint = "خلفية سوداء في السمة الداكنة"
+    override val pureBlackHint = "خلفية سوداء تمامًا في الوضع الداكن"
     override val appIcon = "أيقونة التطبيق"
     override val appIconNames = listOf(
         // Classic (10)
@@ -1619,31 +1587,9 @@ object ArabicStrings :
         "صاروخ ورقي منطلق للأعلى بذيل ذهبي ونجوم متلألئة",
         "شبح لطيف من ورق مسطّر بعيون لامعة ونجوم عائمة",
     )
-    override val appIconAnimationNames = listOf(
-        "تفتّح الأوراق",
-        "تموّج الحبر",
-        "ضغطة الختم",
-        "فرد الأوريغامي",
-        "توهّج الفانوس",
-        "وميض المنشور",
-        "دوران البوصلة",
-        "قفزة لطيفة",
-        "نقرة المفتاح",
-        "انزلاق البطاقات",
-    )
-    override val appIconAll = "الكل"
-    override val appIconClassic = "الكلاسيكية"
-    override val appIconSignature = "إبداع خالص"
-    override val appIconStudio = "استوديو المهارات"
-    override val appIconReplay = "إعادة الحركة"
-    override val appIconLaunchPreview = "معاينة الفتح"
-    override val appIconShapeSquircle = "منحني"
-    override val appIconShapeCircle = "دائري"
-    override val appIconShapeRounded = "مربّع"
-    override val appIconShapeMono = "أحادي"
+    override val appIconLaunchPreview = "شاهد حركة الفتح"
     override val appIconLaunchAnimation = "أنميشن فتح التطبيق"
     override val appIconLaunchAnimationHint = "تشغيل حركة الأيقونة المختارة عند فتح التطبيق"
-    override fun appIconCraftedWith(skill: String) = "بمهارة: $skill"
     override val textSize = "حجم النص"
     override val textSizeNames = listOf("صغير", "افتراضي", "كبير", "كبير جدًا")
     override val textSample = "ملاحظاتك تعيش على هذا الجهاز، وهي ملكك."
@@ -1657,8 +1603,8 @@ object ArabicStrings :
     override val startWithTitle = "عنوان كبير"
     override val startWithHeading = "عنوان"
     override val startWithBody = "نص"
-    override val defaultView = "طريقة العرض"
-    override val checkedToBottom = "نقل العناصر المنجزة إلى الأسفل"
+    override val defaultView = "عرض الملاحظات"
+    override val checkedToBottom = "المهام المنجزة تنزل إلى الأسفل"
     override val deletedNotes = "الملاحظات المحذوفة"
     override val keepDeletedFor = "الاحتفاظ بالمحذوفات لمدة"
     override fun keepDays(days: Int) = counted(days.toLong(), "يوم", "يومين", "أيام", "يومًا")
@@ -1870,7 +1816,7 @@ object ArabicStrings :
     override val duplicateLine = "تكرار السطر"
     override val deleteLine = "حذف السطر"
     override val haptics = "الاهتزازات"
-    override val hapticsHint = "نقرة خفيفة عند التحريك والضغط المطوّل والسحب"
+    override val hapticsHint = "نقرة خفيفة عند السحب والضغط المطوّل"
     override fun pinnedCount(count: Int) = when (arabicPlural(count.toLong())) {
         ArabicPlural.Zero -> "لم تُثبَّت أي ملاحظة"
         ArabicPlural.One -> "ثُبّتت الملاحظة"
@@ -1932,8 +1878,8 @@ object ArabicStrings :
     override val linkedNoteGone = "لم تعد الملاحظة المرتبطة موجودة"
     override val linkedFrom = "ملاحظات تشير إلى هذه"
     override fun insertResult(result: String) = "إدراج الناتج $result"
-    override val workOutSums = "حساب العمليات أثناء الكتابة"
-    override val workOutSumsHint = "اكتب = بعد العملية ليظهر ناتجها"
+    override val workOutSums = "حساب العمليات"
+    override val workOutSumsHint = "اكتب \u206612 × 3 =\u2069 فيظهر الناتج"
     // Tables
     override val table = "جدول"
     override val insertTable = "إضافة جدول"

@@ -9,7 +9,6 @@ interface FrameStrings {
     val pageDeveloper: String
 
     // Speed and power
-    val groupSpeed: String
     val motionPace: String
     val motionPaceHint: String
 
@@ -30,7 +29,9 @@ interface FrameStrings {
     val spaceUsed: String
 
     /** In bytes, like every size here. */
-    fun spaceParts(notes: Long, media: Long, cache: Long): String
+    /** What takes up the space: the notes, their pictures and recordings, and what can be made again. */
+    val spaceKinds: List<String>
+    fun spaceOf(bytes: Long): String
     fun memoryUsed(used: Long, most: Long): String
     val rebuildSearch: String
     val rebuildSearchHint: String
@@ -105,12 +106,11 @@ interface FrameStrings {
 
 internal object EnglishFrameStrings : FrameStrings {
     override val pageDeveloper = "Developer"
-    override val groupSpeed = "Speed and power"
     override val motionPace = "Speed of movement"
     override val motionPaceHint = "How quickly pages, menus and cards move. Slow lets you watch a movement closely."
     override val motionPaceNames = listOf("Slow", "Usual", "Quick", "None")
     override val lighterEffects = "Lighter effects"
-    override val lighterEffectsHint = "Plain surfaces instead of glass, and no opening animation. Sheaf does this by itself while battery saver is on."
+    override val lighterEffectsHint = "Saves battery: no glass and no opening animation. Comes on by itself with battery saver."
     override val glassResting = "Resting while effects are light or battery saver is on"
 
     override val openingTime = "Last time it opened"
@@ -118,7 +118,8 @@ internal object EnglishFrameStrings : FrameStrings {
 
     override val groupStorage = "Storage"
     override val spaceUsed = "Space used"
-    override fun spaceParts(notes: Long, media: Long, cache: Long) = "Notes ${space(notes)}, pictures and recordings ${space(media)}, temporary files ${space(cache)}"
+    override val spaceKinds = listOf("Notes", "Pictures and recordings", "Temporary files")
+    override fun spaceOf(bytes: Long) = space(bytes)
     override fun memoryUsed(used: Long, most: Long) = "Memory in use: ${space(used)} of ${space(most)}"
     override val rebuildSearch = "Rebuild the search index"
     override val rebuildSearchHint = "Reads every note again, if search doesn’t find what it should"
@@ -150,7 +151,7 @@ internal object EnglishFrameStrings : FrameStrings {
 
     override val groupMeasure = "Measure"
     override val fullRate = "Full display speed"
-    override fun fullRateHint(fastest: Int) = "Asks for all $fastest frames a second your display can show. Uses a little more battery."
+    override fun fullRateHint(fastest: Int) = "Everything moves more smoothly, up to $fastest frames a second. Uses a little more battery."
     override val frameMeter = "Frame gauge"
     override val frameMeterHint = "Floats over the app and shows how smoothly it moves as you use it. Drag it anywhere."
     override val testSmoothness = "Test smoothness"
@@ -192,12 +193,11 @@ internal object EnglishFrameStrings : FrameStrings {
 
 internal object ArabicFrameStrings : FrameStrings {
     override val pageDeveloper = "المطوّر"
-    override val groupSpeed = "السرعة والطاقة"
     override val motionPace = "سرعة الحركة"
     override val motionPaceHint = "كم تسرع الصفحات والقوائم والبطاقات في حركتها. البطيئة تتيح لك تأمل الحركة عن قرب."
     override val motionPaceNames = listOf("بطيئة", "المعتادة", "سريعة", "بلا حركة")
     override val lighterEffects = "مؤثرات أخف"
-    override val lighterEffectsHint = "أسطح عادية بدل الزجاج، ومن دون حركة الافتتاح. يفعل التطبيق ذلك وحده عند تشغيل موفّر البطارية."
+    override val lighterEffectsHint = "توفّر البطارية: بلا زجاج ولا حركة افتتاح. وتعمل وحدها مع موفّر البطارية."
     override val glassResting = "متوقف مؤقتًا ما دامت المؤثرات خفيفة أو موفّر البطارية مشغّلًا"
 
     override val openingTime = "آخر مرة فُتح فيها"
@@ -205,7 +205,8 @@ internal object ArabicFrameStrings : FrameStrings {
 
     override val groupStorage = "التخزين"
     override val spaceUsed = "المساحة المستخدمة"
-    override fun spaceParts(notes: Long, media: Long, cache: Long) = "الملاحظات ${space(notes)}، الصور والتسجيلات ${space(media)}، الملفات المؤقتة ${space(cache)}"
+    override val spaceKinds = listOf("الملاحظات", "الصور والتسجيلات", "الملفات المؤقتة")
+    override fun spaceOf(bytes: Long) = space(bytes)
     override fun memoryUsed(used: Long, most: Long) = "الذاكرة المستخدمة: ${space(used)} من ${space(most)}"
     override val rebuildSearch = "إعادة بناء فهرس البحث"
     override val rebuildSearchHint = "يقرأ كل الملاحظات من جديد، إن لم يجد البحث ما ينبغي أن يجده"
@@ -244,7 +245,7 @@ internal object ArabicFrameStrings : FrameStrings {
 
     override val groupMeasure = "قياس"
     override val fullRate = "سرعة الشاشة الكاملة"
-    override fun fullRateHint(fastest: Int) = "تطلب من الشاشة أقصى ما تعرضه، وهو $fastest إطارًا في الثانية. تستهلك البطارية أكثر بقليل."
+    override fun fullRateHint(fastest: Int) = "تجعل الحركة أسلس بأقصى ما تعرضه الشاشة، وهو $fastest إطارًا في الثانية. تستهلك البطارية أكثر بقليل."
     override val frameMeter = "مقياس الإطارات"
     override val frameMeterHint = "يطفو فوق التطبيق ويريك سلاسة الحركة وأنت تستخدمه. اسحبه إلى أي مكان."
     override val testSmoothness = "اختبار السلاسة"

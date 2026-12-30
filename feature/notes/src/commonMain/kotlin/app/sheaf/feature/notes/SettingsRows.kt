@@ -26,14 +26,16 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FormatSize
-import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
@@ -58,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -69,7 +72,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,6 +88,9 @@ import app.sheaf.core.model.TextSize
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import app.sheaf.core.designsystem.motion.squish
+
+/** From here on the system's text is so large that things that lie side by side go under each other. */
+internal const val LARGE_TEXT = 1.3f
 
 /** Where a row sits in its card, and how strongly it is marked as the one a search led to (0 to 1). */
 internal class RowSpot(val index: Int, val count: Int, val mark: Float = 0f)
@@ -147,29 +152,43 @@ private fun spotColors(): ListItemColors {
     return if (mark == 0f) colors else colors.copy(containerColor = lerp(colors.containerColor, MaterialTheme.colorScheme.primaryContainer, mark))
 }
 
-@Composable
-private fun RowIcon(icon: ImageVector) = Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+/** What a tap on a row leads to, said by the mark at its end: nothing to say, something more of Sheaf, or a page outside it. */
+internal enum class RowEnd { Plain, Opens, Leaves }
 
+@Composable
+private fun RowMark(icon: ImageVector) = Icon(
+    icon,
+    contentDescription = null,
+    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    // Beside the middle of the first line, where large text makes that a tall one.
+    modifier = Modifier.padding(top = if (LocalDensity.current.fontScale > LARGE_TEXT) 8.dp else 0.dp).size(20.dp),
+)
+
+/**
+ * One row: its [title], what it is set to ([value]) at the end of the same line where both fit whole and under it where
+ * they don't, and a line that explains it. Pages have no icons on their rows: what a row shows is what it is set to.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SettingRow(
-    icon: ImageVector,
     title: String,
     modifier: Modifier = Modifier,
+    value: String? = null,
     supporting: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val spot = LocalRowSpot.current
-    val leading: @Composable () -> Unit = { RowIcon(icon) }
-    val headline: @Composable () -> Unit = { Text(title) }
+    // Under large text a row is many lines tall, and what is at its end belongs to the first.
+    val across = if (LocalDensity.current.fontScale > LARGE_TEXT) Alignment.Top else Alignment.CenterVertically
+    val headline: @Composable () -> Unit = { if (value == null) Text(title) else NameAndValue(title, value) }
     if (onClick != null) {
         SegmentedListItem(
             onClick = onClick,
             shapes = paneShapes(spot.index, spot.count),
             colors = spotColors(),
             modifier = Modifier.squish().then(modifier).paneRim(spot.index, spot.count),
-            leadingContent = leading,
+            verticalAlignment = across,
             supportingContent = supporting,
             trailingContent = trailing,
             content = headline,
@@ -179,7 +198,7 @@ internal fun SettingRow(
             shapes = paneShapes(spot.index, spot.count),
             colors = spotColors(),
             modifier = modifier.paneRim(spot.index, spot.count),
-            leadingContent = leading,
+            verticalAlignment = across,
             supportingContent = supporting,
             trailingContent = trailing,
             content = headline,
@@ -187,9 +206,35 @@ internal fun SettingRow(
     }
 }
 
+/** A name with its value across from it, or under it when the two don't fit whole on one line. */
+@Composable
+private fun NameAndValue(title: String, value: String) {
+    Layout({
+        Text(title)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+    }) { (name, said), room ->
+        val gap = 16.dp.roundToPx()
+        val wide = room.copy(minWidth = 0, minHeight = 0)
+        val beside = room.hasBoundedWidth && name.maxIntrinsicWidth(room.maxHeight) + gap + said.maxIntrinsicWidth(room.maxHeight) <= room.maxWidth
+        val first = name.measure(wide)
+        val second = said.measure(wide)
+        if (beside) {
+            val tall = maxOf(first.height, second.height)
+            layout(room.maxWidth, tall) {
+                first.placeRelative(0, (tall - first.height) / 2)
+                second.placeRelative(room.maxWidth - second.width, (tall - second.height) / 2)
+            }
+        } else {
+            layout(maxOf(first.width, second.width), first.height + second.height) {
+                first.placeRelative(0, 0)
+                second.placeRelative(0, first.height)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun SwitchRow(
-    icon: ImageVector,
     title: String,
     hint: String?,
     checked: Boolean,
@@ -199,7 +244,6 @@ internal fun SwitchRow(
 ) {
     val spot = LocalRowSpot.current
     SettingRow(
-        icon,
         title,
         // Clipped first, so the ripple keeps the row's own corners.
         modifier = Modifier
@@ -212,98 +256,94 @@ internal fun SwitchRow(
 }
 
 @Composable
-internal fun ActionRow(icon: ImageVector, title: String, hint: String?, onClick: (() -> Unit)?) {
-    SettingRow(icon, title, supporting = hint?.let { { Text(it) } }, onClick = onClick)
+internal fun ActionRow(title: String, hint: String?, end: RowEnd = RowEnd.Plain, value: String? = null, onClick: (() -> Unit)?) {
+    SettingRow(
+        title,
+        value = value,
+        supporting = hint?.let { { Text(it) } },
+        trailing = when (end) {
+            RowEnd.Plain -> null
+            RowEnd.Opens -> ({ RowMark(Icons.AutoMirrored.Rounded.KeyboardArrowRight) })
+            RowEnd.Leaves -> ({ RowMark(Icons.AutoMirrored.Rounded.OpenInNew) })
+        },
+        onClick = onClick,
+    )
 }
 
 /** A row whose control lies under its name and takes the row's whole width. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun WideRow(icon: ImageVector, title: String, hint: String? = null, value: String? = null, content: @Composable () -> Unit) {
+internal fun WideRow(title: String?, hint: String? = null, value: String? = null, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val spot = LocalRowSpot.current
-    SegmentedListItem(shapes = paneShapes(spot.index, spot.count), colors = spotColors(), modifier = Modifier.paneRim(spot.index, spot.count)) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RowIcon(icon)
-                Column(Modifier.weight(1f)) {
-                    Text(title)
-                    if (hint != null) Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (value != null) Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            }
+    val all: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            if (title != null) if (value != null) NameAndValue(title, value) else Text(title)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             content()
         }
+    }
+    val shapes = paneShapes(spot.index, spot.count)
+    if (onClick != null) {
+        SegmentedListItem(onClick = onClick, shapes = shapes, colors = spotColors(), modifier = Modifier.squish().paneRim(spot.index, spot.count), content = all)
+    } else {
+        SegmentedListItem(shapes = shapes, colors = spotColors(), modifier = Modifier.paneRim(spot.index, spot.count), content = all)
     }
 }
 
 /**
  * A setting with a few short choices, as connected segmented buttons under its name. The buttons take the row's
- * whole width, from under the icon to the end, and drop the check mark when each would be narrower than 96dp.
+ * whole width.
  * When a label still wouldn't fit whole in its button (a 320dp phone with a large font, a long translation), the
  * choices stack as a list of radio buttons instead, so no label is ever cut. The rows decide together: when any
  * choice row on the page would stack, they all do, so two rows on one page never look like two different controls.
  */
+@Composable
+internal fun <T> ChoiceRow(title: String, options: List<Pair<T, String>>, current: T, hint: String? = null, onPick: (T) -> Unit) {
+    WideRow(title, hint) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            val fits = (LocalChoiceSets.current + listOf(options.map { it.second })).all { segmentsFit(maxWidth, it) }
+            if (fits) Segments(options, current, onPick) else Radios(options.map { (value, label) -> RadioOption(value, label) }, current, onPick)
+        }
+    }
+}
+
+/** [options] as connected buttons sharing the whole width; the chosen one is filled and rounder than the others. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun <T> ChoiceRow(icon: ImageVector, title: String, options: List<Pair<T, String>>, current: T, hint: String? = null, onPick: (T) -> Unit) {
-    val measurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelLarge
-    val density = LocalDensity.current
-    WideRow(icon, title, hint) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-            val fitsOnPage = (LocalChoiceSets.current + listOf(options.map { it.second })).map { labels ->
-                segmentFit(maxWidth, labels.map { label -> with(density) { measurer.measure(label, labelStyle, maxLines = 1).size.width.toDp() } })
-            }
-            val fits = fitsOnPage.none { it == SegmentFit.Stack }
-            // Every row shows the check mark, or none does.
-            val roomy = fitsOnPage.all { it == SegmentFit.WithCheck }
-            if (!fits) {
-                Radios(options.map { (value, label) -> RadioOption(value, label) }, current, onPick)
-                return@BoxWithConstraints
-            }
-            Row(
-                Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+internal fun <T> Segments(options: List<Pair<T, String>>, current: T, onPick: (T) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        options.forEachIndexed { i, (value, label) ->
+            val chosen = value == current
+            ToggleButton(
+                checked = chosen,
+                onCheckedChange = { onPick(value) },
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                // On a pane it is a shade of the ink, which lets the pane through.
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = if (glassChosen) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f) else MaterialTheme.colorScheme.surfaceContainerHighest,
+                ),
+                elevation = null,
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                // One of several, not an on and off switch, to a screen reader.
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                    role = Role.RadioButton
+                    selected = chosen
+                },
             ) {
-                options.forEachIndexed { i, (value, label) ->
-                    val chosen = value == current
-                    ToggleButton(
-                        checked = chosen,
-                        onCheckedChange = { onPick(value) },
-                        shapes = when (i) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        },
-                        // On a pane it is a shade of the ink, which lets the pane through.
-                        colors = ToggleButtonDefaults.colors(
-                            containerColor = if (glassChosen) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f) else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ),
-                        elevation = null,
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        // One of several, not an on and off switch, to a screen reader.
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
-                            role = Role.RadioButton
-                            selected = chosen
-                        },
-                    ) {
-                        if (roomy && chosen) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
-                        }
-                        Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+                FittedLabel(label, LocalTextStyle.current, LocalContentColor.current)
             }
         }
     }
 }
 
 internal class RadioOption<T>(val value: T, val label: String, val hint: String? = null)
-
-/** A setting whose choices each need a word of explanation. */
-@Composable
-internal fun <T> RadioRow(icon: ImageVector, title: String, options: List<RadioOption<T>>, current: T, onPick: (T) -> Unit) =
-    WideRow(icon, title) { Radios(options, current, onPick) }
 
 @Composable
 private fun <T> Radios(options: List<RadioOption<T>>, current: T, onPick: (T) -> Unit) {
@@ -317,10 +357,9 @@ private fun <T> Radios(options: List<RadioOption<T>>, current: T, onPick: (T) ->
                     .selectable(selected = option.value == current, role = Role.RadioButton) { onPick(option.value) }
                     .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                // The radio mark stands under the row's icon, and the names under its name.
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                RadioButton(selected = option.value == current, onClick = null, modifier = Modifier.padding(start = 2.dp))
+                RadioButton(selected = option.value == current, onClick = null)
                 Column {
                     Text(option.label, style = MaterialTheme.typography.bodyLarge)
                     if (option.hint != null) Text(option.hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -333,38 +372,31 @@ private fun <T> Radios(options: List<RadioOption<T>>, current: T, onPick: (T) ->
 /** The room a segmented button keeps around its label: 10dp of padding each side, its gap and a little slack. */
 private val SegmentPadding = 26.dp
 
-/** The check mark a chosen segment shows before its label, with its gap. */
-private val SegmentCheck = 26.dp
 
-/** How a row of choices fits as segmented buttons: with the check mark, without it, or not at all (a radio list). */
-internal enum class SegmentFit { WithCheck, NoCheck, Stack }
-
-/**
- * Whether labels of [labelWidths] fit as segmented buttons sharing [rowWidth] evenly. The check mark shows only in
- * segments of 96dp and more that keep room for it; otherwise the labels are tried again without it before the row
- * gives up and stacks. Each test only gets easier as the row widens, so a row that fits on a small phone fits on
- * every wider screen too.
- */
-internal fun segmentFit(rowWidth: Dp, labelWidths: List<Dp>): SegmentFit {
-    val each = rowWidth / labelWidths.size
-    val widest = labelWidths.maxOrNull() ?: 0.dp
-    return when {
-        each >= 96.dp && widest + SegmentPadding + SegmentCheck <= each -> SegmentFit.WithCheck
-        widest + SegmentPadding <= each -> SegmentFit.NoCheck
-        else -> SegmentFit.Stack
-    }
+/** Whether [labels] fit whole as segmented buttons sharing [rowWidth], with the text of this device. */
+@Composable
+internal fun segmentsFit(rowWidth: Dp, labels: List<String>): Boolean {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    return with(LocalDensity.current) { segmentsFitWidths(rowWidth, labels.map { measurer.measure(it, style, maxLines = 1).size.width.toDp() }) }
 }
 
-/** A setting with more or longer choices: its value under its name (in the words of [value], if it has its own), and a menu to change it. */
+/**
+ * Whether labels of [labelWidths] fit whole as segmented buttons sharing [rowWidth] evenly. It only gets easier as the row
+ * widens, so a row that fits on a small phone fits on every wider screen too.
+ */
+internal fun segmentsFitWidths(rowWidth: Dp, labelWidths: List<Dp>): Boolean = (labelWidths.maxOrNull() ?: 0.dp) + SegmentPadding <= rowWidth / labelWidths.size.coerceAtLeast(1)
+
+/** A setting with more or longer choices: its value beside its name (in the words of [value], if it has its own), and a menu to change it. */
 @Composable
-internal fun <T> MenuRow(icon: ImageVector, title: String, options: List<Pair<T, String>>, current: T?, value: String? = null, onPick: (T) -> Unit) {
+internal fun <T> MenuRow(title: String, options: List<Pair<T, String>>, current: T?, value: String? = null, hint: String? = null, onPick: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     MenuBox({ open = it }) {
         SettingRow(
-            icon,
             title,
-            supporting = { Text(value ?: options.firstOrNull { it.first == current }?.second.orEmpty()) },
-            trailing = { RowIcon(Icons.Rounded.UnfoldMore) },
+            value = value ?: options.firstOrNull { it.first == current }?.second.orEmpty(),
+            supporting = hint?.let { { Text(it) } },
+            trailing = { RowMark(Icons.Rounded.UnfoldMore) },
             onClick = { open = true },
         )
         SheafMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -384,20 +416,20 @@ internal fun <T> MenuRow(icon: ImageVector, title: String, options: List<Pair<T,
 
 /**
  * A setting chosen by its look: a tile for each choice with [picture] in it and its name under it. Four across where
- * they fit, else two by two.
+ * they fit, else two by two. Without a [title] the heading over the card names it.
  */
 @Composable
 internal fun <T> TileRow(
-    icon: ImageVector,
-    title: String,
+    title: String?,
     hint: String?,
     options: List<Pair<T, String>>,
     current: T,
     onPick: (T) -> Unit,
+    tall: Dp = 64.dp,
     picture: @Composable (T) -> Unit,
 ) {
-    WideRow(icon, title, hint) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+    WideRow(title, hint) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (title == null) 4.dp else 12.dp)) {
             val across = if (maxWidth / options.size >= 68.dp) options.size else (options.size + 1) / 2
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.chunked(across).forEach { line ->
@@ -415,7 +447,7 @@ internal fun <T> TileRow(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Surface(
-                                    Modifier.fillMaxWidth().height(64.dp),
+                                    Modifier.fillMaxWidth().height(tall),
                                     shape = MaterialTheme.shapes.medium,
                                     color = SheafTheme.extras.paper,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -444,16 +476,15 @@ internal fun <T> TileRow(
     }
 }
 
-/** The six accent seeds as round swatches; off while the wallpaper gives the colours. */
+/** The six accent seeds as round swatches. While the [wallpaper] gives the colours none is chosen, and picking one takes them from it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AccentRow(current: AccentSeed, enabled: Boolean, onPick: (AccentSeed) -> Unit) {
+internal fun AccentRow(current: AccentSeed, wallpaper: Boolean, onPick: (AccentSeed) -> Unit) {
     val strings = SheafTheme.strings
     WideRow(
-        Icons.Outlined.Palette,
         strings.accentColor,
-        hint = if (enabled) null else strings.accentColorHint,
-        value = if (enabled) strings.accentNames[current.ordinal] else null,
+        hint = if (wallpaper) strings.accentColorHint else null,
+        value = if (wallpaper) null else strings.accentNames[current.ordinal],
     ) {
         // One row of six where it fits, else two even rows of three, never four and an orphaned two.
         // The 48dp touch targets already leave a 12dp gap between the visible circles.
@@ -467,13 +498,13 @@ internal fun AccentRow(current: AccentSeed, enabled: Boolean, onPick: (AccentSee
                 seeds.forEach { seed ->
                     val dark = MaterialTheme.colorScheme.surface.luminanceIsDark()
                     val swatch = remember(seed, dark) { sheafColorScheme(Color(seed.argb), dark) }
-                    val chosen = seed == current
+                    val chosen = !wallpaper && seed == current
                     Box(
                         Modifier
                             .size(48.dp)
-                            .squish(enabled = enabled)
+                            .squish()
                             .clip(CircleShape)
-                            .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) { onPick(seed) }
+                            .selectable(selected = chosen, role = Role.RadioButton) { onPick(seed) }
                             .semantics {
                                 contentDescription = strings.accentNames[seed.ordinal]
                                 stateDescription = if (chosen) strings.selected else strings.notSelected
@@ -484,11 +515,11 @@ internal fun AccentRow(current: AccentSeed, enabled: Boolean, onPick: (AccentSee
                             Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .background(if (enabled) swatch.primaryContainer else swatch.primaryContainer.copy(alpha = 0.38f))
-                                .border(if (chosen) 3.dp else 0.dp, if (chosen) swatch.primary.copy(alpha = if (enabled) 1f else 0.38f) else Color.Transparent, CircleShape),
+                                .background(swatch.primaryContainer)
+                                .border(if (chosen) 3.dp else 0.dp, if (chosen) swatch.primary else Color.Transparent, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Box(Modifier.size(14.dp).clip(CircleShape).background(swatch.primary.copy(alpha = if (enabled) 1f else 0.38f)))
+                            Box(Modifier.size(14.dp).clip(CircleShape).background(swatch.primary))
                             if (chosen) Icon(Icons.Rounded.Check, contentDescription = null, tint = swatch.onPrimary, modifier = Modifier.size(12.dp))
                         }
                     }
@@ -507,7 +538,7 @@ internal fun TextSizeRow(current: TextSize, onPick: (TextSize) -> Unit) {
     val haptics = LocalHapticFeedback.current
     val sizes = TextSize.entries
     val at = sizes.indexOf(current)
-    WideRow(Icons.Outlined.FormatSize, strings.textSize, value = strings.textSizeNames[at]) {
+    WideRow(strings.textSize, value = strings.textSizeNames[at]) {
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(strings.textSizeGlyph, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics {})
             Slider(

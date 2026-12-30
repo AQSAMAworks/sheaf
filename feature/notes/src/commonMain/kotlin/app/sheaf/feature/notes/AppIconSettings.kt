@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.text.style.TextAlign
 import app.sheaf.core.designsystem.motion.animateIntAsState
 import app.sheaf.core.designsystem.motion.animateOffsetAsState
 import app.sheaf.core.designsystem.motion.spring
@@ -13,27 +17,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,11 +48,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sheaf.core.designsystem.AnimatedAppIcon
 import app.sheaf.core.designsystem.AppIconArtwork
-import app.sheaf.core.designsystem.AppIconMask
 import app.sheaf.core.designsystem.SheafTheme
 import app.sheaf.core.model.AppIcon
 import app.sheaf.core.model.AppIconCollection
@@ -67,11 +58,9 @@ import app.sheaf.core.model.AppSettings
 import app.sheaf.core.designsystem.motion.squish
 
 /**
- * The app's 40 icons: an interactive hero stage (drag for adaptive parallax, tap to replay its opening animation, or
- * preview the full-screen launch reveal), adaptive mask & themed monochrome preview toggles, collection filter chips,
- * and a responsive grid where every icon can be switched live.
+ * The app's icons: the chosen one large, which leans under a finger and opens again when it is touched, with its name and
+ * the idea in it, a way to see it open over the whole screen, and all of them to pick from.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AppIconRow(
     settings: AppSettings,
@@ -80,8 +69,6 @@ internal fun AppIconRow(
 ) {
     val strings = SheafTheme.strings
     val current = settings.appIcon
-    var selectedCollection by remember { mutableStateOf<AppIconCollection?>(null) }
-    var previewMask by remember { mutableStateOf(AppIconMask.Squircle) }
     var replayKey by remember { mutableIntStateOf(0) }
     var dragTarget by remember { mutableStateOf(Offset.Zero) }
     val parallax by animateOffsetAsState(
@@ -89,155 +76,52 @@ internal fun AppIconRow(
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
         label = "icon parallax",
     )
-
-    val visibleIcons = remember(selectedCollection) {
-        if (selectedCollection == null) {
-            AppIcon.entries.sortedBy {
-                when (it.collection) {
-                    AppIconCollection.Signature -> 0
-                    AppIconCollection.Studio -> 1
-                    AppIconCollection.Classic -> 2
-                }
-            }
-        } else {
-            AppIcon.entries.filter { it.collection == selectedCollection }
-        }
-    }
-    val skill = current.skillTag
-    val collectionBadge = when {
-        skill != null -> strings.appIconCraftedWith(skill)
-        current.collection == AppIconCollection.Signature -> strings.appIconSignature
-        else -> strings.appIconClassic
-    }
-    val animationName = strings.appIconAnimationNames[current.animation.ordinal]
-
-    WideRow(Icons.Outlined.Apps, strings.appIcon, value = "${AppIcon.entries.size}") {
-        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Interactive hero stage: drag for live adaptive parallax, tap to replay its opening animation.
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                AnimatedAppIcon(
-                    icon = current,
-                    mask = previewMask,
-                    parallax = parallax,
-                    replayKey = replayKey,
-                    play = true,
-                    modifier = Modifier
-                        .size(88.dp)
-                        .pointerInput(Unit) {
-                            detectDragGestures(
-                                onDragEnd = { dragTarget = Offset.Zero },
-                                onDragCancel = { dragTarget = Offset.Zero },
-                            ) { change, amount ->
-                                change.consume()
-                                dragTarget = Offset(
-                                    x = (dragTarget.x + amount.x * 0.35f).coerceIn(-12f, 12f),
-                                    y = (dragTarget.y + amount.y * 0.35f).coerceIn(-12f, 12f),
-                                )
-                            }
+    WideRow(null) {
+        Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            AnimatedAppIcon(
+                icon = current,
+                parallax = parallax,
+                replayKey = replayKey,
+                play = true,
+                modifier = Modifier
+                    .size(112.dp)
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragEnd = { dragTarget = Offset.Zero },
+                            onDragCancel = { dragTarget = Offset.Zero },
+                        ) { change, amount ->
+                            change.consume()
+                            dragTarget = Offset(
+                                x = (dragTarget.x + amount.x * 0.35f).coerceIn(-12f, 12f),
+                                y = (dragTarget.y + amount.y * 0.35f).coerceIn(-12f, 12f),
+                            )
                         }
-                        .clickable {
-                            replayKey++
-                        },
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(strings.appIconNames[current.ordinal], style = MaterialTheme.typography.titleMedium)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        IconMetaBadge(collectionBadge, primary = current.collection == AppIconCollection.Signature)
-                        IconMetaBadge(animationName, primary = false)
                     }
-                    // Always room for two lines, so the icons below don't jump from one choice to the next.
-                    Text(
-                        strings.appIconIdeas[current.ordinal],
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        minLines = 2,
-                    )
-                }
-            }
-
-            // Replay inline motion or open the full-screen launch animation preview.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                AssistChip(
-                    onClick = {
-                        replayKey++
-                    },
-                    label = { Text(strings.appIconReplay) },
-                    leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                )
-                AssistChip(
-                    onClick = {
-                        onPreviewLaunch(current)
-                    },
-                    label = { Text(strings.appIconLaunchPreview) },
-                    leadingIcon = { Icon(Icons.Rounded.OpenInFull, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                )
-            }
-
-            // Adaptive launcher mask & Android 13+ themed monochrome preview selector.
-            val maskOptions = listOf(
-                AppIconMask.Squircle to strings.appIconShapeSquircle,
-                AppIconMask.Circle to strings.appIconShapeCircle,
-                AppIconMask.RoundedSquare to strings.appIconShapeRounded,
-                AppIconMask.Monochrome to strings.appIconShapeMono,
+                    .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = strings.appIconLaunchAnimation) { replayKey++ },
             )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(maskOptions, key = { it.first.name }) { (mask, label) ->
-                    FilterChip(
-                        selected = previewMask == mask,
-                        onClick = {
-                            previewMask = mask
-                        },
-                        label = { Text(label) },
-                    )
-                }
-            }
-
-            // Collection filter chips (All / Pure Creativity / Skill Studio / Classic).
-            val collections = listOf(
-                null to "${strings.appIconAll} (${AppIcon.entries.size})",
-                AppIconCollection.Signature to "${strings.appIconSignature} (${AppIcon.entries.count { it.collection == AppIconCollection.Signature }})",
-                AppIconCollection.Studio to "${strings.appIconStudio} (${AppIcon.entries.count { it.collection == AppIconCollection.Studio }})",
-                AppIconCollection.Classic to "${strings.appIconClassic} (${AppIcon.entries.count { it.collection == AppIconCollection.Classic }})",
+            Text(strings.appIconNames[current.ordinal], style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
+            // Always room for two lines, so the icons below don't jump from one choice to the next.
+            Text(
+                strings.appIconIdeas[current.ordinal],
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                minLines = 2,
+                modifier = Modifier.padding(top = 4.dp),
             )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(collections, key = { it.first?.name ?: "All" }) { (collection, label) ->
-                    FilterChip(
-                        selected = selectedCollection == collection,
-                        onClick = {
-                            selectedCollection = collection
-                        },
-                        label = { Text(label) },
-                    )
-                }
+            FilledTonalButton(onClick = { onPreviewLaunch(current) }, contentPadding = ButtonDefaults.ButtonWithIconContentPadding, modifier = Modifier.padding(top = 12.dp, bottom = 20.dp)) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
+                Text(strings.appIconLaunchPreview)
             }
 
-            // Responsive adaptive grid: crisp 4..8 columns that never squish even with 40 icons.
+            // As many across as fit whole, and never squeezed.
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val columns = (maxWidth / AppIconCell).toInt().coerceIn(4, 8)
                 val cell = minOf(maxWidth / columns, AppIconCell)
-                Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    visibleIcons.chunked(columns).forEach { rowIcons ->
+                Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconsInOrder.chunked(columns).forEach { rowIcons ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            rowIcons.forEach { icon ->
-                                AppIconChoice(
-                                    icon = icon,
-                                    mask = previewMask,
-                                    chosen = icon == current,
-                                    modifier = Modifier.size(cell),
-                                ) {
-                                    onChange { it.copy(appIcon = icon) }
-                                }
-                            }
+                            rowIcons.forEach { icon -> AppIconChoice(icon = icon, chosen = icon == current, modifier = Modifier.size(cell)) { onChange { it.copy(appIcon = icon) } } }
                             repeat(columns - rowIcons.size) { Spacer(Modifier.size(cell)) }
                         }
                     }
@@ -247,36 +131,16 @@ internal fun AppIconRow(
     }
 }
 
-@Composable
-private fun IconMetaBadge(text: String, primary: Boolean) {
-    Surface(
-        shape = CircleShape,
-        color = if (primary) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (primary) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-        )
-    }
-}
+/** Sheaf's own family first, then the newest. */
+private val IconsInOrder = AppIcon.entries.sortedBy { listOf(AppIconCollection.Classic, AppIconCollection.Signature, AppIconCollection.Studio).indexOf(it.collection) }
 
 /** The room each icon takes in the picker, its ring and its gap to the next included. */
 private val AppIconCell = 64.dp
 
 @Composable
-private fun AppIconChoice(icon: AppIcon, mask: AppIconMask, chosen: Boolean, modifier: Modifier, onPick: () -> Unit) {
+private fun AppIconChoice(icon: AppIcon, chosen: Boolean, modifier: Modifier, onPick: () -> Unit) {
     val strings = SheafTheme.strings
-    val targetCorner = when {
-        chosen -> 28
-        mask == AppIconMask.RoundedSquare -> 22
-        mask == AppIconMask.Squircle -> 34
-        else -> 50
-    }
-    val corner by animateIntAsState(targetCorner, label = "icon corner")
+    val corner by animateIntAsState(if (chosen) 28 else 34, label = "icon corner")
     val shape = RoundedCornerShape(corner)
     Box(
         modifier
@@ -291,6 +155,6 @@ private fun AppIconChoice(icon: AppIcon, mask: AppIconMask, chosen: Boolean, mod
                 stateDescription = if (chosen) strings.selected else strings.notSelected
             },
     ) {
-        AppIconArtwork(icon = icon, mask = mask, shape = shape, modifier = Modifier.fillMaxSize())
+        AppIconArtwork(icon = icon, shape = shape, modifier = Modifier.fillMaxSize())
     }
 }

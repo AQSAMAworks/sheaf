@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -74,12 +75,12 @@ class SettingsFlowTest {
         onNodeWithText(s.showPreviews).assertIsDisplayed()
         onNodeWithContentDescription(s.clear).performClick()
         settle()
-        onNodeWithText(s.pageExperiments).assertIsDisplayed().performClick()
+        onNodeWithText(s.pageExperiments).performScrollTo().assertIsDisplayed().performClick()
         settle()
         onNodeWithText(s.experimentsIntro).assertIsDisplayed()
         onRoot().performKeyInput { pressKey(Key.Escape) }
         settle()
-        onNodeWithText(s.pageExperiments).assertIsDisplayed()
+        onNodeWithText(s.pageExperiments).performScrollTo().assertIsDisplayed()
         onNodeWithText(s.experimentsIntro).assertDoesNotExist()
         onNodeWithContentDescription(s.back).performClick()
         settle()

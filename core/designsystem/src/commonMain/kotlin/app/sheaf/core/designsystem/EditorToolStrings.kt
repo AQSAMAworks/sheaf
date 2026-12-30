@@ -5,6 +5,7 @@ package app.sheaf.core.designsystem
 interface EditorToolStrings {
     // The bar over the keyboard
     val writingBar: String
+    val writingBarAbout: String
     val customiseBar: String
     val writingBarHint: String
     val addToBar: String
@@ -29,15 +30,16 @@ interface EditorToolStrings {
 
 internal object EnglishEditorToolStrings : EditorToolStrings {
     override val writingBar = "Writing toolbar"
+    override val writingBarAbout = "The buttons over the keyboard, and their order"
     override val customiseBar = "Customise the toolbar"
-    override val writingBarHint = "Put your tools in the order you like. When they don’t all fit, the bar slides."
+    override val writingBarHint = "The tools above the keyboard. Drag them into the order you like, and slide the bar to see the rest."
     override val addToBar = "Add to the toolbar"
     override fun removeFromBar(tool: String) = "Remove $tool"
     override val moveLineTool = "Move the line"
     override val showTopBar = "Show the top bar"
-    override val gripSide = "Line handle"
-    override val gripSideHint = "The grip that moves a line. At its end, it’s on the left of Arabic and on the right of English"
-    override val gripLineEnd = "Line’s end"
+    override val gripSide = "Handle for moving a line"
+    override val gripSideHint = "Hold it and drag the line up or down. Automatic puts it where the line ends."
+    override val gripLineEnd = "Automatic"
     override val gripRight = "Right"
     override val gripLeft = "Left"
     override val selectBlock = "Select"
@@ -47,15 +49,16 @@ internal object EnglishEditorToolStrings : EditorToolStrings {
 
 internal object ArabicEditorToolStrings : EditorToolStrings {
     override val writingBar = "شريط أدوات الكتابة"
+    override val writingBarAbout = "الأزرار فوق لوحة المفاتيح وترتيبها"
     override val customiseBar = "تخصيص شريط الأدوات"
-    override val writingBarHint = "اسحب الأدوات لترتيبها. إذا لم تتسع كلها، مرّر الشريط لرؤية الباقي."
+    override val writingBarHint = "الأدوات فوق لوحة المفاتيح. اسحبها لترتيبها كما تحب، ومرّر الشريط لرؤية الباقي."
     override val addToBar = "أضف إلى الشريط"
     override fun removeFromBar(tool: String) = "إزالة $tool"
     override val moveLineTool = "تحريك السطر"
     override val showTopBar = "إظهار الشريط العلوي"
-    override val gripSide = "مقبض السطر"
-    override val gripSideHint = "اسحبه لنقل السطر. عند اختيار «نهاية السطر» يظهر يسار النص العربي ويمين النص الإنجليزي."
-    override val gripLineEnd = "نهاية السطر"
+    override val gripSide = "مقبض نقل السطر"
+    override val gripSideHint = "اضغط عليه واسحب السطر إلى أعلى أو أسفل. التلقائي يضعه حيث ينتهي السطر."
+    override val gripLineEnd = "تلقائي"
     override val gripRight = "اليمين"
     override val gripLeft = "اليسار"
     override val selectBlock = "تحديد"

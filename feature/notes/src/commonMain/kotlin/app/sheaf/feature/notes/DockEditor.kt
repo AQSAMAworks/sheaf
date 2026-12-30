@@ -58,24 +58,21 @@ import app.sheaf.core.model.DockItem
 import app.sheaf.core.model.DockLayout
 
 /**
- * The phone's bottom bar, to put in order, take from and add to. It is seen as it will be ([DockSample]) above the list
- * of what is in it, and under that waits what isn't. What is taken out keeps its place among the others. Only what [offers]
- * allows can be put in.
+ * The phone's bottom bar, to put in order, take from and add to: what is in it, and under that what isn't. Whoever shows
+ * this shows the bar as it will be over it ([DockStage]). What is taken out keeps its place among the others. Only what
+ * [offers] allows can be put in.
  */
 @Composable
 internal fun DockEditor(layout: DockLayout, onChange: (DockLayout) -> Unit, modifier: Modifier = Modifier, offers: (DockItem) -> Boolean = { true }) {
     val strings = SheafTheme.strings
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val tall = 60.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    // Large text takes a line more for what a place is.
+    val tall = LocalDensity.current.fontScale.let { if (it > 1.2f) 78.dp * it else 60.dp * it.coerceAtLeast(1f) }
     val hidden = layout.hidden.filter(offers)
     // A place that belongs to an experiment stays while that is on: putting the bar back isn't giving it up.
     val initial = DockLayout.Default.show(DockItem.Map, offers(DockItem.Map))
     Column(modifier.fillMaxWidth()) {
-        Box(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(SheafTheme.extras.ground).background(colors.surfaceContainerHighest.copy(alpha = 0.5f)).padding(16.dp),
-            contentAlignment = Alignment.Center,
-        ) { DockSample(layout) }
         Text(strings.dockHint(DockLayout.MAX_SHOWN), style = type.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp))
         // The order counts only among what is in the bar; what isn't stays where it was between them.
         ReorderRows(layout.shown, tall, onOrder = { onChange(layout.inOrder(it)) }) { item, lifted, handle ->
@@ -115,14 +112,15 @@ internal fun DockEditor(layout: DockLayout, onChange: (DockLayout) -> Unit, modi
                         .background(SheafTheme.extras.listContainer)
                         .clickable(enabled = layout.canAddMore, role = Role.Button) { onChange(layout.show(item, true)) }
                         .testTag("dock-add:${item.name}")
-                        .padding(start = 11.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
-                        .alpha(if (layout.canAddMore) 1f else 0.5f),
+                        .padding(start = 11.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
-                    Icon(item.icon(), contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.padding(start = 11.dp).size(22.dp))
-                    DockWords(item, Modifier.weight(1f))
+                    // Where the bar is full, what can't go in steps back as a whole.
+                    val there = if (layout.canAddMore) 1f else 0.6f
+                    Icon(item.icon(), contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.padding(start = 45.dp).alpha(there).size(22.dp))
+                    DockWords(item, Modifier.weight(1f).alpha(there))
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = if (layout.canAddMore) colors.primary else colors.onSurface.copy(alpha = 0.38f), modifier = Modifier.size(24.dp))
                 }
             }
         }
@@ -137,9 +135,16 @@ private fun DockWords(item: DockItem, modifier: Modifier) {
     val strings = SheafTheme.strings
     Column(modifier) {
         Text(item.title(strings), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(strings.dockItemHint(item), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(strings.dockItemHint(item), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** [DockSample] on a piece of the page it floats over. */
+@Composable
+internal fun DockStage(layout: DockLayout) = Box(
+    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(SheafTheme.extras.ground).background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)).padding(16.dp),
+    contentAlignment = Alignment.Center,
+) { DockSample(layout) }
 
 /** The bar as it will be, as a picture: its places, the first of them chosen, and the button that makes a note. */
 @Composable

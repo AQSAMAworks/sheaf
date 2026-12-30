@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.NoEncryption
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.SyncProblem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -23,11 +24,12 @@ import kotlinx.coroutines.launch
  * are going is no such thing, and is said on the row of the page they are on.
  */
 @Composable
-internal fun AttentionCard(glance: LibraryGlance, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, onHit: (SettingHit) -> Unit) {
+internal fun AttentionCard(glance: LibraryGlance, settings: AppSettings, offer: SettingsOffer, actions: SettingsActions, syncTrouble: String?, onHit: (SettingHit) -> Unit) {
     val s = SheafTheme.strings
     val scope = rememberCoroutineScope()
     val reminders = LocalReminders.current
     val rows = buildList<@Composable (index: Int, count: Int) -> Unit> {
+        if (syncTrouble != null) add { i, n -> HubRow(i, n, Icons.Outlined.SyncProblem, syncTrouble, s.sync, wants = true) { onHit(SettingHit(SettingsPage.Sync, null)) } }
         if (offer.remindersOff && glance.reminding) {
             add { i, n -> HubRow(i, n, Icons.Outlined.NotificationsOff, s.reminderChannel, s.remindersOffHint, wants = true) { scope.launch { actions.askForReminders(reminders) } } }
         }

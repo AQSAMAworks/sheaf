@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.sheaf.feature.notes
 
+import app.sheaf.core.designsystem.motion.spring
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.State
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -68,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sheaf.core.designsystem.FittedLabel
+import app.sheaf.core.designsystem.FolderTones
 import app.sheaf.core.designsystem.GlassDepth
 import app.sheaf.core.designsystem.GlassSurface
 import app.sheaf.core.designsystem.LocalGlassScene
@@ -91,6 +98,8 @@ internal fun BarredPage(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    /** The colours of its [icon], which its row in the hub has too. */
+    badge: FolderTones? = null,
     position: ScrollState = rememberScrollState(),
     above: (@Composable () -> Unit)? = null,
     sample: SampleLook? = null,
@@ -100,12 +109,18 @@ internal fun BarredPage(
     val page = rememberGlassScene()
     val density = LocalDensity.current
     // The bar's text grows with the system's; the room it is given does too.
-    val big = density.fontScale.coerceAtLeast(1f)
-    val barFold = BarHeight * big - SmallBarHeight * big.coerceAtMost(1.3f)
-    val fold = with(density) { barFold.roundToPx() + if (sample != null) (SampleHeight - SmallSampleHeight).roundToPx() else 0 }
+    val big = density.fontScale.coerceIn(1f, 1.2f)
+    val barFold = BarHeight * big - SmallBarHeight * big
+    // Large text needs the window for the settings themselves, so the sample waits as one line until it is opened.
+    val wholeAtRest = density.fontScale <= LARGE_TEXT
+    val sampleTall = if (wholeAtRest) SampleHeight else SmallSampleHeight
+    val fold = with(density) { barFold.roundToPx() + if (sample != null) (sampleTall - SmallSampleHeight).roundToPx() else 0 }
     // How far it has drawn itself in, 0 to 1. Nothing hears of the scroll once it is past that.
-    val folded = remember(position, fold) { derivedStateOf { if (fold == 0) 0f else (position.value.toFloat() / fold).coerceIn(0f, 1f) } }
-    val opened = rememberOpenedSample(position, folded, fold)
+    // A page that fits leaves the sample whole; one that doesn't is always long enough to fold it to the end (below).
+    val folds = remember(position, fold, sample != null) { derivedStateOf { sample == null || position.maxValue >= fold } }
+    val folded = remember(position, fold, folds) { derivedStateOf { if (fold == 0 || !folds.value) 0f else (position.value.toFloat() / fold).coerceIn(0f, 1f) } }
+    val opened = rememberOpenedSample(position, folded, fold, wholeAtRest)
+    if (sample != null && wholeAtRest) SettleSample(position, fold, folds)
     val top: @Composable () -> Unit = {
         CompositionLocalProvider(LocalGlassScene provides page) {
             FoldingBar(
@@ -113,10 +128,11 @@ internal fun BarredPage(
                 sampleOpen = { opened.open.value },
                 tall = BarHeight * big,
                 fold = barFold,
+                sampleTall = sampleTall,
                 ground = { if (glassy) Box(Modifier.scrollEdge(SheafTheme.extras.ground, veil = pageAlone())) else BarGround(folded::value, tinted = above == null && sample == null) },
-                bar = { PageName(title, icon, onBack, folded::value) },
+                bar = { PageName(title, icon, badge, onBack, folded::value) },
                 above = above,
-                sample = sample?.let { look -> { LookSample(look, shown = { maxOf(1f - folded.value, opened.open.value) }, onToggle = opened::toggle) } },
+                sample = sample?.let { look -> { LookSample(look, shown = { maxOf(if (wholeAtRest) 1f - folded.value else 0f, opened.open.value) }, onToggle = if (folds.value || !wholeAtRest) opened::toggle else null) } },
             )
         }
     }
@@ -130,12 +146,32 @@ internal fun BarredPage(
                 Modifier.fillMaxSize().then(if (glassy) Modifier.glassScene(page).windowGround() else Modifier).imePadding().elastic().verticalScroll(position),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(PageColumn.padding(top = under.toDp(), bottom = 32.dp).navigationBarsPadding(), content = content)
+                val foldable = Modifier.layout { page, wide ->
+                    val whole = page.measure(wide)
+                    // Half folded the sample would show nothing well, so a page that scrolls at all scrolls that far.
+                    layout(whole.width, if (sample != null && whole.height > room.maxHeight) maxOf(whole.height, room.maxHeight + fold) else whole.height) { whole.place(0, 0) }
+                }
+                Column(foldable.then(PageColumn).padding(top = under.toDp(), bottom = 32.dp).navigationBarsPadding(), content = content)
             }
         }.map { it.measure(Constraints.fixed(room.maxWidth, room.maxHeight)) }
         layout(room.maxWidth, room.maxHeight) {
             lying.forEach { it.place(0, 0) }
             floating.forEach { it.place(0, 0) }
+        }
+    }
+}
+
+/** Let go halfway, a page with a sample goes on to where that is whole or one line: between the two it shows nothing well. */
+@Composable
+private fun SettleSample(position: ScrollState, fold: Int, folds: State<Boolean>) {
+    LaunchedEffect(position, fold) {
+        var byHand = false
+        launch { position.interactionSource.interactions.collect { if (it is DragInteraction.Start) byHand = true } }
+        snapshotFlow { position.isScrollInProgress }.collect { moving ->
+            if (moving || !byHand) return@collect
+            byHand = false
+            val at = position.value
+            if (folds.value && at in 1 until fold) launch { position.animateScrollTo(if (at < fold / 2) 0 else fold, spring(1f, 500f)) }
         }
     }
 }
@@ -172,6 +208,8 @@ private fun FoldingBar(
     sampleOpen: () -> Float,
     tall: Dp,
     fold: Dp,
+    /** The sample's height at rest. */
+    sampleTall: Dp,
     ground: @Composable () -> Unit,
     bar: @Composable () -> Unit,
     above: (@Composable () -> Unit)?,
@@ -192,14 +230,14 @@ private fun FoldingBar(
         val aboveHeight = abovePlaced.sumOf { it.height + gap }
         val full = SampleHeight.toPx()
         val small = SmallSampleHeight.toPx()
-        val sampleRest = full + (small - full) * at
+        val sampleRest = sampleTall.toPx() + (small - sampleTall.toPx()) * at
         val sampleNow = maxOf(sampleRest, small + (full - small) * sampleOpen())
         val samplePlaced = samples.map { it.measure(wide.copy(minHeight = sampleNow.roundToInt(), maxHeight = sampleNow.roundToInt())) }
         val sampleGap = if (samples.isEmpty()) 0 else gap
         // Behind the bar as it is without the sample opened over the page, which has a ground of its own.
         val covered = status + barNow.roundToInt() + aboveHeight + if (samples.isEmpty()) 0 else sampleRest.roundToInt() + sampleGap
         val groundPlaced = grounds.map { it.measure(Constraints.fixed(room.maxWidth, covered)) }
-        val rest = status + tall.roundToPx() + aboveHeight + if (samples.isEmpty()) 0 else full.roundToInt() + sampleGap
+        val rest = status + tall.roundToPx() + aboveHeight + if (samples.isEmpty()) 0 else sampleTall.roundToPx() + sampleGap
         fun middle(width: Int) = (room.maxWidth - width) / 2
         layout(room.maxWidth, rest) {
             groundPlaced.forEach { it.place(0, 0) }
@@ -217,29 +255,33 @@ private fun FoldingBar(
 
 /** The way back and the page's name, whose icon leaves as the bar draws in while the name gets smaller. */
 @Composable
-private fun PageName(title: String, icon: ImageVector?, onBack: (() -> Unit)?, folded: () -> Float) {
+private fun PageName(title: String, icon: ImageVector?, badge: FolderTones?, onBack: (() -> Unit)?, folded: () -> Float) {
     val colors = MaterialTheme.colorScheme
+    val scale = LocalDensity.current.fontScale
+    val large = scale > LARGE_TEXT
+    val name = MaterialTheme.typography.titleLarge.let { if (large) it.copy(fontSize = it.fontSize * (1.2f / scale)) else it }
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (glassChosen) 8.dp else 4.dp)) {
-        val name: @Composable () -> Unit = {
+        val label: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) {
+                // Large text takes the name's own room first, and has every page's name at one size.
+                if (icon != null && !large) {
                     Box(Modifier.shrinking(folded, to = 0f, fade = true).padding(end = 12.dp)) {
-                        Box(Modifier.size(40.dp).background(colors.secondaryContainer, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
-                            Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(22.dp))
+                        Box(Modifier.size(40.dp).background(badge?.container ?: colors.secondaryContainer, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
+                            Icon(icon, contentDescription = null, tint = badge?.onContainer ?: colors.onSecondaryContainer, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
-                FittedLabel(title, MaterialTheme.typography.titleLarge, LocalContentColor.current, Modifier.shrinking(folded, to = 0.82f).semantics { heading() }, smallest = 16.sp)
+                FittedLabel(title, name, LocalContentColor.current, Modifier.shrinking(folded, to = 0.82f).semantics { heading() }, smallest = 13.sp)
             }
         }
         if (glassChosen) {
             if (onBack != null) RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, SheafTheme.strings.back, onBack, Modifier.sized(folded, 48.dp, 40.dp))
             GlassSurface(CircleShape, SheafTheme.extras.searchBar, Modifier.weight(1f, fill = false).atLeastTall(folded, 56.dp, 40.dp), GlassDepth.Button, contentAlignment = Alignment.Center) {
-                Box(Modifier.padding(start = if (icon != null) 8.dp else 20.dp, end = 20.dp).startingMore(folded, if (icon != null) 8.dp else 0.dp)) { name() }
+                Box(Modifier.padding(start = if (icon != null) 8.dp else 20.dp, end = 20.dp).startingMore(folded, if (icon != null) 8.dp else 0.dp)) { label() }
             }
         } else {
             if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.offset(x = (-8).dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = SheafTheme.strings.back) }
-            Box(Modifier.weight(1f)) { name() }
+            Box(Modifier.weight(1f)) { label() }
         }
     }
 }
